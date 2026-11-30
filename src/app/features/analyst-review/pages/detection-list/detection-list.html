@@ -8,7 +8,6 @@
         <strong>Duyệt kết quả phát hiện</strong>
       </nav>
       <h1>Hàng đợi thẩm định khuyết tật AI</h1>
-      <p>Xem xét và phê duyệt hoặc từ chối các khuyết tật do AI phát hiện từ dữ liệu khảo sát.</p>
     </div>
   </header>
 
@@ -135,10 +134,8 @@
 
   <!-- Inline Feedback -->
   @if (error()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
   }
 
   <!-- Table View vs Grid View -->
@@ -222,7 +219,7 @@
                   </td>
                   <td class="col-center tabular-nums">
                     <span [class]="confidenceColorClass(item.confidenceScore)">
-                      {{ item.confidenceScore }}%
+                      {{ item.confidenceScore !== null ? item.confidenceScore + '%' : '—' }}
                     </span>
                   </td>
                   <td class="col-center">
@@ -350,10 +347,12 @@
                       {{ ls === 'FullyReviewed' ? 'Đã gắn nhãn' : 'Nháp' }}
                     </span>
                   }
-                  <span class="tabular-nums" [class]="confidenceColorClass(item.confidenceScore)">{{ item.confidenceScore }}%</span>
+                  <span class="tabular-nums" [class]="confidenceColorClass(item.confidenceScore)">
+                    {{ item.confidenceScore !== null ? item.confidenceScore + '%' : '—' }}
+                  </span>
                 </div>
 
-                <h2 class="card-title" [title]="item.categoryName">{{ item.categoryName }}</h2>
+                <h2 class="card-title" [title]="item.categoryName || 'Thiếu dữ liệu'">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
 
                 <div class="card-meta-list">
                   <div class="meta-row">

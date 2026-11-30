@@ -43,4 +43,53 @@ describe('UsersApi', () => {
     expect(request.request.body).toEqual({ regionIds: ['r1', 'r2'] });
     request.flush({ data: { userId: 'u1', regions: [] } });
   });
+
+  it('reads and revokes self-service and admin trusted devices', () => {
+    const authUrl = `${environment.apiBaseUrl}/auth/trusted-devices`;
+    let selfListLength = 0;
+    api.getMyTrustedDevices().subscribe((devices) => (selfListLength = devices.length));
+    http.expectOne(authUrl).flush({
+      data: [
+        {
+          id: 'dev-1',
+          deviceName: 'Chrome on Windows',
+          userAgent: 'Mozilla/5.0',
+          ipAddress: '10.0.0.5',
+          lastUsedAt: '2026-11-29T04:00:00Z',
+          createdAt: '2026-11-28T04:00:00Z',
+          isCurrentDevice: true,
+        },
+      ],
+    });
+    expect(selfListLength).toBe(1);
+
+    api.revokeMyTrustedDevice('dev-1').subscribe();
+    const revokeMine = http.expectOne(`${authUrl}/dev-1`);
+    expect(revokeMine.request.method).toBe('DELETE');
+    revokeMine.flush(null);
+
+    api.revokeAllOtherMyTrustedDevices().subscribe();
+    const revokeAllOther = http.expectOne(authUrl);
+    expect(revokeAllOther.request.method).toBe('DELETE');
+    revokeAllOther.flush(null);
+
+    let adminListLength = 0;
+    api.getUserTrustedDevices('u1').subscribe((devices) => (adminListLength = devices.length));
+    http.expectOne(`${url}/u1/trusted-devices`).flush({
+      data: {
+        items: [{ id: 'dev-2', deviceName: 'Edge on Linux', userAgent: 'Edg', ipAddress: '10.0.0.9', isCurrentDevice: false }],
+      },
+    });
+    expect(adminListLength).toBe(1);
+
+    api.revokeUserTrustedDevice('u1', 'dev-2').subscribe();
+    const revokeUser = http.expectOne(`${url}/u1/trusted-devices/dev-2`);
+    expect(revokeUser.request.method).toBe('DELETE');
+    revokeUser.flush(null);
+
+    api.revokeAllUserTrustedDevices('u1').subscribe();
+    const revokeAllUser = http.expectOne(`${url}/u1/trusted-devices`);
+    expect(revokeAllUser.request.method).toBe('DELETE');
+    revokeAllUser.flush(null);
+  });
 });

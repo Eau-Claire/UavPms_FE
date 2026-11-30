@@ -7,7 +7,6 @@
         <strong>Báo cáo &amp; Phân tích</strong>
       </nav>
       <h1>Báo cáo và phân tích vận hành</h1>
-      <p>Tổng hợp báo cáo kiểm tra theo khu vực, thống kê khuyết tật và xuất dữ liệu báo cáo vận hành</p>
     </div>
 
     <div class="head-actions">
@@ -95,10 +94,8 @@
   </section>
 
   @if (loadError()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ loadError() }}</span>
-      <button type="button" class="app-btn-action" (click)="refreshReports()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="loadError()" />
+    <button type="button" class="app-btn-action" (click)="refreshReports()">Thử lại</button>
   }
 
   <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
@@ -205,7 +202,6 @@
     <div
       class="report-modal-backdrop"
       tabindex="-1"
-      (click)="$event.target === $event.currentTarget && closeCreateModal()"
       (keydown.escape)="closeCreateModal()"
     >
       <div
@@ -214,7 +210,6 @@
         aria-modal="true"
         aria-labelledby="create-report-title"
         tabindex="-1"
-        (click)="$event.stopPropagation()"
         (keydown.escape)="closeCreateModal()"
       >
         <header class="report-modal-header">

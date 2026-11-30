@@ -1,3 +1,5 @@
+import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -13,13 +15,30 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import * as L from 'leaflet';
-import { finalize } from 'rxjs';
-import { AssessmentTowerOption, RegionOption } from '../../../../models/pre-mission.models';
+import { Map as MapLibreMap, Marker } from 'maplibre-gl';
+import { finalize, Subscription } from 'rxjs';
+import { AssessmentTowerOption, PreMissionAssessment, RegionOption } from '../../../../models/pre-mission.models';
+import { RegionDroneOption, uavInspectionLabel } from '../../data-access/candidate-labels';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
 import { isValidGuid, PreMissionApi } from '../../data-access/pre-mission-api';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import {
+  buildLocalGisStyle,
+  createLocalGisMap,
+  DEFAULT_LOCAL_MAP_CENTER,
+  DEFAULT_LOCAL_MAP_ZOOM,
+  filterValidCoordinates,
+  fitLocalGisBounds,
+  LocalMapMode,
+  resolveLocalMapMode,
+  setLocalGisRouteLine,
+} from '../../../../shared/gis/local-gis';
 import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotency-key';
+
+const QUOTA_FIELDS = ['inspectorCount', 'analystCount', 'technicianCount', 'maxDronesLimit'] as const;
+type QuotaField = typeof QUOTA_FIELDS[number];
+const positiveQuota = (value: number | null | undefined): number =>
+  value != null && Number.isFinite(value) && value > 0 ? value : 1;
 
 function formatDatetimeLocal(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -46,7 +65,7 @@ function notInPastValidator(control: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-assessment-create',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink],
   templateUrl: './assessment-create.html',
   styleUrl: './assessment-create.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,24 +77,38 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
+  private regionDronesRequest?: Subscription;
 
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('createMapContainer');
-  private map: L.Map | null = null;
-  private currentTileLayer: L.TileLayer | null = null;
-  private markersLayer = L.layerGroup();
-  private polylineLayer = L.layerGroup();
+  private map: MapLibreMap | null = null;
+  private markers: Marker[] = [];
+  private routeCoords: [number, number][] = [];
+  private appliedMapMode: LocalMapMode = 'pmtiles';
   private resizeObserver: ResizeObserver | null = null;
+  private mapTimers: ReturnType<typeof setTimeout>[] = [];
 
-  protected readonly currentMapType = signal<'google-streets' | 'google-hybrid' | 'carto'>('google-streets');
+  protected readonly currentMapType = signal<LocalMapMode>('pmtiles');
   protected readonly draggedIndex = signal<number | null>(null);
 
   protected readonly busy = signal(false);
   protected readonly loadingTowers = signal(false);
+  protected readonly loadingDrones = signal(false);
   protected readonly error = signal('');
+  protected readonly editId = this.route.snapshot.queryParamMap.get('editId');
+  protected readonly editAssessment = signal<PreMissionAssessment | null>(null);
 
   protected readonly regions = signal<readonly RegionOption[]>([]);
   protected readonly towers = signal<readonly AssessmentTowerOption[]>([]);
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
+  protected readonly regionDrones = signal<readonly RegionDroneOption[]>([]);
+  protected readonly regionDronesError = signal('');
+  protected readonly selectedDroneIds = signal<readonly string[]>([]);
+  protected readonly missingSelectedDroneIds = computed(() => {
+    if (!this.editAssessment() || this.loadingDrones()) return [];
+    const availableIds = new Set(this.regionDrones().map((drone) => drone.id));
+    return this.selectedDroneIds().filter((id) => !availableIds.has(id));
+  });
   protected readonly towerSearch = signal('');
 
   /**
@@ -89,27 +122,30 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       regionId: ['', [Validators.required]],
       plannedStart: [formatDatetimeLocal(new Date(Date.now() + 60 * 60 * 1000)), [Validators.required]],
       plannedEnd: [formatDatetimeLocal(new Date(Date.now() + 4 * 60 * 60 * 1000)), [Validators.required]],
-      requiredInspectors: [1, [Validators.required, Validators.min(1), Validators.max(10)]],
-      requiredAnalysts: [1, [Validators.required, Validators.min(1), Validators.max(10)]],
-      requiredTechnicians: [1, [Validators.required, Validators.min(1), Validators.max(10)]],
-      maxDronesLimit: [1, [Validators.required, Validators.min(1), Validators.max(5)]],
+      inspectorCount: [1, Validators.pattern(/^\d+$/)],
+      analystCount: [1, Validators.pattern(/^\d+$/)],
+      technicianCount: [1, Validators.pattern(/^\d+$/)],
+      maxDronesLimit: [1, Validators.pattern(/^\d+$/)],
     },
-    { validators: [dateWindowValidator, notInPastValidator] },
+    { validators: this.editId ? [] : [dateWindowValidator, notInPastValidator] },
   );
 
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
 
-  protected readonly cleanInspectors = computed(() => Math.max(1, Number(this.formValue().requiredInspectors) || 1));
-  protected readonly cleanAnalysts = computed(() => Math.max(1, Number(this.formValue().requiredAnalysts) || 1));
-  protected readonly cleanTechnicians = computed(() => Math.max(1, Number(this.formValue().requiredTechnicians) || 1));
-  protected readonly cleanMaxDrones = computed(() => Math.max(1, Number(this.formValue().maxDronesLimit) || 1));
+  protected readonly cleanInspectors = computed(() => positiveQuota(this.formValue().inspectorCount));
+  protected readonly cleanAnalysts = computed(() => positiveQuota(this.formValue().analystCount));
+  protected readonly cleanTechnicians = computed(() => positiveQuota(this.formValue().technicianCount));
+  protected readonly cleanMaxDrones = computed(() => {
+    const limit = this.editId ? this.editAssessment()?.maxDronesLimit : this.formValue().maxDronesLimit;
+    return positiveQuota(limit);
+  });
 
   protected readonly totalRequiredPersonnel = computed(() => {
     return this.cleanInspectors() + this.cleanAnalysts() + this.cleanTechnicians();
   });
 
   protected readonly selectedRegion = computed(() => {
-    const id = this.formValue().regionId;
+    const id = this.editAssessment()?.regionId ?? this.formValue().regionId;
     return this.regions().find((r) => r.id === id) ?? null;
   });
 
@@ -139,6 +175,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
         error: () => this.error.set('Không thể tải danh sách khu vực.'),
       });
 
+    if (this.editId) {
+      this.form.controls.regionId.disable();
+      if (isValidGuid(this.editId)) this.prefillFromAssessment(this.editId);
+      else this.error.set('Mã hồ sơ đánh giá không hợp lệ.');
+      return;
+    }
     const sourceId = this.route.snapshot.queryParamMap.get('assessmentId');
     if (sourceId && isValidGuid(sourceId)) {
       this.prefillFromAssessment(sourceId);
@@ -148,6 +190,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       if (gisRegionId) {
         this.form.controls.regionId.setValue(gisRegionId);
         this.loadTowers(gisRegionId);
+        this.loadRegionDrones(gisRegionId);
       }
     }
   }
@@ -157,17 +200,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
-    if (this.map) {
-      try {
-        this.map.remove();
-      } catch {
-        // Bỏ qua nếu instance bản đồ đã bị hủy trước đó
-      }
-      this.map = null;
-      this.currentTileLayer = null;
-    }
+    this.cleanupMap();
   }
 
   protected onRegionSelect(event: Event): void {
@@ -175,7 +208,42 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.form.controls.regionId.setValue(regionId);
     this.form.controls.regionId.markAsTouched();
     this.selectedTowerIds.set([]);
+    this.selectedDroneIds.set([]);
     this.loadTowers(regionId);
+    this.loadRegionDrones(regionId);
+  }
+
+  protected isDroneSelected(id: string): boolean {
+    return this.selectedDroneIds().includes(id);
+  }
+
+  protected toggleDrone(drone: RegionDroneOption): void {
+    if (this.isDroneSelected(drone.id)) {
+      this.removeDrone(drone.id);
+      return;
+    }
+    if (!this.isRegionDroneReady(drone) || drone.regionId !== this.form.controls.regionId.value) return;
+    this.selectedDroneIds.update((ids) => [...ids, drone.id]);
+  }
+
+  protected removeDrone(id: string): void {
+    this.selectedDroneIds.update((ids) => ids.filter((selected) => selected !== id));
+  }
+
+  protected droneReadinessText(drone: RegionDroneOption): string {
+    if (this.isRegionDroneReady(drone)) return 'Đạt chuẩn kỹ thuật · Chờ kiểm tra lịch';
+    const expired = this.inspectionExpiresBeforeFlight(drone);
+    return uavInspectionLabel(expired ? 'NO_VALID_TECHNICAL_INSPECTION' : drone.reasonCode);
+  }
+
+  protected isRegionDroneReady(drone: RegionDroneOption): boolean {
+    return drone.readiness === 'Ready' && !this.inspectionExpiresBeforeFlight(drone);
+  }
+
+  private inspectionExpiresBeforeFlight(drone: RegionDroneOption): boolean {
+    const plannedStart = this.formValue().plannedStart;
+    return Boolean(plannedStart && drone.inspectionValidUntil &&
+      Date.parse(drone.inspectionValidUntil) <= Date.parse(plannedStart));
   }
 
   protected onTowerSearch(event: Event): void {
@@ -192,6 +260,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected toggleTower(id: string): void {
+    if (this.editId) return;
     this.selectedTowerIds.update((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     this.renderMap(false);
   }
@@ -249,6 +318,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected onDrop(targetIndex: number, event: DragEvent): void {
+    if (this.editId) return;
     event.preventDefault();
     const sourceIndex = this.draggedIndex();
     this.draggedIndex.set(null);
@@ -260,173 +330,139 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.renderMap(false);
   }
 
-  protected blockInvalidNumberKeys(event: KeyboardEvent): void {
-    if (['-', '+', 'e', 'E', '.'].includes(event.key)) {
+  protected normalizeQuota(name: QuotaField): void {
+    const control = this.form.controls[name];
+    if (control.disabled) return;
+    const value = positiveQuota(control.value);
+    if (control.value !== value) control.setValue(value);
+  }
+
+  protected incrementQuota(name: QuotaField): void {
+    const control = this.form.controls[name];
+    control.setValue(positiveQuota(control.value) + 1);
+    control.markAsDirty();
+  }
+
+  protected decrementQuota(name: QuotaField): void {
+    const control = this.form.controls[name];
+    control.setValue(Math.max(1, positiveQuota(control.value) - 1));
+    control.markAsDirty();
+  }
+
+  /** Chặn nhấn Enter trên input/select tự submit form lớn; vẫn cho Enter xuống dòng trong textarea. */
+  protected onFormEnter(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    const tagName = target?.tagName.toUpperCase();
+    if (tagName === 'INPUT' || tagName === 'SELECT') {
       event.preventDefault();
     }
   }
 
-  protected onQuotaInput(
-    name: 'requiredInspectors' | 'requiredAnalysts' | 'requiredTechnicians' | 'maxDronesLimit',
-    min = 1,
-    max = 10,
-  ): void {
-    const control = this.form.get(name);
-    if (!control) return;
-    const raw = control.value;
-    const num = parseInt(String(raw), 10);
-    if (Number.isNaN(num) || num < min) {
-      control.setValue(min);
-    } else if (num > max) {
-      control.setValue(max);
-    } else {
-      control.setValue(num);
-    }
-    control.markAsDirty();
-  }
-
-  protected incrementQuota(name: 'requiredInspectors' | 'requiredAnalysts' | 'requiredTechnicians' | 'maxDronesLimit', max = 10): void {
-    const control = this.form.get(name);
-    if (!control) return;
-    const current = Number(control.value) || 1;
-    if (current < max) {
-      control.setValue(current + 1);
-      control.markAsDirty();
-    }
-  }
-
-  protected decrementQuota(name: 'requiredInspectors' | 'requiredAnalysts' | 'requiredTechnicians' | 'maxDronesLimit', min = 1): void {
-    const control = this.form.get(name);
-    if (!control) return;
-    const current = Number(control.value) || 1;
-    if (current > min) {
-      control.setValue(current - 1);
-      control.markAsDirty();
-    }
-  }
-
   protected submit(): void {
+    if (this.busy() || (this.editId && !this.editAssessment())) return;
     this.error.set('');
+    for (const field of QUOTA_FIELDS) this.normalizeQuota(field);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.error.set('Thông tin biểu mẫu không hợp lệ. Vui lòng kiểm tra lại khung giờ và định mức nhân sự / UAV (tối thiểu 1).');
+      this.showSubmitError('Vui lòng kiểm tra lại khung giờ và định mức nhân sự, UAV.');
       return;
     }
     const towerIds = [...this.selectedTowerIds()];
-    if (!towerIds.length) {
-      this.error.set('Vui lòng chọn ít nhất một cột điện trong phạm vi đánh giá.');
+    if (!this.editId && !towerIds.length) {
+      this.showSubmitError('Vui lòng chọn ít nhất một cột điện trong phạm vi đánh giá.');
       return;
     }
     const raw = this.form.getRawValue();
+    const selectedDroneIds = [...this.selectedDroneIds()];
+    if (this.regionDrones().some((drone) => selectedDroneIds.includes(drone.id) && !this.isRegionDroneReady(drone))) {
+      this.showSubmitError('Có UAV đã chọn chưa đủ điều kiện. Vui lòng kiểm tra lại danh sách UAV.');
+      return;
+    }
+    const savedDroneIds = this.editAssessment()?.selectedDroneIds ?? [];
+    const droneSelectionChanged = selectedDroneIds.length !== savedDroneIds.length ||
+      selectedDroneIds.some((id) => !savedDroneIds.includes(id));
+    if (this.editId && droneSelectionChanged && !selectedDroneIds.length) {
+      this.showSubmitError('Hãy chọn ít nhất một UAV để thay danh sách đã lưu.');
+      return;
+    }
     // `datetime-local` values are local time; the API sends them as ISO-8601 UTC (`toISOString()`, with `Z`).
     const scope = {
       regionId: raw.regionId,
       plannedStart: raw.plannedStart,
       plannedEnd: raw.plannedEnd,
       towerIds,
-      requiredInspectors: raw.requiredInspectors,
-      requiredAnalysts: raw.requiredAnalysts,
-      requiredTechnicians: raw.requiredTechnicians,
+      inspectorCount: raw.inspectorCount,
+      analystCount: raw.analystCount,
+      technicianCount: raw.technicianCount,
+      droneIds: selectedDroneIds,
       maxDronesLimit: raw.maxDronesLimit,
     };
     this.busy.set(true);
-    this.api
-      .create({ ...scope, idempotencyKey: this.idempotency.keyFor(scope) })
+    const toastAction = this.editId ? 'assessment-reeval' : 'assessment-create';
+    this.toast.suppressTag(toastActionKey(toastAction, this.editId), 30_000);
+    const request = this.editId
+      ? this.api.reEvaluate(this.editId, {
+          inspectorCount: raw.inspectorCount,
+          analystCount: raw.analystCount,
+          technicianCount: raw.technicianCount,
+          ...(droneSelectionChanged ? { droneIds: selectedDroneIds } : {}),
+        })
+      : this.api.create({ ...scope, idempotencyKey: this.idempotency.keyFor(scope) });
+    request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.busy.set(false)),
       )
       .subscribe({
         next: (created) => {
+          this.toast.suppressTag(toastActionKey(toastAction, created.id));
+          this.toast.action(toastAction, created.id);
           this.targetSelection.clear();
           void this.router.navigate(['/pre-mission', created.id]);
         },
         error: (err: unknown) =>
-          this.error.set(
-            describeHttpError(err, 'Không thể tạo đánh giá tiền nhiệm vụ. Vui lòng kiểm tra lại phạm vi và thời gian.'),
+          this.showSubmitError(
+            describeHttpError(err, 'Không thể lưu đánh giá tiền nhiệm vụ.'),
           ),
       });
   }
 
-  protected setMapType(type: 'google-streets' | 'google-hybrid' | 'carto'): void {
-    this.currentMapType.set(type);
-    if (!this.map) return;
-    if (this.currentTileLayer) {
-      this.map.removeLayer(this.currentTileLayer);
-      this.currentTileLayer = null;
-    }
+  private showSubmitError(message: string): void {
+    this.error.set(message);
+    this.toast.error(message);
+  }
 
-    let tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    let subdomains = ['a', 'b', 'c'];
-    let maxZoom = 19;
-    let attribution = '© OpenStreetMap contributors | UAV-PMS GIS';
-
-    if (type === 'google-streets') {
-      tileUrl = 'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
-      subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
-      maxZoom = 20;
-      attribution = '© Google Maps | UAV-PMS GIS';
-    } else if (type === 'google-hybrid') {
-      tileUrl = 'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}';
-      subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
-      maxZoom = 20;
-      attribution = '© Google Maps | UAV-PMS GIS';
-    }
-
-    const tileLayer = L.tileLayer(tileUrl, { maxZoom, subdomains, attribution, keepBuffer: 6 });
-    let hasFallenBack = false;
-    tileLayer.on('tileerror', () => {
-      if (!hasFallenBack && type !== 'carto') {
-        hasFallenBack = true;
-        if (this.map && this.currentTileLayer) {
-          this.map.removeLayer(this.currentTileLayer);
-        }
-        this.currentTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          subdomains: ['a', 'b', 'c'],
-          attribution: '© OpenStreetMap contributors | UAV-PMS GIS',
-          keepBuffer: 6,
-        }).addTo(this.map!);
-      }
-    });
-    this.currentTileLayer = tileLayer;
-    this.currentTileLayer.addTo(this.map);
+  protected setMapType(mode: LocalMapMode): void {
+    this.currentMapType.set(mode);
+    this.applyMapMode(mode);
   }
 
   protected refreshMap(): void {
-    if (this.map) {
-      setTimeout(() => {
-        this.map?.invalidateSize();
-        this.fitMapToBounds();
-      }, 50);
-    } else {
+    if (!this.map) {
       this.initMap();
+      return;
     }
+    this.scheduleMapTask(() => {
+      this.map?.resize();
+      this.fitMapToBounds();
+    }, 50);
   }
 
   private fitMapToBounds(): void {
     if (!this.map) return;
-    const selectedIds = this.selectedTowerIds();
-    const allTowers = this.towers();
-    if (!allTowers.length) {
-      this.map.setView([10.7769, 106.7009], 12);
+    const validTowers = this.getValidTowers();
+    if (!validTowers.length) {
+      fitLocalGisBounds(this.map, [], 36, 16);
       return;
     }
 
-    const byId = new Map(allTowers.map((t) => [t.id, t]));
+    const selectedIds = this.selectedTowerIds();
+    const byId = new Map(validTowers.map((t) => [t.id, t]));
     const targetTowers = selectedIds.length
       ? selectedIds.map((id) => byId.get(id)).filter((t): t is AssessmentTowerOption => !!t)
-      : allTowers;
-
-    const points: [number, number][] = targetTowers
-      .filter((t) => Number.isFinite(t.latitude) && Number.isFinite(t.longitude) && Math.abs(t.latitude) > 0.1)
-      .map((t) => [t.latitude, t.longitude] as [number, number]);
-
-    if (points.length) {
-      this.map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 16 });
-    } else {
-      this.map.setView([10.7769, 106.7009], 12);
-    }
+      : validTowers;
+    const coords: [number, number][] = targetTowers.map((t) => [t.longitude, t.latitude]);
+    fitLocalGisBounds(this.map, coords, 36, 16);
   }
 
   private loadTowers(regionId: string, preselect: readonly string[] = []): void {
@@ -447,15 +483,38 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           this.towers.set(list);
           const available = new Set(list.map((t) => t.id));
           // Cột đã chọn trên bản đồ GIS (nếu có) được chọn sẵn.
-          const fromGis = this.targetSelection.selected().map((t) => t.towerId);
+          const fromGis = this.editId ? [] : this.targetSelection.selected().map((t) => t.towerId);
           const wanted = [...preselect, ...fromGis].filter((id, i, all) => available.has(id) && all.indexOf(id) === i);
           if (wanted.length) this.selectedTowerIds.set(wanted);
-          setTimeout(() => {
-            this.map?.invalidateSize();
+          this.scheduleMapTask(() => {
+            this.map?.resize();
             this.renderMap(true);
           }, 100);
         },
         error: () => this.error.set('Không thể tải danh sách cột điện của khu vực.'),
+      });
+  }
+
+  private loadRegionDrones(regionId: string): void {
+    this.regionDronesRequest?.unsubscribe();
+    this.regionDronesError.set('');
+    this.regionDrones.set([]);
+    if (!regionId || typeof this.api.getRegionDrones !== 'function') return;
+    this.loadingDrones.set(true);
+    this.regionDronesRequest = this.api
+      .getRegionDrones(regionId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingDrones.set(false)),
+      )
+      .subscribe({
+        next: (list) => {
+          const matchingRegion = list.filter((drone) => drone.regionId === regionId);
+          this.regionDrones.set(matchingRegion);
+        },
+        error: (err: unknown) => {
+          this.regionDronesError.set(describeHttpError(err, 'Không thể tải danh sách UAV của khu vực.'));
+        },
       });
   }
 
@@ -466,32 +525,40 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (a) => {
-          this.form.controls.regionId.setValue(a.regionId);
-          if (a.findings) {
-            try {
-              const findingsObj = typeof a.findings === 'string' ? JSON.parse(a.findings) : a.findings;
-              if (typeof findingsObj?.requiredInspectors === 'number') {
-                this.form.controls.requiredInspectors.setValue(findingsObj.requiredInspectors);
-              }
-              if (typeof findingsObj?.requiredAnalysts === 'number') {
-                this.form.controls.requiredAnalysts.setValue(findingsObj.requiredAnalysts);
-              }
-              if (typeof findingsObj?.requiredTechnicians === 'number') {
-                this.form.controls.requiredTechnicians.setValue(findingsObj.requiredTechnicians);
-              }
-              if (typeof findingsObj?.maxDronesLimit === 'number') {
-                this.form.controls.maxDronesLimit.setValue(findingsObj.maxDronesLimit);
-              }
-            } catch {
-              // Giữ định mức mặc định nếu findings nguồn không phải JSON hợp lệ
+          if (this.editId) {
+            const status = a.status.toUpperCase();
+            if (a.completedMissionId || ['CANCELLED', 'COMPLETED', 'EXPIRED', 'EVALUATING'].includes(status)) {
+              this.error.set('Hồ sơ ở trạng thái hiện tại không thể chỉnh sửa.');
+              return;
             }
+            this.editAssessment.set(a);
+            this.form.patchValue({
+              plannedStart: formatDatetimeLocal(new Date(a.plannedStart)),
+              plannedEnd: formatDatetimeLocal(new Date(a.plannedEnd)),
+              maxDronesLimit: a.maxDronesLimit ?? 1,
+            });
+            this.form.controls.plannedStart.disable();
+            this.form.controls.plannedEnd.disable();
+            this.form.controls.maxDronesLimit.disable();
+            this.selectedDroneIds.set(a.selectedDroneIds ?? []);
+          }
+          this.form.controls.regionId.setValue(a.regionId);
+          if (typeof a.inspectorCount === 'number' && a.inspectorCount >= 1) {
+            this.form.controls.inspectorCount.setValue(a.inspectorCount);
+          }
+          if (typeof a.analystCount === 'number' && a.analystCount >= 1) {
+            this.form.controls.analystCount.setValue(a.analystCount);
+          }
+          if (typeof a.technicianCount === 'number' && a.technicianCount >= 1) {
+            this.form.controls.technicianCount.setValue(a.technicianCount);
           }
           this.loadTowers(
             a.regionId,
             a.towers.map((t) => t.towerId),
           );
+          this.loadRegionDrones(a.regionId);
         },
-        error: () => this.error.set('Không thể tải hồ sơ đánh giá nguồn để sao chép phạm vi.'),
+        error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải hồ sơ đánh giá.')),
       });
   }
 
@@ -501,150 +568,153 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       (document.getElementById('createScopeMapContainer') as HTMLDivElement | null);
     if (!container) return;
 
-    if (this.map) {
-      try {
-        this.map.remove();
-      } catch {
-        // Bỏ qua nếu instance bản đồ đã bị hủy trước đó
-      }
-      this.map = null;
-    }
+    this.cleanupMap();
 
-    const el = container as unknown as { _leaflet_id?: number | null };
-    if (el._leaflet_id) {
-      el._leaflet_id = null;
-    }
+    const validTowers = this.getValidTowers();
+    const initialMode = resolveLocalMapMode(
+      validTowers.map((t) => ({ latitude: t.latitude, longitude: t.longitude })),
+      this.currentMapType(),
+    );
+    this.currentMapType.set(initialMode);
+    this.appliedMapMode = initialMode;
 
-    this.map = L.map(container, {
-      center: [10.7769, 106.7009],
-      zoom: 12,
-      zoomControl: true,
+    const map = createLocalGisMap(container, {
+      mode: initialMode,
+      center: DEFAULT_LOCAL_MAP_CENTER,
+      zoom: DEFAULT_LOCAL_MAP_ZOOM,
+      onFallbackToSchematic: () => this.handleSchematicFallback(),
     });
-    this.polylineLayer = L.layerGroup().addTo(this.map);
-    this.markersLayer = L.layerGroup().addTo(this.map);
-    this.setMapType(this.currentMapType());
+    if (!map) return;
 
+    this.map = map;
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        this.map?.invalidateSize();
-      });
+      this.resizeObserver = new ResizeObserver(() => this.map?.resize());
       this.resizeObserver.observe(container);
     }
 
-    setTimeout(() => {
-      this.map?.invalidateSize();
+    this.scheduleMapTask(() => {
+      this.map?.resize();
       this.renderMap(true);
     }, 100);
-
-    setTimeout(() => {
-      this.map?.invalidateSize();
-    }, 300);
+    this.scheduleMapTask(() => this.map?.resize(), 300);
   }
 
   private renderMap(fit = false): void {
-    if (!this.map) {
-      this.initMap();
-      return;
+    const validTowers = this.getValidTowers();
+    const resolvedMode = resolveLocalMapMode(
+      validTowers.map((t) => ({ latitude: t.latitude, longitude: t.longitude })),
+      this.currentMapType(),
+    );
+    if (resolvedMode !== this.currentMapType()) {
+      this.currentMapType.set(resolvedMode);
     }
-    this.markersLayer.clearLayers();
-    this.polylineLayer.clearLayers();
 
     const selectedIds = this.selectedTowerIds();
-    const selectedSet = new Set(selectedIds);
-    const allTowers = this.towers();
-
-    // Determine region anchor coordinates for towers with missing coordinates
-    let baseLat = 10.7769;
-    let baseLng = 106.7009;
-    const regionName = (this.selectedRegion()?.name || '').toLowerCase();
-    if (regionName.includes('bắc') || regionName.includes('hà nội')) {
-      baseLat = 21.0285;
-      baseLng = 105.8542;
-    } else if (regionName.includes('nam') || regionName.includes('hồ chí minh')) {
-      baseLat = 10.8231;
-      baseLng = 106.6297;
-    } else if (regionName.includes('trung') || regionName.includes('đà nẵng')) {
-      baseLat = 16.0544;
-      baseLng = 108.2022;
-    }
-
-    const firstValid = allTowers.find(
-      (t) => Number.isFinite(t.latitude) && Number.isFinite(t.longitude) && Math.abs(t.latitude) > 0.1,
+    const towerCoords = new Map<string, [number, number]>(
+      validTowers.map((t) => [t.id, [t.longitude, t.latitude]]),
     );
-    if (firstValid) {
-      baseLat = firstValid.latitude;
-      baseLng = firstValid.longitude;
-    }
-
-    // Build coordinates map
-    const towerCoords = new Map<string, [number, number]>();
-    allTowers.forEach((t, idx) => {
-      const hasCoords = Number.isFinite(t.latitude) && Number.isFinite(t.longitude) && Math.abs(t.latitude) > 0.1;
-      const lat = hasCoords ? t.latitude : baseLat + idx * 0.0035;
-      const lng = hasCoords ? t.longitude : baseLng + idx * 0.0055;
-      towerCoords.set(t.id, [lat, lng]);
-    });
-
-    // Draw route polyline in sequence
     const orderedCoords: [number, number][] = [];
     for (const id of selectedIds) {
       const coords = towerCoords.get(id);
       if (coords) orderedCoords.push(coords);
     }
+    this.routeCoords = orderedCoords;
 
-    if (orderedCoords.length > 1) {
-      const line = L.polyline(orderedCoords, {
-        color: '#0052cc',
-        weight: 3.5,
-        opacity: 0.85,
-        dashArray: '6, 6',
-      });
-      this.polylineLayer.addLayer(line);
-    }
+    if (!this.map) return;
 
-    // Draw markers
-    for (const t of allTowers) {
-      const coords = towerCoords.get(t.id);
+    this.applyMapMode(resolvedMode);
+    this.clearMarkers();
+    setLocalGisRouteLine(this.map, orderedCoords, { color: '#0052cc', width: 3.5 });
+
+    const selectedSet = new Set(selectedIds);
+    for (const tower of validTowers) {
+      const coords = towerCoords.get(tower.id);
       if (!coords) continue;
-      const isSelected = selectedSet.has(t.id);
-
-      if (isSelected) {
-        const seq = selectedIds.indexOf(t.id) + 1;
-        const marker = L.marker(coords, {
-          icon: L.divIcon({
-            className: 'tower-pin-wrapper',
-            html: `<div class="evn-tower-pin"><span class="pin-number">${seq}</span></div>`,
-            iconSize: [26, 26],
-            iconAnchor: [13, 13],
-          }),
-        });
-        marker.bindTooltip(`Thứ tự #${seq}: ${t.towerCode}${t.poleType ? ' · ' + t.poleType : ''}`, {
-          direction: 'top',
-          className: 'evn-map-tooltip',
-          offset: [0, -12],
-        });
-        marker.on('click', () => this.toggleTower(t.id));
-        this.markersLayer.addLayer(marker);
-      } else {
-        const marker = L.circleMarker(coords, {
-          radius: 6,
-          fillColor: '#94a3b8',
-          color: '#475569',
-          weight: 1.5,
-          fillOpacity: 0.85,
-        });
-        marker.bindTooltip(`${t.towerCode}${t.poleType ? ' · ' + t.poleType : ''}`, {
-          direction: 'top',
-          className: 'evn-map-tooltip',
-          offset: [0, -6],
-        });
-        marker.on('click', () => this.toggleTower(t.id));
-        this.markersLayer.addLayer(marker);
-      }
+      const seq = selectedSet.has(tower.id) ? selectedIds.indexOf(tower.id) + 1 : null;
+      const element = this.createTowerMarkerElement(tower, seq);
+      const marker = new Marker({ element }).setLngLat(coords).addTo(this.map);
+      this.markers.push(marker);
     }
 
     if (fit) {
       this.fitMapToBounds();
     }
+  }
+
+  /** Lọc bỏ an toàn bản ghi tọa độ hỏng (NaN, null, ngoài biên WGS84) để không làm mất các cột hợp lệ. */
+  private getValidTowers(): AssessmentTowerOption[] {
+    return filterValidCoordinates(this.towers(), (t) => ({
+      latitude: t.latitude,
+      longitude: t.longitude,
+    }));
+  }
+
+  private applyMapMode(mode: LocalMapMode): void {
+    if (!this.map || this.appliedMapMode === mode) return;
+    this.appliedMapMode = mode;
+    this.map.setStyle(buildLocalGisStyle(mode));
+    // setStyle xóa các layer GeoJSON cũ nên cần gắn lại tuyến bay sau khi style mới nạp xong.
+    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc', width: 3.5 });
+  }
+
+  private handleSchematicFallback(): void {
+    this.appliedMapMode = 'schematic';
+    this.currentMapType.set('schematic');
+    if (this.map && this.routeCoords.length > 1) {
+      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc', width: 3.5 });
+    }
+  }
+
+  private createTowerMarkerElement(tower: AssessmentTowerOption, seq: number | null): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const meta = tower.poleType ? ` · ${tower.poleType}` : '';
+    const label = seq !== null ? `Thứ tự #${seq}: ${tower.towerCode}${meta}` : `${tower.towerCode}${meta}`;
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.addEventListener('click', () => this.toggleTower(tower.id));
+
+    if (seq !== null) {
+      btn.className = 'tower-pin-wrapper';
+      const pin = document.createElement('span');
+      pin.className = 'evn-tower-pin';
+      const numberSpan = document.createElement('span');
+      numberSpan.className = 'pin-number';
+      numberSpan.textContent = String(seq);
+      pin.appendChild(numberSpan);
+      btn.appendChild(pin);
+      return btn;
+    }
+
+    btn.className = 'evn-tower-dot';
+    return btn;
+  }
+
+  private clearMarkers(): void {
+    for (const marker of this.markers) marker.remove();
+    this.markers = [];
+  }
+
+  private scheduleMapTask(task: () => void, delayMs: number): void {
+    const timer = setTimeout(() => {
+      this.mapTimers = this.mapTimers.filter((id) => id !== timer);
+      task();
+    }, delayMs);
+    this.mapTimers.push(timer);
+  }
+
+  private cleanupMap(): void {
+    for (const timer of this.mapTimers) clearTimeout(timer);
+    this.mapTimers = [];
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.clearMarkers();
+    if (!this.map) return;
+    try {
+      this.map.remove();
+    } catch {
+      // Bỏ qua nếu instance bản đồ đã bị hủy trước đó
+    }
+    this.map = null;
   }
 }

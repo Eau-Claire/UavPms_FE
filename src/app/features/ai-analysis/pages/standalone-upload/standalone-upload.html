@@ -18,9 +18,6 @@
           <strong>Kiểm tra dữ liệu AI</strong>
         </nav>
         <h1 class="page-title">Kiểm tra dữ liệu hình ảnh &amp; video độc lập</h1>
-        <p class="page-subtitle">
-          Tải lên tệp hình ảnh hoặc video khảo sát hiện trường để AI kiểm tra nhanh khuyết tật thiết bị lưới điện. Kết quả ở trang này chỉ để tham khảo và không được lưu vào hệ thống.
-        </p>
       </div>
 
       <div class="head-actions">
@@ -109,6 +106,12 @@
           <button type="button" class="app-btn-secondary" (click)="clearFiles()">Hủy &amp; chọn lại</button>
         </div>
 
+        @if (uploadError()) {
+          <div class="studio-alert danger" role="alert">
+            <span>{{ uploadError() }}</span>
+          </div>
+        }
+
         @if (currentMedia(); as media) {
           <div class="media-preview-hero">
             <div class="hero-thumb-side">
@@ -161,26 +164,12 @@
                   </div>
                 }
                 <div class="spec-card">
-                  <dt>Chế độ kiểm tra</dt>
-                  <dd>{{ form.get('analysisType')?.value }}</dd>
-                </div>
-                <div class="spec-card">
                   <dt>Trạng thái tệp</dt>
                   <dd class="text-emerald-600">Hợp lệ</dd>
                 </div>
               </dl>
 
               <form [formGroup]="form" class="hero-form-row">
-                <div class="form-field-group">
-                  <label for="analysisTypeSelect">Loại kiểm tra kỹ thuật</label>
-                  <select id="analysisTypeSelect" formControlName="analysisType" class="studio-select">
-                    <option value="DefectDetection">Phát hiện khuyết tật thiết bị</option>
-                    <option value="VegetationIntrusion">Kiểm tra vi phạm hành lang tuyến</option>
-                    <option value="ThermalAnomaly">Kiểm tra bất thường nhiệt</option>
-                    <option value="General">Kiểm tra tổng hợp</option>
-                  </select>
-                </div>
-
                 <div class="form-field-group">
                   <label for="notesInput">Ghi chú hiện trường</label>
                   <input
@@ -238,34 +227,52 @@
           </div>
 
           <div class="pipeline-steps-flow">
-            <div class="pipe-step" [class.done]="processingStep() > 1" [class.active]="processingStep() === 1">
-              <span class="pipe-step-num tabular-nums">1</span>
+            <div class="pipe-step" [class.done]="processingStep() > 1" [class.active]="processingStep() === 1" [class.pending]="processingStep() < 1">
+              @if (processingStep() > 1) {
+                <span class="pipe-step-icon done" aria-hidden="true">✓</span>
+              } @else if (processingStep() === 1) {
+                <span class="pipe-step-icon spinner" aria-hidden="true"></span>
+              }
               <div>
                 <strong>Tải tệp lên máy chủ</strong>
                 <small>Truyền tải dữ liệu</small>
               </div>
             </div>
-            <div class="pipe-step" [class.done]="processingStep() > 2" [class.active]="processingStep() === 2">
-              <span class="pipe-step-num tabular-nums">2</span>
+            <div class="pipe-step" [class.done]="processingStep() > 2" [class.active]="processingStep() === 2" [class.pending]="processingStep() < 2">
+              @if (processingStep() > 2) {
+                <span class="pipe-step-icon done" aria-hidden="true">✓</span>
+              } @else if (processingStep() === 2) {
+                <span class="pipe-step-icon spinner" aria-hidden="true"></span>
+              }
               <div>
                 <strong>Đọc khung hình</strong>
                 <small>Kiểm tra độ phân giải</small>
               </div>
             </div>
-            <div class="pipe-step" [class.done]="processingStep() > 3" [class.active]="processingStep() === 3">
-              <span class="pipe-step-num tabular-nums">3</span>
+            <div class="pipe-step" [class.done]="processingStep() > 3" [class.active]="processingStep() === 3" [class.pending]="processingStep() < 3">
+              @if (processingStep() > 3) {
+                <span class="pipe-step-icon done" aria-hidden="true">✓</span>
+              } @else if (processingStep() === 3) {
+                <span class="pipe-step-icon spinner" aria-hidden="true"></span>
+              }
               <div>
                 <strong>Xử lý phát hiện</strong>
                 <small>Nhận diện mô hình AI</small>
               </div>
             </div>
-            <div class="pipe-step" [class.done]="processingStep() >= 4" [class.active]="processingStep() === 4">
-              <span class="pipe-step-num tabular-nums">4</span>
+            <div class="pipe-step" [class.done]="processingStep() >= 4" [class.pending]="processingStep() < 4">
+              @if (processingStep() >= 4) {
+                <span class="pipe-step-icon done" aria-hidden="true">✓</span>
+              }
               <div>
                 <strong>Tổng hợp kết quả</strong>
                 <small>Đồng bộ cảnh báo</small>
               </div>
             </div>
+          </div>
+
+          <div class="hero-action-bar">
+            <button type="button" class="app-btn-secondary" (click)="clearFiles()">Hủy bỏ</button>
           </div>
         </div>
       </section>
@@ -275,28 +282,18 @@
         <header class="workbench-toolbar">
           <div class="toolbar-left">
             <span class="session-badge tabular-nums">Mã phiên: {{ uploadSuccessResult()?.id }}</span>
-            <div class="summary-pill total tabular-nums">Tổng phát hiện: <strong>{{ allDetections().length }}</strong></div>
-            <div class="summary-pill high-conf tabular-nums">Hiển thị theo bộ lọc: <strong>{{ filteredDetections().length }}</strong></div>
+            <span class="summary-sep" aria-hidden="true">·</span>
+            <span class="summary-stat total tabular-nums">Tổng phát hiện: <strong>{{ allDetections().length }}</strong></span>
+            @if (selectedCategoryFilter() !== 'ALL') {
+              <span class="summary-sep" aria-hidden="true">·</span>
+              <span class="summary-stat high-conf tabular-nums">Hiển thị theo loại: <strong>{{ filteredDetections().length }}</strong></span>
+            }
             @if (allDetections().length === 0) {
-              <span class="clean-status-pill text-emerald-600">Không phát hiện lỗi</span>
+              <span class="clean-status-pill text-emerald-600">Không phát hiện khuyết tật</span>
             }
           </div>
 
           <div class="toolbar-controls">
-            <div class="filter-control-item">
-              <label for="confSlider">Ngưỡng độ tin cậy: <strong class="tabular-nums">{{ confidenceThreshold() }}%</strong></label>
-              <input
-                id="confSlider"
-                type="range"
-                min="30"
-                max="95"
-                step="5"
-                [value]="confidenceThreshold()"
-                (input)="setConfidenceFilter($event)"
-                class="confidence-slider"
-              />
-            </div>
-
             <div class="category-filter-select">
               <select [value]="selectedCategoryFilter()" (change)="onCategoryFilterChange($event)" class="studio-mini-select">
                 <option value="ALL">Tất cả loại khuyết tật</option>
@@ -362,7 +359,7 @@
                         [style.width.%]="box.width"
                         [style.height.%]="box.height"
                       >
-                        <span class="box-tag">{{ det.title }} ({{ det.confidence }}%)</span>
+                        <span class="box-tag">{{ det.title || 'Thiếu dữ liệu' }}{{ det.confidence !== null ? ' (' + det.confidence + '%)' : '' }}</span>
                       </div>
                     }
                   }
@@ -421,7 +418,7 @@
                         @if (videoHoveredMarker()?.id === marker.id) {
                           <div class="marker-popover" role="tooltip">
                             <strong>{{ marker.title }}</strong>
-                            <span class="tabular-nums">Độ tin cậy: {{ marker.confidence }}% · {{ marker.timestampLabel }}</span>
+                            <span class="tabular-nums">Độ tin cậy: {{ marker.confidence !== null ? marker.confidence + '%' : '—' }} · {{ marker.timestampLabel || '—' }}</span>
                           </div>
                         }
                       </div>
@@ -457,20 +454,20 @@
                               [style.height.%]="box.height"
                             ></div>
                           }
-                          <span class="frame-conf-badge tabular-nums">{{ det.confidence }}%</span>
-                          <span class="frame-timestamp-badge tabular-nums">{{ det.timestampLabel }}</span>
+                          <span class="frame-conf-badge tabular-nums">{{ det.confidence !== null ? det.confidence + '%' : '—' }}</span>
+                          <span class="frame-timestamp-badge tabular-nums">{{ det.timestampLabel || '—' }}</span>
                         </div>
 
                         <div class="frame-info">
-                          <h4 class="frame-title" [title]="det.title">{{ det.title }}</h4>
+                          <h4 class="frame-title" [title]="det.title || 'Thiếu dữ liệu'">{{ det.title || 'Thiếu dữ liệu' }}</h4>
                           <div class="frame-footer">
-                            <span class="frame-tower">{{ det.tower }}</span>
+                            <span class="frame-tower">{{ det.tower || '—' }}</span>
                             <span
                               class="frame-status-tag"
                               [class.approved]="det.status === 'Approved' || det.status === 'Confirmed'"
                               [class.rejected]="det.status === 'Rejected'"
                             >
-                              {{ det.status === 'Approved' || det.status === 'Confirmed' ? 'Đã xác nhận' : det.status === 'Rejected' ? 'Đã từ chối' : 'Chờ thẩm định' }}
+                              {{ det.status === 'Approved' || det.status === 'Confirmed' ? 'Đã xác nhận' : det.status === 'Rejected' ? 'Đã từ chối' : det.status ? 'Chờ thẩm định' : 'Thiếu dữ liệu' }}
                             </span>
                           </div>
                         </div>
@@ -490,8 +487,7 @@
                       @if (allDetections().length === 0) {
                         <div class="clean-image-badge-overlay" role="status">
                           <div class="badge-text-group">
-                            <strong>Không phát hiện khuyết tật thiết bị</strong>
-                            <span>Ảnh an toàn hoặc đối tượng không thuộc danh mục huấn luyện AI</span>
+                            <strong>Không phát hiện khuyết tật</strong>
                           </div>
                         </div>
                       }
@@ -515,7 +511,7 @@
                               [attr.aria-label]="det.title"
                             >
                               <span class="bbox-label-tag">
-                                {{ det.title }} ({{ det.confidence }}%)
+                                {{ det.title || 'Thiếu dữ liệu' }}{{ det.confidence !== null ? ' (' + det.confidence + '%)' : '' }}
                               </span>
                             </div>
                           }
@@ -543,8 +539,8 @@
                       >
                         <img [src]="det.cropImageUrl || det.imageUrl" [alt]="det.title" class="strip-thumb" loading="lazy" decoding="async" />
                         <div class="strip-info">
-                          <strong>{{ det.title }}</strong>
-                          <span class="tabular-nums">Độ tin cậy: <b>{{ det.confidence }}%</b></span>
+                          <strong>{{ det.title || 'Thiếu dữ liệu' }}</strong>
+                          <span class="tabular-nums">Độ tin cậy: <b>{{ det.confidence !== null ? det.confidence + '%' : '—' }}</b></span>
                         </div>
                       </div>
                     }
@@ -584,43 +580,45 @@
                 <div class="inspector-meta-section">
                   <div class="meta-row highlight">
                     <span class="meta-label">Loại khuyết tật</span>
-                    <span class="meta-val defect-name">{{ selected.title }}</span>
+                    <span class="meta-val defect-name">{{ selected.title || 'Thiếu dữ liệu' }}</span>
                   </div>
 
                   <div class="meta-row">
                     <span class="meta-label">Mã danh mục</span>
-                    <span class="meta-val tabular-nums">{{ selected.categoryCode }}</span>
+                    <span class="meta-val tabular-nums">{{ selected.categoryCode || '—' }}</span>
                   </div>
 
                   <div class="meta-row">
                     <span class="meta-label">Độ tin cậy</span>
                     <div class="confidence-val-group">
                       <div class="conf-meter-bar">
-                        <div class="conf-meter-fill" [style.width.%]="selected.confidence"></div>
+                        <div class="conf-meter-fill" [style.width.%]="selected.confidence ?? 0"></div>
                       </div>
-                      <strong class="tabular-nums">{{ selected.confidence }}%</strong>
+                      <strong class="tabular-nums">{{ selected.confidence !== null ? selected.confidence + '%' : '—' }}</strong>
                     </div>
                   </div>
 
                   <div class="meta-row">
                     <span class="meta-label">Vị trí cột điện</span>
-                    <span class="meta-val">{{ selected.tower }}</span>
+                    <span class="meta-val">{{ selected.tower || '—' }}</span>
                   </div>
 
                   <div class="meta-row">
                     <span class="meta-label">Tọa độ GPS</span>
-                    <span class="meta-val tabular-nums">{{ selected.gps }}</span>
+                    <span class="meta-val tabular-nums">{{ selected.gps || '—' }}</span>
                   </div>
 
                   <div class="meta-row">
                     <span class="meta-label">Thời điểm ghi nhận</span>
-                    <span class="meta-val tabular-nums">{{ selected.timestampLabel }} ({{ selected.detectedAt | date:'HH:mm:ss dd/MM' }})</span>
+                    <span class="meta-val tabular-nums">
+                      {{ selected.timestampLabel || '—' }}@if (selected.detectedAt) { ({{ selected.detectedAt | date:'HH:mm:ss dd/MM' }})}
+                    </span>
                   </div>
 
                   <div class="meta-row">
                     <span class="meta-label">Mức độ ưu tiên</span>
                     <span class="meta-val" [class.emergency-text]="selected.isEmergency">
-                      {{ selected.isEmergency ? 'Khẩn cấp (cần xử lý ngay)' : 'Bình thường (theo dõi định kỳ)' }}
+                      {{ selected.isEmergency ? 'Khẩn cấp' : 'Bình thường' }}
                     </span>
                   </div>
 
@@ -655,10 +653,6 @@
                     class="inspector-notes-textarea"
                   ></textarea>
 
-                  <small id="localReviewHint" class="local-review-hint">
-                    Thẩm định sơ bộ kết quả phát hiện AI phục vụ công tác lập hồ sơ kiểm tra.
-                  </small>
-
                   @if (reviewFeedback()) {
                     <div class="review-feedback-msg" role="status">{{ reviewFeedback() }}</div>
                   }
@@ -667,7 +661,6 @@
                     <button
                       type="button"
                       class="app-btn-danger"
-                      aria-describedby="localReviewHint"
                       (click)="reviewDetection('Rejected')"
                     >
                       Từ chối
@@ -676,7 +669,6 @@
                     <button
                       type="button"
                       class="app-btn-primary"
-                      aria-describedby="localReviewHint"
                       (click)="reviewDetection('Approved')"
                     >
                       Xác nhận khuyết tật
@@ -687,49 +679,19 @@
             } @else {
               @if (allDetections().length === 0) {
                 <div class="inspector-empty-state zero-detections-card">
-                  <h4 class="clean-title">Không phát hiện khuyết tật thiết bị</h4>
-                  <p class="clean-desc">
-                    Mô hình AI đã hoàn tất quét toàn bộ hình ảnh nhưng <strong>không phát hiện khuyết tật phần cứng nào</strong> đạt ngưỡng tin cậy ({{ confidenceThreshold() }}%).
-                  </p>
-
-                  <div class="clean-reasons-box">
-                    <div class="reasons-header">
-                      <strong>Thông tin quét kỹ thuật</strong>
-                    </div>
-                    <ul class="reasons-list">
-                      <li>
-                        <strong>Kết quả phân tích:</strong> Mô hình AI đã hoàn tất quét toàn bộ khung hình nhưng không phát hiện khuyết tật linh kiện nào vượt ngưỡng tin cậy ({{ confidenceThreshold() }}%).
-                      </li>
-                      <li>
-                        <strong>Danh mục nhận diện của mô hình:</strong> Hệ thống được huấn luyện chuyên biệt cho các khuyết tật linh kiện lưới điện: <em>Bát sứ nứt/vỡ</em>, <em>Tổ chim trên xà cột</em>, <em>Mất bu-lông</em>, <em>Cây vi phạm hành lang</em>.
-                      </li>
-                      <li>
-                        <strong>Bộ lọc độ tin cậy:</strong> Nếu hình ảnh không chứa thiết bị lưới điện, hoặc chi tiết bị mờ, góc chụp quá xa, mô hình giữ kết quả an toàn (0 khuyết tật) để tránh báo động sai.
-                      </li>
-                    </ul>
-                  </div>
+                  <h4 class="clean-title">Không phát hiện khuyết tật</h4>
 
                   <div class="empty-actions">
                     <button type="button" class="app-btn-secondary" (click)="quickFileInput.click()">
-                      Tải ảnh khác từ máy tính
+                      Tải ảnh khác
                     </button>
                   </div>
-                </div>
-              } @else if (filteredDetections().length === 0) {
-                <div class="inspector-empty-state hidden-by-filter-card">
-                  <h4 class="clean-title">Khuyết tật bị ẩn bởi bộ lọc</h4>
-                  <p class="clean-desc">
-                    Hệ thống đã phát hiện <strong>{{ allDetections().length }} đối tượng</strong>, nhưng các đối tượng này có độ tin cậy thấp hơn ngưỡng hiện tại (<strong>{{ confidenceThreshold() }}%</strong>).
-                  </p>
-                  <button type="button" class="app-btn-secondary" (click)="lowerConfidenceThreshold(30)">
-                    Hạ ngưỡng về 30% để xem ngay
-                  </button>
                 </div>
               } @else {
                 <div class="inspector-empty-state">
                   <p>Chưa có đối tượng nào được chọn trong phiên này.</p>
                   <button type="button" class="app-btn-secondary" (click)="quickFileInput.click()">
-                    Tải ảnh khác để kiểm tra
+                    Tải ảnh khác
                   </button>
                 </div>
               }

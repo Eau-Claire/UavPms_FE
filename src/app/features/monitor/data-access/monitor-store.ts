@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, catchError, finalize, timer } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { DashboardSnapshot, InspectionFilters, PagedResponse, InspectionRecord } from '../../../models/monitor.models';
+import { describeHttpError } from '../../../shared/errors/business-error-messages';
 import { NotificationsStore } from '../../notifications/data-access/notifications-store';
 import { MonitorApi, getReadAlertIds, markAlertIdAsReadLocally, markAllAlertIdsAsReadLocally } from './monitor-api';
 
@@ -57,8 +58,10 @@ export class MonitorStore {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.loadingState.set(false)),
-        catchError(() => {
-          this.errorState.set('Không thể tải dữ liệu giám sát. Vui lòng kiểm tra kết nối và thử lại.');
+        catchError((err: unknown) => {
+          this.errorState.set(
+            describeHttpError(err, 'Không thể tải dữ liệu giám sát. Vui lòng kiểm tra kết nối và thử lại.'),
+          );
           return EMPTY;
         }),
       )
@@ -73,8 +76,8 @@ export class MonitorStore {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.inspectionsLoadingState.set(false)),
-        catchError(() => {
-          this.errorState.set('Không thể tải lịch sử kiểm tra.');
+        catchError((err: unknown) => {
+          this.errorState.set(describeHttpError(err, 'Không thể tải lịch sử kiểm tra.'));
           return EMPTY;
         }),
       )

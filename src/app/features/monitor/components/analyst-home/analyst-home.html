@@ -1,6 +1,5 @@
 <div class="ops-page field-home">
   <app-field-home-header
-    subtitle="Phát hiện AI chờ thẩm định và sự cố gần đây trên toàn hệ thống."
     [loading]="loading()"
     [loadedAt]="loadedAt()"
     (refresh)="refresh()"
@@ -16,6 +15,7 @@
   </ul>
 
   <div class="home-main">
+    <app-field-acceptance-panel [missions]="missions" />
     <div class="field-overview-grid">
       <!-- Pending AI detections -->
       <section class="panel" aria-labelledby="analyst-pending-title">

@@ -18,7 +18,6 @@
             <strong>Bảng điều hành hệ thống</strong>
           </nav>
           <h1>Tổng quan vận hành &amp; Giám sát lưới điện</h1>
-          <p>Điều phối nhiệm vụ bay, đánh giá tiền bay, đội bay UAV, thẩm định khuyết tật AI và bảo trì thiết bị.</p>
         </div>
         <div class="head-actions">
           @if (loadedAt(); as at) {
@@ -83,7 +82,7 @@
         }
 
         @if (store.error()) {
-          <div class="stale-warning" role="status">{{ store.error() }} Đang hiển thị dữ liệu cập nhật thành công gần nhất.</div>
+          <ng-container [appFeedbackToast]="(store.error() || '') + ' Đang hiển thị dữ liệu gần nhất.'" toastTone="warning" />
         }
 
         <div class="home-main">

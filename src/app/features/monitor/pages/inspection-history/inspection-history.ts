@@ -2,9 +2,10 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, map, Observable, of, Subscription } from 'rxjs';
+import { map, Observable, Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { isAnalystRole, isManagerRole } from '../../../../core/auth/roles';
+import { isManagerRole } from '../../../../core/auth/roles';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { PageResult } from '../../../../models/api.models';
 import { Mission } from '../../../../models/missions.models';
 import { InspectionFilters as Filters, InspectionRecord } from '../../../../models/monitor.models';
@@ -52,6 +53,7 @@ export class InspectionHistory implements OnDestroy {
   private readonly monitorApi = inject(MonitorApi);
   private readonly missionsApi = inject(MissionsApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
   private readonly role = inject(Auth).user()?.role;
 
   private activeLoadSub: Subscription | null = null;
@@ -113,7 +115,13 @@ export class InspectionHistory implements OnDestroy {
     this.missionOptionsLoaded = true;
     this.loadMissionOptions()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((options) => this.missionOptions.set(options));
+      .subscribe({
+        next: (options) => this.missionOptions.set(options),
+        error: (err: unknown) => {
+          this.missionOptions.set([]);
+          this.toast.error(describeHttpError(err, 'Không thể tải danh sách nhiệm vụ để lọc.'));
+        },
+      });
   }
 
   ngOnDestroy(): void {
@@ -269,7 +277,7 @@ export class InspectionHistory implements OnDestroy {
 
   private loadMissionOptions(): Observable<readonly MissionOption[]> {
     const source: Observable<readonly Mission[]> =
-      isManagerRole(this.role) || isAnalystRole(this.role)
+      isManagerRole(this.role)
         ? this.missionsApi
             .list({ page: 1, pageSize: 100, sortBy: 'createdAt', sortDescending: true })
             .pipe(map((p) => p.items))
@@ -283,7 +291,6 @@ export class InspectionHistory implements OnDestroy {
             return { id: m.id, code, title: m.title, label: m.title ? `${code} — ${m.title}` : code };
           }),
       ),
-      catchError(() => of<readonly MissionOption[]>([])),
     );
   }
 }

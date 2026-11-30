@@ -41,10 +41,8 @@
     </section>
   } @else if (history(); as data) {
     @if (error()) {
-      <div class="app-error-banner" role="alert">
-        <span class="truncate">{{ error() }}</span>
-        <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
-      </div>
+      <ng-container [appFeedbackToast]="error()" />
+      <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
     }
 
     <!-- Quiet Chrome Overview Card: Tower Metadata Only (No KPI Strip) -->
@@ -205,7 +203,7 @@
                 <th scope="col">Loại bất thường</th>
                 <th scope="col" class="col-center">Độ tin cậy</th>
                 <th scope="col" class="col-center">Trạng thái</th>
-                <th scope="col">Nguồn</th>
+                <th scope="col">Người duyệt</th>
                 <th scope="col">Phát hiện lúc</th>
                 <th scope="col" class="col-center col-sticky-right">Thao tác</th>
               </tr>
@@ -249,7 +247,9 @@
                         {{ anomalyStatusLabel(anomaly.validationStatus) }}
                       </span>
                     </td>
-                    <td class="cell-secondary">{{ formatAiSource(anomaly.aiSource) }}</td>
+                    <td class="cell-secondary">
+                      <span class="cell-truncate" [title]="anomalyReviewerName(anomaly)">{{ anomalyReviewerName(anomaly) }}</span>
+                    </td>
                     <td class="tabular-nums cell-secondary">{{ anomaly.detectedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
                     <td class="col-center col-sticky-right">
                       @if (canReview() && (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview')) {
@@ -285,13 +285,12 @@
             <caption class="sr-only">Lịch sử bảo trì của cột {{ data.tower.towerCode }}</caption>
             <colgroup>
               <col style="width: 14%" />
-              <col style="width: 28%" />
+              <col style="width: 27%" />
               <col style="width: 10%" />
+              <col style="width: 12%" />
               <col style="width: 11%" />
-              <col style="width: 9%" />
-              <col style="width: 9%" />
-              <col style="width: 9%" />
-              <col style="width: 10%" />
+              <col style="width: 14%" />
+              <col style="width: 12%" />
             </colgroup>
             <thead>
               <tr>
@@ -299,16 +298,15 @@
                 <th scope="col">Mô tả</th>
                 <th scope="col" class="col-center">Ưu tiên</th>
                 <th scope="col" class="col-center">Trạng thái</th>
-                <th scope="col">Tạo lúc</th>
                 <th scope="col">Hạn xử lý</th>
                 <th scope="col">Hoàn thành</th>
-                <th scope="col">Vật tư / Minh chứng</th>
+                <th scope="col" class="col-center col-sticky-right">Thao tác</th>
               </tr>
             </thead>
             <tbody [class.is-fetching]="loading()">
               @if (!filteredMaintenance().length) {
                 <tr>
-                  <td colspan="8" class="app-empty-cell">
+                  <td colspan="7" class="app-empty-cell">
                     Không có phiếu bảo trì trong khoảng thời gian đã chọn.
                   </td>
                 </tr>
@@ -323,7 +321,9 @@
                       }
                     </td>
                     <td>
-                      <span class="cell-secondary cell-truncate" [title]="ticket.description || ''">{{ ticket.description || '—' }}</span>
+                      <span class="cell-secondary cell-truncate" [title]="cleanTicketDescription(ticket.description)">
+                        {{ cleanTicketDescription(ticket.description) }}
+                      </span>
                     </td>
                     <td class="col-center">
                       <span [class]="priorityColorClass(ticket.priority)">{{ ticketPriorityLabel(ticket.priority) }}</span>
@@ -331,15 +331,18 @@
                     <td class="col-center">
                       <span [class]="statusColorClass(ticket.status)">{{ ticketStatusLabel(ticket.status) }}</span>
                     </td>
-                    <td class="tabular-nums cell-secondary">{{ ticket.createdAt | date: 'dd/MM/yyyy' }}</td>
                     <td class="tabular-nums cell-secondary">{{ ticket.dueDate ? (ticket.dueDate | date: 'dd/MM/yyyy') : '—' }}</td>
-                    <td class="tabular-nums cell-secondary">{{ ticket.resolvedAt ? (ticket.resolvedAt | date: 'dd/MM/yyyy') : '—' }}</td>
-                    <td class="cell-secondary">
-                      @if (ticket.materials.length || ticket.proofs.length) {
-                        <span class="tabular-nums">{{ ticket.materials.length }} vật tư · {{ ticket.proofs.length }} minh chứng</span>
+                    <td class="tabular-nums cell-secondary">
+                      @if (ticket.resolvedAt) {
+                        {{ ticket.resolvedAt | date: 'dd/MM/yyyy' }}
+                      } @else if (ticket.proofs.length) {
+                        {{ ticket.proofs.length }} minh chứng
                       } @else {
                         <span class="cell-muted">—</span>
                       }
+                    </td>
+                    <td class="col-center col-sticky-right">
+                      <a class="app-btn-action" [routerLink]="['/maintenance', ticket.id]">Chi tiết</a>
                     </td>
                   </tr>
                 }

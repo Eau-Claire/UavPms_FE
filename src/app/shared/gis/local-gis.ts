@@ -229,7 +229,7 @@ export function createLocalGisMap(container: HTMLElement, options: LocalGisMapOp
       attributionControl: false,
       transformRequest: (url) => transformLocalMapRequest(url, currentOrigin),
     });
-    if (options.showZoomControl !== false) map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    if (options.showZoomControl !== false) map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
     attachLocalPmtilesFallback(map, mode, options.onFallbackToSchematic);
     return map;
   } catch {

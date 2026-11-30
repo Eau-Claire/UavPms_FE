@@ -4,7 +4,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, input,
 @Component({
   selector: 'app-tower-confirm-dialog',
   template: `
-    <dialog #dialog class="tower-dialog" role="alertdialog" aria-labelledby="tower-confirm-title" aria-describedby="tower-confirm-message" (cancel)="onCancel($event)" (keydown.escape)="onCancel($event)" (click)="onBackdropClick($event)">
+    <dialog #dialog class="tower-dialog" role="alertdialog" aria-labelledby="tower-confirm-title" aria-describedby="tower-confirm-message" (cancel)="onCancel($event)" (keydown.escape)="onCancel($event)">
       <header class="tower-dialog-head">
         <h2 id="tower-confirm-title">{{ title() }}</h2>
         <button type="button" class="tower-dialog-close" aria-label="Đóng" [disabled]="busy()" (click)="close()">×</button>
@@ -51,21 +51,6 @@ export class ConfirmDialog {
   protected onCancel(event: Event): void {
     event.preventDefault();
     this.close();
-  }
-
-  /** Clicking the modal backdrop outside the dialog box dismisses it. */
-  protected onBackdropClick(event: MouseEvent): void {
-    if (this.busy()) return;
-    const dlg = this.dialog().nativeElement;
-    const rect = dlg.getBoundingClientRect();
-    const isInDialog =
-      rect.top <= event.clientY &&
-      event.clientY <= rect.top + rect.height &&
-      rect.left <= event.clientX &&
-      event.clientX <= rect.left + rect.width;
-    if (!isInDialog) {
-      this.close();
-    }
   }
 
   protected close(): void {

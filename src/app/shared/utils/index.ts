@@ -18,3 +18,15 @@ export {
   formatVietnameseDateInput,
   parseDateInputToIso,
 } from './date-format.util';
+
+export {
+  type MultiRolePrincipal,
+  type StandardRoleFamily,
+  canEditDroneFleet,
+  canManageDroneFleet,
+  canManagePreMission,
+  canPerformDroneBist,
+  canViewDroneTechnicalHistory,
+  extractRoleFamilies,
+  hasAnyRoleFamily,
+} from './role-access.util';

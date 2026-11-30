@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -32,7 +33,7 @@ interface CachedMaintenancePage {
 
 @Component({
   selector: 'app-maintenance-list',
-  imports: [DatePipe, RouterLink, Pagination],
+  imports: [FeedbackToast, DatePipe, RouterLink, Pagination],
   templateUrl: './maintenance-list.html',
   styleUrl: './maintenance-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

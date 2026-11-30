@@ -4,30 +4,12 @@
       <div></div><span></span><span></span><article></article><article></article><article></article>
     </div>
   } @else if (error()) {
-    <div class="mission-live-empty" role="alert">{{ error() }} <a routerLink="/missions">Quay lại danh sách</a></div>
+    <ng-container [appFeedbackToast]="error()" />
+    <div role="alert">
+      <p>{{ error() }}</p>
+      <a routerLink="/missions">Quay lại danh sách</a>
+    </div>
   } @else if (mission(); as mission) {
-    @if (activeEmergency(); as em) {
-      <div class="emergency-live-banner" role="alert">
-        <div class="emergency-banner-icon">
-          </div>
-        <div class="emergency-banner-content">
-          <strong class="emergency-banner-title">CẢNH BÁO SỰ CỐ KHẨN CẤP: {{ em.title }}</strong>
-          <span class="emergency-banner-msg">{{ em.message }}</span>
-        </div>
-        <div class="emergency-banner-actions">
-          @if (canReviewEmergencyAnomalies()) {
-            <a routerLink="/ai-review" [queryParams]="{ priority: 'emergency' }" class="app-btn-secondary">
-              Khuyết tật khẩn cấp →
-            </a>
-          } @else {
-            <span class="emergency-banner-note">Quản lý và chuyên viên phân tích đã được thông báo.</span>
-          }
-          <button type="button" class="emergency-btn-dismiss" (click)="dismissEmergency()">
-            Đóng thông báo
-          </button>
-        </div>
-      </div>
-    }
     <header class="page-header mission-live-header">
       <div class="header-main-info">
         <nav class="page-breadcrumb" aria-label="Đường dẫn">
@@ -38,16 +20,27 @@
           <strong>{{ mission.missionCode }}</strong>
         </nav>
         <div class="header-title-row">
-          <h1 class="header-mission-code">{{ mission.missionCode }}</h1>
+          <h1 class="header-mission-title">{{ headerInfo().displayTitle }}</h1>
           <span [class]="statusColorClass(mission.status)">{{ statusLabel(mission.status) }}</span>
           @if (mission.priority; as priority) {
             <span class="header-sep" aria-hidden="true">·</span>
             <span [class]="priorityColorClass(priority)">{{ priorityLabel(priority) }}</span>
           }
         </div>
-        <p class="header-sub-desc">{{ mission.title || mission.description }}</p>
+        <p class="header-sub-desc tabular-nums">
+          <span>{{ mission.missionCode }}</span>
+          @if (headerInfo().assessmentCode; as assessmentCode) {
+            <span class="header-sep" aria-hidden="true">·</span>
+            <span>Hồ sơ tiền bay: {{ assessmentCode }}</span>
+          }
+        </p>
       </div>
       <div class="head-actions mission-live-actions">
+        @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
+          <a routerLink="/ai-review" [queryParams]="{ priority: 'emergency' }" class="app-btn-secondary">
+            Khuyết tật khẩn cấp
+          </a>
+        }
         @if (canEditDraft(mission.status)) {
           <a
             [routerLink]="['/missions/new']"
@@ -77,27 +70,27 @@
         <button type="button" [class.active]="activeTab() === 'upload'" [attr.aria-current]="activeTab() === 'upload' ? 'page' : null" (click)="setTab('upload')">
           Tải dữ liệu
           @if (mediaQueue().length) {
-            <span class="tab-count-bubble">{{ mediaQueue().length }}</span>
+            <span class="tab-count-bubble tabular-nums">{{ mediaQueue().length }}</span>
           }
         </button>
         <button type="button" [class.active]="activeTab() === 'processing'" [attr.aria-current]="activeTab() === 'processing' ? 'page' : null" (click)="setTab('processing')">
           Xử lý dữ liệu
           @if (mediaQueue().length) {
-            <span class="tab-count-bubble">{{ mediaQueue().length }}</span>
+            <span class="tab-count-bubble tabular-nums">{{ mediaQueue().length }}</span>
           }
         </button>
       }
       <button type="button" [class.active]="activeTab() === 'results'" [attr.aria-current]="activeTab() === 'results' ? 'page' : null" (click)="setTab('results')">
-        Kết quả giám định
-        <span class="tab-count-bubble">{{ detections().length }}</span>
+        Kết quả thẩm định
+        <span class="tab-count-bubble tabular-nums">{{ detections().length }}</span>
       </button>
       <button type="button" [class.active]="activeTab() === 'towers'" [attr.aria-current]="activeTab() === 'towers' ? 'page' : null" (click)="setTab('towers')">
         Cột điện
-        <span class="tab-count-bubble">{{ missionTowers().length }}</span>
+        <span class="tab-count-bubble tabular-nums">{{ missionTowers().length }}</span>
       </button>
       <button type="button" [class.active]="activeTab() === 'maintenance'" [attr.aria-current]="activeTab() === 'maintenance' ? 'page' : null" (click)="setTab('maintenance')">
         Bảo trì
-        <span class="tab-count-bubble">{{ maintenanceTasks().length }}</span>
+        <span class="tab-count-bubble tabular-nums">{{ maintenanceTasks().length }}</span>
       </button>
       <button type="button" [class.active]="activeTab() === 'activity'" [attr.aria-current]="activeTab() === 'activity' ? 'page' : null" (click)="setTab('activity')">
         Hoạt động
@@ -112,7 +105,6 @@
           <div class="dispatch-info-col">
             <div class="dispatch-label-group">
               <span class="dispatch-pill-badge manager">{{ consoleTitle() }}</span>
-              <span class="dispatch-role-desc">{{ consoleSubtitle() }}</span>
             </div>
 
             <div class="dispatch-status-meta">
@@ -124,37 +116,36 @@
                 <span class="meta-label">Phương tiện UAV:</span>
                 <strong class="meta-value">{{ mission.droneCode || 'Chưa gán' }}</strong>
               </div>
-              <div class="meta-item">
-                <span class="meta-label">Hạn chót xác nhận:</span>
-                @if (confirmationDeadlineDate(); as deadline) {
+              @if (confirmationDeadlineDate(); as deadline) {
+                <div class="meta-item">
+                  <span class="meta-label">Hạn chót xác nhận:</span>
                   @if (isDeadlineOverdue()) {
                     <span class="text-rose-600 font-medium tabular-nums">
-                      Quá hạn {{ deadlineTimeRemaining() }} ({{ deadline | date:'HH:mm dd/MM/yyyy' }})
+                      {{ deadlineTimeRemaining() }} · Hạn chót {{ deadline | date:'HH:mm dd/MM/yyyy' }}
                     </span>
                   } @else if (mission.status === 'PendingAcceptance' || mission.status === 'Draft') {
                     <span class="text-amber-700 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} (Trước {{ deadline | date:'HH:mm dd/MM/yyyy' }})
                     </span>
-                  } @else if (mission.status === 'Assigned') {
+                  } @else if (isManager() && mission.status === 'Assigned') {
                     <span class="text-emerald-600 font-medium">Toàn đội đã tiếp nhận · Sẵn sàng bay</span>
-                  } @else if (mission.status === 'Postponed') {
+                  } @else if (isManager() && mission.status === 'Postponed') {
                     <span class="text-amber-700 font-medium">Có thành viên yêu cầu hoãn</span>
                   } @else if (mission.status === 'Suspended') {
                     <span class="text-rose-600 font-medium">Đang tạm đình chỉ bay</span>
                   }
-                } @else {
-                  <span class="meta-value">Chưa thiết lập</span>
-                }
-              </div>
+                </div>
+              }
             </div>
 
             <!-- Multi-Role Team Progress & Member Matrix -->
             <div class="multi-role-team-matrix">
+              @if (isManager()) {
               <div class="team-matrix-header">
                 <div class="team-matrix-title">
                   <strong>Đội ngũ thực hiện</strong>
                   <span class="confirmed-ratio tabular-nums">
-                    Đã xác nhận: <strong>{{ mission.confirmedCount || 0 }}/{{ mission.totalRequiredCount || 0 }}</strong>
+                    Đã xác nhận: <strong>{{ acceptanceProgress().accepted }}/{{ acceptanceProgress().total }}</strong>
                   </span>
                 </div>
                 <div class="team-matrix-status">
@@ -172,10 +163,11 @@
               <div class="matrix-progress-track" role="progressbar" aria-label="Tiến độ xác nhận của đội" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="confirmationProgressPct()">
                 <div class="matrix-progress-fill" [style.width.%]="confirmationProgressPct()"></div>
               </div>
+              }
 
               <!-- Member cards list -->
               <div class="matrix-members-grid">
-                @for (member of multiRoleTeam(); track member.id || member.assignmentRole) {
+                @for (member of visibleConfirmationMembers(); track member.id || member.assignmentRole) {
                   <div class="matrix-member-card">
                     <div class="member-card-top">
                       <span class="member-role-badge">
@@ -184,13 +176,13 @@
                       <span class="member-status-text">
                         @switch (member.responseStatus) {
                           @case ('ACCEPTED') {
-                            Đã chấp thuận
+                            {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
                           }
                           @case ('POSTPONED') {
                             Báo hoãn
                           }
                           @default {
-                            Chờ phản hồi
+                            Chờ xác nhận
                           }
                         }
                       </span>
@@ -211,18 +203,7 @@
                       </div>
                     }
 
-                    @if (member.responseStatus === 'POSTPONED') {
-                      @if (canReassignMember(member)) {
-                        <div class="member-reassign-action">
-                          <button
-                            type="button"
-                            class="btn-member-reassign"
-                            (click)="openReassignModal(member)">
-                            Thay thế nhân sự
-                          </button>
-                        </div>
-                      }
-                    } @else if (canRespondTo(member)) {
+                    @if (canRespondTo(member)) {
                       @if (canAcceptMemberAssignment(member)) {
                         <div class="member-decision-actions">
                           <button
@@ -230,14 +211,7 @@
                             class="btn-member-accept"
                             [disabled]="actionBusy()"
                             (click)="acceptMemberAssignment(member)">
-                            Nhận việc
-                          </button>
-                          <button
-                            type="button"
-                            class="btn-member-postpone"
-                            [disabled]="actionBusy()"
-                            (click)="openPostponeModal(member)">
-                            Xin hoãn
+                            Xác nhận nhận nhiệm vụ
                           </button>
                         </div>
                       }
@@ -245,13 +219,17 @@
                   </div>
                 }
               </div>
+              @if (resourceLocked()) {
+                <p class="field-hint" role="note">
+                  Nguồn lực và lịch bay đã cố định sau khi giao. Để thay đổi UAV hoặc nhân sự, vui lòng Hủy nhiệm vụ và tạo mới.
+                </p>
+              }
             </div>
           </div>
 
-          @if (showCommandConsole()) {
+          @if (showCommandConsole() && mission.status !== 'Cancelled' && !(mission.status === 'Completed' && isManager())) {
             <div class="dispatch-actions-col">
               <div class="manager-action-buttons qc-action-bar">
-                <!-- Check-in available to all assigned roles (Inspector, Analyst, Technician) & Manager/Admin -->
                 @if (canCheckIn() && (mission.status === 'Confirmed' || mission.status === 'Preparing' || (mission.status === 'Assigned' && allRolesConfirmed()))) {
                   <button
                     type="button"
@@ -309,6 +287,14 @@
                       (click)="sendReminder()">
                       Gửi nhắc nhở tiếp nhận
                     </button>
+                  } @else if (canRemindCheckIn()) {
+                    <button
+                      type="button"
+                      class="app-btn-primary"
+                      [disabled]="actionBusy()"
+                      (click)="sendReminder()">
+                      Nhắc nhở check-in
+                    </button>
                   }
 
                   @if (mission.status === 'Suspended') {
@@ -319,7 +305,7 @@
                       (click)="resumeMission()">
                       Khôi phục bay
                     </button>
-                  } @else if (mission.status !== 'Cancelled' && mission.status !== 'Completed') {
+                  } @else if (canCancelOrAdjustMission(mission.status)) {
                     <button
                       type="button"
                       class="app-btn-secondary"
@@ -329,7 +315,7 @@
                     </button>
                   }
 
-                  @if (mission.status !== 'Cancelled' && mission.status !== 'Completed') {
+                  @if (canCancelOrAdjustMission(mission.status)) {
                     <button
                       type="button"
                       class="app-btn-secondary"
@@ -356,57 +342,14 @@
           }
         </div>
 
-        <!-- Critical Overdue Warning Callout (no duplicate reminder button; primary bar above has Gửi nhắc nhở tiếp nhận) -->
         @if (isDeadlineOverdue() && isManager()) {
-          <div class="callout-banner overdue-alert qc-callout" role="alert">
-            <div class="callout-body">
-              <strong>Quá hạn xác nhận tiếp nhận nhiệm vụ</strong>
-              <p>
-                Phi công <strong>{{ mission.assignedToUsername || 'Chưa phân công' }}</strong> chưa xác nhận trước hạn chót
-                ({{ confirmationDeadlineDate() | date:'HH:mm dd/MM/yyyy' }}). Sử dụng nút <strong>Gửi nhắc nhở tiếp nhận</strong> hoặc phân công lại nhân sự.
-              </p>
-            </div>
-          </div>
+          <ng-container [appFeedbackToast]="'Quá hạn xác nhận tiếp nhận nhiệm vụ.'" toastTone="warning" />
         }
-
-        <!-- Suspended Callout -->
         @if (mission.status === 'Suspended') {
-          <div class="callout-banner suspended-alert qc-callout" role="alert">
-            <div class="callout-body">
-              <strong>Lệnh tạm đình chỉ bay đang có hiệu lực</strong>
-              <p>
-                Lý do tạm dừng: "{{ mission.suspendedReason || 'Chờ kiểm tra điều kiện an toàn bay & thời tiết.' }}".
-              </p>
-            </div>
-            @if (isManager()) {
-              <div class="callout-action">
-                <button
-                  type="button"
-                  class="app-btn-primary"
-                  [disabled]="actionBusy()"
-                  (click)="resumeMission()">
-                  Khôi phục nhiệm vụ bay
-                </button>
-              </div>
-            }
-          </div>
+          <ng-container [appFeedbackToast]="mission.suspendedReason || 'Nhiệm vụ đang tạm đình chỉ.'" toastTone="warning" />
         }
-
-        <!-- Postponed Callout -->
         @if (mission.status === 'Postponed') {
-          <div class="callout-banner postponed-alert" role="alert">
-            <div class="callout-icon">
-              </div>
-            <div class="callout-body">
-              <strong>CÓ THÀNH VIÊN YÊU CẦU HOÃN / ĐIỀU CHỈNH NHIỆM VỤ</strong>
-              <p>
-                @if (postponedMember()?.responseReason || mission.postponeReason; as reason) {
-                  Lý do: <em>"{{ reason }}"</em>.
-                }
-                Quản lý có thể trao đổi trực tiếp trong kênh <strong>Hoạt động</strong> hoặc ra quyết định tái lập lịch.
-              </p>
-            </div>
-          </div>
+          <ng-container [appFeedbackToast]="mission.postponeReason || 'Nhiệm vụ đã bị hoãn.'" toastTone="warning" />
         }
 
       </section>
@@ -414,7 +357,6 @@
         <h2>Dữ liệu nhiệm vụ</h2>
         <dl>
           <div><dt>Độ ưu tiên</dt><dd><span class="mission-priority-badge" [class]="priorityClass(mission.priority)">{{ priorityLabel(mission.priority) }}</span></dd></div>
-          <div><dt>Mục tiêu khảo sát</dt><dd>{{ objectiveLabel(mission.objective) }}</dd></div>
           @if (mission.emergencyReason) {
             <div><dt>Lý do khẩn cấp</dt><dd class="emergency-reason-text">{{ mission.emergencyReason }}</dd></div>
           }
@@ -430,10 +372,14 @@
               </dd>
             </div>
           }
-          <div><dt>Tuyến đường dây</dt><dd>{{ displayValue(mission.routeData) }}</dd></div>
+          @if ((mission.routeData || '').trim(); as route) {
+            <div><dt>Tuyến đường dây</dt><dd>{{ route }}</dd></div>
+          }
           <div><dt>Phương tiện UAV</dt><dd>{{ displayValue(mission.droneCode) }}</dd></div>
-          <div><dt>Đội bay phụ trách</dt><dd>{{ displayValue(mission.assignedToUsername) }}</dd></div>
-          <div><dt>Quản lý duyệt</dt><dd>{{ displayValue(mission.managerUsername) }}</dd></div>
+          @if (flightCrewDisplay(); as flightCrew) {
+            <div><dt>Đội bay phụ trách</dt><dd>{{ flightCrew }}</dd></div>
+          }
+          <div><dt>Quản lý duyệt</dt><dd>{{ displayValue(approverManagerDisplay()) }}</dd></div>
       </dl>
 
       @if (mission.targets.length) {
@@ -467,24 +413,6 @@
             <strong>{{ mission.regionName || 'Khu vực chưa xác định' }}</strong>
           </div>
           <div class="map-controls-row">
-            <div class="map-layer-switch" role="group" aria-label="Chế độ bản đồ địa phương">
-              <button
-                type="button"
-                [class.active]="mapMode() === 'pmtiles'"
-                [attr.aria-pressed]="mapMode() === 'pmtiles'"
-                aria-label="Bản đồ địa phương (PMTiles)"
-                (click)="setMapMode('pmtiles')">
-                Bản đồ địa phương
-              </button>
-              <button
-                type="button"
-                [class.active]="mapMode() === 'schematic'"
-                [attr.aria-pressed]="mapMode() === 'schematic'"
-                aria-label="Sơ đồ lưới (Schematic)"
-                (click)="setMapMode('schematic')">
-                Sơ đồ lưới
-              </button>
-            </div>
             <small>{{ targetsWithCoordinates().length }}/{{ mission.targets.length }} vị trí có tọa độ</small>
           </div>
         </header>
@@ -514,15 +442,6 @@
         <!-- TAB 2: UPLOAD MEDIA (Inspector Technical Operation) -->
         @if (activeTab() === 'upload' && canUpload()) {
           <section class="asset-upload-view mission-tab-upload" aria-label="Tải dữ liệu bay">
-            @if (isLinearUploadBlocked()) {
-              <div class="linear-state-guard-alert" role="alert">
-                <div class="guard-content">
-                  <strong>Khóa Nạp Dữ Liệu UAV (Quy chuẩn Tuyến tính MF02)</strong>
-                  <p>Nhiệm vụ đang ở trạng thái <em>{{ statusLabel(mission.status) }}</em>. Theo quy trình kỹ thuật vận hành EVN, dữ liệu ảnh/video chỉ được phép tải lên sau khi cả 3 vai trò (Inspector, Analyst, Technician) đã xác nhận tiếp nhận và chuyến bay đã sẵn sàng/hoàn tất.</p>
-                </div>
-              </div>
-            }
-
             <!-- UPLOAD PREVIEW / DROPZONE -->
             <section class="upload-card" [class.upload-disabled]="isLinearUploadBlocked()" aria-label="Tải media" (dragover)="!isLinearUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isLinearUploadBlocked() && onMediaDragLeave($event)" (drop)="!isLinearUploadBlocked() && onMediaDrop($event)">
               <div class="upload-tabs" role="tablist" aria-label="Nguồn tải lên">
@@ -659,33 +578,48 @@
               <div class="proc-header">
                 <div>
                   <h2>Tiến trình xử lý dữ liệu hình ảnh &amp; video</h2>
-                  <p>{{ aiPipelineStatusText() }}</p>
+                  @if (mediaStatusLoadError()) {
+                    <p role="alert">{{ mediaStatusLoadError() }}</p>
+                  } @else if (aiPipelineStatusText()) {
+                    <p>{{ aiPipelineStatusText() }}</p>
+                  }
                 </div>
                 <div class="proc-actions">
                   @if (isAiProcessing()) {
                     <span class="ai-processing-pill">
-                      AI đang phân tích dữ liệu...
+                      Đang theo dõi trạng thái AI
                     </span>
-                  } @else {
-                    <button type="button" class="btn-ai-worker-trigger" (click)="refreshAiDetections()">
-                      Làm mới kết quả AI
+                  } @else if (aiPipelineFailedStep() !== 0) {
+                    <button type="button" class="btn-ai-worker-trigger" (click)="resetAndReupload()">
+                      Xóa &amp; Tải lại ảnh mới
                     </button>
                   }
                 </div>
               </div>
               <div class="proc-pipeline-flow">
-                <div class="step" [class.done]="aiPipelineStep() >= 1" [class.active]="aiPipelineStep() === 1">
-                  <span class="num">1</span><span>Tải dữ liệu</span>
-                </div>
-                <div class="step" [class.done]="aiPipelineStep() > 2" [class.active]="aiPipelineStep() === 2">
-                  <span class="num">2</span><span>Trích xuất khung hình</span>
-                </div>
-                <div class="step" [class.done]="aiPipelineStep() > 3" [class.active]="aiPipelineStep() === 3">
-                  <span class="num">3</span><span>Phát hiện khuyết tật</span>
-                </div>
-                <div class="step" [class.done]="isAiProcessingComplete()" [class.active]="aiPipelineStep() === 4 && !isAiProcessingComplete()">
-                  <span class="num">4</span><span>Lập báo cáo rủi ro</span>
-                </div>
+                @for (step of aiPipelineSteps(); track step.index) {
+                  <div
+                    class="step"
+                    [class.done]="step.state === 'done'"
+                    [class.active]="step.state === 'active'"
+                    [class.pending]="step.state === 'pending'"
+                    [class.error]="step.state === 'error'"
+                  >
+                    @if (step.state === 'done') {
+                      <span class="step-icon done" aria-hidden="true">✓</span>
+                      <span class="sr-only">Đã hoàn thành:</span>
+                    } @else if (step.state === 'active') {
+                      <span class="step-icon spinner" aria-hidden="true"></span>
+                      <span class="sr-only">Đang xử lý:</span>
+                    } @else if (step.state === 'error') {
+                      <span class="step-icon error" aria-hidden="true">✕</span>
+                      <span class="sr-only">Lỗi:</span>
+                    } @else {
+                      <span class="sr-only">Chưa tới:</span>
+                    }
+                    <span class="step-label">{{ step.label }}</span>
+                  </div>
+                }
               </div>
             </div>
 
@@ -700,10 +634,10 @@
                         <img [src]="media.url" [alt]="media.name" loading="lazy" decoding="async" />
                       }
                     </div>
-                    <div>
-                      <h3 [title]="media.name">{{ middleEllipsis(media.name, 34) }}</h3>
-                      <p>{{ media.size }} - {{ media.kind }} - {{ media.resolution }}</p>
-                      <small class="font-semibold">{{ media.status }}</small>
+                    <div class="mission-processing-info">
+                      <h3 [title]="media.name">{{ media.name }}</h3>
+                      <p [title]="media.size + ' - ' + media.kind + ' - ' + media.resolution">{{ media.size }} - {{ media.kind }} - {{ media.resolution }}</p>
+                      <small class="font-semibold" [title]="media.status">{{ media.status }}</small>
                     </div>
                   </article>
                 }
@@ -711,7 +645,7 @@
             } @else {
               <section class="processing-empty-state" aria-label="Trạng thái hàng đợi phân tích">
                 <div>
-                  <h3>Chưa có media trong hàng đợi</h3>
+                  <h3>Chưa có tệp đang được theo dõi ở phiên này</h3>
                   <p>Tải ảnh hoặc video từ UAV để bắt đầu phân tích và theo dõi tiến trình tại đây.</p>
                 </div>
                 <button type="button" (click)="setTab('upload')">
@@ -722,86 +656,389 @@
 
             <div class="processing-actions">
               <div class="processing-status-note">
-                <span><strong>{{ detections().length }} kết quả</strong> đã sẵn sàng để giám định</span>
+                @if (detectionsLoading()) {
+                  <span>Đang tải kết quả thẩm định…</span>
+                } @else if (detectionsLoadError()) {
+                  <span role="alert">{{ detectionsLoadError() }}</span>
+                } @else {
+                  <span><strong>{{ detections().length }} kết quả</strong> của nhiệm vụ</span>
+                }
               </div>
               <button type="button" class="mission-ai-primary" [disabled]="!detections().length" (click)="setTab('results')">
-                Xem kết quả giám định
+                Xem kết quả thẩm định
               </button>
             </div>
           </div>
 
-        <!-- TAB 4: RESULTS (SEPARATE IMAGE & VIDEO WORKFLOWS, TIMELINE, GALLERY, JUMP-TO-TIME, RICH DETAILS) -->
+        <!-- TAB 4: RESULTS (SYNCED WITH /ai-review LIST & DRAWER UI, SCOPED TO CURRENT MISSION) -->
         } @else if (activeTab() === 'results') {
-          <section class="asset-review-view mission-tab-results" [class.has-detail]="selectedDetection()" [style.--mission-detail-width.px]="detailPanelWidth()" aria-label="Kết quả giám định">
+          <section class="asset-review-view mission-tab-results" [class.has-detail]="selectedDetection()" [style.--mission-detail-width.px]="detailPanelWidth()" aria-label="Kết quả thẩm định">
             <div class="review-left">
-              <header class="review-toolbar">
-                <div class="review-summary">
-                  <span class="summary-pill total">Tổng: <strong>{{ detections().length }}</strong></span>
-                  <span class="summary-pill waiting">Chờ duyệt: <strong>{{ pendingDetectionCount() }}</strong></span>
-                  <span class="summary-pill approved">Đã xác nhận: <strong>{{ approvedDetectionCount() }}</strong></span>
-                  <span class="summary-pill rejected">Từ chối: <strong>{{ rejectedDetectionCount() }}</strong></span>
-                </div>
-                <div class="review-filters">
-                  <button type="button" aria-label="Làm mới kết quả" [disabled]="detectionsLoading()" (click)="refreshDetections()">
-                    Làm mới
-                  </button>
-                </div>
-              </header>
+              @if (mediaStatusLoadError()) {
+                <p role="alert">{{ mediaStatusLoadError() }}</p>
+              }
+              <!-- Status Tabs Navigation (Synced with /ai-review) -->
+              <nav class="review-status-tabs" role="tablist" aria-label="Lọc theo trạng thái thẩm định">
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="resultStatusFilter() === 'ALL'"
+                  [class.active]="resultStatusFilter() === 'ALL'"
+                  (click)="setResultStatusFilter('ALL')"
+                >
+                  <span>Tất cả</span>
+                  <span class="tab-count tabular-nums">{{ detections().length }}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="resultStatusFilter() === 'Pending'"
+                  [class.active]="resultStatusFilter() === 'Pending'"
+                  (click)="setResultStatusFilter('Pending')"
+                >
+                  <span>Chưa duyệt</span>
+                  <span class="tab-count tabular-nums">{{ pendingDetectionCount() }}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="resultStatusFilter() === 'Approved'"
+                  [class.active]="resultStatusFilter() === 'Approved'"
+                  (click)="setResultStatusFilter('Approved')"
+                >
+                  <span>Chấp nhận</span>
+                  <span class="tab-count tabular-nums">{{ approvedDetectionCount() }}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="resultStatusFilter() === 'Rejected'"
+                  [class.active]="resultStatusFilter() === 'Rejected'"
+                  (click)="setResultStatusFilter('Rejected')"
+                >
+                  <span>Từ chối</span>
+                  <span class="tab-count tabular-nums">{{ rejectedDetectionCount() }}</span>
+                </button>
+              </nav>
 
-              @if (detectionsLoading()) {
-                <div class="detection-grid">
-                  @for (item of [1,2,3,4,5,6]; track item) {
-                    <article class="detection-card skeleton" aria-hidden="true"><div></div><span></span><small></small></article>
-                  }
+              <!-- Compact Flat Filter Toolbar (Synced with /ai-review) -->
+              <section class="app-filter-bar" role="search" aria-label="Bộ lọc kết quả thẩm định">
+                <div class="filter-search">
+                  <input
+                    type="search"
+                    aria-label="Tìm kiếm sự cố"
+                    placeholder="Tìm theo tên sự cố, mã cột điện..."
+                    [value]="resultSearch()"
+                    (input)="onResultSearchInput($event)"
+                  />
                 </div>
-              } @else if (!detections().length) {
-                <div class="mission-ai-empty-panel">
-                  <h3>Chưa có dữ liệu giám định</h3>
-                  <p>Nhiệm vụ chưa hoàn thành bay khảo sát hoặc chưa nạp ảnh/video UAV để xử lý.</p>
-                  <small>Dữ liệu khuyết tật sẽ tự động xuất hiện tại đây sau khi tiến trình xử lý hoàn tất.</small>
-                </div>
-              } @else {
-                <!-- Grid of Detections -->
-                <div class="detection-grid">
-                  @for (item of pagedDisplayedDetections(); track item.id) {
+
+                <label class="filter-field">
+                  <span class="filter-label">Mức độ ưu tiên</span>
+                  <select
+                    aria-label="Lọc theo mức độ ưu tiên"
+                    [value]="resultPriorityFilter()"
+                    (change)="onResultPriorityChange($event)"
+                  >
+                    <option value="">Tất cả mức độ</option>
+                    <option value="emergency">Khẩn cấp</option>
+                    <option value="normal">Không gắn cờ khẩn cấp</option>
+                  </select>
+                </label>
+
+                <div class="filter-actions">
+                  <div class="review-view-toggle" role="group" aria-label="Chế độ hiển thị">
                     <button
                       type="button"
-                      class="detection-card"
-                      [class.selected]="selectedDetection()?.id === item.id"
-                      [class.is-emergency]="item.isEmergency"
-                      (click)="jumpToDetection(item)"
+                      class="view-btn"
+                      [class.active]="resultViewMode() === 'grid'"
+                      [attr.aria-pressed]="resultViewMode() === 'grid'"
+                      (click)="resultViewMode.set('grid')"
                     >
-                      <div class="defect-image">
-                        <img [src]="item.cropImageUrl || item.imageUrl" [alt]="item.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event, item.categoryCode)" />
-                        @if (item.boundingBox; as box) {
-                          <span class="detection-bbox" [style.left.%]="box.x" [style.top.%]="box.y" [style.width.%]="box.width" [style.height.%]="box.height"></span>
-                        }
-                        <b>{{ item.confidence }}%</b>
-                        @if (isVideoDetection(item)) {
-                          <span class="card-video-pill font-mono">{{ item.timestampLabel }}</span>
-                        }
-                      </div>
-                      <h2>{{ item.title }}</h2>
-                      <div class="card-meta">
-                        <span>{{ item.tower }}<br />{{ cardTimestampLabel(item) }}</span>
-                        <em [class.approved]="item.status === 'Approved' || item.status === 'Accepted'" [class.rejected]="item.status === 'Rejected'">
-                          {{ detectionStatusLabel(item.status) }}
-                        </em>
-                      </div>
+                      Lưới
                     </button>
+                    <button
+                      type="button"
+                      class="view-btn"
+                      [class.active]="resultViewMode() === 'table'"
+                      [attr.aria-pressed]="resultViewMode() === 'table'"
+                      (click)="resultViewMode.set('table')"
+                    >
+                      Bảng
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="app-btn-secondary"
+                    [disabled]="!hasResultFilters()"
+                    (click)="resetResultFilters()"
+                  >
+                    Xóa lọc
+                  </button>
+                  <button
+                    type="button"
+                    class="app-btn-secondary"
+                    aria-label="Làm mới kết quả"
+                    [disabled]="detectionsLoading()"
+                    (click)="refreshDetections()"
+                  >
+                    {{ detectionsLoading() ? 'Đang tải...' : 'Làm mới' }}
+                  </button>
+                </div>
+              </section>
+
+              <!-- Table View vs Grid View (Synced with /ai-review) -->
+              @if (resultViewMode() === 'table') {
+                <section class="app-table-card" [attr.aria-busy]="detectionsLoading()">
+                  <div class="app-table-scroll app-table-stage">
+                    <table class="app-data-table">
+                      <colgroup>
+                        <col style="width: 10%" />
+                        <col style="width: 28%" />
+                        <col style="width: 16%" />
+                        <col style="width: 10%" />
+                        <col style="width: 14%" />
+                        <col style="width: 12%" />
+                        <col style="width: 10%" />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th scope="col" class="col-center">Ảnh</th>
+                          <th scope="col">Loại khuyết tật</th>
+                          <th scope="col">Cột điện</th>
+                          <th scope="col" class="col-center">Tin cậy</th>
+                          <th scope="col" class="col-center">Trạng thái</th>
+                          <th scope="col">Thời gian</th>
+                          <th scope="col" class="col-center col-sticky-right">Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @if (detectionsLoading()) {
+                          @for (row of [1,2,3,4,5,6]; track row) {
+                            <tr aria-hidden="true">
+                              <td class="col-center"><span class="app-skeleton-bar w-14"></span></td>
+                              <td><span class="app-skeleton-bar w-40"></span></td>
+                              <td><span class="app-skeleton-bar w-20"></span></td>
+                              <td class="col-center"><span class="app-skeleton-bar w-12"></span></td>
+                              <td class="col-center"><span class="app-skeleton-bar w-20"></span></td>
+                              <td><span class="app-skeleton-bar w-20"></span></td>
+                              <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-12"></span></td>
+                            </tr>
+                          }
+                        } @else if (!displayedDetections().length) {
+                          <tr>
+                            <td colspan="7" class="app-empty-cell">
+                              @if (!detections().length) {
+                                {{ detectionsLoadError() || 'Chưa có dữ liệu thẩm định trong nhiệm vụ này.' }}
+                              } @else {
+                                Không tìm thấy khuyết tật phù hợp bộ lọc hiện tại.
+                              }
+                            </td>
+                          </tr>
+                        } @else {
+                          @for (item of pagedDisplayedDetections(); track item.id) {
+                            <tr
+                              class="review-table-row"
+                              [class.selected]="selectedDetection()?.id === item.id"
+                              (click)="jumpToDetection(item)"
+                            >
+                              <td class="col-center">
+                                @if (item.cropImageUrl || item.imageUrl) {
+                                  <img
+                                    [src]="item.cropImageUrl || item.imageUrl"
+                                    [alt]="item.title"
+                                    class="review-table-thumb"
+                                    loading="lazy"
+                                    decoding="async"
+                                    (error)="handleDefectImageError($event)"
+                                  />
+                                } @else {
+                                  <span class="cell-muted">—</span>
+                                }
+                              </td>
+                              <td>
+                                <span class="cell-primary cell-truncate" [title]="item.title || 'Thiếu dữ liệu'">
+                                  {{ item.title || 'Thiếu dữ liệu' }}
+                                  @if (item.isEmergency) {
+                                    <span class="text-red-700 font-semibold"> · Khẩn cấp</span>
+                                  }
+                                </span>
+                              </td>
+                              <td>
+                                @if (item.tower && item.tower !== '—') {
+                                  <span class="cell-primary cell-truncate" [title]="item.tower">{{ item.tower }}</span>
+                                } @else if (item.towerId) {
+                                  <span class="cell-primary cell-truncate">Đã gắn cột</span>
+                                } @else {
+                                  <span class="text-red-700">Chưa gắn cột</span>
+                                }
+                              </td>
+                              <td class="col-center tabular-nums">
+                                <span [class]="detectionConfidenceClass(item.confidence)">
+                                  {{ item.confidence !== null ? item.confidence + '%' : '—' }}
+                                </span>
+                              </td>
+                              <td class="col-center">
+                                <span [class]="detectionStatusTextClass(item.status)">
+                                  {{ detectionStatusLabel(item.status) }}
+                                </span>
+                              </td>
+                              <td class="tabular-nums cell-secondary">
+                                {{ formatDetectedAt(item.detectedAt) }}
+                              </td>
+                              <td class="col-center col-sticky-right">
+                                <button
+                                  type="button"
+                                  class="app-btn-action"
+                                  (click)="$event.stopPropagation(); jumpToDetection(item)"
+                                >
+                                  {{ isDetectionFinalized(item.status) ? 'Chi tiết' : 'Thẩm định' }}
+                                </button>
+                              </td>
+                            </tr>
+                          }
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+
+                  @if (displayedDetections().length > 0) {
+                    <footer class="app-pagination-footer">
+                      <app-pagination
+                        [page]="resultPage()"
+                        [totalPages]="resultTotalPages()"
+                        [totalCount]="displayedDetections().length"
+                        [pageSize]="resultPageSize()"
+                        (pageChanged)="goToResultPage($event)"
+                      />
+                    </footer>
+                  }
+                </section>
+              } @else {
+                <div class="review-grid-stage" [attr.aria-busy]="detectionsLoading()">
+                  @if (detectionsLoading()) {
+                    <div class="detections-grid">
+                      @for (item of [1,2,3,4,5,6]; track item) {
+                        <div class="detection-card loading-card" aria-hidden="true">
+                          <div class="card-media skeleton-media"></div>
+                          <div class="card-body">
+                            <span class="app-skeleton-bar w-40"></span>
+                            <span class="app-skeleton-bar w-28" style="margin-top: 8px;"></span>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  } @else if (!detections().length) {
+                    <div class="mission-ai-empty-panel">
+                      <h3>{{ detectionsLoadError() ? 'Không thể tải dữ liệu thẩm định' : 'Chưa có dữ liệu thẩm định' }}</h3>
+                      <p>{{ detectionsLoadError() || 'Chưa có kết quả thẩm định cho nhiệm vụ này.' }}</p>
+                    </div>
+                  } @else if (!displayedDetections().length) {
+                    <div class="review-empty-card">
+                      <h3>Không tìm thấy khuyết tật phù hợp</h3>
+                      <p>Thử chuyển tab trạng thái hoặc bấm Xóa lọc để xem toàn bộ phát hiện của nhiệm vụ.</p>
+                    </div>
+                  } @else {
+                    <section class="detections-grid" aria-label="Danh sách phát hiện sự cố">
+                      @for (item of pagedDisplayedDetections(); track item.id) {
+                        <article
+                          class="detection-card"
+                          [class.selected]="selectedDetection()?.id === item.id"
+                          [class.is-emergency]="item.isEmergency"
+                        >
+                          <button
+                            type="button"
+                            class="card-media"
+                            [attr.aria-label]="'Mở chi tiết ' + (item.title || 'khuyết tật')"
+                            (click)="jumpToDetection(item)"
+                          >
+                            @if (item.cropImageUrl || item.imageUrl) {
+                              <img
+                                [src]="item.cropImageUrl || item.imageUrl"
+                                [alt]="item.title"
+                                loading="lazy"
+                                decoding="async"
+                                (error)="handleDefectImageError($event)"
+                              />
+                              @if (item.boundingBox; as box) {
+                                <div
+                                  class="card-bbox-overlay"
+                                  [style.left.%]="box.x"
+                                  [style.top.%]="box.y"
+                                  [style.width.%]="box.width"
+                                  [style.height.%]="box.height"
+                                  aria-hidden="true"
+                                ></div>
+                              }
+                              @if (isVideoDetection(item)) {
+                                <span class="card-video-pill font-mono">{{ item.timestampLabel }}</span>
+                              }
+                            } @else {
+                              <div class="card-no-media">Không có ảnh</div>
+                            }
+                          </button>
+
+                          <div class="card-body">
+                            <div class="card-status-row">
+                              <span [class]="detectionStatusTextClass(item.status)">{{ detectionStatusLabel(item.status) }}</span>
+                              <span class="tabular-nums" [class]="detectionConfidenceClass(item.confidence)">
+                                {{ item.confidence !== null ? item.confidence + '%' : '—' }}
+                              </span>
+                            </div>
+
+                            <h2 class="card-title" [title]="item.title || 'Thiếu dữ liệu'">{{ item.title || 'Thiếu dữ liệu' }}</h2>
+
+                            <div class="card-meta-list">
+                              <div class="meta-row">
+                                <span>Cảnh báo</span>
+                                @if (item.isEmergency) {
+                                  <strong class="text-rose-600">Khẩn cấp</strong>
+                                } @else {
+                                  <span>Không gắn cờ khẩn cấp</span>
+                                }
+                              </div>
+                              <div class="meta-row">
+                                <span>Cột điện</span>
+                                @if (item.tower && item.tower !== '—') {
+                                  <strong class="meta-value-truncate" [title]="item.tower">{{ item.tower }}</strong>
+                                } @else if (item.towerId) {
+                                  <strong class="meta-value-truncate">Đã gắn cột</strong>
+                                } @else {
+                                  <strong class="text-red-700">Chưa gắn cột</strong>
+                                }
+                              </div>
+                            </div>
+                          </div>
+
+                          <div class="card-footer">
+                            <span class="time-text tabular-nums">{{ formatDetectedAt(item.detectedAt) }}</span>
+                            <button
+                              type="button"
+                              class="app-btn-action"
+                              (click)="$event.stopPropagation(); jumpToDetection(item)"
+                            >
+                              {{ isDetectionFinalized(item.status) ? 'Xem chi tiết' : 'Thẩm định' }}
+                            </button>
+                          </div>
+                        </article>
+                      }
+                    </section>
+
+                    @if (displayedDetections().length > 0) {
+                      <footer class="review-pagination-footer">
+                        <app-pagination
+                          [page]="resultPage()"
+                          [totalPages]="resultTotalPages()"
+                          [totalCount]="displayedDetections().length"
+                          [pageSize]="resultPageSize()"
+                          (pageChanged)="goToResultPage($event)"
+                        />
+                      </footer>
+                    }
                   }
                 </div>
               }
-
-              <footer class="review-pagination" aria-label="Phân trang kết quả">
-                <div class="mission-pagination">
-                  <button type="button" [disabled]="resultPage() <= 1" (click)="goToResultPage(resultPage() - 1)">Trước</button>
-                  @for (item of resultPageButtons(); track $index) {
-                    <button type="button" class="page-number" [class.active]="item === resultPage()" (click)="goToResultPage(item)">{{ item }}</button>
-                  }
-                  <button type="button" [disabled]="resultPage() >= resultTotalPages()" (click)="goToResultPage(resultPage() + 1)">Sau</button>
-                </div>
-              </footer>
             </div>
 
             <!-- SIDE DETAIL INSPECTOR DRAWER -->
@@ -809,7 +1046,7 @@
               <aside class="review-detail" aria-label="Chi tiết và xem xét">
                 <button type="button" class="review-resize-handle" aria-label="Kéo để thay đổi độ rộng chi tiết" (pointerdown)="startResultDetailResize($event)"></button>
                 <header>
-                  <h2>Chi tiết &amp; Giám định</h2>
+                  <h2>Chi tiết thẩm định</h2>
                   <button type="button" class="review-detail-close" aria-label="Đóng chi tiết" (click)="closeDetectionDetail()">×</button>
                 </header>
 
@@ -820,7 +1057,7 @@
                       <div class="video-player-box">
                         <video
                           #resultVideo
-                          [src]="selected.sourceUrl || '/images/defect-preview-frame.png'"
+                          [src]="selected.sourceUrl"
                           [poster]="selected.imageUrl"
                           controls
                           preload="metadata"
@@ -835,7 +1072,7 @@
                             [style.width.%]="box.width"
                             [style.height.%]="box.height"
                           >
-                            <span>{{ selected.title }} ({{ selected.confidence }}%)</span>
+                            <span>{{ selected.title }}{{ selected.confidence !== null ? ' (' + selected.confidence + '%)' : '' }}</span>
                           </div>
                         }
                       </div>
@@ -882,7 +1119,7 @@
                               @if (hoveredMarker()?.id === marker.id) {
                                 <div class="marker-hover-card">
                                   <strong>{{ marker.title }}</strong>
-                                  <span>{{ marker.confidence }}% · {{ marker.timestampLabel }}</span>
+                                  <span>{{ marker.confidence !== null ? marker.confidence + '%' : '—' }} · {{ marker.timestampLabel }}</span>
                                 </div>
                               }
                             </div>
@@ -905,8 +1142,8 @@
                                 (click)="seekVideoDetection(frame, $event)"
                               >
                                 <span class="frame-thumb-box">
-                                  <img [src]="frame.cropImageUrl || frame.imageUrl" [alt]="frame.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event, frame.categoryCode)" />
-                                  <b>{{ frame.confidence }}%</b>
+                                  <img [src]="frame.cropImageUrl || frame.imageUrl" [alt]="frame.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event)" />
+                                  <b>{{ frame.confidence !== null ? frame.confidence + '%' : '—' }}</b>
                                 </span>
                                 <strong>{{ frame.title }}</strong>
                                 <small class="font-mono">{{ frame.timestampLabel }}</small>
@@ -917,37 +1154,78 @@
                       }
                     </div>
                   } @else {
-                    <!-- IMAGE WORKFLOW VIEWPORT (Crop vs Original) -->
-                    <div class="detail-image-comparison">
-                      <div class="comp-box">
-                        <span>Ảnh Crop Vùng Lỗi</span>
-                        <img [src]="selected.cropImageUrl || selected.imageUrl" [alt]="selected.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event, selected.categoryCode)" />
+                    <!-- IMAGE WORKFLOW VIEWPORT (CSS BBox Zoom Crop vs Original with BBox) -->
+                    @if (selected.boundingBox; as box) {
+                      <div class="detail-image-comparison">
+                        <div class="comp-box">
+                          <span>Ảnh cận cảnh</span>
+                          <div class="comp-crop-frame">
+                            <img
+                              [src]="selected.imageUrl"
+                              [alt]="selected.title"
+                              [style.transform]="defectCropStyle(box)?.transform"
+                              [style.transformOrigin]="defectCropStyle(box)?.transformOrigin"
+                              loading="lazy"
+                              decoding="async"
+                              (error)="handleDefectImageError($event)"
+                            />
+                          </div>
+                        </div>
+                        <div class="comp-box">
+                          <span>Khung hình gốc</span>
+                          <div class="comp-orig-frame">
+                            <img
+                              [src]="selected.imageUrl"
+                              [alt]="selected.title"
+                              loading="lazy"
+                              decoding="async"
+                              (error)="handleDefectImageError($event)"
+                            />
+                            <div
+                              class="comp-orig-bbox"
+                              aria-hidden="true"
+                              [style.left.%]="box.x"
+                              [style.top.%]="box.y"
+                              [style.width.%]="box.width"
+                              [style.height.%]="box.height"
+                            ></div>
+                          </div>
+                        </div>
                       </div>
-                      <div class="comp-box">
-                        <span>Khung hình Gốc</span>
-                        <img [src]="selected.imageUrl" [alt]="selected.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event, selected.categoryCode)" />
+                    } @else {
+                      <div class="detail-image-single">
+                        <div class="comp-box">
+                          <span>Khung hình gốc</span>
+                          <img
+                            [src]="selected.imageUrl"
+                            [alt]="selected.title"
+                            loading="lazy"
+                            decoding="async"
+                            (error)="handleDefectImageError($event)"
+                          />
+                        </div>
                       </div>
-                    </div>
+                    }
                   }
 
                   <!-- RICH DETECTION DETAILS FORM -->
                   <section class="review-form" aria-label="Thông tin khuyết tật">
                     <div class="field-wide"><span>Loại khuyết tật</span><p class="defect-type-value">{{ selected.title }}</p></div>
                     <div class="field-wide"><span>Mô tả phát hiện</span><p>{{ selected.description }}</p></div>
-                    <div class="confidence-field"><span>Độ tin cậy</span><div><i><b [style.width.%]="selected.confidence"></b></i><strong>{{ selected.confidence }}%</strong></div></div>
-                    <div><span>Vị trí cột</span><p class="font-bold">{{ selected.tower || 'Chưa gắn cột' }}</p></div>
+                    <div class="confidence-field"><span>Độ tin cậy</span><div><i><b [style.width.%]="selected.confidence ?? 0"></b></i><strong>{{ selected.confidence !== null ? selected.confidence + '%' : '—' }}</strong></div></div>
+                    <div><span>Vị trí cột</span><p class="font-bold">{{ selected.tower || '—' }}</p></div>
                     <div><span>Tọa độ GPS</span><p class="font-mono">{{ selected.gps }}</p></div>
-                    <div><span>Thời điểm phát hiện</span><p class="font-mono">{{ selected.timestampLabel }} ({{ selected.detectedAt | date:'HH:mm:ss dd/MM/yyyy' }})</p></div>
-                    <div><span>Mức độ nguy cấp</span><p class="font-semibold">{{ selected.isEmergency ? 'Khẩn cấp' : 'Bình thường' }}</p></div>
+                    <div><span>Thời điểm phát hiện</span><p class="font-mono tabular-nums">{{ formatDetectedAt(selected.detectedAt) }}</p></div>
+                    <div><span>Cảnh báo</span><p class="font-semibold">{{ selected.isEmergency ? 'Khẩn cấp' : 'Không gắn cờ khẩn cấp' }}</p></div>
                     <div class="field-wide"><span>Trạng thái kiểm duyệt</span><p>{{ detectionStatusLabel(selected.status) }}</p></div>
 
-                    @if (canReview()) {
+                    @if (canReview() && !isDetectionFinalized(selected.status)) {
                       <label class="field-wide note-field">
-                        <span>Ghi chú của phân tích viên</span>
+                        <span>Ghi chú thẩm định</span>
                         <textarea placeholder="Nhập nhận xét hoặc hướng xử lý bảo dưỡng..." [value]="reviewNotes()" (input)="setReviewNotes($any($event.target).value)"></textarea>
                       </label>
                     } @else if (selected.notes) {
-                      <div class="field-wide"><span>Ghi chú của phân tích viên</span><p>{{ selected.notes }}</p></div>
+                      <div class="field-wide"><span>Ghi chú thẩm định</span><p>{{ selected.notes }}</p></div>
                     }
 
                     @if (resultMessage()) { <p class="field-wide detail-feedback" role="status">{{ resultMessage() }}</p> }
@@ -955,16 +1233,19 @@
 
                   @if (canReview()) {
                     <div class="review-actions">
-                      <button type="button" class="reject-action" [disabled]="reviewBusy()" (click)="reviewDetection('Rejected')">× Từ chối - Dương tính giả</button>
-                      <button type="button" class="confirm-action" [disabled]="reviewBusy()" (click)="reviewDetection('Approved')">Xác nhận có lỗi</button>
-                      <button
-                        type="button"
-                        class="create-ticket-action"
-                        [disabled]="isTicketCreatedFor(selected.id)"
-                        (click)="createMaintenanceTaskFromDetection(selected)"
-                      >
-                        {{ isTicketCreatedFor(selected.id) ? 'Đã lập phiếu bảo trì' : 'Lập phiếu bảo trì (MF04)' }}
-                      </button>
+                      @if (!isDetectionFinalized(selected.status)) {
+                        <button type="button" class="app-btn-danger" [disabled]="reviewBusy()" (click)="reviewDetection('Rejected')">Từ chối</button>
+                        <button type="button" class="app-btn-primary" [disabled]="reviewBusy()" (click)="reviewDetection('Approved')">Xác nhận</button>
+                      }
+                      @if (canCreateMaintenance(selected) && ticketForDetection(selected.id); as existingTicket) {
+                          @if (canOpenMaintenance()) {
+                            <a class="create-ticket-action" [routerLink]="['/maintenance', existingTicket.id]" [title]="existingTicket.title">
+                              Xem phiếu bảo trì
+                            </a>
+                          } @else {
+                            <span class="ticket-created-note">Đã lập phiếu bảo trì</span>
+                          }
+                      }
                     </div>
                   }
                 </div>
@@ -978,11 +1259,11 @@
             <header class="assets-header">
               <div>
                 <h2>Cột điện trong phạm vi nhiệm vụ</h2>
-                <p>Thứ tự kiểm tra, trạng thái kiểm tra và số khuyết tật đã được duyệt tại từng cột.</p>
               </div>
-              <div class="assets-kpi-summary">
-                <span class="kpi-chip">Tổng số cột: <strong>{{ missionTowers().length }}</strong></span>
-                <span class="kpi-chip">Có khuyết tật: <strong>{{ towersWithDefectsCount() }}</strong></span>
+              <div class="assets-kpi-summary tabular-nums">
+                <span class="kpi-stat">Tổng số cột: <strong>{{ missionTowers().length }}</strong></span>
+                <span class="summary-sep" aria-hidden="true">·</span>
+                <span class="kpi-stat" [class.has-defects]="towersWithDefectsCount() > 0">Có khuyết tật: <strong>{{ towersWithDefectsCount() }}</strong></span>
               </div>
             </header>
 
@@ -1032,15 +1313,7 @@
             <header class="maint-header">
               <div>
                 <h2>Khuyến nghị &amp; Lệnh Công tác Bảo dưỡng</h2>
-                <p>Kế hoạch sửa chữa, thay thế linh kiện đề xuất từ các phát hiện khuyết tật đã duyệt.</p>
               </div>
-              @if (detections().length > 0) {
-                <div class="maint-header-actions">
-                  <button type="button" class="btn-batch-create-tickets" (click)="createTicketsForAllDetections()">
-                    Lập phiếu bảo trì từ tất cả khuyết tật
-                  </button>
-                </div>
-              }
             </header>
 
             @if (!maintenanceTasks().length) {
@@ -1048,11 +1321,6 @@
                 <h3>Chưa có Khuyến nghị Bảo dưỡng</h3>
                 <p>Chưa có khuyết tật nào được Phân tích viên (Analyst) xác nhận lỗi để lập phiếu công tác sửa chữa.</p>
                 <small>Khuyến nghị bảo dưỡng sẽ tự động đề xuất từ các phát hiện có trạng thái <strong>Đã duyệt</strong>.</small>
-                @if (detections().length > 0) {
-                  <button type="button" class="btn-batch-create-tickets" style="margin-top: 14px;" (click)="createTicketsForAllDetections()">
-                    Lập phiếu bảo trì tự động từ {{ detections().length }} khuyết tật đã phát hiện
-                  </button>
-                }
               </div>
             } @else {
               <div class="maint-tasks-grid">
@@ -1096,20 +1364,20 @@
             <div class="mission-communication-panel">
               <header class="comm-panel-header">
                 <div>
-                  <h2>Trao đổi nhiệm vụ</h2>
-                  <p>Kênh chỉ đạo và trao đổi giữa Quản lý và các thành viên của nhiệm vụ.</p>
+                  <h2>Ghi chú</h2>
                 </div>
                 <span class="comm-log-count">{{ communicationLogs().length }} bản ghi</span>
               </header>
 
               <!-- Communication Message Feed -->
-              <div class="comm-messages-feed" role="log" aria-label="Lịch sử trao đổi nhiệm vụ">
+              <div class="comm-messages-feed" role="log" aria-label="Danh sách ghi chú">
                 @for (log of communicationLogs(); track log.id) {
                   <div class="comm-message-item {{ senderClass(log.senderRole) }}">
                     <div class="comm-message-header">
                       <div class="sender-identity">
-                        <span class="sender-badge {{ senderClass(log.senderRole) }}">{{ senderBadge(log.senderRole) }}</span>
-                        <strong class="sender-name">{{ log.senderName }}</strong>
+                        <strong class="sender-name">{{ formatSenderName(log.senderName) }}</strong>
+                        <span class="sender-sep" aria-hidden="true">·</span>
+                        <span class="sender-role {{ senderClass(log.senderRole) }}">{{ senderBadge(log.senderRole) }}</span>
                       </div>
                       <time class="message-timestamp">{{ log.timestamp | date:'HH:mm:ss dd/MM/yyyy' }}</time>
                     </div>
@@ -1121,23 +1389,19 @@
 
                 @if (!communicationLogs().length) {
                   <div class="comm-empty-feed">
-                    <p>Chưa có tin nhắn trao đổi. Hãy nhập nội dung chỉ đạo hoặc báo cáo phía dưới.</p>
+                    <p>Chưa có ghi chú nào.</p>
                   </div>
                 }
               </div>
 
               <!-- Quick Communication Composer -->
               <form class="comm-composer-form" (submit)="$event.preventDefault(); sendChatMessage()">
-                <div class="composer-sender-indicator">
-                  <span>Gửi với tư cách:</span>
-                  <strong class="font-semibold">{{ senderName() }} ({{ senderRoleText() }})</strong>
-                </div>
                 <div class="composer-input-row">
                   <input
                     type="text"
                     class="comm-input-field"
-                    aria-label="Nội dung tin nhắn"
-                    placeholder="Nhập ý kiến, báo cáo hiện trường hoặc câu hỏi cho đội..."
+                    aria-label="Nội dung ghi chú"
+                    placeholder="Nhập ghi chú..."
                     [value]="chatMessage()"
                     (input)="chatMessage.set($any($event.target).value)"
                     [disabled]="actionBusy()" />
@@ -1160,7 +1424,12 @@
 
               <ol class="audit-milestones-list">
                 @for (step of milestones(); track step.key) {
-                  <li class="milestone-item" [class.completed]="step.state === 'completed'" [class.active]="step.state === 'active'">
+                  <li
+                    class="milestone-item"
+                    [class.completed]="step.state === 'completed'"
+                    [class.active]="step.state === 'active'"
+                    [attr.aria-current]="step.state === 'active' ? 'step' : null"
+                  >
                     <span class="milestone-bullet" aria-hidden="true"></span>
                     <div class="milestone-text">
                       <strong>{{ step.title }}</strong>
@@ -1178,7 +1447,7 @@
 
     <!-- MODAL 1: POSTPONE MISSION (Inspector requests postponement) -->
     @if (showPostponeModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closePostponeModal()" (keydown.escape)="closePostponeModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closePostponeModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="postpone-modal-title">
           <div class="modal-header">
             <h3 id="postpone-modal-title">Yêu cầu Hoãn / Điều chỉnh Nhiệm vụ</h3>
@@ -1220,7 +1489,7 @@
 
     <!-- MODAL 2: SUSPEND MISSION (Manager suspends flight) -->
     @if (showSuspendModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closeSuspendModal()" (keydown.escape)="closeSuspendModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeSuspendModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="suspend-modal-title">
           <div class="modal-header">
             <h3 id="suspend-modal-title">Ra lệnh Tạm Đình chỉ Bay</h3>
@@ -1257,15 +1526,15 @@
 
     <!-- MODAL 3: CANCEL MISSION (Manager cancels flight) -->
     @if (showCancelModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closeCancelModal()" (keydown.escape)="closeCancelModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeCancelModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
           <div class="modal-header">
-            <h3 id="cancel-modal-title">Xác nhận Hủy bỏ Nhiệm vụ</h3>
+            <h3 id="cancel-modal-title">Xác nhận hủy nhiệm vụ</h3>
             <button type="button" class="btn-modal-close" aria-label="Đóng" (click)="closeCancelModal()">&times;</button>
           </div>
           <div class="modal-body">
             <p class="modal-desc">
-              Nhiệm vụ sẽ được chuyển sang trạng thái <strong>Đã hủy</strong> và thu hồi phân công UAV cũng như nhân sự. Thao tác này không thể hoàn tác.
+              Bạn có chắc chắn muốn hủy nhiệm vụ <strong>{{ mission.missionCode }}</strong>? Nhiệm vụ sẽ chuyển sang trạng thái <strong>Đã hủy</strong>, thu hồi phân công UAV và nhân sự. Thao tác này không thể hoàn tác.
             </p>
             <div class="form-field-group">
               <label for="cancelReasonInput">Lý do hủy nhiệm vụ <span class="required">*</span></label>
@@ -1273,16 +1542,16 @@
                 id="cancelReasonInput"
                 rows="4"
                 class="form-control-textarea"
-                placeholder="Nhập lý do hủy bỏ nhiệm vụ..."
+                placeholder="Nhập lý do hủy nhiệm vụ..."
                 [value]="cancelReason()"
                 (input)="cancelReason.set($any($event.target).value)"></textarea>
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn-modal-cancel" (click)="closeCancelModal()">Quay lại</button>
+            <button type="button" class="app-btn-secondary" (click)="closeCancelModal()">Quay lại</button>
             <button
               type="button"
-              class="btn-modal-submit"
+              class="app-btn-danger"
               [disabled]="actionBusy() || !cancelReason().trim()"
               (click)="submitCancel()">
               Xác nhận hủy nhiệm vụ
@@ -1294,7 +1563,7 @@
 
     <!-- MODAL 4: REASSIGN ROLE (Manager replaces a member when postponed/overdue) -->
     @if (showReassignModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closeReassignModal()" (keydown.escape)="closeReassignModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeReassignModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="reassign-modal-title">
           <div class="modal-header">
             <h3 id="reassign-modal-title">
@@ -1357,7 +1626,7 @@
 
     <!-- MODAL: ADJUST MISSION PRIORITY & SCHEDULING (Manager) -->
     @if (showPriorityModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closePriorityModal()" (keydown.escape)="closePriorityModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closePriorityModal()">
         <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="priority-modal-title">
           <div class="modal-header">
             <h3 id="priority-modal-title">
@@ -1430,20 +1699,6 @@
                 }
               </div>
             }
-
-            <div class="form-field-group">
-              <label for="editInspectionObjective">Mục tiêu kiểm tra</label>
-              <select
-                id="editInspectionObjective"
-                class="form-control-input"
-                [value]="editObjective()"
-                (change)="editObjective.set($any($event.target).value)">
-                <option value="PERIODIC_INSPECTION">Kiểm tra định kỳ</option>
-                <option value="TARGETED_REINSPECTION">Kiểm tra lại mục tiêu</option>
-                <option value="INCIDENT_FOLLOW_UP">Theo dõi xử lý sự cố</option>
-                <option value="EMERGENCY_INSPECTION">Khảo sát khẩn cấp</option>
-              </select>
-            </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn-modal-cancel" (click)="closePriorityModal()">Hủy bỏ</button>

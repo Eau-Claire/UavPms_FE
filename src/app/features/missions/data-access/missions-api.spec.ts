@@ -71,9 +71,9 @@ describe('MissionsApi', () => {
 
   it('uploads media with an optional towerId', () => {
     const file = new File(['x'], 'frame.jpg', { type: 'image/jpeg' });
-    let done = false;
+    let uploadedMediaId: string | undefined;
     api.uploadMedia('m1', file, { towerId: 't1', capturedAt: '2026-10-30T00:00:00Z' }).subscribe((event) => {
-      if (event.type === HttpEventType.Response) done = true;
+      if (event.type === HttpEventType.Response) uploadedMediaId = event.body?.mediaId;
     });
     const req = http.expectOne(`${base}/m1/media`);
     const body = req.request.body as FormData;
@@ -81,7 +81,7 @@ describe('MissionsApi', () => {
     expect(body.has('assetId')).toBe(false);
     expect(body.get('capturedAt')).toBe('2026-10-30T00:00:00Z');
     req.flush({ data: { mediaId: 'md1' } });
-    expect(done).toBe(true);
+    expect(uploadedMediaId).toBe('md1');
   });
 
   it('omits towerId for corridor videos', () => {
@@ -90,6 +90,27 @@ describe('MissionsApi', () => {
     const req = http.expectOne(`${base}/m1/media`);
     expect((req.request.body as FormData).has('towerId')).toBe(false);
     req.flush({ data: {} });
+  });
+
+  it('hides machine evaluations from review notes while keeping notes written by a reviewer', () => {
+    const notes: (string | null | undefined)[] = [];
+    api.getMissionDetections('m1').subscribe((items) => notes.push(...items.map((item) => item.reviewNotes)));
+    http.expectOne(`${base}/m1/detections`).flush({ data: [
+      { id: 'd1', reviewNotes: ' AI evaluation: severity=Medium, score=50.' },
+      { id: 'd2', reviewNotes: 'Cần kiểm tra lại từ hiện trường.' },
+    ] });
+    expect(notes).toEqual([null, 'Cần kiểm tra lại từ hiện trường.']);
+  });
+
+  it('reads persisted media lifecycle statuses without adding a default for missing data', () => {
+    let statuses: ReadonlyMap<string, string> | undefined;
+    api.getMissionMediaReviewStatuses('m1').subscribe((value) => { statuses = value; });
+    http.expectOne(`${environment.apiBaseUrl}/inspections/mission/m1`).flush({ data: [
+      { id: 'md1', validationStatus: 'Pending' },
+      { id: 'md2', validationStatus: 'PendingReview' },
+      { id: 'md3' },
+    ] });
+    expect(statuses).toEqual(new Map([['md1', 'pending'], ['md2', 'pendingreview']]));
   });
 
   it('confirms mission towers with the towers endpoint', () => {
@@ -109,7 +130,40 @@ describe('MissionsApi', () => {
 
   it('accepts an assignment without legacy fallbacks and reloads the mission', () => {
     api.acceptAssignment('m1').subscribe();
-    http.expectOne(`${base}/m1/assignments/accept`).flush({ success: true });
+    const accept = http.expectOne(`${base}/m1/assignments/accept`);
+    expect(accept.request.body).toEqual({});
+    accept.flush({ success: true });
     http.expectOne(`${base}/m1`).flush({ data: { id: 'm1' } });
+  });
+
+  it('sends the target assignment when SystemAdmin accepts as superuser', () => {
+    api.acceptAssignment('m1', 'assignment-2').subscribe();
+    const accept = http.expectOne(`${base}/m1/assignments/accept`);
+    expect(accept.request.body).toEqual({ assignmentId: 'assignment-2' });
+    accept.flush({ success: true });
+    http.expectOne(`${base}/m1`).flush({ data: { id: 'm1' } });
+  });
+
+  it('prefers fullName fields over email addresses for mission assignee and creator', () => {
+    let loaded: Mission | undefined;
+    api.get('m-names').subscribe((value) => (loaded = value));
+    http.expectOne(`${base}/m-names`).flush({
+      success: true,
+      data: {
+        id: 'm-names',
+        missionCode: 'MS-099',
+        title: 'Kiểm tra fullName',
+        status: 'InProgress',
+        inspectorFullName: 'Trần Bình An',
+        assignedToEmail: 'an.tran@evn.vn',
+        createdByFullName: 'Nguyễn Nhật An',
+        managerEmail: 'an.nguyen@evn.vn',
+      },
+    });
+
+    expect(loaded?.assignedToFullName).toBe('Trần Bình An');
+    expect(loaded?.assignedToUsername).toBe('Trần Bình An');
+    expect(loaded?.createdByFullName).toBe('Nguyễn Nhật An');
+    expect(loaded?.managerUsername).toBe('Nguyễn Nhật An');
   });
 });

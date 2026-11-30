@@ -7,9 +7,6 @@
         <strong>Quản lý người dùng &amp; Phân quyền</strong>
       </nav>
       <h1>{{ isAdmin() ? 'Quản lý người dùng' : 'Phân quyền khu vực' }}</h1>
-      <p>
-        {{ isAdmin() ? 'Quản lý tài khoản, vai trò, trạng thái truy cập và phạm vi khu vực của nhân sự hệ thống' : 'Phân quyền khu vực hoạt động cho các thanh tra viên' }}
-      </p>
     </div>
     @if (isAdmin()) {
       <div class="head-actions">
@@ -26,10 +23,8 @@
   }
 
   @if (error()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
   }
 
   <section class="app-filter-bar" role="search" aria-label="Bộ lọc người dùng">
@@ -84,17 +79,19 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
+          <col style="width: 19%" />
           <col style="width: 23%" />
-          <col style="width: 29%" />
           <col style="width: 13%" />
           <col style="width: 12%" />
-          <col style="width: 14%" />
+          <col style="width: 11%" />
+          <col style="width: 13%" />
           <col style="width: 9%" />
         </colgroup>
         <thead>
           <tr>
             <th>Họ tên</th>
-            <th>Email &amp; SĐT</th>
+            <th>Email</th>
+            <th>Số điện thoại</th>
             <th class="col-center">Vai trò</th>
             <th class="col-center">Trạng thái</th>
             <th>Ngày tạo</th>
@@ -106,7 +103,8 @@
             @for (row of skeletonRows; track row) {
               <tr aria-hidden="true">
                 <td><span class="app-skeleton-bar w-36"></span></td>
-                <td><span class="app-skeleton-bar w-44"></span></td>
+                <td><span class="app-skeleton-bar w-40"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
                 <td class="col-center"><span class="app-skeleton-bar w-20"></span></td>
                 <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
                 <td><span class="app-skeleton-bar w-24"></span></td>
@@ -115,7 +113,7 @@
             }
           } @else if (!filteredUsers().length) {
             <tr>
-              <td colspan="6" class="app-empty-cell">
+              <td colspan="7" class="app-empty-cell">
                 Không tìm thấy người dùng nào phù hợp điều kiện lọc.
               </td>
             </tr>
@@ -131,11 +129,13 @@
                   </span>
                 </td>
                 <td>
-                  <span
-                    class="cell-secondary cell-truncate"
-                    [title]="user.email + (user.phone ? ' · ' + user.phone : '')"
-                  >
-                    {{ user.email }}@if (user.phone) { <span class="cell-muted"> · {{ user.phone }}</span> }
+                  <span class="cell-secondary cell-truncate" [title]="user.email">
+                    {{ user.email }}
+                  </span>
+                </td>
+                <td class="tabular-nums cell-secondary">
+                  <span class="cell-truncate" [title]="user.phone || ''">
+                    {{ user.phone?.trim() || '—' }}
                   </span>
                 </td>
                 <td class="col-center">
@@ -187,13 +187,11 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="user-detail-title"
-      (click)="closeDetail()"
       (keydown.escape)="closeDetail()"
     >
       <div
         class="user-detail-dialog"
         tabindex="-1"
-        (click)="$event.stopPropagation()"
         (keydown.escape)="closeDetail()"
       >
         <div class="user-detail-header">
@@ -232,6 +230,51 @@
               <span class="spec-value tabular-nums">{{ du.createdAt ? (du.createdAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</span>
             </div>
           </div>
+
+          @if (isAdmin()) {
+            <section class="user-devices-section" aria-label="Thiết bị đăng nhập">
+              <div class="devices-head">
+                <h4>Thiết bị đăng nhập</h4>
+                @if (detailDevices().length > 0) {
+                  <button
+                    type="button"
+                    class="app-btn-danger"
+                    [disabled]="revokingAllDevices()"
+                    (click)="revokeAllUserDevices()"
+                  >
+                    {{ revokingAllDevices() ? 'Đang thu hồi...' : 'Thu hồi tất cả' }}
+                  </button>
+                }
+              </div>
+
+              @if (detailDevicesLoading()) {
+                <p class="devices-empty">Đang tải thiết bị đăng nhập...</p>
+              } @else if (!detailDevices().length) {
+                <p class="devices-empty">Chưa có dữ liệu thiết bị đăng nhập</p>
+              } @else {
+                <ul class="devices-list">
+                  @for (device of detailDevices(); track device.id) {
+                    <li class="device-row">
+                      <div class="device-info">
+                        <strong>{{ device.deviceName || device.userAgent || 'Thiết bị không xác định' }}</strong>
+                        <span class="device-meta tabular-nums">
+                          IP: {{ device.ipAddress || '—' }} · Lần cuối: {{ formatDeviceTime(device.lastUsedAt || device.createdAt) }}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        class="app-btn-secondary"
+                        [disabled]="revokingDeviceId() === device.id || revokingAllDevices()"
+                        (click)="revokeUserDevice(device)"
+                      >
+                        {{ revokingDeviceId() === device.id ? 'Đang thu hồi...' : 'Thu hồi' }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+          }
         </div>
 
         <div class="user-detail-footer">
@@ -283,9 +326,9 @@
 
   <!-- User Create / Edit Centered Dialog Modal -->
   @if (modalOpen()) {
-  <div class="modal-backdrop" tabindex="-1" (click)="closeModal()" (keydown.escape)="closeModal()">
+  <div class="modal-backdrop" tabindex="-1" (keydown.escape)="closeModal()">
     <section class="modal user-form-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title"
-      (click)="$event.stopPropagation()" (keydown.escape)="closeModal()">
+>
       <header class="modal-header">
         <div>
           <h2 id="user-modal-title">{{ editing() ? 'Cập nhật người dùng' : 'Thêm người dùng mới' }}</h2>
@@ -299,16 +342,14 @@
 
       <form [formGroup]="form" (ngSubmit)="save()" class="modal-body" novalidate>
         @if (formError()) {
-          <div class="app-error-banner" role="alert" style="margin-bottom: 12px;">
-            <span>{{ formError() }}</span>
-          </div>
+          <ng-container [appFeedbackToast]="formError()" />
         }
         <div class="form-grid">
           <label class="form-field full-width">
             <span class="field-label">Họ và tên <span class="required">*</span></span>
             <input type="text" formControlName="fullName" placeholder="VD: Nguyễn Văn A" />
             @if (form.controls.fullName.touched && (form.controls.fullName.invalid || form.controls.fullName.value.trim().length < 2)) {
-              <small class="text-rose-600" style="font-size: 12px; margin-top: 2px;">Vui lòng nhập họ và tên (tối thiểu 2 ký tự).</small>
+              <small class="text-rose-600" style="font-size: 12px; margin-top: 2px;">Họ và tên phải có ít nhất 2 ký tự.</small>
             }
           </label>
 
@@ -403,9 +444,9 @@
 
   <!-- Temporary Credential Display Centered Modal -->
   @if (credential(); as value) {
-  <div class="modal-backdrop" tabindex="-1" (click)="credential.set(null)" (keydown.escape)="credential.set(null)">
+  <div class="modal-backdrop" tabindex="-1" (keydown.escape)="credential.set(null)">
     <section class="modal credential-modal" role="dialog" aria-modal="true" aria-labelledby="credential-title"
-      (click)="$event.stopPropagation()" (keydown.escape)="credential.set(null)">
+>
       <header class="modal-header">
         <div>
           <h2 id="credential-title">Mật khẩu tạm thời</h2>

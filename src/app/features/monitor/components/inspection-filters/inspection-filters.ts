@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { isAnalystRole, isManagerRole } from '../../../../core/auth/roles';
+import { isManagerRole } from '../../../../core/auth/roles';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { Mission } from '../../../../models/missions.models';
 import { InspectionFilters as Filters } from '../../../../models/monitor.models';
+import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { formatVietnameseDateInput, parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { MissionsApi } from '../../../missions/data-access/missions-api';
 import { GUID_PATTERN } from '../../data-access/monitor-api';
@@ -54,19 +56,26 @@ export const resolveMissionInput = (text: string, options: readonly MissionOptio
 export class InspectionFilters {
   private readonly fb = inject(FormBuilder);
   private readonly missionsApi = inject(MissionsApi);
+  private readonly toast = inject(ToastService);
   private readonly role = inject(Auth).user()?.role;
 
   readonly filtersChanged = output<InspectionFilterChange>();
 
   protected readonly form = this.fb.nonNullable.group({ mission: '', defectStatus: 'all', fromDate: '', toDate: '' });
-  /** Missions offered in the picker: the latest 100 missions for Admin/Manager/Analyst (`GET /missions`), otherwise my own. */
+  /** Missions offered in the picker: the latest 100 missions for Admin/Manager (`GET /missions`), otherwise my own. */
   protected readonly missionOptions = signal<readonly MissionOption[]>([]);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
     this.loadMissionOptions()
       .pipe(takeUntilDestroyed(destroyRef))
-      .subscribe((options) => this.missionOptions.set(options));
+      .subscribe({
+        next: (options) => this.missionOptions.set(options),
+        error: (err: unknown) => {
+          this.missionOptions.set([]);
+          this.toast.error(describeHttpError(err, 'Không thể tải danh sách nhiệm vụ để lọc.'));
+        },
+      });
 
     this.form.valueChanges
       .pipe(takeUntilDestroyed(destroyRef))
@@ -105,7 +114,7 @@ export class InspectionFilters {
 
   private loadMissionOptions(): Observable<readonly MissionOption[]> {
     const source: Observable<readonly Mission[]> =
-      isManagerRole(this.role) || isAnalystRole(this.role)
+      isManagerRole(this.role)
         ? this.missionsApi.list({ page: 1, pageSize: 100, sortBy: 'createdAt', sortDescending: true }).pipe(map((page) => page.items))
         : this.missionsApi.my();
     return source.pipe(
@@ -117,7 +126,6 @@ export class InspectionFilters {
             return { id: m.id, code, title: m.title, label: optionLabel(code, m.title) };
           }),
       ),
-      catchError(() => of<readonly MissionOption[]>([])),
     );
   }
 }

@@ -10,8 +10,7 @@ function resolveRegionCoordinates(regionName: string): { lat: number; lng: numbe
   return { lat: 10.7769, lng: 106.7009 };
 }
 
-import { DatePipe, DecimalPipe, Location } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { DecimalPipe } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -25,42 +24,54 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import * as L from 'leaflet';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { ToastService } from '../../../../core/toast/toast.service';
-import { isManagerRole, isTechnicianRole } from '../../../../core/auth/roles';
-import {
-  BetaflightSerialService,
-} from '../../../../core/services/betaflight-serial.service';
-import { FlightControllerResolveResult } from '../../../../models/flight-controller.models';
+import { roleLabel } from '../../../../core/auth/roles';
+import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
   AssessmentTowerOption,
-  DroneTechnicalInspectionResult,
   PersonnelCandidate,
   PreMissionAssessment,
-  ReadinessCheck,
   SiteCheckItem,
   UavCandidate,
   UavTechnicalEligibility,
 } from '../../../../models/pre-mission.models';
 import { priorityColorClass, priorityLabel, statusColorClass, statusLabel, statusTone } from '../../../../shared/status/status';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
-import { FlightControllerApi } from '../../data-access/flight-controller-api';
 import {
   needsTechnicianInspection,
   personnelReasonLabel,
   suitabilityLabel,
   technicalEligibilityLabel,
   technicalEligibilityTone,
+  uavInspectionLabel,
   uavReasonLabel,
 } from '../../data-access/candidate-labels';
-import { buildInspectionChecklist } from '../../data-access/inspection-checklist';
 import { PreMissionApi, RealtimeWeatherSnapshot, weatherSiteChecks } from '../../data-access/pre-mission-api';
 import { describeHttpError, isStaleDataError } from '../../../../shared/errors/business-error-messages';
+import {
+  canManagePreMission,
+  formatVietnamDateTime,
+  formatVietnamDateTimeWithSeconds,
+  MultiRolePrincipal,
+} from '../../../../shared/utils';
+import {
+  buildLocalGisStyle,
+  createLocalGisMap,
+  DEFAULT_LOCAL_MAP_CENTER,
+  DEFAULT_LOCAL_MAP_ZOOM,
+  filterValidCoordinates,
+  fitLocalGisBounds,
+  LocalMapMode,
+  resolveLocalMapMode,
+  setLocalGisRouteLine,
+} from '../../../../shared/gis/local-gis';
 
-export type WorkspaceTab = 'overview' | 'site' | 'personnel' | 'uav' | 'technical';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export type WorkspaceTab = 'overview' | 'site' | 'personnel' | 'uav';
 
 export interface ParsedPersonnelFindings {
   readonly isJson: boolean;
@@ -75,7 +86,7 @@ export interface ParsedPersonnelFindings {
 
 @Component({
   selector: 'app-assessment-workspace',
-  imports: [RouterLink, DatePipe, DecimalPipe],
+  imports: [RouterLink, DecimalPipe],
   templateUrl: './assessment-workspace.html',
   styleUrl: './assessment-workspace.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,12 +94,8 @@ export interface ParsedPersonnelFindings {
 export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   private readonly api = inject(PreMissionApi);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly auth = inject(Auth);
-  private readonly location = inject(Location);
   private readonly realtime = inject(NotificationsRealtime);
-  private readonly fcSerial = inject(BetaflightSerialService);
-  private readonly fcApi = inject(FlightControllerApi);
   private readonly toast = inject(ToastService);
   private realtimeSub: Subscription | null = null;
 
@@ -99,15 +106,10 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected readonly siteMapContainer = viewChild<ElementRef<HTMLDivElement>>('siteMapContainer');
 
   protected readonly currentUser = this.auth.user;
-  /** Re-evaluate, cancel and create mission (MF02): SystemAdmin/Manager. */
-  protected readonly canManage = computed(() => isManagerRole(this.currentUser()?.role));
-  /** Technicians open the workspace for the drone technical inspection (MF01) only. */
-  protected readonly isTechnician = computed(() => isTechnicianRole(this.currentUser()?.role));
-  /**
-   * `POST /drone-technical-inspections`, `POST /drones/{id}/flight-controller`: MaintenanceTechnician, Technician,
-   * Manager, SystemAdmin. Inspectors get 403, so they only read the results.
-   */
-  protected readonly canInspectDrone = computed(() => this.canManage() || this.isTechnician());
+  /** Re-evaluate, cancel and create mission (MF02): SystemAdmin/Manager (hỗ trợ multi-role union). */
+  protected readonly canManage = computed(() =>
+    canManagePreMission(this.currentUser() as MultiRolePrincipal | null),
+  );
 
   protected readonly item = signal<PreMissionAssessment | null>(null);
   protected readonly statusColorClass = statusColorClass;
@@ -180,42 +182,14 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     return items;
   }
   protected readonly error = signal('');
-  protected readonly actionMessage = signal('');
   protected readonly isStaleConflict = signal(false);
   protected readonly busy = signal(false);
-  protected readonly activeTab = signal<WorkspaceTab>(isTechnicianRole(this.auth.user()?.role) ? 'technical' : 'overview');
+  protected readonly activeTab = signal<WorkspaceTab>('overview');
 
   // Bộ lọc ứng viên nhân sự
   protected readonly personnelSearch = signal('');
   protected readonly selectedRoleFilter = signal<'ALL' | 'INSPECTOR' | 'ANALYST' | 'TECHNICIAN'>('ALL');
   protected readonly onlyAvailableFilter = signal<boolean>(false);
-
-  // Kiểm định kỹ thuật drone
-  protected readonly selectedDroneId = signal<string>('');
-  protected readonly inspectionResult = signal<DroneTechnicalInspectionResult | null>(null);
-  protected readonly inspecting = signal(false);
-
-  // Flight Controller (Betaflight MSP)
-  protected readonly fcMetadata = this.fcSerial.activeMetadata;
-  protected readonly fcConnectionState = this.fcSerial.connectionState;
-  protected readonly fcError = this.fcSerial.errorMessage;
-  protected readonly customFcUidInput = signal<string>('');
-  protected readonly showCustomUidInput = signal<boolean>(false);
-  protected readonly resolvingFc = signal<boolean>(false);
-  protected readonly resolvedFcData = signal<FlightControllerResolveResult | null>(null);
-  protected readonly pairingFc = signal<boolean>(false);
-  protected readonly pairingError = signal<string>('');
-  protected readonly pairingSuccess = signal<string>('');
-  protected readonly pairTargetDroneId = signal<string>('');
-
-  // Technical inspection checklist modal state
-  protected readonly showChecklistModal = signal<boolean>(false);
-  protected readonly checklistSubmitting = signal<boolean>(false);
-  protected readonly inspectionPreset = signal<'healthy' | 'warning' | 'critical'>('healthy');
-  protected readonly checklistBatteryLevel = signal<number>(96);
-  protected readonly checklistGpsSats = signal<number>(28);
-  protected readonly checklistRfQuality = signal<number>(98);
-  protected readonly checklistNotes = signal<string>('Biên bản kiểm định kỹ thuật thiết bị UAV trước nhiệm vụ');
 
   // Khí tượng (tham khảo, không thay đổi kết quả đánh giá của backend)
   protected readonly realtimeWeather = signal<RealtimeWeatherSnapshot | null>(null);
@@ -225,43 +199,30 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     return w ? weatherSiteChecks(w) : [];
   });
 
-  protected readonly currentAssessmentDrone = computed(() => {
-    const a = this.item();
-    const selId = this.selectedDroneId();
-    if (!a || !a.uavCandidates.length) return null;
-    return a.uavCandidates.find((d) => d.id === selId) || a.uavCandidates[0];
-  });
+  protected formatDateTime(iso?: string | null, fallback = 'Chưa cập nhật'): string {
+    return formatVietnamDateTime(iso, fallback);
+  }
 
-  protected readonly isFcConnected = computed(() => this.fcConnectionState() === 'connected' && !!this.fcMetadata());
-  protected readonly isFcRegistered = computed(() => this.isFcConnected() && this.resolvedFcData()?.registered === true);
-  protected readonly isFcUnregistered = computed(() => this.isFcConnected() && this.resolvedFcData()?.registered === false);
-  protected readonly fcDrone = computed(() => this.resolvedFcData()?.drone ?? null);
+  protected formatDateTimeWithSeconds(iso?: string | null, fallback = 'Vừa cập nhật'): string {
+    return formatVietnamDateTimeWithSeconds(iso, fallback);
+  }
 
-  protected readonly isFcMatchingAssessmentDrone = computed(() => {
-    if (!this.isFcConnected()) return false;
-    const res = this.resolvedFcData();
-    const target = this.currentAssessmentDrone();
-    if (!res || !res.registered || !res.drone || !target) return false;
-    return (
-      (!!res.drone.id && res.drone.id.toLowerCase() === target.id.toLowerCase()) ||
-      (!!res.drone.code && res.drone.code.toUpperCase() === target.code.toUpperCase())
-    );
-  });
+  protected droneReadinessLabelFor(uav: UavCandidate): string {
+    return uavInspectionLabel(uav.reasonCode, this.isDroneReady(uav), uav.technicalEligibility === 'REQUIRES_INSPECTION');
+  }
 
-  protected readonly isFcDroneMismatch = computed(() => {
-    if (!this.isFcConnected()) return false;
-    const res = this.resolvedFcData();
-    if (!res || !res.registered || !res.drone || !this.currentAssessmentDrone()) return false;
-    return !this.isFcMatchingAssessmentDrone();
-  });
+  protected isDroneReady(uav: UavCandidate): boolean {
+    return uav.isEligible && !uav.reasonCode && uav.technicalEligibility !== 'REQUIRES_INSPECTION';
+  }
 
-  // Bản đồ Leaflet
-  private map: L.Map | null = null;
-  private currentTileLayer: L.TileLayer | null = null;
-  private markersLayer = L.layerGroup();
-  private polylineLayer = L.layerGroup();
+  // Bản đồ nội bộ (MapLibre + PMTiles / schematic fallback)
+  private map: MapLibreMap | null = null;
+  private markers: Marker[] = [];
+  private routeCoords: [number, number][] = [];
+  private appliedMapMode: LocalMapMode = 'pmtiles';
   private resizeObserver: ResizeObserver | null = null;
-  protected readonly currentMapType = signal<'google-streets' | 'google-hybrid' | 'google-terrain' | 'carto'>('google-streets');
+  private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
+  protected readonly currentMapType = signal<LocalMapMode>('pmtiles');
 
   protected readonly status = computed(() => (this.item()?.status ?? '').toUpperCase());
   protected readonly isReady = computed(() => this.status() === 'READY');
@@ -275,25 +236,15 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     return !!a.validUntil && new Date(a.validUntil).getTime() < Date.now();
   });
 
-  /** Cấu hình định mức nhân sự và giới hạn UAV được thiết lập từ hồ sơ (FindingsJson). */
+  /** Cấu hình định mức nhân sự và giới hạn UAV được thiết lập từ hồ sơ (FindingsJson / BE-REQ-101). */
   protected readonly assessmentConfig = computed(() => {
-    const raw = this.item()?.findings;
-    let reqInspectors = 1;
-    let reqAnalysts = 1;
-    let reqTechnicians = 1;
-    let maxDronesLimit = 1;
-    if (raw) {
-      try {
-        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (typeof parsed?.requiredInspectors === 'number') reqInspectors = Math.max(1, parsed.requiredInspectors);
-        if (typeof parsed?.requiredAnalysts === 'number') reqAnalysts = Math.max(1, parsed.requiredAnalysts);
-        if (typeof parsed?.requiredTechnicians === 'number') reqTechnicians = Math.max(1, parsed.requiredTechnicians);
-        if (typeof parsed?.maxDronesLimit === 'number') maxDronesLimit = Math.max(1, parsed.maxDronesLimit);
-      } catch {
-        // Ignore malformed findings JSON
-      }
-    }
-    return { reqInspectors, reqAnalysts, reqTechnicians, maxDronesLimit };
+    const current = this.item();
+    return {
+      reqInspectors: Math.max(1, current?.inspectorCount ?? 1),
+      reqAnalysts: Math.max(1, current?.analystCount ?? 1),
+      reqTechnicians: Math.max(1, current?.technicianCount ?? 1),
+      maxDronesLimit: 1,
+    };
   });
 
   /** Thống kê ứng viên đủ điều kiện theo vai trò (đúng quy tắc của backend). */
@@ -337,11 +288,21 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected readonly canProceedToMf02 = computed(
     () => this.canManage() && this.isReady() && !this.isExpired() && !this.isCompleted() && !this.isCancelled(),
   );
+  protected readonly canMutateAssessment = computed(
+    () => this.canManage() && !this.isExpired() && !this.isCancelled() && !this.isCompleted(),
+  );
+  protected readonly showActionFooter = computed(() => this.canMutateAssessment() || this.canProceedToMf02());
 
   protected readonly failedConditions = computed(() => {
     const a = this.item();
     if (!a) return [];
-    const list: { pillar: string; reason: string; actionTab: WorkspaceTab; actionLabel: string }[] = [];
+    const list: {
+      pillar: string;
+      reason: string;
+      actionTab: WorkspaceTab;
+      actionLabel: string;
+      actionRoute?: string;
+    }[] = [];
 
     if (a.site.status !== 'PASS') {
       list.push({
@@ -365,32 +326,52 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     if (a.uav.status !== 'PASS') {
       list.push({
         pillar: 'Phương tiện UAV',
-        reason: a.uav.reason || 'Chưa có UAV nào đạt hạn kiểm định hoặc khả dụng trong khung giờ này.',
+        reason: a.uav.reason || 'Chưa có UAV đạt chuẩn trong khung giờ này.',
         actionTab: 'uav',
         actionLabel: 'Xem danh sách thiết bị bay',
-      });
-    }
-    if (a.technical.status !== 'PASS') {
-      list.push({
-        pillar: 'Sức khỏe kỹ thuật',
-        reason: a.technical.reason || 'Cần thực hiện kiểm định kỹ thuật trước khi bay.',
-        actionTab: 'technical',
-        actionLabel: 'Chạy kiểm định kỹ thuật',
+        actionRoute: '/drones',
       });
     }
     return list;
   });
 
-  protected formatManagerName(managerId?: string | null): string {
-    if (!managerId) return 'Quản lý vận hành';
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(managerId.trim())) {
-      const u = this.auth.user();
-      if (u && (u.id === managerId || u.email === managerId)) {
-        return u.fullName || u.email || 'Quản lý vận hành';
-      }
-      return 'Quản lý vận hành';
+  protected formatCreatorDisplay(a: PreMissionAssessment): string {
+    const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const roleSuffixPattern =
+      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Phi công|Kỹ thuật viên[^)]*)\)/gi;
+    const currentUser = this.auth.user();
+    const matchesCurrentUser = Boolean(
+      currentUser && a.managerId && (currentUser.id === a.managerId || currentUser.email === a.managerId),
+    );
+
+    let name = (a.createdByName ?? '').replace(roleSuffixPattern, '').trim();
+    if (!name || guidPattern.test(name)) {
+      name = matchesCurrentUser
+        ? (currentUser?.fullName || currentUser?.email || '').replace(roleSuffixPattern, '').trim()
+        : '';
     }
-    return managerId;
+    if (!name && a.managerId && !guidPattern.test(a.managerId.trim())) {
+      name = a.managerId.replace(roleSuffixPattern, '').trim();
+    }
+
+    let roleText = 'Quản lý vận hành';
+    if (a.createdByRole?.trim()) {
+      roleText = roleLabel(a.createdByRole);
+    } else if (matchesCurrentUser && currentUser?.role) {
+      roleText = roleLabel(currentUser.role);
+    }
+
+    if (name && name !== roleText) {
+      return `${name} · ${roleText}`;
+    }
+    return roleText;
+  }
+
+  protected completedMissionLabel(a: PreMissionAssessment): string {
+    const code = (a.completedMissionCode ?? '').trim();
+    const title = (a.completedMissionTitle ?? '').trim();
+    if (code && title) return `${code} · ${title}`;
+    return code || title || 'Xem nhiệm vụ';
   }
 
   protected readonly filteredPersonnel = computed(() => {
@@ -505,8 +486,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected readonly uavNeedingInspectionCount = computed(
     () => (this.item()?.uavCandidates ?? []).filter((d) => needsTechnicianInspection(d)).length,
   );
-  /** The checklist modal opened from "Chạy kiểm định" (real readings) rather than the BIST simulator. */
-  protected readonly checklistManual = signal(false);
 
   protected readonly showCancelModal = signal<boolean>(false);
   protected readonly cancelReason = signal<string>('');
@@ -516,19 +495,16 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.initRealtimeSubscription();
 
     effect(() => {
-      const msg = this.actionMessage();
-      if (msg) {
-        this.toast.success(msg);
-        untracked(() => this.actionMessage.set(''));
-      }
+      const err = this.error();
+      if (err) untracked(() => this.toast.error(err));
     });
 
     effect(() => {
-      const err = this.error();
-      if (err && this.item()) {
-        this.toast.error(err);
-        untracked(() => this.error.set(''));
-      }
+      const item = this.item();
+      if (!item || this.busy() || this.isEvaluating() || this.isExpired() || this.isCancelled() || this.isCompleted() || this.isReady()) return;
+      if (this.toast.isTagSuppressed(toastActionKey('assessment-reeval', item.id))) return;
+      const count = this.failedConditions().length;
+      if (count) untracked(() => this.toast.warning(`Còn ${count} điều kiện chưa đạt.`));
     });
 
     effect(() => {
@@ -537,7 +513,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
       const scopeEl = this.scopeMapContainer();
       this.regionTowers();
       if (a && tab === 'overview' && scopeEl) {
-        setTimeout(() => this.initOrUpdateMap(), 60);
+        this.scheduleMapUpdate(60);
       } else if (tab !== 'overview') {
         this.cleanupMap();
       }
@@ -546,7 +522,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     if (this.activeTab() === 'overview') {
-      setTimeout(() => this.initOrUpdateMap(), 150);
+      this.scheduleMapUpdate(150);
     }
   }
 
@@ -555,7 +531,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     if (a?.id) this.realtime.leaveAssessment(a.id);
     this.realtimeSub?.unsubscribe();
     this.cleanupMap();
-    this.fcSerial.disconnect().catch(() => undefined);
   }
 
   private initRealtimeSubscription(): void {
@@ -565,15 +540,12 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
       switch (evt.type) {
         case 'DroneInspectionCompleted': {
-          if (evt.droneId) {
-            this.loadLatestInspection(evt.droneId);
-          }
           if (this.canManage()) {
             this.api.reEvaluate(current.id).subscribe({
               next: (updated) => {
-                this.item.set(updated);
-                if (evt.message) this.actionMessage.set(evt.message);
+                this.applyAssessment(updated);
               },
+              error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể đánh giá lại tiền nhiệm vụ.')),
             });
           }
           break;
@@ -583,9 +555,9 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
           // Luôn tải lại hồ sơ từ backend để hiển thị kết quả chính thức.
           this.api.get(current.id).subscribe({
             next: (updated) => {
-              this.item.set(updated);
-              if (evt.message) this.actionMessage.set(evt.message);
+              this.applyAssessment(updated);
             },
+            error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải đánh giá vừa cập nhật.')),
           });
           break;
         }
@@ -604,14 +576,8 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.error.set('');
     this.api.get(id).subscribe({
       next: (res) => {
-        this.item.set(res);
+        this.applyAssessment(res);
         this.realtime.joinAssessment(res.id);
-        if (res.uavCandidates.length > 0 && !this.selectedDroneId()) {
-          this.selectedDroneId.set(res.uavCandidates[0].id);
-        }
-        // Technicians land on the technical tab: show the latest inspection of the selected drone right away.
-        const droneId = this.selectedDroneId();
-        if (this.activeTab() === 'technical' && droneId && !this.inspectionResult()) this.loadLatestInspection(droneId);
         this.loadRegionTowers(res);
         this.busy.set(false);
       },
@@ -622,16 +588,20 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     });
   }
 
-  /** Mở trang tạo hồ sơ mới với phạm vi sao chép từ hồ sơ hiện tại (dùng khi hồ sơ hết hạn). */
-  protected goBack(): void {
-    const id = this.item()?.id || this.route.snapshot.paramMap.get('id');
-    if (id) {
-      void this.router.navigate(['/pre-mission/new'], { queryParams: { assessmentId: id } });
-    } else if (window.history.length > 1) {
-      this.location.back();
-    } else {
-      void this.router.navigate(['/pre-mission']);
-    }
+  private applyAssessment(assessment: PreMissionAssessment): void {
+    this.item.set(assessment);
+  }
+
+  protected onPersonnelSearch(event: Event): void {
+    this.personnelSearch.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onOnlyAvailableChange(event: Event): void {
+    this.onlyAvailableFilter.set((event.target as HTMLInputElement).checked);
+  }
+
+  protected onCancelReasonInput(event: Event): void {
+    this.cancelReason.set((event.target as HTMLTextAreaElement).value);
   }
 
   private loadRegionTowers(a: PreMissionAssessment): void {
@@ -672,24 +642,19 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   protected reevaluate(): void {
     const a = this.item();
-    if (!a || this.busy()) return;
+    if (!a || this.busy() || !this.canManage()) return;
     this.busy.set(true);
-    this.actionMessage.set('');
     this.error.set('');
     this.isStaleConflict.set(false);
 
+    const toastTag = toastActionKey('assessment-reeval', a.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.reEvaluate(a.id).subscribe({
       next: (updated) => {
-        this.item.set(updated);
+        this.applyAssessment(updated);
         this.busy.set(false);
-        this.actionMessage.set('Đã hoàn tất đánh giá lại tính khả thi và nguồn lực.');
-        this.realtime.broadcastAssessmentEvent({
-          assessmentId: updated.id,
-          type: 'AssessmentStatusChanged',
-          status: updated.status,
-          message: `Hồ sơ đã được đánh giá lại: ${updated.status}`,
-          timestamp: new Date().toISOString(),
-        });
+        this.toast.suppressTag(toastTag);
+        this.toast.action('assessment-reeval', a.id);
       },
       error: (err: unknown) => {
         this.busy.set(false);
@@ -723,7 +688,10 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   /** Reloads the assessment quietly (after an action failed because its state changed on the server). */
   private refreshItem(id: string): void {
-    this.api.get(id).subscribe({ next: (updated) => this.item.set(updated), error: () => undefined });
+    this.api.get(id).subscribe({
+      next: (updated) => this.applyAssessment(updated),
+      error: (err: unknown) => this.toast.error(describeHttpError(err, 'Không thể tải lại đánh giá tiền nhiệm vụ.')),
+    });
   }
 
   protected closeCancelModal(): void {
@@ -739,12 +707,15 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.isStaleConflict.set(false);
     const reason = this.cancelReason().trim() || 'Người dùng hủy tại trang chi tiết';
 
+    const toastTag = toastActionKey('assessment-cancel', a.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.cancel(a.id, reason).subscribe({
       next: (updated) => {
-        this.item.set(updated);
+        this.applyAssessment(updated);
         this.busy.set(false);
         this.showCancelModal.set(false);
-        this.actionMessage.set(`Đã hủy bản đánh giá ${a.assessmentCode}.`);
+        this.toast.suppressTag(toastTag);
+        this.toast.action('assessment-cancel', a.id);
       },
       error: (err: unknown) => {
         this.busy.set(false);
@@ -768,404 +739,11 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
       return;
     }
     this.cleanupMap();
-    if (tab === 'technical') {
-      const droneId = this.selectedDroneId();
-      if (droneId && !this.inspectionResult()) this.loadLatestInspection(droneId);
-    }
   }
 
-  protected selectDroneForInspection(drone: UavCandidate): void {
-    this.selectedDroneId.set(drone.id);
-    this.inspectionResult.set(null);
-    this.setTab('technical');
-    this.loadLatestInspection(drone.id);
-  }
-
-  protected loadLatestInspection(droneId: string): void {
-    this.inspecting.set(true);
-    this.api.getLatestTechnicalInspection(droneId).subscribe({
-      next: (res) => {
-        this.inspectionResult.set(res);
-        this.inspecting.set(false);
-        this.applyInspectionResultToAssessment(res);
-      },
-      error: () => {
-        this.inspectionResult.set(null);
-        this.inspecting.set(false);
-      },
-    });
-  }
-
-  protected async connectRealFc(): Promise<void> {
-    this.pairingError.set('');
-    this.pairingSuccess.set('');
-    this.resolvedFcData.set(null);
-    try {
-      const meta = await this.fcSerial.connectRealSerial();
-      this.resolveFc(meta.uid);
-    } catch {
-      // Lỗi đã được ghi vào signal của BetaflightSerialService.
-    }
-  }
-
-  protected async disconnectFc(): Promise<void> {
-    await this.fcSerial.disconnect();
-    this.resolvedFcData.set(null);
-    this.pairingError.set('');
-    this.pairingSuccess.set('');
-  }
-
-  protected resolveFc(uid: string): void {
-    if (!uid) return;
-    this.resolvingFc.set(true);
-    this.pairingError.set('');
-
-    this.fcApi.resolveDrone(uid).subscribe({
-      next: (res) => {
-        this.resolvedFcData.set(res);
-        this.resolvingFc.set(false);
-        const current = this.currentAssessmentDrone();
-        if (current) this.pairTargetDroneId.set(current.id);
-      },
-      error: (err: unknown) => {
-        this.resolvingFc.set(false);
-        if (err instanceof HttpErrorResponse && err.status === 404) {
-          this.resolvedFcData.set({ registered: false, flightControllerUid: uid, drone: null, binding: null });
-        } else {
-          this.pairingError.set(describeHttpError(err, 'Không thể tra cứu thông tin Flight Controller từ máy chủ.'));
-        }
-      },
-    });
-  }
-
-  protected pairFcToDrone(): void {
-    const meta = this.fcMetadata();
-    if (!meta || !meta.uid) {
-      this.pairingError.set('Chưa có thông tin Flight Controller kết nối.');
-      return;
-    }
-    const targetDroneId = this.pairTargetDroneId() || this.currentAssessmentDrone()?.id;
-    if (!targetDroneId) {
-      this.pairingError.set('Vui lòng chọn UAV để ghép nối.');
-      return;
-    }
-
-    this.pairingFc.set(true);
-    this.pairingError.set('');
-    this.pairingSuccess.set('');
-
-    this.fcApi
-      .pairFlightController(targetDroneId, {
-        flightControllerUid: meta.uid,
-        boardIdentifier: meta.boardIdentifier,
-        firmwareName: meta.firmwareName,
-        firmwareVersion: meta.firmwareVersion,
-      })
-      .subscribe({
-        next: () => {
-          this.pairingFc.set(false);
-          this.pairingSuccess.set(`Đã ghép nối thành công Flight Controller [${meta.uid}] với drone.`);
-          this.resolveFc(meta.uid);
-        },
-        error: (err: unknown) => {
-          this.pairingFc.set(false);
-          this.pairingError.set(describeHttpError(err, 'Lỗi khi thực hiện ghép nối Flight Controller.'));
-        },
-      });
-  }
-
-  protected runInspectionNow(): void {
-    const drone = this.currentAssessmentDrone();
-    const droneId = drone?.id || this.selectedDroneId();
-    if (!droneId) {
-      this.error.set('Hồ sơ chưa có drone ứng viên để kiểm định.');
-      return;
-    }
-
-    // BR-05: chặn gửi biên bản khi Flight Controller đang kết nối không thuộc drone được kiểm định.
-    if (this.isFcConnected()) {
-      if (this.isFcDroneMismatch()) {
-        this.error.set(
-          `CẢNH BÁO LỆCH THIẾT BỊ (BR-05): Flight Controller kết nối thuộc về ${this.fcDrone()?.code || 'drone khác'}, nhưng hồ sơ yêu cầu ${drone?.code || droneId}.`,
-        );
-        return;
-      }
-      if (this.isFcUnregistered()) {
-        this.error.set('Flight Controller chưa được đăng ký trong hệ thống. Vui lòng ghép nối trước khi gửi biên bản kiểm định.');
-        return;
-      }
-    }
-
-    // The backend no longer accepts an inspection without readings (`METRICS_REQUIRED`) and fails every critical
-    // item that has none, so the technician records the checklist first; the modal submits it with the FC UID.
-    this.error.set('');
-    this.checklistManual.set(true);
-    this.showChecklistModal.set(true);
-  }
-
-  protected onSelectDrone(droneId: string): void {
-    this.selectedDroneId.set(droneId);
-    this.inspectionResult.set(null);
-    this.loadLatestInspection(droneId);
-  }
-
-  protected closeChecklistModal(): void {
-    if (this.checklistSubmitting()) return;
-    this.showChecklistModal.set(false);
-  }
-
-  protected applyInspectionPreset(preset: 'healthy' | 'warning' | 'critical'): void {
-    this.inspectionPreset.set(preset);
-    if (preset === 'healthy') {
-      this.checklistBatteryLevel.set(96);
-      this.checklistGpsSats.set(28);
-      this.checklistRfQuality.set(98);
-      this.checklistNotes.set('Biên bản kiểm định kỹ thuật thiết bị UAV trước nhiệm vụ');
-    } else if (preset === 'warning') {
-      this.checklistBatteryLevel.set(68);
-      this.checklistGpsSats.set(14);
-      this.checklistRfQuality.set(82);
-      this.checklistNotes.set('Cảnh báo mức pin 68% cận ngưỡng và tín hiệu vệ tinh mức trung bình');
-    } else {
-      this.checklistBatteryLevel.set(28);
-      this.checklistGpsSats.set(4);
-      this.checklistRfQuality.set(45);
-      this.checklistNotes.set('Cảnh báo lỗi cảm biến IMU, mất liên kết RTK và pin dưới ngưỡng an toàn');
-    }
-  }
-
-  /** Cập nhật tức thời kết quả kiểm định kỹ thuật vào hồ sơ hiển thị (realtime phản ánh số lượng đủ điều kiện). */
-  protected applyInspectionResultToAssessment(res: DroneTechnicalInspectionResult): void {
-    this.item.update((current) => {
-      if (!current) return current;
-
-      const statusLower = (res.status || '').toLowerCase();
-      const healthUpper = (res.overallHealth || '').toUpperCase();
-      const isPassed = res.eligibility === 'ELIGIBLE' && statusLower === 'passed';
-      const isCritical = healthUpper === 'CRITICAL' || statusLower === 'failed';
-
-      const updatedCandidates: readonly UavCandidate[] = current.uavCandidates.map((c) => {
-        if (c.id.toLowerCase() === res.droneId.toLowerCase()) {
-          const techEligibility: UavTechnicalEligibility = isPassed
-            ? 'ELIGIBLE'
-            : isCritical
-              ? 'CRITICAL'
-              : 'REQUIRES_INSPECTION';
-          const isEligible = isPassed && c.isAvailable !== false && c.suitability !== 'UNSUITABLE';
-          const reasonCode = isPassed
-            ? (c.isAvailable === false ? c.reasonCode : null)
-            : isCritical
-              ? 'TECHNICAL_HEALTH_CRITICAL'
-              : 'NO_VALID_TECHNICAL_INSPECTION';
-
-          return {
-            ...c,
-            technicalHealth: res.overallHealth,
-            technicalInspectionId: res.id,
-            technicalEligibility: techEligibility,
-            isEligible,
-            reasonCode,
-          };
-        }
-        return c;
-      });
-
-      const eligibleCount = updatedCandidates.filter((d) => d.isEligible).length;
-
-      const uavCheck: ReadinessCheck = {
-        ...current.uav,
-        status: eligibleCount > 0 ? 'PASS' : 'FAIL',
-        reason: eligibleCount > 0
-          ? null
-          : 'Chưa có UAV nào đạt hạn kiểm định hoặc khả dụng trong khung giờ này.',
-        evaluatedAt: new Date().toISOString(),
-      };
-
-      const eligibleDrones = updatedCandidates.filter((d) => d.isEligible);
-      const eligibleHealths = eligibleDrones.map((d) => (d.technicalHealth || '').toUpperCase());
-      const overallTech = eligibleHealths.includes('HEALTHY')
-        ? 'Healthy'
-        : eligibleHealths.includes('WARNING')
-          ? 'Warning'
-          : eligibleCount === 0 || isCritical
-            ? (healthUpper === 'CRITICAL' ? 'Critical' : 'Unknown')
-            : 'Healthy';
-
-      const isTechPass = (overallTech === 'Healthy' || overallTech === 'Warning') && eligibleCount > 0;
-      const techCheck: ReadinessCheck = {
-        ...current.technical,
-        status: isTechPass ? 'PASS' : 'FAIL',
-        reason: isTechPass
-          ? null
-          : (isCritical
-              ? 'Phát hiện hỏng hóc kỹ thuật nghiêm trọng (Critical). Cần khắc phục trước khi bay.'
-              : 'Cần thực hiện kiểm định kỹ thuật tự động (BIST/Telemetry) trước khi bay.'),
-        evaluatedAt: new Date().toISOString(),
-      };
-
-      const isSitePass = current.site.status === 'PASS' || current.site.status === 'FEASIBLE';
-      const hasAllRoles = this.roleBreakdown().hasAllThree;
-      const isReady = isSitePass && hasAllRoles && eligibleCount > 0 && isTechPass;
-
-      return {
-        ...current,
-        uavCandidates: updatedCandidates,
-        uav: uavCheck,
-        technical: techCheck,
-        overallTechnicalHealth: overallTech,
-        status: isReady ? 'READY' : 'NOT_READY',
-      };
-    });
-  }
-
-  /**
-   * Submits the checklist from the modal (or a BIST preset) as a technical inspection. The payload always has
-   * readings for every critical item; the `droneId` in the body is the inspected UAV.
-   */
-  protected submitInspectionChecklist(preset?: 'healthy' | 'warning' | 'critical'): void {
-    if (preset) {
-      this.applyInspectionPreset(preset);
-      this.checklistManual.set(false);
-    }
-
-    const drone = this.currentAssessmentDrone();
-    const droneId = drone?.id || this.selectedDroneId();
-    if (!droneId) {
-      this.error.set('Hồ sơ chưa có UAV ứng viên để thực hiện kiểm định kỹ thuật.');
-      return;
-    }
-    if (this.isFcConnected() && (this.isFcDroneMismatch() || this.isFcUnregistered())) {
-      this.error.set(
-        this.isFcUnregistered()
-          ? 'Flight Controller chưa được đăng ký trong hệ thống. Vui lòng ghép nối trước khi gửi biên bản kiểm định.'
-          : `CẢNH BÁO LỆCH THIẾT BỊ (BR-05): Flight Controller kết nối thuộc về ${this.fcDrone()?.code || 'drone khác'}, nhưng hồ sơ yêu cầu ${drone?.code || droneId}.`,
-      );
-      return;
-    }
-
-    const fcMatches = this.isFcConnected() && this.isFcMatchingAssessmentDrone();
-    const metrics = buildInspectionChecklist({
-      preset: this.inspectionPreset(),
-      batteryLevel: this.checklistBatteryLevel(),
-      gpsSatellites: this.checklistGpsSats(),
-      rfLinkQuality: this.checklistRfQuality(),
-      flightControllerConnected: fcMatches,
-    });
-    const notes =
-      this.checklistNotes().trim() || 'Kiểm định kỹ thuật trước nhiệm vụ';
-
-    this.checklistSubmitting.set(true);
-    this.inspecting.set(true);
-    this.actionMessage.set('');
-    this.error.set('');
-    const a = this.item();
-
-    this.api
-      .runTechnicalInspection(droneId, {
-        flightControllerUid: fcMatches ? this.fcMetadata()?.uid : null,
-        preMissionAssessmentId: a?.id,
-        notes,
-        policyVersion: 'v2.0',
-        metrics,
-      })
-      .subscribe({
-        next: (res) => {
-          this.inspectionResult.set(res);
-          this.checklistSubmitting.set(false);
-          this.inspecting.set(false);
-          this.showChecklistModal.set(false);
-          this.applyInspectionResultToAssessment(res);
-          const code = drone?.code || droneId;
-          const passed = res.eligibility === 'ELIGIBLE' && (res.status || '').toLowerCase() === 'passed';
-          this.actionMessage.set(
-            `Đã lưu biên bản kiểm định cho ${code}. Kết quả: ${passed ? 'Đạt' : 'Không đạt'} (sức khỏe ${res.overallHealth}).`,
-          );
-
-          this.realtime.broadcastAssessmentEvent({
-            assessmentId: a?.id || '',
-            type: 'DroneInspectionCompleted',
-            status: passed ? 'PASS' : 'FAIL',
-            droneId: res.droneId,
-            droneCode: code,
-            technicalHealth: res.overallHealth,
-            technicalStatus: res.status,
-            timestamp: new Date().toISOString(),
-          });
-
-          if (!a) return;
-          // Re-evaluation needs manager scope for the region; technicians hand it over to the manager.
-          if (!this.canManage()) {
-            this.actionMessage.update(
-              (msg) => `${msg} Quản lý cần bấm “Đánh giá lại” để cập nhật kết quả của hồ sơ.`,
-            );
-            return;
-          }
-          this.api.reEvaluate(a.id).subscribe({
-            next: (updated) => {
-              this.item.set(updated);
-              this.actionMessage.set(
-                `Biên bản kiểm định cho ${code} đã được lưu. Hồ sơ đã được đánh giá lại: ${statusLabel(updated.status) || updated.status}.`,
-              );
-            },
-            error: (err: unknown) =>
-              this.error.set(describeHttpError(err, 'Đã lưu biên bản nhưng chưa thể đánh giá lại hồ sơ. Vui lòng bấm “Đánh giá lại”.')),
-          });
-        },
-        error: (err: unknown) => {
-          this.checklistSubmitting.set(false);
-          this.inspecting.set(false);
-          this.error.set(describeHttpError(err, 'Không thể lưu biên bản kiểm định kỹ thuật. Vui lòng thử lại.'));
-        },
-      });
-  }
-
-  protected setMapType(type: 'google-streets' | 'google-hybrid' | 'google-terrain' | 'carto'): void {
-    this.currentMapType.set(type);
-    if (!this.map) return;
-    if (this.currentTileLayer) {
-      this.map.removeLayer(this.currentTileLayer);
-      this.currentTileLayer = null;
-    }
-
-    let tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    let subdomains = ['a', 'b', 'c'];
-    let maxZoom = 19;
-    let attribution = '© OpenStreetMap contributors | UAV-PMS GIS';
-    if (type === 'google-streets') {
-      tileUrl = 'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
-      subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
-      maxZoom = 20;
-      attribution = '© Google Maps | UAV-PMS GIS';
-    } else if (type === 'google-hybrid') {
-      tileUrl = 'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}';
-      subdomains = ['mt0', 'mt1', 'mt2', 'mt3'];
-      maxZoom = 20;
-      attribution = '© Google Maps | UAV-PMS GIS';
-    } else if (type === 'google-terrain') {
-      tileUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
-      subdomains = [];
-      maxZoom = 19;
-      attribution = '© Esri Topographic | UAV-PMS GIS';
-    }
-
-    const tileLayer = L.tileLayer(tileUrl, { maxZoom, subdomains, attribution, keepBuffer: 6 });
-    let hasFallenBack = false;
-    tileLayer.on('tileerror', () => {
-      if (!hasFallenBack && type !== 'carto') {
-        hasFallenBack = true;
-        if (this.map && this.currentTileLayer) {
-          this.map.removeLayer(this.currentTileLayer);
-        }
-        this.currentTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          subdomains: ['a', 'b', 'c'],
-          attribution: '© OpenStreetMap contributors | UAV-PMS GIS',
-          keepBuffer: 6,
-        }).addTo(this.map!);
-      }
-    });
-    this.currentTileLayer = tileLayer;
-    this.currentTileLayer.addTo(this.map);
+  protected setMapType(mode: LocalMapMode): void {
+    this.currentMapType.set(mode);
+    this.applyMapMode(mode);
   }
 
   private initOrUpdateMap(): void {
@@ -1178,106 +756,194 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
     if (this.map && this.map.getContainer() !== container) this.cleanupMap();
 
+    const validTowers = this.getValidScopeTowers();
+    const resolvedMode = resolveLocalMapMode(
+      validTowers.map((t) => ({ latitude: t.latitude!, longitude: t.longitude! })),
+      this.currentMapType(),
+    );
+    this.currentMapType.set(resolvedMode);
+
     if (!this.map) {
-      this.map = L.map(container, { center: [10.7769, 106.7009], zoom: 12, zoomControl: true });
-      this.polylineLayer = L.layerGroup().addTo(this.map);
-      this.markersLayer = L.layerGroup().addTo(this.map);
-      this.setMapType(this.currentMapType());
+      this.appliedMapMode = resolvedMode;
+      const map = createLocalGisMap(container, {
+        mode: resolvedMode,
+        center: DEFAULT_LOCAL_MAP_CENTER,
+        zoom: DEFAULT_LOCAL_MAP_ZOOM,
+        onFallbackToSchematic: () => this.handleSchematicFallback(),
+      });
+      if (!map) return;
+      this.map = map;
       if (typeof ResizeObserver !== 'undefined') {
-        this.resizeObserver = new ResizeObserver(() => this.map?.invalidateSize());
+        this.resizeObserver = new ResizeObserver(() => this.map?.resize());
         this.resizeObserver.observe(container);
       }
     }
-    this.map.invalidateSize();
+
+    this.map.resize();
     this.renderScopeOnMap();
   }
 
   private renderScopeOnMap(): void {
+    const orderedTowers = this.getValidScopeTowers();
+    const resolvedMode = resolveLocalMapMode(
+      orderedTowers.map((t) => ({ latitude: t.latitude!, longitude: t.longitude! })),
+      this.currentMapType(),
+    );
+    if (resolvedMode !== this.currentMapType()) {
+      this.currentMapType.set(resolvedMode);
+    }
+
+    const coords: [number, number][] = orderedTowers.map((t) => [t.longitude!, t.latitude!]);
+    this.routeCoords = coords;
     if (!this.map) return;
-    this.markersLayer.clearLayers();
-    this.polylineLayer.clearLayers();
 
-    const orderedTowers = this.scopeTowers().filter((t) => t.latitude != null && t.longitude != null);
-    const latLngs: [number, number][] = [];
+    this.applyMapMode(resolvedMode);
+    this.clearMarkers();
 
-    orderedTowers.forEach((t, idx) => {
-      const lat = t.latitude as number;
-      const lng = t.longitude as number;
-      latLngs.push([lat, lng]);
-
+    orderedTowers.forEach((tower, idx) => {
       const stepNumber = idx + 1;
       const isStart = idx === 0;
       const isEnd = orderedTowers.length > 1 && idx === orderedTowers.length - 1;
-      const pinClass = isStart ? 'ws-map-tower-pin is-start' : isEnd ? 'ws-map-tower-pin is-end' : 'ws-map-tower-pin';
-
-      const marker = L.marker([lat, lng], {
-        icon: L.divIcon({
-          className: 'ws-map-pin-wrapper',
-          html: `<div class="${pinClass}">${stepNumber}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
-      });
-
-      const roleTag = isStart ? ' (Bắt đầu)' : isEnd ? ' (Kết thúc)' : '';
-      marker.bindTooltip(`${stepNumber}. ${t.towerCode}${roleTag}`, {
-        permanent: true,
-        direction: 'right',
-        className: 'ws-map-tower-label',
-        offset: [12, 0],
-      });
-      this.markersLayer.addLayer(marker);
+      const element = this.createScopePinElement(stepNumber, tower.towerCode, isStart, isEnd);
+      const marker = new Marker({ element, anchor: 'left' }).setLngLat(coords[idx]).addTo(this.map!);
+      this.markers.push(marker);
     });
 
-    if (latLngs.length > 1) {
-      this.polylineLayer.addLayer(L.polyline(latLngs, { color: '#1d4f91', weight: 3, dashArray: '7, 6', opacity: 0.9 }));
+    setLocalGisRouteLine(this.map, coords, { color: '#1d4f91', width: 3 });
 
+    if (coords.length > 1) {
       // Mũi tên chỉ hướng bay tại trung điểm mỗi chặng từ cột i -> cột i+1
-      for (let i = 0; i < latLngs.length - 1; i++) {
-        const [lat1, lng1] = latLngs[i];
-        const [lat2, lng2] = latLngs[i + 1];
-        const midLat = (lat1 + lat2) / 2;
-        const midLng = (lng1 + lng2) / 2;
-
-        // Góc hướng bay theo hệ tọa độ màn hình (X: Đông+, Y: Nam+)
-        const p1 = this.map.project([lat1, lng1], 16);
-        const p2 = this.map.project([lat2, lng2], 16);
+      for (let i = 0; i < coords.length - 1; i++) {
+        const [lng1, lat1] = coords[i];
+        const [lng2, lat2] = coords[i + 1];
+        const midCoord: [number, number] = [(lng1 + lng2) / 2, (lat1 + lat2) / 2];
+        const p1 = this.map.project([lng1, lat1]);
+        const p2 = this.map.project([lng2, lat2]);
         const angleDeg = (Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI;
-
-        const arrowMarker = L.marker([midLat, midLng], {
-          interactive: false,
-          icon: L.divIcon({
-            className: 'ws-map-dir-wrapper',
-            html: `<div class="ws-map-dir-arrow" style="transform: rotate(${angleDeg.toFixed(1)}deg)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 3.5L13.5 8L2 12.5L4.8 8L2 3.5Z" fill="#1d4f91" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/></svg></div>`,
-            iconSize: [18, 18],
-            iconAnchor: [9, 9],
-          }),
-        });
-        this.polylineLayer.addLayer(arrowMarker);
+        const arrowEl = this.createDirectionArrowElement(angleDeg);
+        const arrowMarker = new Marker({ element: arrowEl }).setLngLat(midCoord).addTo(this.map);
+        this.markers.push(arrowMarker);
       }
     }
 
-    if (latLngs.length) {
-      this.map.fitBounds(L.latLngBounds(latLngs), { padding: [45, 70], maxZoom: 16 });
+    if (coords.length) {
+      fitLocalGisBounds(this.map, coords, 52, 16);
     }
   }
 
   protected refreshMap(): void {
     if (this.map) {
-      this.map.invalidateSize();
+      this.map.resize();
       this.renderScopeOnMap();
     } else {
       this.initOrUpdateMap();
     }
   }
 
+  /** Lọc bỏ an toàn cột có tọa độ hỏng để không làm lỗi hoặc mất toàn bộ bản đồ phạm vi. */
+  private getValidScopeTowers() {
+    return filterValidCoordinates(this.scopeTowers(), (t) => ({
+      latitude: t.latitude,
+      longitude: t.longitude,
+    }));
+  }
+
+  private applyMapMode(mode: LocalMapMode): void {
+    if (!this.map || this.appliedMapMode === mode) return;
+    this.appliedMapMode = mode;
+    this.map.setStyle(buildLocalGisStyle(mode));
+    // setStyle xóa nguồn GeoJSON tuyến bay nên cần gắn lại sau khi style mới nạp xong.
+    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91', width: 3 });
+  }
+
+  private handleSchematicFallback(): void {
+    this.appliedMapMode = 'schematic';
+    this.currentMapType.set('schematic');
+    if (this.map && this.routeCoords.length > 1) {
+      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91', width: 3 });
+    }
+  }
+
+  private createScopePinElement(stepNumber: number, towerCode: string, isStart: boolean, isEnd: boolean): HTMLDivElement {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'ws-map-pin-wrapper';
+    wrapper.style.display = 'inline-flex';
+    wrapper.style.alignItems = 'center';
+    wrapper.style.gap = '6px';
+
+    const pin = document.createElement('span');
+    pin.className = 'ws-map-tower-pin';
+    if (isStart) pin.classList.add('is-start');
+    else if (isEnd) pin.classList.add('is-end');
+    pin.textContent = String(stepNumber);
+
+    const label = document.createElement('span');
+    label.className = 'ws-map-tower-label';
+    let roleTag = '';
+    if (isStart) roleTag = ' (Bắt đầu)';
+    else if (isEnd) roleTag = ' (Kết thúc)';
+    label.textContent = `${stepNumber}. ${towerCode}${roleTag}`;
+
+    wrapper.appendChild(pin);
+    wrapper.appendChild(label);
+    return wrapper;
+  }
+
+  private createDirectionArrowElement(angleDeg: number): HTMLDivElement {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'ws-map-dir-wrapper';
+    wrapper.style.pointerEvents = 'none';
+
+    const arrow = document.createElement('div');
+    arrow.className = 'ws-map-dir-arrow';
+    arrow.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`;
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('fill', 'none');
+
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M2 3.5L13.5 8L2 12.5L4.8 8L2 3.5Z');
+    path.setAttribute('fill', '#1d4f91');
+    path.setAttribute('stroke', '#ffffff');
+    path.setAttribute('stroke-width', '1.2');
+    path.setAttribute('stroke-linejoin', 'round');
+
+    svg.appendChild(path);
+    arrow.appendChild(svg);
+    wrapper.appendChild(arrow);
+    return wrapper;
+  }
+
+  private scheduleMapUpdate(delayMs: number): void {
+    if (this.mapInitTimer !== null) clearTimeout(this.mapInitTimer);
+    this.mapInitTimer = setTimeout(() => {
+      this.mapInitTimer = null;
+      this.initOrUpdateMap();
+    }, delayMs);
+  }
+
+  private clearMarkers(): void {
+    for (const marker of this.markers) marker.remove();
+    this.markers = [];
+  }
+
   private cleanupMap(): void {
+    if (this.mapInitTimer !== null) {
+      clearTimeout(this.mapInitTimer);
+      this.mapInitTimer = null;
+    }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
-    if (this.map) {
+    this.clearMarkers();
+    if (!this.map) return;
+    try {
       this.map.remove();
-      this.map = null;
-      this.currentTileLayer = null;
+    } catch {
+      // Bỏ qua nếu instance bản đồ đã bị hủy trước đó
     }
+    this.map = null;
   }
 }

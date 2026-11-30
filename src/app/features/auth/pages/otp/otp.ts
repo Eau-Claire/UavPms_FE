@@ -5,7 +5,6 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, interval } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { TrustedDeviceService } from '../../../../core/auth/trusted-device.service';
 import { NgOptimizedImage } from '@angular/common';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -23,7 +22,6 @@ export class Otp {
   private readonly resendCooldownSeconds = 30; // 30s theo Otp:CooldownSeconds: 30
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(Auth);
-  private readonly trustedDevice = inject(TrustedDeviceService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -122,9 +120,6 @@ export class Otp {
       .subscribe({
         next: (result) => {
           if (result.authenticated) {
-            if (this.trustThisDevice() && this.email) {
-              this.trustedDevice.trustDevice(this.email, 30);
-            }
             void this.router.navigate(['/dashboard']);
             return;
           }

@@ -6,10 +6,12 @@
         <span class="separator" aria-hidden="true">/</span>
         <a routerLink="/pre-mission">Đánh giá tiền nhiệm vụ</a>
         <span class="separator" aria-hidden="true">/</span>
-        <strong>Tạo đánh giá mới</strong>
+        <strong>{{ editId ? 'Chỉnh sửa đánh giá' : 'Tạo đánh giá mới' }}</strong>
       </nav>
-      <h1>Khởi tạo đánh giá tiền nhiệm vụ</h1>
-      <p>Chọn khu vực, danh sách cột điện, thứ tự tuyến bay và khung giờ dự kiến để hệ thống đánh giá mặt bằng, nhân sự và UAV.</p>
+      <h1>{{ editId ? 'Chỉnh sửa đánh giá tiền nhiệm vụ' : 'Khởi tạo đánh giá tiền nhiệm vụ' }}</h1>
+      @if (editAssessment(); as assessment) {
+        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể sửa định mức nhân sự và danh sách UAV.</p>
+      }
     </div>
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/pre-mission">Quay lại danh sách</a>
@@ -17,13 +19,10 @@
   </header>
 
   @if (error()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="error.set('')" aria-label="Đóng thông báo lỗi">Đóng</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
   }
 
-  <form [formGroup]="form" (ngSubmit)="submit()" class="assessment-workspace-grid">
+  <form [formGroup]="form" (ngSubmit)="submit()" (keydown.enter)="onFormEnter($event)" class="assessment-workspace-grid">
     <!-- Cột trái: 1 thẻ biểu mẫu liền mạch chia 3 phần bằng đường kẻ mảnh -->
     <section class="qc-card unified-form-card" aria-label="Thông số đánh giá tiền nhiệm vụ">
       <!-- Phần 1: Khu vực & Khung giờ -->
@@ -36,7 +35,7 @@
             <label for="regionId">Khu vực quản lý <span class="required">*</span></label>
             <select
               id="regionId"
-              [value]="form.controls.regionId.value"
+              formControlName="regionId"
               (change)="onRegionSelect($event)"
               [class.has-error]="form.controls.regionId.touched && form.controls.regionId.invalid"
             >
@@ -71,6 +70,7 @@
       <div class="form-section">
         <div class="section-head">
           <h2 id="towers-title">2. Cột điện cần kiểm tra ({{ selectedTowerIds().length }}/{{ towers().length }})</h2>
+          @if (!editId) {
           <div class="section-actions">
             <button
               type="button"
@@ -89,6 +89,7 @@
               Bỏ chọn
             </button>
           </div>
+          }
         </div>
 
         @if (!form.controls.regionId.value) {
@@ -111,7 +112,7 @@
             @for (t of filteredTowers(); track t.id) {
               <li>
                 <label class="tower-pick-item" [class.selected]="isTowerSelected(t.id)">
-                  <input type="checkbox" [checked]="isTowerSelected(t.id)" (change)="toggleTower(t.id)" />
+                  <input type="checkbox" [checked]="isTowerSelected(t.id)" [disabled]="!!editId" (change)="toggleTower(t.id)" />
                   @if (getTowerSequence(t.id); as seq) {
                     <span class="tower-seq-badge tabular-nums">#{{ seq }}</span>
                   }
@@ -131,74 +132,62 @@
         }
       </div>
 
-      <!-- Phần 3: Định mức nhân sự & Giới hạn UAV (2x2 gọn gàng, 100% tiếng Việt) -->
+      <!-- Phần 3: Định mức nhân sự (chỉ nhập 3 số lượng, không chọn đích danh) -->
       <div class="form-section">
         <div class="section-head">
-          <h2 id="quotas-title">3. Định mức nhân sự &amp; Giới hạn thiết bị bay</h2>
+          <h2 id="quotas-title">3. Định mức nhân sự &amp; Chọn UAV sẵn sàng</h2>
         </div>
         <div class="quota-grid">
           <div class="quota-row">
             <div class="quota-info">
-              <label for="requiredInspectors" class="quota-role-title">Phi công</label>
-              <span class="quota-role-hint">Điều khiển UAV, quan sát hiện trường</span>
+              <label for="inspectorCount" class="quota-role-title">Phi công (Inspector)</label>
             </div>
             <div class="quota-stepper">
-              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('requiredInspectors', 1)" aria-label="Giảm số phi công">-</button>
+              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('inspectorCount')" aria-label="Giảm số phi công">-</button>
               <input
-                id="requiredInspectors"
+                id="inspectorCount"
                 type="number"
-                min="1"
-                max="10"
                 class="quota-input tabular-nums"
-                formControlName="requiredInspectors"
-                (keydown)="blockInvalidNumberKeys($event)"
-                (input)="onQuotaInput('requiredInspectors', 1, 10)"
+                formControlName="inspectorCount"
+                (blur)="normalizeQuota('inspectorCount')"
               />
-              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('requiredInspectors', 10)" aria-label="Tăng số phi công">+</button>
+              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('inspectorCount')" aria-label="Tăng số phi công">+</button>
               <span class="unit-suffix">người</span>
             </div>
           </div>
 
           <div class="quota-row">
             <div class="quota-info">
-              <label for="requiredAnalysts" class="quota-role-title">Chuyên viên phân tích</label>
-              <span class="quota-role-hint">Phân tích hình ảnh, thẩm định AI</span>
+              <label for="analystCount" class="quota-role-title">Chuyên viên phân tích (Analyst)</label>
             </div>
             <div class="quota-stepper">
-              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('requiredAnalysts', 1)" aria-label="Giảm số chuyên viên phân tích">-</button>
+              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('analystCount')" aria-label="Giảm số chuyên viên phân tích">-</button>
               <input
-                id="requiredAnalysts"
+                id="analystCount"
                 type="number"
-                min="1"
-                max="10"
                 class="quota-input tabular-nums"
-                formControlName="requiredAnalysts"
-                (keydown)="blockInvalidNumberKeys($event)"
-                (input)="onQuotaInput('requiredAnalysts', 1, 10)"
+                formControlName="analystCount"
+                (blur)="normalizeQuota('analystCount')"
               />
-              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('requiredAnalysts', 10)" aria-label="Tăng số chuyên viên phân tích">+</button>
+              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('analystCount')" aria-label="Tăng số chuyên viên phân tích">+</button>
               <span class="unit-suffix">người</span>
             </div>
           </div>
 
           <div class="quota-row">
             <div class="quota-info">
-              <label for="requiredTechnicians" class="quota-role-title">Kỹ thuật viên</label>
-              <span class="quota-role-hint">Kiểm tra thiết bị, pin, cảm biến</span>
+              <label for="technicianCount" class="quota-role-title">Kỹ thuật viên (Technician)</label>
             </div>
             <div class="quota-stepper">
-              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('requiredTechnicians', 1)" aria-label="Giảm số kỹ thuật viên">-</button>
+              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('technicianCount')" aria-label="Giảm số kỹ thuật viên">-</button>
               <input
-                id="requiredTechnicians"
+                id="technicianCount"
                 type="number"
-                min="1"
-                max="10"
                 class="quota-input tabular-nums"
-                formControlName="requiredTechnicians"
-                (keydown)="blockInvalidNumberKeys($event)"
-                (input)="onQuotaInput('requiredTechnicians', 1, 10)"
+                formControlName="technicianCount"
+                (blur)="normalizeQuota('technicianCount')"
               />
-              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('requiredTechnicians', 10)" aria-label="Tăng số kỹ thuật viên">+</button>
+              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('technicianCount')" aria-label="Tăng số kỹ thuật viên">+</button>
               <span class="unit-suffix">người</span>
             </div>
           </div>
@@ -206,32 +195,85 @@
           <div class="quota-row">
             <div class="quota-info">
               <label for="maxDronesLimit" class="quota-role-title">Giới hạn UAV tối đa</label>
-              <span class="quota-role-hint">Số thiết bị bay tối đa mỗi chuyến</span>
             </div>
             <div class="quota-stepper">
-              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('maxDronesLimit', 1)" aria-label="Giảm giới hạn UAV">-</button>
+              @if (!editId) {
+                <button type="button" class="quota-stepper-btn" (click)="decrementQuota('maxDronesLimit')" aria-label="Giảm giới hạn UAV">-</button>
+              }
               <input
                 id="maxDronesLimit"
                 type="number"
-                min="1"
-                max="5"
                 class="quota-input tabular-nums"
                 formControlName="maxDronesLimit"
-                (keydown)="blockInvalidNumberKeys($event)"
-                (input)="onQuotaInput('maxDronesLimit', 1, 5)"
+                (blur)="normalizeQuota('maxDronesLimit')"
               />
-              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('maxDronesLimit', 5)" aria-label="Tăng giới hạn UAV">+</button>
+              @if (!editId) {
+                <button type="button" class="quota-stepper-btn" (click)="incrementQuota('maxDronesLimit')" aria-label="Tăng giới hạn UAV">+</button>
+              }
               <span class="unit-suffix">UAV</span>
             </div>
           </div>
         </div>
+
+        <div class="drone-selection-block">
+          <h3>Danh sách UAV trong khu vực</h3>
+          @if (!form.controls.regionId.value) {
+            <p class="muted">Chọn khu vực ở mục 1 để xem danh sách UAV sẵn sàng.</p>
+          } @else if (loadingDrones()) {
+            <p class="muted" role="status">Đang tải danh sách UAV...</p>
+          } @else if (regionDronesError()) {
+            <p class="muted" role="alert">{{ regionDronesError() }}</p>
+            <ng-container [appFeedbackToast]="regionDronesError()" />
+          } @else {
+            <ul class="tower-pick-list" aria-label="Danh sách UAV theo khu vực">
+              @for (d of regionDrones(); track d.id) {
+                <li>
+                  <label class="tower-pick-item" [class.selected]="isDroneSelected(d.id)">
+                    <input
+                      type="checkbox"
+                      [attr.data-testid]="'drone-option-' + d.id"
+                      [checked]="isDroneSelected(d.id)"
+                      [disabled]="!isRegionDroneReady(d) && !isDroneSelected(d.id)"
+                      (change)="toggleDrone(d)"
+                    />
+                    <span class="tower-code">{{ d.code }}</span>
+                    <span class="tower-meta">{{ d.name }} · {{ d.model }}</span>
+                    <span class="tower-meta">{{ droneReadinessText(d) }}</span>
+                    @if (!isRegionDroneReady(d)) {
+                      <a [routerLink]="['/drones', d.id]">Kiểm định tại Chi tiết UAV</a>
+                    }
+                  </label>
+                </li>
+              } @empty {
+                <li class="muted">Chưa có UAV nào được gán cho khu vực này.</li>
+              }
+              @for (id of missingSelectedDroneIds(); track id; let index = $index) {
+                <li class="tower-pick-item">
+                  <span>UAV đã lưu {{ index + 1 }} không còn trong khu vực.</span>
+                  <button class="app-btn-action" type="button" (click)="removeDrone(id)">Bỏ chọn</button>
+                </li>
+              }
+            </ul>
+          }
+        </div>
       </div>
+
+      @if (editAssessment(); as assessment) {
+        <div class="form-section">
+          <h2>Mặt bằng và khí tượng</h2>
+          <p>Trạng thái: {{ assessment.siteFeasibilityStatus }}</p>
+          @if (assessment.site.reason; as reason) {
+            <p>{{ reason }}</p>
+          }
+        </div>
+      }
 
       <!-- Footer hành động liền khối -->
       <footer class="card-footer-actions">
-        <a class="app-btn-secondary" routerLink="/pre-mission">Hủy</a>
-        <button type="submit" class="app-btn-primary" [disabled]="busy() || !selectedTowerIds().length || form.invalid">
-          {{ busy() ? 'Đang tạo hồ sơ...' : 'Tạo hồ sơ đánh giá' }}
+        <a class="app-btn-secondary" [routerLink]="editAssessment() ? ['/pre-mission', editId] : ['/pre-mission']">Hủy</a>
+        <button type="submit" class="app-btn-primary"
+          [disabled]="busy() || (editId ? !editAssessment() || loadingDrones() : !selectedTowerIds().length)">
+          @if (busy()) { Đang lưu... } @else if (editId) { Lưu và đánh giá lại } @else { Tạo hồ sơ đánh giá }
         </button>
       </footer>
     </section>
@@ -241,12 +283,7 @@
       <div class="section-head map-head">
         <h2 id="map-title">Bản đồ phạm vi</h2>
         <div class="map-header-actions">
-          <div class="map-type-group" role="group" aria-label="Kiểu bản đồ nền">
-            <button type="button" class="map-type-btn" [class.active]="currentMapType() === 'google-streets'" (click)="setMapType('google-streets')">Bản đồ</button>
-            <button type="button" class="map-type-btn" [class.active]="currentMapType() === 'google-hybrid'" (click)="setMapType('google-hybrid')">Vệ tinh</button>
-            <button type="button" class="map-type-btn" [class.active]="currentMapType() === 'carto'" (click)="setMapType('carto')">Chuẩn</button>
-          </div>
-          <button type="button" class="app-btn-secondary btn-sm" (click)="refreshMap()">Căn chỉnh</button>
+          <button type="button" class="app-btn-secondary btn-sm" aria-label="Căn chỉnh khung nhìn bản đồ" (click)="refreshMap()">Căn chỉnh</button>
         </div>
       </div>
 
@@ -275,7 +312,7 @@
       <div class="route-section">
         <div class="section-head">
           <h2 id="sequence-title">Thứ tự tuyến bay ({{ selectedTowerIds().length }})</h2>
-          @if (selectedTowerIds().length > 1) {
+          @if (!editId && selectedTowerIds().length > 1) {
             <button type="button" class="app-btn-secondary btn-sm" (click)="reverseSequence()">Đảo chiều</button>
           }
         </div>
@@ -286,7 +323,7 @@
               <div
                 class="sequence-item"
                 role="listitem"
-                draggable="true"
+                [draggable]="!editId"
                 (dragstart)="onDragStart(i, $event)"
                 (dragover)="onDragOver($event)"
                 (drop)="onDrop(i, $event)"
@@ -299,11 +336,13 @@
                     <span class="tower-details">{{ t.poleType || 'Cột' }}{{ t.address ? ' · ' + t.address : '' }}</span>
                   }
                 </div>
+                @if (!editId) {
                 <div class="sequence-actions">
                   <button type="button" class="app-btn-action" (click)="moveTower(i, 'up')" [disabled]="i === 0">Lên</button>
                   <button type="button" class="app-btn-action" (click)="moveTower(i, 'down')" [disabled]="i === selectedTowerIds().length - 1">Xuống</button>
                   <button type="button" class="app-btn-action text-rose-600" (click)="removeSelectedTower(t.id)">Bỏ</button>
                 </div>
+                }
               </div>
             }
           </div>

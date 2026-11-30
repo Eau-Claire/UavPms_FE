@@ -1,3 +1,7 @@
+> [!WARNING] LEGACY / DEPRECATED (Scope & Module References) — Chỉ tham khảo định hướng giao diện EVN.
+> KHÔNG dùng mục điều hướng/nghiệp vụ trong tài liệu này làm nguồn đặc tả: còn liệt kê phân hệ `Alerts` (đã gỡ) và tham chiếu tới `MF01_v2.0` / `MF02_v2.0` bản nháp cũ (còn BIST trong Pre-Mission & `drone-handover`).
+> Nguồn sự thật duy nhất cho nghiệp vụ, phân quyền và UI sau code là [`docs/MASTER_SYSTEM_SPEC.md`](../MASTER_SYSTEM_SPEC.md) (v2.0), [`docs/BA_REPORT_REFERENCE.md`](../BA_REPORT_REFERENCE.md) và [`.specify/memory/constitution.md`](../../.specify/memory/constitution.md).
+
 # UAV-PMS Frontend UI Refactor v2.0
 ## EVN-Inspired Technical Operations Design System
 

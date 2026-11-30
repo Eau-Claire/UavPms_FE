@@ -7,7 +7,8 @@
     </div>
   } @else if (error()) {
     <div class="inspector-error-card" role="alert">
-      <span>{{ error() }}</span>
+      <ng-container [appFeedbackToast]="error()" />
+      <p>{{ error() }}</p>
       <a routerLink="/missions">Quay lại danh sách nhiệm vụ</a>
     </div>
   } @else if (mission(); as mission) {
@@ -22,12 +23,12 @@
           <strong>{{ myAssignment() ? 'Tiếp nhận: ' + currentRoleTitle() : 'Tiếp nhận nhiệm vụ' }}</strong>
         </nav>
         <div class="title-row">
-          <h1>{{ mission.missionCode }}</h1>
+          <h1>{{ mission.title || mission.missionCode }}</h1>
           <span [class]="statusColorClass(mission.status)">{{ statusLabel(mission.status) }}</span>
           <span class="inspector-sep" aria-hidden="true">·</span>
           <span [class]="priorityColorClass(mission.priority)">Ưu tiên: {{ priorityText() }}</span>
         </div>
-        <p>{{ mission.title || mission.description }}</p>
+        <p class="tabular-nums">{{ mission.missionCode }}</p>
       </div>
       <div class="head-actions">
         <a class="app-btn-secondary" [routerLink]="['/missions', mission.id]">
@@ -36,13 +37,7 @@
       </div>
     </header>
 
-    <!-- ACTION FEEDBACK TOAST -->
-    @if (actionMessage()) {
-      <div class="action-feedback-toast" role="status">
-        <span>{{ actionMessage() }}</span>
-        <button type="button" class="btn-toast-close" aria-label="Đóng thông báo" (click)="actionMessage.set('')">&times;</button>
-      </div>
-    }
+    <ng-container [appFeedbackToast]="actionMessage()" toastTone="info" />
 
     <!-- ACCEPTANCE BANNER -->
     @switch (state()) {
@@ -54,15 +49,10 @@
                 <h2 id="acceptance-title">Yêu cầu tiếp nhận vai trò: {{ currentRoleTitle() }}</h2>
                 @if (confirmationDeadlineDate(); as deadline) {
                   <span class="deadline-tag tabular-nums" [class.overdue]="isDeadlineOverdue()">
-                    Hạn chót: {{ deadlineRemainingText() }} (trước {{ deadline | date:'HH:mm dd/MM/yyyy' }})
+                    {{ deadlineRemainingText() }} · Hạn chót {{ deadline | date:'HH:mm dd/MM/yyyy' }}
                   </span>
                 }
               </div>
-              @if (teamProgress().total) {
-                <p class="team-progress-note">
-                  Tiến độ xác nhận của đội: {{ teamProgress().confirmed }}/{{ teamProgress().total }} thành viên bắt buộc đã tiếp nhận.
-                </p>
-              }
               @if (mission.managerInstructions) {
                 <div class="instructions-quote">
                   <strong>Chỉ đạo của Quản lý:</strong>
@@ -77,13 +67,15 @@
           </div>
 
           <div class="hero-actions">
-            <button
-              type="button"
-              class="app-btn-primary"
-              [disabled]="actionBusy()"
-              (click)="confirmMission()">
-              Xác nhận tiếp nhận
-            </button>
+            @if (!isDeadlineOverdue()) {
+              <button
+                type="button"
+                class="app-btn-primary"
+                [disabled]="actionBusy()"
+                (click)="confirmMission()">
+                Xác nhận nhận nhiệm vụ
+              </button>
+            }
             <button
               type="button"
               class="app-btn-secondary"
@@ -98,20 +90,11 @@
         <section class="acceptance-hero-banner confirmed" aria-labelledby="acceptance-title">
           <div class="hero-content">
             <div class="hero-details">
-              <h2 id="acceptance-title">Bạn đã tiếp nhận vai trò {{ currentRoleTitle() }}</h2>
-              <p>
-                @if (isReadyToFly()) {
-                  Toàn đội đã xác nhận. Nhiệm vụ sẵn sàng thực hiện theo kế hoạch.
-                } @else if (teamProgress().total) {
-                  Đang chờ các thành viên còn lại xác nhận ({{ teamProgress().confirmed }}/{{ teamProgress().total }} đã tiếp nhận).
-                } @else {
-                  Đang chờ các thành viên còn lại xác nhận.
-                }
-              </p>
+              <h2 id="acceptance-title">Bạn đã xác nhận</h2>
             </div>
           </div>
           <div class="hero-actions">
-            @if (isReadyToFly()) {
+            @if (canCheckIn() && isReadyToFly()) {
               <button
                 type="button"
                 class="app-btn-primary"
@@ -119,8 +102,6 @@
                 (click)="checkInAtSite()">
                 Check-in tại điểm bay
               </button>
-            } @else {
-              <span class="text-amber-700 font-medium">Chờ hoàn tất đội</span>
             }
           </div>
         </section>
@@ -202,11 +183,11 @@
           </div>
           <div class="spec-row">
             <dt>Phi công phụ trách</dt>
-            <dd>{{ mission.assignedToUsername || 'Chưa gán' }}</dd>
+            <dd>{{ flightCrewDisplay() }}</dd>
           </div>
           <div class="spec-row">
             <dt>Quản lý giao việc</dt>
-            <dd>{{ mission.managerUsername || 'Chưa cập nhật' }}</dd>
+            <dd>{{ approverDisplay() }}</dd>
           </div>
           <div class="spec-row">
             <dt>Kế hoạch bay</dt>
@@ -232,7 +213,7 @@
             <div class="checklist-section role-note">
               <h3>Việc của chuyên viên phân tích</h3>
               <p>Sau khi chuyến bay hoàn tất và dữ liệu được tải lên, hãy thẩm định các phát hiện AI của nhiệm vụ.</p>
-              <a [routerLink]="['/missions', mission.id]" [queryParams]="{ tab: 'results' }">Xem kết quả giám định</a>
+              <a [routerLink]="['/missions', mission.id]" [queryParams]="{ tab: 'results' }">Xem kết quả thẩm định</a>
             </div>
           }
           @case ('maintenance') {
@@ -253,24 +234,6 @@
               <h3>Bản đồ hành trình bay</h3>
               <small class="tabular-nums">{{ targetsWithCoordinates().length }}/{{ mission.targets.length }} vị trí có tọa độ</small>
             </div>
-          </div>
-          <div class="map-layer-switch" role="group" aria-label="Chế độ bản đồ địa phương">
-            <button
-              type="button"
-              [class.active]="mapMode() === 'pmtiles'"
-              [attr.aria-pressed]="mapMode() === 'pmtiles'"
-              aria-label="Bản đồ địa phương (PMTiles)"
-              (click)="setMapMode('pmtiles')">
-              Bản đồ địa phương
-            </button>
-            <button
-              type="button"
-              [class.active]="mapMode() === 'schematic'"
-              [attr.aria-pressed]="mapMode() === 'schematic'"
-              aria-label="Sơ đồ lưới (Schematic)"
-              (click)="setMapMode('schematic')">
-              Sơ đồ lưới
-            </button>
           </div>
         </header>
 
@@ -325,7 +288,6 @@
       <div
         class="modal-backdrop"
         tabindex="-1"
-        (click)="$event.target === $event.currentTarget && closePostponeModal()"
         (keydown.escape)="closePostponeModal()">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="postpone-title">
           <header class="modal-header">

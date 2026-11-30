@@ -29,6 +29,7 @@ const pendingMission = {
   missionCode: 'MS-001',
   title: 'Tuyến A',
   routeData: '',
+  regionName: 'Khu vực Hải Phòng',
   assignedToUserId: '',
   assignedToUsername: '',
   droneCode: '',
@@ -98,9 +99,11 @@ describe('MissionList', () => {
     expect(api.list).not.toHaveBeenCalled();
   });
 
-  it('shows both tabs to an Analyst and to a Manager', () => {
+  it('uses only my() for an Analyst and shows both scopes to a Manager', () => {
     setup('Analyst');
-    expect(scopeButtons()).toEqual(['Nhiệm vụ của tôi', 'Tất cả nhiệm vụ']);
+    expect(scopeButtons()).toEqual(['Nhiệm vụ của tôi']);
+    expect(api.my).toHaveBeenCalled();
+    expect(api.list).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
     setup('Manager');
     expect(scopeButtons()).toEqual(['Nhiệm vụ của tôi', 'Tất cả nhiệm vụ']);
@@ -117,5 +120,40 @@ describe('MissionList', () => {
     setup('Manager');
     const link = fixture.nativeElement.querySelector('a.app-btn-action') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/missions/m1');
+  });
+
+  it('displays Khu vực column with regionName and em-dash fallback without "Chưa có tuyến"', () => {
+    setup('Manager');
+    const host = fixture.nativeElement as HTMLElement;
+    const headers = Array.from(host.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+    expect(headers).toContain('Khu vực');
+    expect(headers).not.toContain('Khu vực / Tuyến');
+    expect(host.textContent).toContain('Khu vực Hải Phòng');
+    expect(host.textContent).not.toContain('Chưa có tuyến');
+
+    TestBed.resetTestingModule();
+    const noRegionMission = { ...pendingMission, regionName: undefined } as unknown as Mission;
+    const user: AuthUser = { id: 'u-me', email: 'me@example.test', fullName: 'Me', role: 'Manager', mustChangePassword: false };
+    TestBed.configureTestingModule({
+      imports: [MissionList],
+      providers: [
+        provideRouter([]),
+        provideNzIcons([AppstoreOutline, EyeOutline, FileTextOutline, FilterOutline, LeftOutline, PlusOutline, RedoOutline, ReloadOutline, RightOutline, SearchOutline, ThunderboltOutline, UserOutline]),
+        {
+          provide: MissionsApi,
+          useValue: {
+            list: vi.fn(() => of({ items: [noRegionMission], page: 1, pageSize: 10, totalCount: 1, totalPages: 1 })),
+            my: vi.fn(() => of([noRegionMission])),
+          },
+        },
+        { provide: Auth, useValue: { user: signal(user) } },
+        { provide: NotificationsRealtime, useValue: { connect: vi.fn(), missionEvents$: new Subject() } },
+      ],
+    });
+    fixture = TestBed.createComponent(MissionList);
+    fixture.detectChanges();
+    const cells = Array.from(fixture.nativeElement.querySelectorAll('tbody td') as NodeListOf<HTMLTableCellElement>);
+    expect(cells[4]?.textContent?.trim()).toBe('—');
+    expect(fixture.nativeElement.textContent).not.toContain('Chưa có tuyến');
   });
 });

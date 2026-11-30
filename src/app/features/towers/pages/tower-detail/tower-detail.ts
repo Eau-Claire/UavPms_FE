@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,7 +30,7 @@ interface HistoryRequest {
 
 @Component({
   selector: 'app-tower-detail',
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination],
+  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination],
   templateUrl: './tower-detail.html',
   styleUrl: './tower-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,13 +58,16 @@ export class TowerDetail {
   protected readonly canReview = computed(() => canReviewAnomalies(this.auth.user()?.role));
   protected readonly canOpenTicket = computed(() => canOpenMaintenance(this.auth.user()?.role));
 
-  protected formatAiSource(source?: string): string {
-    if (!source) return '—';
-    const s = source.toLowerCase();
-    if (s.includes('yolo') || s.includes('curated') || s.includes('ai') || s.includes('model') || s.includes('detect')) {
-      return 'Mô hình AI';
+  protected anomalyReviewerName(anomaly: TowerAnomaly): string {
+    if (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview') {
+      return '—';
     }
-    return source;
+    return anomaly.validatedByName?.trim() || '—';
+  }
+
+  protected cleanTicketDescription(description?: string | null): string {
+    const cleaned = (description ?? '').replace(/\[AI\s*Review\]\s*[-:–]?\s*/gi, '').trim();
+    return cleaned || '—';
   }
 
   protected readonly history = signal<TowerHistory | null>(null);
@@ -130,7 +134,7 @@ export class TowerDetail {
           missionId: it.missionCode ?? '',
           categoryCode: it.categoryCode ?? undefined,
           categoryName: it.categoryName,
-          confidenceScore: it.confidenceScore,
+          confidenceScore: it.confidenceScore ?? 0,
           validationStatus: it.validationStatus,
           aiSource: it.aiSource,
           imageUrl: it.mediaUrl,
@@ -198,7 +202,7 @@ export class TowerDetail {
     return list.filter((a) =>
       (a.categoryName && a.categoryName.toLowerCase().includes(q)) ||
       (a.categoryCode && a.categoryCode.toLowerCase().includes(q)) ||
-      (a.aiSource && a.aiSource.toLowerCase().includes(q)),
+      (a.validatedByName && a.validatedByName.toLowerCase().includes(q)),
     );
   });
 

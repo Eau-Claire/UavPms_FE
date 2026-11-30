@@ -1,6 +1,6 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, map, Observable, of, throwError } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { AuditFilters, AuditLogPage, AuditRecord } from '../../../models/audit.models';
@@ -28,24 +28,7 @@ export class AuditApi {
 
     return this.http
       .get<unknown>(this.url, { params })
-      .pipe(
-        map((response) => normalizeAuditLogPage(unwrapApiData(response), filters)),
-        catchError((err: unknown) => {
-          // If backend returns 404 (Not Found) or 400 when no records match filter/search, return empty page
-          if (err instanceof HttpErrorResponse && (err.status === 404 || err.status === 400)) {
-            return of({
-              items: [],
-              pagination: {
-                page: filters.page,
-                pageSize: filters.pageSize,
-                totalItems: 0,
-                totalPages: 1,
-              },
-            });
-          }
-          return throwError(() => err);
-        }),
-      );
+      .pipe(map((response) => normalizeAuditLogPage(unwrapApiData(response), filters)));
   }
 }
 
@@ -113,14 +96,14 @@ const normalizeAuditRecord = (value: unknown): AuditRecord => {
   return {
     id: readString(source, 'id'),
     userId: source?.['userId'] ? String(source['userId']) : null,
-    operatorEmail: readFirstString(source, ['operatorEmail', 'userEmail', 'email'], 'Hệ thống'),
-    tableName: readFirstString(source, ['tableName', 'table', 'entity', 'resource'], 'Không xác định'),
+    operatorEmail: readFirstString(source, ['operatorEmail', 'userEmail', 'email']),
+    tableName: readFirstString(source, ['tableName', 'table', 'entity', 'resource']),
     recordId: readFirstString(source, ['recordId', 'entityId', 'id']),
-    actionType: readFirstString(source, ['actionType', 'action'], 'Modified'),
+    actionType: readFirstString(source, ['actionType', 'action']),
     oldValues: source?.['oldValues'] !== undefined && source['oldValues'] !== null ? String(source['oldValues']) : null,
     newValues: source?.['newValues'] !== undefined && source['newValues'] !== null ? String(source['newValues']) : null,
-    ipAddress: readString(source, 'ipAddress', '-'),
-    userAgent: readString(source, 'userAgent', '-'),
-    createdAt: readString(source, 'createdAt', new Date().toISOString()),
+    ipAddress: readString(source, 'ipAddress'),
+    userAgent: readString(source, 'userAgent'),
+    createdAt: readString(source, 'createdAt'),
   };
 };

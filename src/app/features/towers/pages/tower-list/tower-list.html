@@ -7,7 +7,6 @@
         <strong>Cột điện</strong>
       </nav>
       <h1>Quản lý cột điện</h1>
-      <p>Danh mục cột điện theo khu vực, tọa độ và lịch sử kiểm tra</p>
     </div>
     @if (canManage()) {
       <div class="head-actions">
@@ -68,10 +67,8 @@
   </section>
 
   @if (loadError()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ loadError() }}</span>
-      <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="loadError()" />
+    <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
   }
 
   <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">

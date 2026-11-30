@@ -132,7 +132,7 @@ describe('NotificationsApi', () => {
     expect(result).toEqual([expect.objectContaining({ id: 'n-read', isRead: true })]);
   });
 
-  it('defaults missing optional and content fields', () => {
+  it('leaves missing optional and content fields blank without fabricating defaults', () => {
     let result: unknown;
     api.getHistory().subscribe((value) => result = value);
 
@@ -145,11 +145,44 @@ describe('NotificationsApi', () => {
       type: undefined,
       referenceType: undefined,
       referenceId: undefined,
-      title: 'Notification',
+      title: '',
       body: '',
-      createdAt: new Date(0).toISOString(),
+      createdAt: '',
       isRead: false,
     }]);
+  });
+
+  it('normalizes eventId and strips Guid.Empty when reading notification ids', () => {
+    let result: unknown;
+    api.getHistory().subscribe((value) => result = value);
+
+    const request = http.expectOne(matchHistory);
+    request.flush({
+      data: [
+        { eventId: 'evt-99', title: 'Cảnh báo', createdAt: '2026-06-26T01:00:00Z' },
+        { id: '00000000-0000-0000-0000-000000000000', title: 'Trống ID', createdAt: '2026-06-26T02:00:00Z' },
+      ],
+    });
+
+    expect(result).toEqual([
+      expect.objectContaining({ id: 'evt-99', title: 'Cảnh báo' }),
+      expect.objectContaining({ id: '', title: 'Trống ID' }),
+    ]);
+  });
+
+  it.each([403, 500])('propagates HTTP %i error on getHistory without fallback or swallowing', (status) => {
+    let receivedStatus: number | undefined;
+    api.getHistory().subscribe({
+      error: (err: { status?: number }) => {
+        receivedStatus = err.status;
+      },
+    });
+
+    const request = http.expectOne(matchHistory);
+    request.flush({ message: 'Error' }, { status, statusText: 'Err' });
+    http.expectNone(baseUrl);
+
+    expect(receivedStatus).toBe(status);
   });
 
   it('returns empty history for non-array wrapper values', () => {

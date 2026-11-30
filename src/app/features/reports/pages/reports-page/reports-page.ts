@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
@@ -25,7 +26,7 @@ const FORMAT_EXTENSIONS: Record<ReportFileFormat, string> = { pdf: 'pdf', excel:
 
 @Component({
   selector: 'app-reports-page',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, Pagination],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink, DatePipe, Pagination],
   templateUrl: './reports-page.html',
   styleUrl: './reports-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -309,14 +310,14 @@ export class ReportsPage implements OnInit {
           anchor.click();
           document.body.removeChild(anchor);
           URL.revokeObjectURL(blobUrl);
-          this.showToast(`Đã tải tệp ${FORMAT_LABELS[format]} (${name}).`, 'success');
+          this.showToast(`Đã tải tệp ${FORMAT_LABELS[format]} thành công.`, 'success');
         },
         error: (err: unknown) => {
           if (err instanceof HttpErrorResponse && err.status === 403) {
-            this.showToast(`Bạn không có quyền tải báo cáo ${report.code}.`, 'error');
+            this.showToast('Bạn không có quyền tải báo cáo này.', 'error');
             return;
           }
-          this.showToast(`Không thể tải tệp ${FORMAT_LABELS[format]} cho báo cáo ${report.code}. Vui lòng thử lại.`, 'error');
+          this.showToast(`Không thể tải tệp ${FORMAT_LABELS[format]}. Vui lòng thử lại.`, 'error');
         },
       });
   }
@@ -393,9 +394,9 @@ export class ReportsPage implements OnInit {
         finalize(() => this.isSubmitting.set(false)),
       )
       .subscribe({
-        next: (created) => {
+        next: () => {
           this.isCreateModalOpen.set(false);
-          this.showToast(`Đã lập báo cáo ${created.code}.`, 'success');
+          this.showToast('Đã tạo báo cáo thành công.', 'success');
           this.pageCache.clear();
           this.loadReports(1, { forceRefresh: true });
         },

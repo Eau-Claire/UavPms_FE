@@ -9,7 +9,6 @@
       <strong>{{ ticket()?.ticketCode || 'Chi tiết' }}</strong>
     </nav>
     <h1>{{ ticket() ? 'Phiếu ' + ticket()!.ticketCode : 'Chi tiết phiếu bảo trì' }}</h1>
-    <p>Sửa chữa khuyết tật đã xác nhận, minh chứng sau sửa chữa và nghiệm thu.</p>
   </div>
   <div class="head-actions">
     <a class="app-btn-secondary" routerLink="/maintenance">Danh sách phiếu</a>
@@ -97,7 +96,7 @@
             />
             <dl class="md-meta md-meta-compact">
               <div><dt>Loại khuyết tật</dt><dd>{{ anomaly.categoryName || anomaly.categoryCode || 'Không xác định' }}</dd></div>
-              <div><dt>Độ tin cậy AI</dt><dd>{{ anomaly.confidenceScore | number: '1.0-1' }}%</dd></div>
+              <div><dt>Độ tin cậy AI</dt><dd>{{ anomaly.confidenceScore !== null ? (anomaly.confidenceScore | number: '1.0-1') + '%' : '—' }}</dd></div>
               <div><dt>Xác nhận lúc</dt><dd>{{ anomaly.validatedAt ? (anomaly.validatedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
               @if (cleanNote(anomaly.analystNotes); as note) {
                 <div class="md-meta-wide"><dt>Ghi chú của chuyên viên phân tích</dt><dd class="md-description">{{ note }}</dd></div>
@@ -149,6 +148,8 @@
 
         @if (isClosed()) {
           <p class="md-note">Phiếu đã được nghiệm thu và đóng.</p>
+        } @else if (isCancelled()) {
+          <p class="md-note">Phiếu đã bị hủy.</p>
         } @else if (!hasActions() && !canAddEvidence()) {
           <p class="md-note">
             @if (isTechnician() && !isAssignedTechnician()) {
@@ -168,28 +169,19 @@
         @if (canStart() || canSubmit() || canClose()) {
           <div class="md-buttons">
             @if (canStart()) {
-              <button type="button" class="app-btn-primary" [disabled]="!data.technicianId" [attr.aria-describedby]="!data.technicianId ? 'md-start-hint' : null" (click)="ask('start')">
+              <button type="button" class="app-btn-primary" (click)="ask('start')">
                 Bắt đầu sửa chữa
               </button>
-              @if (!data.technicianId) {
-                <span id="md-start-hint" class="md-hint">Cần giao kỹ thuật viên trước khi bắt đầu sửa chữa.</span>
-              }
             }
             @if (canSubmit()) {
-              <button type="button" class="app-btn-primary" [disabled]="!hasProof()" [attr.aria-describedby]="!hasProof() ? 'md-submit-hint' : null" (click)="ask('submit')">
+              <button type="button" class="app-btn-primary" (click)="ask('submit')">
                 Gửi nghiệm thu
               </button>
-              @if (!hasProof()) {
-                <span id="md-submit-hint" class="md-hint">Cần tải lên ít nhất một ảnh minh chứng trước khi gửi nghiệm thu.</span>
-              }
             }
             @if (canClose()) {
-              <button type="button" class="app-btn-primary" [disabled]="!hasProof()" [attr.aria-describedby]="!hasProof() ? 'md-close-hint' : null" (click)="ask('close')">
+              <button type="button" class="app-btn-primary" (click)="ask('close')">
                 Nghiệm thu &amp; đóng phiếu
               </button>
-              @if (!hasProof()) {
-                <span id="md-close-hint" class="md-hint">Phiếu chưa có ảnh minh chứng nên chưa thể nghiệm thu.</span>
-              }
             }
           </div>
         }
@@ -204,7 +196,6 @@
       [confirmLabel]="config.label"
       tone="primary"
       [busy]="actionBusy()"
-      [errorMessage]="actionError()"
       (confirmed)="runAction()"
       (closed)="cancelAction()"
     />
