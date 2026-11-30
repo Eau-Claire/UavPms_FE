@@ -10,9 +10,11 @@
   }
 
   <ul class="count-strip" aria-label="Tóm tắt nhiệm vụ của tôi">
-    <li class="count-tile tone-amber">
-      <div><span class="tile-label">Chờ tôi xác nhận</span><strong class="tile-value">{{ groups().awaiting.length }}</strong></div>
-    </li>
+    @if (groups().awaiting.length) {
+      <li class="count-tile tone-amber">
+        <div><span class="tile-label">Chờ tôi xác nhận</span><strong class="tile-value">{{ groups().awaiting.length }}</strong></div>
+      </li>
+    }
     <li class="count-tile tone-blue">
       <div><span class="tile-label">Sắp bay</span><strong class="tile-value">{{ groups().upcoming.length }}</strong></div>
     </li>
@@ -80,7 +82,7 @@
                   <a
                     class="action-link"
                     [class.secondary]="section.key === 'completed' || section.key === 'paused'"
-                    [routerLink]="link(mission, section.key)"
+                    [routerLink]="link(mission)"
                     [attr.aria-label]="section.action + ' ' + mission.missionCode"
                   >{{ section.action }}</a>
                 </li>

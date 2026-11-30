@@ -4,6 +4,7 @@ import { forkJoin, map, Observable, of, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { TowerSummary } from '../../../models/assets.models';
+import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
 export type AnomalyValidationStatus = 'Pending' | 'InReview' | 'Confirmed' | 'Rejected' | 'Resolved' | 'Unknown' | '';
@@ -422,7 +423,7 @@ export const normalizeConfirmedInspectionsPage = (
       boundingBox: undefined,
       confidenceScore,
       validationStatus: toValidationStatus(pick(r, 'validationStatus')),
-      analystNotes: stringValue(pick(r, 'analystNotes')),
+      analystNotes: humanReviewNote(stringValue(pick(r, 'analystNotes'))),
       aiSource: stringValue(pick(r, 'aiSource', 'aiModelName')),
       analysisRunId: optionalString(pick(r, 'analysisRunId')),
       executionLocation: toExecutionLocation(pick(r, 'executionLocation')),
@@ -560,7 +561,7 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
     boundingBox: parseBoundingBox(pick(source, 'boundingBox', 'rawBoundingBox')),
     confidenceScore,
     validationStatus: toValidationStatus(source['validationStatus']),
-    analystNotes: stringValue(source['analystNotes']),
+    analystNotes: humanReviewNote(stringValue(source['analystNotes'])),
     aiSource,
     analysisRunId,
     executionLocation: toExecutionLocation(source['executionLocation']) ?? toExecutionLocation(aiSource),

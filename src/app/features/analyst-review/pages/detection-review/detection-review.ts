@@ -266,9 +266,7 @@ export class DetectionReview {
   private setDetection(item: AnomalyItem, superseded: readonly AnomalyItem[]): void {
     this.detection.set(item);
     this.supersededItems.set(superseded);
-    const rawNotes = item.analystNotes || '';
-    const isAiSlop = /^ai\s/i.test(rawNotes) || /severity=/i.test(rawNotes) || /evaluation:/i.test(rawNotes);
-    this.generalNotes.set(isAiSlop ? '' : rawNotes);
+    this.generalNotes.set(item.analystNotes);
     if (item.analysisRunId) {
       this.api
         .getAnalysisRun(item.analysisRunId)

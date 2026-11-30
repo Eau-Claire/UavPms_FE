@@ -25,6 +25,7 @@
   </ul>
 
   <div class="home-main">
+    <app-field-acceptance-panel [missions]="missions" />
     @if (tickets.loading() && !tickets.value()) {
       <app-data-state kind="loading" title="Đang tải phiếu bảo trì của bạn" />
     } @else if (tickets.error() && !tickets.value()) {

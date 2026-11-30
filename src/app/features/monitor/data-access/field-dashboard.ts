@@ -1,16 +1,31 @@
+import { InjectionToken, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { interval, map, Observable } from 'rxjs';
 import { MaintenanceTicket } from '../../../models/maintenance.models';
 import { Mission, normalizeMissionStatus } from '../../../models/missions.models';
 import { UavRecord } from '../../../models/drone-management.models';
+import { pollResource } from './polled-resource';
+
+export const FIELD_MISSIONS_API = new InjectionToken<{ my(): Observable<readonly Mission[]> }>('Field mission list');
+
+export function pollFieldMissions() {
+  const api = inject(FIELD_MISSIONS_API);
+  return pollResource(() => api.my(), { errorMessage: 'Không thể tải danh sách nhiệm vụ của bạn.' });
+}
+
+export const confirmationClock = () => toSignal(interval(1000).pipe(map(() => Date.now())), {
+  initialValue: Date.now(),
+});
 
 // ---------------------------------------------------------------------------
 // Inspector: GET /missions/my
 // ---------------------------------------------------------------------------
 
-export type InspectorGroupKey = 'awaiting' | 'upcoming' | 'flying' | 'paused' | 'completed';
+export type InspectorGroupKey = 'awaiting' | 'check-in' | 'upcoming' | 'flying' | 'paused' | 'completed';
 
 export interface InspectorMissionGroups {
-  /** My assignment is still PENDING: accept or postpone on `/missions/:id/inspector`. */
   readonly awaiting: readonly Mission[];
+  readonly checkIn: readonly Mission[];
   /** Assigned / Preparing / Ready (and PendingAcceptance once I have accepted), earliest planned start first. */
   readonly upcoming: readonly Mission[];
   readonly flying: readonly Mission[];
@@ -44,15 +59,30 @@ const byDateAsc = <T>(pick: (item: T) => string | null | undefined) => (a: T, b:
 const plannedStartOf = (m: Mission): string | null => m.plannedStart ?? m.scheduledStartAt ?? null;
 const completedAtOf = (m: Mission): string | null => m.actualCompleted ?? m.plannedEnd ?? m.updatedAt ?? m.createdAt ?? null;
 
-/** My own response on the mission, or null when I am not in its active team (legacy single-inspector missions). */
-export const myResponseStatus = (mission: Mission, userId: string | null | undefined): string | null => {
-  if (!userId) return null;
-  const mine = (mission.team ?? []).find((member) => member.userId.toLowerCase() === userId.toLowerCase() && member.status !== 'Revoked');
-  return mine ? String(mine.responseStatus ?? 'PENDING').toUpperCase() : null;
+const myAssignments = (mission: Mission, userId: string | null | undefined) => {
+  if (!userId) return [];
+  return (mission.team ?? []).filter((member) => member.userId.toLowerCase() === userId.toLowerCase() &&
+    member.status !== 'Revoked' && member.responseStatus !== 'REPLACED' && member.responseStatus !== 'CANCELLED');
 };
 
-export const groupInspectorMissions = (missions: readonly Mission[], userId: string | null | undefined): InspectorMissionGroups => {
-  const awaiting: Mission[] = [];
+export const myResponseStatus = (mission: Mission, userId: string | null | undefined): string | null => {
+  return myAssignments(mission, userId)[0]?.responseStatus ?? null;
+};
+
+export const missionsAwaitingMyConfirmation = (
+  missions: readonly Mission[], userId: string | null | undefined, now = Date.now(),
+): readonly Mission[] =>
+  missions.filter((mission) => normalizeMissionStatus(mission.status) === 'PendingAcceptance' &&
+    !(time(mission.confirmationDeadline) <= now) &&
+    myAssignments(mission, userId).some((member) => member.responseStatus === 'PENDING'))
+    .sort(byDateAsc((mission) => mission.confirmationDeadline ?? plannedStartOf(mission)));
+
+export const groupInspectorMissions = (
+  missions: readonly Mission[], userId: string | null | undefined, now = Date.now(),
+): InspectorMissionGroups => {
+  const awaiting = missionsAwaitingMyConfirmation(missions, userId, now);
+  const awaitingIds = new Set(awaiting.map((mission) => mission.id));
+  const checkIn: Mission[] = [];
   const upcoming: Mission[] = [];
   const flying: Mission[] = [];
   const paused: Mission[] = [];
@@ -70,8 +100,11 @@ export const groupInspectorMissions = (missions: readonly Mission[], userId: str
       continue;
     }
     const response = myResponseStatus(mission, userId);
-    if (response === 'PENDING' || (response === null && status === 'PendingAcceptance')) {
-      awaiting.push(mission);
+    if (awaitingIds.has(mission.id)) continue;
+    if (status === 'PendingAcceptance' && response !== 'ACCEPTED' && response !== 'POSTPONED') continue;
+    if (status === 'Confirmed' && myAssignments(mission, userId).some((member) =>
+      member.assignmentRole.toUpperCase() === 'INSPECTOR' && member.responseStatus === 'ACCEPTED' && !member.checkedInAt)) {
+      checkIn.push(mission);
     } else if (response === 'POSTPONED' || PAUSED_STATUSES.has(status)) {
       paused.push(mission);
     } else if (UPCOMING_STATUSES.has(status)) {
@@ -81,7 +114,8 @@ export const groupInspectorMissions = (missions: readonly Mission[], userId: str
 
   const sortedCompleted = completed.sort(byDateAsc(completedAtOf)).reverse();
   return {
-    awaiting: awaiting.sort(byDateAsc((m) => m.confirmationDeadline ?? plannedStartOf(m))),
+    awaiting,
+    checkIn: checkIn.sort(byDateAsc(plannedStartOf)),
     upcoming: upcoming.sort(byDateAsc(plannedStartOf)),
     flying: flying.sort(byDateAsc((m) => m.actualStart ?? plannedStartOf(m))),
     paused: paused.sort(byDateAsc(plannedStartOf)),
@@ -90,9 +124,7 @@ export const groupInspectorMissions = (missions: readonly Mission[], userId: str
   };
 };
 
-/** Accept / postpone happens on the inspector page; everything else on the mission detail page. */
-export const inspectorMissionLink = (mission: Mission, group: InspectorGroupKey): readonly string[] =>
-  group === 'awaiting' ? ['/missions', mission.id, 'inspector'] : ['/missions', mission.id];
+export const fieldMissionLink = (mission: Mission): readonly string[] => ['/missions', mission.id];
 
 // ---------------------------------------------------------------------------
 // Technician: GET /maintenance/tickets/my, GET /drones?detailed=true

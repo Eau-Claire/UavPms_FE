@@ -3,6 +3,8 @@ import { authGuard } from './core/auth/auth-guard';
 import { guestGuard } from './core/auth/guest-guard';
 import { roleGuard } from './core/auth/role-guard';
 import { ROUTE_ROLES } from './core/auth/route-access';
+import { MissionsApi } from './features/missions/data-access/missions-api';
+import { FIELD_MISSIONS_API } from './features/monitor/data-access/field-dashboard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
@@ -13,7 +15,7 @@ export const routes: Routes = [
   {
     path: '', canActivate: [authGuard], loadComponent: () => import('./core/layout/shell/shell').then((m) => m.Shell),
     children: [
-      { path: 'dashboard', loadComponent: () => import('./features/monitor/pages/dashboard/dashboard').then((m) => m.Dashboard), title: 'Tổng quan giám sát | UAV-PMS' },
+      { path: 'dashboard', providers: [{ provide: FIELD_MISSIONS_API, useExisting: MissionsApi }], loadComponent: () => import('./features/monitor/pages/dashboard/dashboard').then((m) => m.Dashboard), title: 'Tổng quan giám sát | UAV-PMS' },
       { path: 'inspections', redirectTo: 'missions', pathMatch: 'full' },
       { path: 'account/settings', loadComponent: () => import('./features/auth/pages/change-password/change-password').then((m) => m.ChangePassword), title: 'Cài đặt tài khoản | UAV-PMS' },
       { path: 'change-password', redirectTo: 'account/settings', pathMatch: 'full' },

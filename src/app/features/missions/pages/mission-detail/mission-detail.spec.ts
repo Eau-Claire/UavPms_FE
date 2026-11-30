@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { AuthUser, UserRole } from '../../../../models/auth.models';
@@ -12,7 +12,7 @@ import {
   MissionBackendDetection,
   MissionBackendMaintenanceTask,
 } from '../../../../models/missions.models';
-import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
+import { AiAnalysisStatusChangedEvent, NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { UsersApi } from '../../../users/data-access/users-api';
 import { MissionsApi } from '../../data-access/missions-api';
 import {
@@ -388,10 +388,17 @@ describe('MissionDetail AI upload pipeline guard', () => {
   afterEach(() => {
     TestBed.inject(ToastService).clear();
     fixture?.destroy();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  const setupUploadTest = (uploadMediaImpl: () => unknown) => {
+  const setupUploadTest = (
+    uploadMediaImpl: () => unknown,
+    results: readonly MissionBackendDetection[] = [],
+    mediaStatuses: () => Observable<ReadonlyMap<string, string>> = () => of(new Map()),
+    readDetections = () => of(results),
+    fileCount = 1,
+  ) => {
     if (!URL.createObjectURL) {
       Object.defineProperty(URL, 'createObjectURL', {
         value: vi.fn(() => 'blob:mock-media'),
@@ -421,6 +428,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       ...mission([]),
       status: 'InProgress',
     };
+    const aiAnalysisStatus$ = new Subject<AiAnalysisStatusChangedEvent>();
 
     TestBed.configureTestingModule({
       imports: [MissionDetail],
@@ -447,7 +455,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
           provide: NotificationsRealtime,
           useValue: {
             status$: new Subject(),
-            aiAnalysisStatus$: new Subject(),
+            aiAnalysisStatus$,
             missionEvents$: new Subject(),
             notifications$: new Subject(),
             connect: vi.fn(),
@@ -461,7 +469,8 @@ describe('MissionDetail AI upload pipeline guard', () => {
             get: () => of(activeMission),
             getAssignmentsOverview: () =>
               of({ missionId: 'mission-1', totalRequiredCount: 0, confirmedCount: 0, allConfirmed: false, assignments: [] }),
-            getMissionDetections: () => of([]),
+            getMissionDetections: readDetections,
+            getMissionMediaReviewStatuses: mediaStatuses,
             getMissionMaintenanceTasks: () => of([]),
             getMissionActivities: () => of([]),
             uploadMedia: vi.fn(uploadMediaImpl),
@@ -478,8 +487,10 @@ describe('MissionDetail AI upload pipeline guard', () => {
     const file = new File(['mock-bytes'], 'uav_very_long_tower_inspection_capture_2026_11_29_001.jpg', {
       type: 'image/jpeg',
     });
+    const files = [file];
+    if (fileCount > 1) files.push(new File(['second-file'], 'uav_002.jpg', { type: 'image/jpeg' }));
     const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+    Object.defineProperty(fileInput, 'files', { value: files, configurable: true });
     fileInput.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
@@ -490,12 +501,12 @@ describe('MissionDetail AI upload pipeline guard', () => {
     submitBtn!.click();
     fixture.detectChanges();
 
-    return { warningSpy, revokeSpy };
+    return { warningSpy, revokeSpy, aiAnalysisStatus$ };
   };
 
   it('marks step 1 error, stops AI loading, and fires warning toast when 100% of uploaded files are duplicates', () => {
     const { warningSpy } = setupUploadTest(() =>
-      of(new HttpResponse({ status: 200, body: { data: { isDuplicate: true } } })),
+      of(new HttpResponse({ status: 200, body: { duplicate: true, accepted: true } })),
     );
 
     const steps = Array.from(
@@ -542,7 +553,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
 
   it('advances step 1 to done and step 2 to active when at least 1 valid file is accepted', () => {
     const { warningSpy } = setupUploadTest(() =>
-      of(new HttpResponse({ status: 200, body: { data: { isDuplicate: false } } })),
+      of(new HttpResponse({ status: 200, body: { duplicate: false, accepted: true, mediaId: 'media-new' } })),
     );
 
     const steps = Array.from(
@@ -554,13 +565,122 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(steps[1].classList.contains('active')).toBe(true);
 
     const hostText = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(hostText).toContain('AI đang phân tích dữ liệu...');
+    expect(hostText).toContain('Đã tải lên, đang chờ máy chủ phân tích.');
+    expect(hostText).not.toContain('Làm mới kết quả AI');
     expect(warningSpy).not.toHaveBeenCalled();
+  });
+
+  it('hides the premature NORMAL row and updates only the matching media from persisted worker status', () => {
+    vi.useFakeTimers();
+    let mediaStatus = 'pending';
+    setupUploadTest(
+      () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })),
+      [{
+        id: 'media-new', missionId: 'mission-1', mediaId: 'media-new', categoryCode: 'NORMAL',
+        title: 'Bình thường - Không phát hiện khuyết tật', confidence: 98, status: 'Pending',
+      }],
+      () => of(new Map([['media-new', mediaStatus], ['media-old', 'pendingreview']])),
+    );
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('0 kết quả');
+    expect(host.textContent).toContain('Đã tải lên, đang chờ máy chủ phân tích.');
+    expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(false);
+
+    mediaStatus = 'pendingreview';
+    vi.advanceTimersByTime(5000);
+    fixture.detectChanges();
+    expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(true);
+    expect(host.querySelector('.mission-processing-media small')?.textContent).toBe('Đã phân tích');
+
+    const resultsButton = Array.from(host.querySelectorAll('button'))
+      .find((btn) => btn.textContent.includes('Xem kết quả thẩm định'));
+    expect(resultsButton?.disabled).toBe(false);
+    resultsButton?.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('AI chưa ghi nhận khuyết tật');
+    expect(host.textContent).not.toContain('Bình thường - Không phát hiện khuyết tật');
+    expect(host.textContent).not.toContain('98%');
+  });
+
+  it('reads detections again if the status arrives after a stale NORMAL row', () => {
+    const serverStatus = new Subject<ReadonlyMap<string, string>>();
+    const readStatus = () => serverStatus;
+    const staleNormal: MissionBackendDetection = {
+      id: 'media-new', missionId: 'mission-1', mediaId: 'media-new', categoryCode: 'NORMAL',
+      title: 'Bình thường - Không phát hiện khuyết tật', confidence: 98, status: 'Pending',
+    };
+    let rows = [staleNormal];
+    const readDetections = vi.fn(() => of(rows));
+    setupUploadTest(
+      () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })),
+      [],
+      readStatus,
+      readDetections,
+    );
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('0 kết quả');
+    const previousReads = readDetections.mock.calls.length;
+
+    rows = [{ ...staleNormal, id: 'detection-new', categoryCode: 'WIRE_BREAK', title: 'Đứt sợi dây dẫn', confidence: 85 }];
+    serverStatus.next(new Map([['media-new', 'pendingreview']]));
+    serverStatus.complete();
+    fixture.detectChanges();
+
+    expect(readDetections).toHaveBeenCalledTimes(previousReads + 1);
+    expect(host.textContent).toContain('1 kết quả');
+    const resultsButton = Array.from(host.querySelectorAll('button'))
+      .find((btn) => btn.textContent.includes('Xem kết quả thẩm định'));
+    resultsButton?.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Đứt sợi dây dẫn');
+    expect(host.textContent).not.toContain('AI chưa ghi nhận khuyết tật');
+  });
+
+  it('continues following an accepted file if a later upload fails without a realtime event', () => {
+    vi.useFakeTimers();
+    const upload = vi.fn<() => unknown>()
+      .mockReturnValueOnce(of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+    setupUploadTest(upload, [], () => of(new Map([['media-new', 'pendingreview']])), () => of([]), 2);
+    const host = fixture.nativeElement as HTMLElement;
+    const processingTab = Array.from(host.querySelectorAll('button'))
+      .find((btn) => btn.textContent.includes('Xử lý dữ liệu'));
+    processingTab?.click();
+    vi.advanceTimersByTime(5000);
+    fixture.detectChanges();
+    expect(host.querySelector('.proc-pipeline-flow .step:first-child')?.classList.contains('error')).toBe(true);
+    expect(host.textContent).toContain('Đã phân tích');
+    expect(host.textContent).toContain('Tải lên lỗi');
+  });
+
+  it('ignores historical detections and waits for AI status for the actual uploaded media', () => {
+    const historicalDetection = {
+      id: 'historical', missionId: 'mission-1', mediaId: 'media-old',
+      title: 'Kết quả từ lần tải trước', confidence: 90, status: 'Confirmed',
+    };
+    const { aiAnalysisStatus$ } = setupUploadTest(
+      () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })),
+      [historicalDetection],
+    );
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('.mission-processing-media article')).toHaveLength(1);
+    expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(false);
+    const event: AiAnalysisStatusChangedEvent = {
+      requestId: '', batchId: '', missionId: 'mission-1', mediaId: 'media-old', mediaType: 'Image',
+      status: 'Completed', savedDetections: 0, createdAlerts: 0, errorCode: '', errorMessage: '', createdAt: '', completedAt: '',
+    };
+    aiAnalysisStatus$.next(event);
+    fixture.detectChanges();
+    expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(false);
+    aiAnalysisStatus$.next({ ...event, mediaId: 'media-new' });
+    fixture.detectChanges();
+    expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(true);
+    expect(host.querySelector('.mission-processing-media small')?.textContent).toBe('Đã phân tích');
   });
 
   it('shows reset button instead of refresh when step 1 fails, clears queue, resets error state, and returns to upload tab', () => {
     const { revokeSpy } = setupUploadTest(() =>
-      of(new HttpResponse({ status: 200, body: { data: { isDuplicate: true } } })),
+      of(new HttpResponse({ status: 200, body: { duplicate: true, accepted: true } })),
     );
 
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>);

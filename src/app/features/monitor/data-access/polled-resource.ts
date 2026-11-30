@@ -1,6 +1,7 @@
 import { DestroyRef, Signal, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, catchError, finalize, fromEvent, map, merge, of, startWith, switchMap, throttleTime, timer } from 'rxjs';
+import { describeHttpError, readBackendError } from '../../../shared/errors/business-error-messages';
 
 /** Field-role dashboards refresh their own data every minute (and when the browser tab regains focus). */
 export const FIELD_DASHBOARD_POLL_MS = 60_000;
@@ -19,7 +20,7 @@ export interface PollOptions {
   readonly intervalMs?: number;
 }
 
-type LoadResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
+type LoadResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
 
 /**
  * Loads `load()` immediately, then every `intervalMs`, whenever the window regains focus and on `refresh()`.
@@ -42,7 +43,7 @@ export function pollResource<T>(load: () => Observable<T>, options: PollOptions)
         loading.set(true);
         return load().pipe(
           map((result): LoadResult<T> => ({ ok: true, value: result })),
-          catchError(() => of<LoadResult<T>>({ ok: false })),
+          catchError((err: unknown) => of<LoadResult<T>>({ ok: false, error: err })),
           finalize(() => loading.set(false)),
         );
       }),
@@ -54,7 +55,12 @@ export function pollResource<T>(load: () => Observable<T>, options: PollOptions)
         error.set(null);
         loadedAt.set(Date.now());
       } else {
-        error.set(options.errorMessage);
+        const { status } = readBackendError(result.error);
+        if (status === 401 || status === 403) {
+          value.set(undefined);
+          loadedAt.set(null);
+        }
+        error.set(describeHttpError(result.error, options.errorMessage));
       }
     });
 

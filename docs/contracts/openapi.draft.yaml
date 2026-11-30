@@ -565,6 +565,17 @@ x-be-notes:
       và IdentityService/AuditService phải đọc IP client thật từ ForwardedHeaders + header User-Agent gốc từ request
       thay vì lưu IP nội bộ của container Docker (172.x / 10.x).
 x-be-defects:
+  missionAiUploadTracking:
+    endpoints: ['POST /api/v1/missions/{id}/media', '/hubs/notifications', 'GET /api/v1/inspections/mission/{id}', 'GET /api/v1/missions/{id}/detections']
+    note: >-
+      Phản hồi tải lên cần trả mediaId thật (hoặc requestId). Sự kiện AiAnalysisStatusChanged cần mang cùng mã,
+      missionId và trạng thái thật, kể cả khi phân tích xong với 0 phát hiện. FE đọc trạng thái theo từng tệp
+      từ inspections/mission, nơi upload lưu Pending và worker lưu PendingReview sau khi xử lý thành công.
+      GET detections hiện sinh hàng NORMAL và confidence cố định 98 ngay cả với tệp Pending.
+      BE cần bỏ hàng NORMAL cho tệp chưa phân tích, bỏ confidence cố định và cung cấp trạng thái AI bền vững
+      (bao gồm Failed) theo mediaId hoặc requestId để đồng bộ khi mất sự kiện SignalR.
+      Xác nhận RBAC của GET detections cho màn hình Xử lý dữ liệu. Mã BE hiện chỉ cấp GET detections
+      cho Analyst được phân công, trong khi các vai trò tải tệp dùng inspections/mission để đọc trạng thái.
   missionAcceptanceDeadline:
     endpoint: POST /api/v1/missions/{id}/assignments/accept
     expectedFix: Trả 409 CONFIRMATION_DEADLINE_EXPIRED khi đã đến hoặc quá confirmationDeadline.

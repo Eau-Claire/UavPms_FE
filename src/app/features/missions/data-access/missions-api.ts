@@ -1,8 +1,9 @@
-import { HttpClient, HttpEvent, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { asRecord, readArray, readBoolean, readFirstNumber, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
 import {
   AssignmentResponseStatus,
@@ -33,6 +34,25 @@ export interface MissionFilters {
   readonly priority?: string;
   readonly sortBy?: string;
   readonly sortDescending?: boolean;
+}
+
+export interface MissionMediaUploadReceipt {
+  readonly mediaId?: string;
+  readonly requestId?: string;
+  readonly duplicate: boolean;
+  readonly accepted: boolean;
+}
+
+function normalizeMediaUploadReceipt(value: unknown): MissionMediaUploadReceipt {
+  const payload = asRecord(value);
+  const data = asRecord(unwrapApiData(value));
+  return {
+    mediaId: readFirstString(data, ['mediaId']) || undefined,
+    requestId: readFirstString(data, ['requestId']) || readFirstString(payload, ['requestId']) || undefined,
+    duplicate: data?.['isDuplicate'] === true || payload?.['isDuplicate'] === true,
+    accepted: Boolean(data) && payload?.['success'] !== false &&
+      data?.['accepted'] !== false && payload?.['accepted'] !== false,
+  };
 }
 
 export function isValidGuid(val?: string | null): boolean {
@@ -288,17 +308,34 @@ export class MissionsApi {
    * Tải một tệp ảnh/video lên nhiệm vụ (`POST /missions/{id}/media`).
    * `towerId` tùy chọn: bỏ trống khi là video quét hành lang đi qua nhiều cột.
    */
-  uploadMedia(id: string, file: File, meta?: MissionMediaUploadMeta): Observable<HttpEvent<unknown>> {
+  uploadMedia(id: string, file: File, meta?: MissionMediaUploadMeta): Observable<HttpEvent<MissionMediaUploadReceipt>> {
     const form = new FormData();
     form.append('file', file, file.name);
     if (meta?.towerId) form.append('towerId', meta.towerId);
     form.append('capturedAt', meta?.capturedAt || new Date().toISOString());
     if (meta?.latitude != null) form.append('latitude', String(meta.latitude));
     if (meta?.longitude != null) form.append('longitude', String(meta.longitude));
-    return this.http.post<unknown>(`${this.url}/${id}/media`, form, { observe: 'events', reportProgress: true });
+    return this.http.post<unknown>(`${this.url}/${id}/media`, form, { observe: 'events', reportProgress: true }).pipe(
+      map((event) => event.type === HttpEventType.Response ? event.clone({ body: normalizeMediaUploadReceipt(event.body) }) : event),
+    );
   }
 
   // --- Kết quả AI, bảo trì, hoạt động ---
+
+  getMissionMediaReviewStatuses(missionId: string): Observable<ReadonlyMap<string, string>> {
+    return this.http.get<unknown>(`${environment.apiBaseUrl}/inspections/mission/${missionId}`).pipe(
+      map((response) => {
+        const statuses = new Map<string, string>();
+        for (const item of itemsValue(unwrapApiData(response))) {
+          const media = asRecord(item);
+          const id = readFirstString(media, ['id']);
+          const status = readFirstString(media, ['validationStatus']);
+          if (id && status) statuses.set(id, status.toLowerCase());
+        }
+        return statuses;
+      }),
+    );
+  }
 
   getMissionDetections(missionId: string): Observable<readonly MissionBackendDetection[]> {
     return this.http
@@ -537,11 +574,11 @@ export function normalizeBackendDetection(raw: unknown): MissionBackendDetection
     frameIndex: readOptionalNumber(r, 'frameIndex'),
     imageUrl: optionalText(r, 'imageUrl'),
     sourceUrl: optionalText(r, 'sourceUrl'),
-    description: optionalText(r, 'description'),
+    description: humanReviewNote(optionalText(r, 'description')) || undefined,
     detectedAt: optionalText(r, 'detectedAt'),
     reviewedByUserId: readOptionalString(r, 'reviewedByUserId'),
     reviewedAt: readOptionalString(r, 'reviewedAt'),
-    reviewNotes: readOptionalString(r, 'reviewNotes'),
+    reviewNotes: humanReviewNote(readOptionalString(r, 'reviewNotes')) || null,
   };
 }
 

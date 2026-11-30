@@ -13,9 +13,11 @@ import {
   dronesNeedingAttention,
   groupTechnicianTickets,
   isTicketOverdue,
+  pollFieldMissions,
 } from '../../data-access/field-dashboard';
 import { pollResource } from '../../data-access/polled-resource';
 import { FieldHomeHeader } from '../field-home-header/field-home-header';
+import { FieldAcceptancePanel } from '../field-acceptance-panel/field-acceptance-panel';
 
 interface TicketGroupView {
   readonly key: TechnicianTicketGroupKey;
@@ -30,7 +32,7 @@ const DRONE_PREVIEW = 8;
 /** "Việc của tôi" for Technician / MaintenanceTechnician: my maintenance tickets and drones needing a technical check. */
 @Component({
   selector: 'app-technician-home',
-  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader, FeedbackToast],
+  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader, FeedbackToast, FieldAcceptancePanel],
   templateUrl: './technician-home.html',
   styleUrl: './technician-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +40,7 @@ const DRONE_PREVIEW = 8;
 export class TechnicianHome {
   private readonly maintenanceApi = inject(MaintenanceApi);
   private readonly droneApi = inject(DroneManagementApi);
+  protected readonly missions = pollFieldMissions();
 
   protected readonly tickets = pollResource(() => this.maintenanceApi.mine(), {
     errorMessage: 'Không thể tải phiếu bảo trì của bạn.',
@@ -46,9 +49,9 @@ export class TechnicianHome {
     errorMessage: 'Không thể tải danh sách UAV.',
   });
 
-  protected readonly loading = computed(() => this.tickets.loading() || this.drones.loading());
+  protected readonly loading = computed(() => this.tickets.loading() || this.drones.loading() || this.missions.loading());
   protected readonly loadedAt = computed(() => {
-    const times = [this.tickets.loadedAt(), this.drones.loadedAt()].filter((t): t is number => t !== null);
+    const times = [this.tickets.loadedAt(), this.drones.loadedAt(), this.missions.loadedAt()].filter((t): t is number => t !== null);
     return times.length ? Math.max(...times) : null;
   });
 
@@ -86,6 +89,7 @@ export class TechnicianHome {
   protected refresh(): void {
     this.tickets.refresh();
     this.drones.refresh();
+    this.missions.refresh();
   }
 }
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';

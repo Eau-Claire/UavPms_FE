@@ -1,0 +1,17 @@
+@if (missions().error(); as error) {
+  <app-data-state kind="error" [message]="error" (retry)="missions().refresh()" />
+} @else if (awaiting().length) {
+  <section class="panel" aria-label="Chờ tôi xác nhận">
+    <header>
+      <h2>Chờ tôi xác nhận <span class="group-count">{{ awaiting().length }}</span></h2>
+    </header>
+    <ul class="item-list">
+      @for (mission of awaiting(); track mission.id) {
+        <li class="item">
+          <p class="item-title">{{ mission.title || mission.missionCode }}</p>
+          <a class="action-link" [routerLink]="link(mission)">Xem và xác nhận</a>
+        </li>
+      }
+    </ul>
+  </section>
+}

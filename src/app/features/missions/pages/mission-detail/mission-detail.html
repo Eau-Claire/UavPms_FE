@@ -578,27 +578,20 @@
               <div class="proc-header">
                 <div>
                   <h2>Tiến trình xử lý dữ liệu hình ảnh &amp; video</h2>
-                  @if (aiPipelineStatusText()) {
+                  @if (mediaStatusLoadError()) {
+                    <p role="alert">{{ mediaStatusLoadError() }}</p>
+                  } @else if (aiPipelineStatusText()) {
                     <p>{{ aiPipelineStatusText() }}</p>
                   }
                 </div>
                 <div class="proc-actions">
                   @if (isAiProcessing()) {
                     <span class="ai-processing-pill">
-                      AI đang phân tích dữ liệu...
+                      Đang theo dõi trạng thái AI
                     </span>
-                  } @else if (aiPipelineFailedStep() === 1) {
+                  } @else if (aiPipelineFailedStep() !== 0) {
                     <button type="button" class="btn-ai-worker-trigger" (click)="resetAndReupload()">
                       Xóa &amp; Tải lại ảnh mới
-                    </button>
-                  } @else {
-                    @if (aiPipelineFailedStep() !== 0) {
-                      <button type="button" class="ghost-action" (click)="resetAndReupload()">
-                        Xóa &amp; Tải lại ảnh mới
-                      </button>
-                    }
-                    <button type="button" class="btn-ai-worker-trigger" (click)="refreshAiDetections()">
-                      Làm mới kết quả AI
                     </button>
                   }
                 </div>
@@ -652,7 +645,7 @@
             } @else {
               <section class="processing-empty-state" aria-label="Trạng thái hàng đợi phân tích">
                 <div>
-                  <h3>Chưa có media trong hàng đợi</h3>
+                  <h3>Chưa có tệp đang được theo dõi ở phiên này</h3>
                   <p>Tải ảnh hoặc video từ UAV để bắt đầu phân tích và theo dõi tiến trình tại đây.</p>
                 </div>
                 <button type="button" (click)="setTab('upload')">
@@ -663,7 +656,13 @@
 
             <div class="processing-actions">
               <div class="processing-status-note">
-                <span><strong>{{ detections().length }} kết quả</strong> đã sẵn sàng để thẩm định</span>
+                @if (detectionsLoading()) {
+                  <span>Đang tải kết quả thẩm định…</span>
+                } @else if (detectionsLoadError()) {
+                  <span role="alert">{{ detectionsLoadError() }}</span>
+                } @else {
+                  <span><strong>{{ detections().length }} kết quả</strong> của nhiệm vụ</span>
+                }
               </div>
               <button type="button" class="mission-ai-primary" [disabled]="!detections().length" (click)="setTab('results')">
                 Xem kết quả thẩm định
@@ -675,6 +674,9 @@
         } @else if (activeTab() === 'results') {
           <section class="asset-review-view mission-tab-results" [class.has-detail]="selectedDetection()" [style.--mission-detail-width.px]="detailPanelWidth()" aria-label="Kết quả thẩm định">
             <div class="review-left">
+              @if (mediaStatusLoadError()) {
+                <p role="alert">{{ mediaStatusLoadError() }}</p>
+              }
               <!-- Status Tabs Navigation (Synced with /ai-review) -->
               <nav class="review-status-tabs" role="tablist" aria-label="Lọc theo trạng thái thẩm định">
                 <button
@@ -740,7 +742,7 @@
                   >
                     <option value="">Tất cả mức độ</option>
                     <option value="emergency">Khẩn cấp</option>
-                    <option value="normal">Bình thường</option>
+                    <option value="normal">Không gắn cờ khẩn cấp</option>
                   </select>
                 </label>
 
@@ -828,7 +830,7 @@
                           <tr>
                             <td colspan="7" class="app-empty-cell">
                               @if (!detections().length) {
-                                {{ resultMessage() || 'Chưa có dữ liệu thẩm định trong nhiệm vụ này.' }}
+                                {{ detectionsLoadError() || 'Chưa có dữ liệu thẩm định trong nhiệm vụ này.' }}
                               } @else {
                                 Không tìm thấy khuyết tật phù hợp bộ lọc hiện tại.
                               }
@@ -849,7 +851,7 @@
                                     class="review-table-thumb"
                                     loading="lazy"
                                     decoding="async"
-                                    (error)="handleDefectImageError($event, item.categoryCode)"
+                                    (error)="handleDefectImageError($event)"
                                   />
                                 } @else {
                                   <span class="cell-muted">—</span>
@@ -929,9 +931,8 @@
                     </div>
                   } @else if (!detections().length) {
                     <div class="mission-ai-empty-panel">
-                      <h3>{{ resultMessage() ? 'Không thể tải dữ liệu thẩm định' : 'Chưa có dữ liệu thẩm định' }}</h3>
-                      <p>{{ resultMessage() || 'Nhiệm vụ chưa hoàn thành bay khảo sát hoặc chưa nạp ảnh/video UAV để xử lý.' }}</p>
-                      <small>Dữ liệu khuyết tật sẽ tự động xuất hiện tại đây sau khi tiến trình xử lý hoàn tất.</small>
+                      <h3>{{ detectionsLoadError() ? 'Không thể tải dữ liệu thẩm định' : 'Chưa có dữ liệu thẩm định' }}</h3>
+                      <p>{{ detectionsLoadError() || 'Chưa có kết quả thẩm định cho nhiệm vụ này.' }}</p>
                     </div>
                   } @else if (!displayedDetections().length) {
                     <div class="review-empty-card">
@@ -958,7 +959,7 @@
                                 [alt]="item.title"
                                 loading="lazy"
                                 decoding="async"
-                                (error)="handleDefectImageError($event, item.categoryCode)"
+                                (error)="handleDefectImageError($event)"
                               />
                               @if (item.boundingBox; as box) {
                                 <div
@@ -990,11 +991,11 @@
 
                             <div class="card-meta-list">
                               <div class="meta-row">
-                                <span>Mức độ</span>
+                                <span>Cảnh báo</span>
                                 @if (item.isEmergency) {
                                   <strong class="text-rose-600">Khẩn cấp</strong>
                                 } @else {
-                                  <span>Bình thường</span>
+                                  <span>Không gắn cờ khẩn cấp</span>
                                 }
                               </div>
                               <div class="meta-row">
@@ -1056,7 +1057,7 @@
                       <div class="video-player-box">
                         <video
                           #resultVideo
-                          [src]="selected.sourceUrl || '/images/defect-preview-frame.png'"
+                          [src]="selected.sourceUrl"
                           [poster]="selected.imageUrl"
                           controls
                           preload="metadata"
@@ -1141,7 +1142,7 @@
                                 (click)="seekVideoDetection(frame, $event)"
                               >
                                 <span class="frame-thumb-box">
-                                  <img [src]="frame.cropImageUrl || frame.imageUrl" [alt]="frame.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event, frame.categoryCode)" />
+                                  <img [src]="frame.cropImageUrl || frame.imageUrl" [alt]="frame.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event)" />
                                   <b>{{ frame.confidence !== null ? frame.confidence + '%' : '—' }}</b>
                                 </span>
                                 <strong>{{ frame.title }}</strong>
@@ -1166,7 +1167,7 @@
                               [style.transformOrigin]="defectCropStyle(box)?.transformOrigin"
                               loading="lazy"
                               decoding="async"
-                              (error)="handleDefectImageError($event, selected.categoryCode)"
+                              (error)="handleDefectImageError($event)"
                             />
                           </div>
                         </div>
@@ -1178,7 +1179,7 @@
                               [alt]="selected.title"
                               loading="lazy"
                               decoding="async"
-                              (error)="handleDefectImageError($event, selected.categoryCode)"
+                              (error)="handleDefectImageError($event)"
                             />
                             <div
                               class="comp-orig-bbox"
@@ -1200,7 +1201,7 @@
                             [alt]="selected.title"
                             loading="lazy"
                             decoding="async"
-                            (error)="handleDefectImageError($event, selected.categoryCode)"
+                            (error)="handleDefectImageError($event)"
                           />
                         </div>
                       </div>
@@ -1215,7 +1216,7 @@
                     <div><span>Vị trí cột</span><p class="font-bold">{{ selected.tower || '—' }}</p></div>
                     <div><span>Tọa độ GPS</span><p class="font-mono">{{ selected.gps }}</p></div>
                     <div><span>Thời điểm phát hiện</span><p class="font-mono tabular-nums">{{ formatDetectedAt(selected.detectedAt) }}</p></div>
-                    <div><span>Mức độ nguy cấp</span><p class="font-semibold">{{ selected.isEmergency ? 'Khẩn cấp' : 'Bình thường' }}</p></div>
+                    <div><span>Cảnh báo</span><p class="font-semibold">{{ selected.isEmergency ? 'Khẩn cấp' : 'Không gắn cờ khẩn cấp' }}</p></div>
                     <div class="field-wide"><span>Trạng thái kiểm duyệt</span><p>{{ detectionStatusLabel(selected.status) }}</p></div>
 
                     @if (canReview() && !isDetectionFinalized(selected.status)) {

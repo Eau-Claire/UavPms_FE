@@ -71,9 +71,9 @@ describe('MissionsApi', () => {
 
   it('uploads media with an optional towerId', () => {
     const file = new File(['x'], 'frame.jpg', { type: 'image/jpeg' });
-    let done = false;
+    let uploadedMediaId: string | undefined;
     api.uploadMedia('m1', file, { towerId: 't1', capturedAt: '2026-10-30T00:00:00Z' }).subscribe((event) => {
-      if (event.type === HttpEventType.Response) done = true;
+      if (event.type === HttpEventType.Response) uploadedMediaId = event.body?.mediaId;
     });
     const req = http.expectOne(`${base}/m1/media`);
     const body = req.request.body as FormData;
@@ -81,7 +81,7 @@ describe('MissionsApi', () => {
     expect(body.has('assetId')).toBe(false);
     expect(body.get('capturedAt')).toBe('2026-10-30T00:00:00Z');
     req.flush({ data: { mediaId: 'md1' } });
-    expect(done).toBe(true);
+    expect(uploadedMediaId).toBe('md1');
   });
 
   it('omits towerId for corridor videos', () => {
@@ -90,6 +90,27 @@ describe('MissionsApi', () => {
     const req = http.expectOne(`${base}/m1/media`);
     expect((req.request.body as FormData).has('towerId')).toBe(false);
     req.flush({ data: {} });
+  });
+
+  it('hides machine evaluations from review notes while keeping notes written by a reviewer', () => {
+    const notes: (string | null | undefined)[] = [];
+    api.getMissionDetections('m1').subscribe((items) => notes.push(...items.map((item) => item.reviewNotes)));
+    http.expectOne(`${base}/m1/detections`).flush({ data: [
+      { id: 'd1', reviewNotes: ' AI evaluation: severity=Medium, score=50.' },
+      { id: 'd2', reviewNotes: 'Cần kiểm tra lại từ hiện trường.' },
+    ] });
+    expect(notes).toEqual([null, 'Cần kiểm tra lại từ hiện trường.']);
+  });
+
+  it('reads persisted media lifecycle statuses without adding a default for missing data', () => {
+    let statuses: ReadonlyMap<string, string> | undefined;
+    api.getMissionMediaReviewStatuses('m1').subscribe((value) => { statuses = value; });
+    http.expectOne(`${environment.apiBaseUrl}/inspections/mission/m1`).flush({ data: [
+      { id: 'md1', validationStatus: 'Pending' },
+      { id: 'md2', validationStatus: 'PendingReview' },
+      { id: 'md3' },
+    ] });
+    expect(statuses).toEqual(new Map([['md1', 'pending'], ['md2', 'pendingreview']]));
   });
 
   it('confirms mission towers with the towers endpoint', () => {

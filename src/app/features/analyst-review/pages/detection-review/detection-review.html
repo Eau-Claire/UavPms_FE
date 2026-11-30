@@ -170,7 +170,7 @@
             </div>
           }
 
-          @if (item.analystNotes && !item.analystNotes.startsWith('AI evaluation:')) {
+          @if (item.analystNotes) {
             <div class="existing-notes-box">
               <div class="notes-header-label">Ghi chú thẩm định:</div>
               <div class="notes-body-text">{{ item.analystNotes }}</div>
