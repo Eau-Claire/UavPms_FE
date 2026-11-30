@@ -519,6 +519,13 @@ components:
           nullable: true
           description: Họ tên đầy đủ của Quản lý duyệt / người tạo nhiệm vụ (trả họ tên thay cho email).
 x-be-notes:
+  trustedDeviceToken:
+    endpoints: ['POST /api/v1/auth/otp/verify', 'POST /api/v1/auth/login']
+    expectedBehavior: >-
+      Sau khi xác minh OTP thành công với trustDevice=true, trả deviceTrustToken và trustedUntil (UTC ISO 8601).
+      Login nhận deviceId và deviceTrustToken cùng thông tin đăng nhập. BE phải xác thực token theo tài khoản,
+      thiết bị, hạn và trạng thái thu hồi. Khi thiếu hoặc sai token, yêu cầu OTP như bình thường.
+      Các cờ trustDevice và isTrustedDevice không thay thế việc xác thực token. Không ghi token vào log.
   brl12UavTechnicalHealth:
     endpoints: ['POST /api/v1/uavs', 'PUT /api/v1/uavs/{droneId}']
     expectedBehavior: Bỏ nhận technicalHealth từ dữ liệu chỉnh sửa tài sản. UAV mới mặc định Unknown. Chỉ POST /api/v1/uavs/{droneId}/inspections mới cập nhật technicalHealth theo biên bản.
@@ -558,6 +565,7 @@ x-be-notes:
     note: >-
       Backend cần bổ sung assignedToFullName và createdByFullName (tên thật người dùng) trong payload Mission
       để màn Chi tiết nhiệm vụ và Danh sách nhiệm vụ hiển thị họ tên thay vì chuỗi email đăng nhập.
+      GET /api/v1/missions/{id} cần có createdByFullName cho trường Quản lý duyệt.
   auditLogsClientMetadata:
     endpoint: GET /api/v1/audit-logs
     note: >-

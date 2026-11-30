@@ -379,13 +379,11 @@
       aria-modal="true"
       aria-labelledby="edit-drone-title"
       tabindex="-1"
-      (click)="$event.target === $event.currentTarget && closeEditModal()"
       (keydown.escape)="closeEditModal()"
     >
       <div
         class="modal-dialog drone-edit-modal"
         tabindex="-1"
-        (click)="$event.stopPropagation()"
         (keydown)="$event.stopPropagation()"
       >
         <div class="modal-header">

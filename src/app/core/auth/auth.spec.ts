@@ -67,6 +67,38 @@ describe('Auth', () => {
     expect(auth.user()?.role).toBe('Inspector');
   });
 
+  it('reuses the OTP device token only for the bound account, device and expiry', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-11-30T10:00:00Z');
+    vi.setSystemTime(now);
+    const email = 'field@example.test';
+    const devices = TestBed.inject(TrustedDeviceService);
+    auth.verifyOtp({ email, otp: '654321', purpose: 'Login', trustDevice: true }).subscribe();
+    const verify = http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`);
+    const deviceId = devices.getDeviceId();
+    expect(verify.request.body).toMatchObject({ deviceId, trustDevice: true });
+    verify.flush({ data: {
+      trustedUntil: new Date(now + 60_000).toISOString(),
+      authResult: {
+        deviceTrustToken: 'synthetic-trust-proof', accessToken: 'access', refreshToken: 'refresh',
+        user: { id: 'u1', email, username: 'field-user', role: 'Inspector' },
+      },
+    } });
+    expect(devices.getTrustToken(email, 'different-device')).toBeUndefined();
+    for (const [identity, expected] of [[email, true], ['field-user', true], ['field@other.test', false]] as const) {
+      auth.login({ username: identity, password: 'fixture-password' }).subscribe();
+      const login = http.expectOne(`${environment.apiBaseUrl}/auth/login`);
+      expect(login.request.body.deviceTrustToken).toBe(expected ? 'synthetic-trust-proof' : undefined);
+      expect(login.request.body).toMatchObject({ deviceId, isTrustedDevice: expected });
+      login.flush({ data: { otpRequired: true, email: identity } });
+    }
+    vi.setSystemTime(now + 60_000);
+    auth.login({ username: email, password: 'fixture-password' }).subscribe();
+    const expired = http.expectOne(`${environment.apiBaseUrl}/auth/login`);
+    expect(expired.request.body).not.toHaveProperty('deviceTrustToken');
+    expired.flush({ data: { otpRequired: true, email } });
+  });
+
   it('does not treat an expired JWT as an authenticated session', () => {
     localStorage.setItem('uavpms.session', JSON.stringify({
       user: { id: 'u1', email: 'operator@evn.vn', fullName: 'Operator', role: 'Inspector', mustChangePassword: false },
@@ -125,7 +157,7 @@ describe('Auth', () => {
     expect('loginDemo' in auth).toBe(false);
 
     const trustedDevice = TestBed.inject(TrustedDeviceService);
-    trustedDevice.trustDevice('operator@evn.vn', 30);
+    trustedDevice.trustDevice('operator@evn.vn', trustedDevice.getDeviceId(), 'synthetic-trust-proof');
     expect(trustedDevice.isDeviceTrusted('operator@evn.vn')).toBe(true);
 
     let result: { otpRequired?: boolean; email?: string } | undefined;

@@ -47,7 +47,6 @@ export const PRIMARY_LINKS: Record<RoleFamily, readonly NavLinkItem[]> = {
     { path: '/missions', icon: 'appstore', label: 'Nhiệm vụ của tôi' },
     { path: '/gis', icon: 'environment', label: 'Bản đồ GIS' },
     { path: '/towers', icon: 'thunderbolt', label: 'Cột điện' },
-    { path: '/reports', icon: 'file-text', label: 'Báo cáo' },
   ],
   analyst: [
     { path: '/dashboard', icon: 'dashboard', label: 'Trang chủ' },
@@ -65,13 +64,11 @@ export const PRIMARY_LINKS: Record<RoleFamily, readonly NavLinkItem[]> = {
     { path: '/missions', icon: 'appstore', label: 'Nhiệm vụ của tôi' },
     { path: '/gis', icon: 'environment', label: 'Bản đồ GIS' },
     { path: '/towers', icon: 'thunderbolt', label: 'Cột điện' },
-    { path: '/reports', icon: 'file-text', label: 'Báo cáo' },
   ],
   other: [
     { path: '/dashboard', icon: 'dashboard', label: 'Trang chủ' },
     { path: '/towers', icon: 'thunderbolt', label: 'Cột điện' },
     { path: '/missions', icon: 'appstore', label: 'Nhiệm vụ bay' },
-    { path: '/reports', icon: 'file-text', label: 'Báo cáo' },
   ],
 };
 

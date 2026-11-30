@@ -1,4 +1,4 @@
-import { ToastService } from '../../../../core/toast/toast.service';
+import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -602,6 +602,8 @@ export class MissionCreate implements OnDestroy {
 
     this.busy.set(true);
     this.syncAssessmentSelectDisabled();
+    this.toast.suppressTag('mission-create', 30_000);
+    this.toast.suppressTag(toastActionKey('mission-create', request.assessmentId), 30_000);
     this.preMissionApi
       .createMission(request)
       .pipe(
@@ -613,7 +615,8 @@ export class MissionCreate implements OnDestroy {
       )
       .subscribe({
         next: (mission) => {
-          this.toast.success('Tạo nhiệm vụ thành công.');
+          if (mission.id) this.toast.suppressTag(toastActionKey('mission-create', mission.id));
+          this.toast.action('mission-create', mission.id);
           if (mission.id) {
             void this.router.navigate(['/missions', mission.id], { queryParams: { created: 'true' } });
           } else {

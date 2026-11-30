@@ -7,7 +7,7 @@ import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../core/auth/auth';
 import { BackendFallbackService } from '../../../core/http/backend-fallback.service';
-import { ToastService } from '../../../core/toast/toast.service';
+import { ToastService, toastActionKey } from '../../../core/toast/toast.service';
 import { NotificationsApi } from './notifications-api';
 import { NotificationsRealtime } from './notifications-realtime';
 import { NotificationsStore } from './notifications-store';
@@ -139,6 +139,21 @@ describe('NotificationsStore & NotificationsRealtime (C-05)', () => {
 
     expect(store.notifications().length).toBe(2);
     expect(toast.toasts().length).toBe(1);
+  });
+
+  it('matches local creation by reference and preserves separate actions with identical copy', () => {
+    toast.suppressTag(toastActionKey('mission-create', 'm-local'));
+    toast.action('mission-create', 'm-local');
+    for (const referenceId of ['m-local', 'm-other', 'm-third']) {
+      realtime.handleIncomingNotification({
+        eventId: `event-${referenceId}`, type: 'MissionCreated', referenceId,
+        title: 'Nhiệm vụ mới', body: 'Đã tạo từ thẩm định tiền nhiệm vụ [PMA-001]: Confirmed',
+      });
+    }
+    expect(toast.toasts().map((item) => item.actionKey)).toEqual([
+      'mission-create:m-local', 'mission-create:m-other', 'mission-create:m-third',
+    ]);
+    expect(toast.toasts().every((item) => item.message === 'Tạo nhiệm vụ thành công.')).toBe(true);
   });
 
   it('automatically rejoins tracked mission and assessment groups on SignalR onreconnected', async () => {

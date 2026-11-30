@@ -3,21 +3,24 @@ import { Injectable } from '@angular/core';
 export interface TrustedDeviceEntry {
   readonly deviceId: string;
   readonly email: string;
-  readonly trustedUntil: number; // epoch ms
+  readonly username?: string;
+  readonly deviceTrustToken: string;
+  readonly trustedUntil: number;
 }
+
+const TRUST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Injectable({ providedIn: 'root' })
 export class TrustedDeviceService {
-  private readonly DEVICE_ID_KEY = 'uavpms.device_id';
-  private readonly TRUSTED_DEVICES_KEY = 'uavpms.trusted_devices';
+  private readonly deviceIdKey = 'uavpms.device_id';
+  private readonly trustedDevicesKey = 'uavpms.trusted_devices';
 
-  /** Lấy hoặc tự động tạo Device ID duy nhất cho trình duyệt này */
   getDeviceId(): string {
     try {
-      let id = localStorage.getItem(this.DEVICE_ID_KEY);
+      let id = localStorage.getItem(this.deviceIdKey);
       if (!id) {
-        id = 'dev_' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
-        localStorage.setItem(this.DEVICE_ID_KEY, id);
+        id = 'dev_' + crypto.randomUUID();
+        localStorage.setItem(this.deviceIdKey, id);
       }
       return id;
     } catch {
@@ -25,71 +28,74 @@ export class TrustedDeviceService {
     }
   }
 
-  /** Kiểm tra thiết bị có đang ở trạng thái tin cậy cho email hoặc username này không */
+  getTrustToken(emailOrUsername: string, deviceId = this.getDeviceId()): string | undefined {
+    const identity = emailOrUsername.trim().toLowerCase();
+    if (!identity || deviceId === 'dev_default') return undefined;
+    const entries = this.readEntries().filter((entry) => entry.deviceId === deviceId && entry.trustedUntil > Date.now());
+    if (identity.includes('@')) return entries.find((entry) => entry.email === identity)?.deviceTrustToken;
+
+    // Chỉ dùng username do máy chủ trả về. Không đoán tài khoản từ phần trước @.
+    const matches = entries.filter((entry) => entry.username === identity);
+    return matches.length === 1 ? matches[0].deviceTrustToken : undefined;
+  }
+
   isDeviceTrusted(emailOrUsername: string): boolean {
-    if (!emailOrUsername) return false;
-    try {
-      const raw = localStorage.getItem(this.TRUSTED_DEVICES_KEY);
-      if (!raw) return false;
-      const list: TrustedDeviceEntry[] = JSON.parse(raw);
-      const input = emailOrUsername.trim().toLowerCase();
-      const inputUser = input.split('@')[0];
-      const deviceId = this.getDeviceId();
-      const match = list.find((d) => {
-        const storedEmail = (d.email || '').trim().toLowerCase();
-        const storedUser = storedEmail.split('@')[0];
-        const emailMatches = storedEmail === input || storedUser === inputUser || storedEmail === inputUser || storedUser === input;
-        return emailMatches && d.deviceId === deviceId;
-      });
-      return Boolean(match && match.trustedUntil > Date.now());
-    } catch {
-      return false;
-    }
+    return Boolean(this.getTrustToken(emailOrUsername));
   }
 
-  /** Lưu thiết bị tin cậy (Mặc định 30 ngày theo Auth:DeviceTrustDays) */
-  trustDevice(emailOrUsername: string, days = 30): void {
-    if (!emailOrUsername) return;
-    try {
-      const deviceId = this.getDeviceId();
-      const normalized = emailOrUsername.trim().toLowerCase();
-      const trustedUntil = Date.now() + days * 24 * 60 * 60 * 1000;
-      const raw = localStorage.getItem(this.TRUSTED_DEVICES_KEY);
-      const list: TrustedDeviceEntry[] = raw ? JSON.parse(raw) : [];
-      const userPrefix = normalized.split('@')[0];
-      const updated = list.filter((d) => {
-        const target = (d.email || '').trim().toLowerCase();
-        return !(d.deviceId === deviceId && (target === normalized || target === userPrefix));
-      });
-      updated.push({ deviceId, email: normalized, trustedUntil });
-      if (userPrefix && userPrefix !== normalized) {
-        updated.push({ deviceId, email: userPrefix, trustedUntil });
-      }
-      localStorage.setItem(this.TRUSTED_DEVICES_KEY, JSON.stringify(updated));
-    } catch {
-      // ignore localStorage quota error
-    }
+  trustDevice(email: string, deviceId: string, token: string, expiresAt?: unknown, username?: string): void {
+    const identity = email.trim().toLowerCase();
+    if (!identity || !deviceId || deviceId === 'dev_default' || !token.trim()) return;
+
+    const now = Date.now();
+    const localLimit = now + TRUST_WINDOW_MS;
+    let trustedUntil = localLimit;
+    if (typeof expiresAt === 'number') trustedUntil = expiresAt;
+    if (typeof expiresAt === 'string') trustedUntil = Date.parse(expiresAt);
+    if (!Number.isFinite(trustedUntil) || trustedUntil <= now) return;
+
+    const entries = this.readEntries().filter((entry) =>
+      (entry.email !== identity || entry.deviceId !== deviceId) && entry.trustedUntil > now,
+    );
+    this.writeEntries([...entries, {
+      email: identity,
+      deviceId,
+      username: username?.trim().toLowerCase() || undefined,
+      deviceTrustToken: token,
+      trustedUntil: Math.min(trustedUntil, localLimit),
+    }]);
   }
 
-  /** Hủy tin cậy thiết bị */
   untrustDevice(emailOrUsername?: string): void {
+    const identity = emailOrUsername?.trim().toLowerCase();
+    const deviceId = this.getDeviceId();
+    const entries = this.readEntries().filter((entry) =>
+      identity && (entry.deviceId !== deviceId || (entry.email !== identity && entry.username !== identity)),
+    );
+    this.writeEntries(entries);
+  }
+
+  private readEntries(): readonly TrustedDeviceEntry[] {
     try {
-      if (!emailOrUsername) {
-        localStorage.removeItem(this.TRUSTED_DEVICES_KEY);
-        return;
-      }
-      const raw = localStorage.getItem(this.TRUSTED_DEVICES_KEY);
-      if (!raw) return;
-      const list: TrustedDeviceEntry[] = JSON.parse(raw);
-      const normalized = emailOrUsername.trim().toLowerCase();
-      const userPrefix = normalized.split('@')[0];
-      const filtered = list.filter((d) => {
-        const target = (d.email || '').trim().toLowerCase();
-        return !(target === normalized || target === userPrefix);
+      const parsed: unknown = JSON.parse(localStorage.getItem(this.trustedDevicesKey) ?? '[]');
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((value: unknown): value is TrustedDeviceEntry => {
+        if (!value || typeof value !== 'object') return false;
+        const item = value as Partial<TrustedDeviceEntry>;
+        return typeof item.email === 'string' && typeof item.deviceId === 'string' &&
+          typeof item.deviceTrustToken === 'string' && !!item.deviceTrustToken.trim() &&
+          typeof item.trustedUntil === 'number' && Number.isFinite(item.trustedUntil);
       });
-      localStorage.setItem(this.TRUSTED_DEVICES_KEY, JSON.stringify(filtered));
     } catch {
-      // ignore
+      return [];
+    }
+  }
+
+  private writeEntries(entries: readonly TrustedDeviceEntry[]): void {
+    try {
+      localStorage.setItem(this.trustedDevicesKey, JSON.stringify(entries));
+    } catch {
+      // Trình duyệt không cho lưu thì lần đăng nhập tiếp theo tiếp tục qua OTP.
     }
   }
 }

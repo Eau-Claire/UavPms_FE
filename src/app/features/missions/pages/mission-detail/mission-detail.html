@@ -1447,7 +1447,7 @@
 
     <!-- MODAL 1: POSTPONE MISSION (Inspector requests postponement) -->
     @if (showPostponeModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closePostponeModal()" (keydown.escape)="closePostponeModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closePostponeModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="postpone-modal-title">
           <div class="modal-header">
             <h3 id="postpone-modal-title">Yêu cầu Hoãn / Điều chỉnh Nhiệm vụ</h3>
@@ -1489,7 +1489,7 @@
 
     <!-- MODAL 2: SUSPEND MISSION (Manager suspends flight) -->
     @if (showSuspendModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closeSuspendModal()" (keydown.escape)="closeSuspendModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeSuspendModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="suspend-modal-title">
           <div class="modal-header">
             <h3 id="suspend-modal-title">Ra lệnh Tạm Đình chỉ Bay</h3>
@@ -1526,7 +1526,7 @@
 
     <!-- MODAL 3: CANCEL MISSION (Manager cancels flight) -->
     @if (showCancelModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closeCancelModal()" (keydown.escape)="closeCancelModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeCancelModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
           <div class="modal-header">
             <h3 id="cancel-modal-title">Xác nhận hủy nhiệm vụ</h3>
@@ -1563,7 +1563,7 @@
 
     <!-- MODAL 4: REASSIGN ROLE (Manager replaces a member when postponed/overdue) -->
     @if (showReassignModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closeReassignModal()" (keydown.escape)="closeReassignModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeReassignModal()">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="reassign-modal-title">
           <div class="modal-header">
             <h3 id="reassign-modal-title">
@@ -1626,7 +1626,7 @@
 
     <!-- MODAL: ADJUST MISSION PRIORITY & SCHEDULING (Manager) -->
     @if (showPriorityModal()) {
-      <div class="modal-overlay" tabindex="-1" (click)="$event.target === $event.currentTarget && closePriorityModal()" (keydown.escape)="closePriorityModal()">
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closePriorityModal()">
         <div class="modal-dialog modal-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="priority-modal-title">
           <div class="modal-header">
             <h3 id="priority-modal-title">

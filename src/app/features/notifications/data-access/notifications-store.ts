@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, finalize } from 'rxjs';
 import { Auth } from '../../../core/auth/auth';
-import { ToastService } from '../../../core/toast/toast.service';
+import { ToastAction, ToastService, toastActionKey } from '../../../core/toast/toast.service';
 import { AppNotification, NotificationFilters, NotificationReadFilter, NotificationSort } from '../../../models/notification.models';
 import { describeHttpError } from '../../../shared/errors/business-error-messages';
 import { NotificationsApi } from './notifications-api';
@@ -139,8 +139,8 @@ export class NotificationsStore {
 
     const typeKey = (notification.type ?? '').trim().toLowerCase();
     const refKey = (notification.referenceId ?? '').trim().toLowerCase();
-    const contentKey = (notification.title || notification.body || '').trim().toLowerCase();
-    const fallbackKey = `fb:${typeKey}|${refKey}|${contentKey}`;
+    const actorOrContent = notification.actorId || notification.title || notification.body;
+    const fallbackKey = `fb:${typeKey}|${refKey}|${actorOrContent.trim().toLowerCase()}`;
 
     if (notification.id) {
       const alreadyInList = this.notificationsState().some((item) => item.id === notification.id);
@@ -168,21 +168,29 @@ export class NotificationsStore {
   }
 
   private showRealtimeToast(notification: AppNotification): void {
-    const cleanTitle = cleanToastCopy(notification.title);
-    const cleanBody = cleanToastCopy(notification.body);
-    const message = cleanBody || cleanTitle || 'Có thông báo vận hành mới.';
-    const title = cleanBody && cleanTitle ? cleanTitle : undefined;
     const normalizedType = (notification.type ?? '').toLowerCase();
+    const action = notificationToastAction(notification);
+    if (action) {
+      const scopedTag = notification.referenceId && toastActionKey(action, notification.referenceId);
+      const ownAction = notification.actorId && notification.actorId === this.auth.user()?.id;
+      if ((scopedTag && this.toast.isTagSuppressed(scopedTag)) ||
+          (ownAction && this.toast.isTagSuppressed(toastActionKey(action)))) return;
+      this.toast.action(action, notification.referenceId);
+      return;
+    }
 
+    const title = stripTechnicalNoise(notification.title);
+    const message = stripTechnicalNoise(notification.body) || title || 'Có thông báo vận hành mới.';
+    const toastTitle = title && title !== message ? title : undefined;
     if (
       normalizedType.includes('emergency') ||
       normalizedType.includes('overdue') ||
       normalizedType.includes('failed')
     ) {
-      this.toast.warning(message, title);
+      this.toast.warning(message, toastTitle);
       return;
     }
-    this.toast.info(message, title);
+    this.toast.info(message, toastTitle);
   }
 
   load(userId?: string, showLoading = true): void {
@@ -420,11 +428,38 @@ export class NotificationsStore {
   }
 }
 
-const cleanToastCopy = (text: string): string => {
-  const noEmoji = text.replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim();
-  if (!noEmoji) return '';
-  const withoutParens = noEmoji.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
-  return withoutParens || noEmoji;
+const stripTechnicalNoise = (text: string): string =>
+  text
+    .replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '')
+    // Strip any bracket tag: [HỦY BỔ], [PMA-...], [MS-...], etc.
+    .replace(/\[[^\]]{1,40}\]/g, '')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '')
+    .replace(/\b(?:PMA|MS|PBT|BC)-\d[\w-]*\b/gi, '')
+    .replace(/(?:\s*:\s*|\b)(?:Ready|NotReady|Evaluated|Evaluating|PendingAcceptance|Confirmed|Assigned|Preparing|InProgress|Completed|Cancel(?:led|ed)|Approved|Rejected|Draft)\b/gi, '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,])/g, '$1')
+    .trim();
+
+const notificationToastAction = (notification: AppNotification): ToastAction | undefined => {
+  const type = (notification.type ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  if (/emergency|overdue|failed/.test(type)) return undefined;
+  if (type.startsWith('missioncreated')) return 'mission-create';
+  if (type.startsWith('missioncancel')) return 'mission-cancel';
+  if (type.includes('reevaluat')) return 'assessment-reeval';
+  const text = `${notification.title} ${notification.body}`.toLowerCase();
+  if (/assessment|premission/.test(type)) {
+    if (type.includes('cancel')) return 'assessment-cancel';
+    if (type.includes('created')) return 'assessment-create';
+  }
+  if (/nhiệm vụ mới đã tạo|đã tạo nhiệm vụ|được tạo từ thẩm định/.test(text)) return 'mission-create';
+  if (/đã đánh giá lại|được đánh giá lại|đánh giá lại thành công/.test(text)) return 'assessment-reeval';
+  if (/đã tạo đánh giá|đã tạo hồ sơ tiền nhiệm vụ/.test(text)) return 'assessment-create';
+  if (/đã hủy|bị hủy|hủy thành công/.test(text)) {
+    if (/đánh giá|thẩm định|\bpma-/.test(text)) return 'assessment-cancel';
+    if (type.startsWith('mission') || text.includes('nhiệm vụ')) return 'mission-cancel';
+  }
+  return undefined;
 };
 
 const parseCreatedAtMs = (value: string): number => {

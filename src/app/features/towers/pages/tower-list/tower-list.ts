@@ -222,12 +222,9 @@ export class TowerList implements OnDestroy {
     this.formError.set('');
     const request$ = current ? this.api.update(current.id, request) : this.api.create(request);
     request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
-      next: (tower) => {
+      next: () => {
         this.closeForm();
-        const msg = current
-          ? `Đã cập nhật cột ${tower.towerCode || request.towerCode}.`
-          : `Đã thêm cột ${tower.towerCode || request.towerCode}.`;
-        this.toast.success(msg);
+        this.toast.success(current ? 'Đã cập nhật cột điện thành công.' : 'Đã thêm cột điện thành công.');
         this.pageCache.clear();
         this.load(this.page(), { forceRefresh: true });
       },
@@ -249,7 +246,7 @@ export class TowerList implements OnDestroy {
     this.api.delete(tower.id).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false))).subscribe({
       next: () => {
         this.deleting.set(null);
-        this.toast.success(`Đã xóa cột ${tower.towerCode}.`);
+        this.toast.success('Đã xóa cột điện thành công.');
         this.pageCache.clear();
         const onlyRowOnPage = this.result().items.length === 1 && this.page() > 1;
         this.load(onlyRowOnPage ? this.page() - 1 : this.page(), { forceRefresh: true });

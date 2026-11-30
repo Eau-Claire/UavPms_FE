@@ -4,6 +4,7 @@ export type NotificationSort = 'newest' | 'oldest';
 export interface AppNotification {
   readonly id: string;
   readonly userId?: string;
+  readonly actorId?: string;
   readonly type?: string;
   readonly referenceType?: string;
   readonly referenceId?: string;

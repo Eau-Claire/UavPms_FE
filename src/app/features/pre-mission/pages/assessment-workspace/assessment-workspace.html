@@ -442,8 +442,8 @@
 
   <!-- Cancel Assessment Modal (Quiet Chrome, 0 Icons) -->
   @if (showCancelModal() && item(); as a) {
-    <div class="ws-modal-backdrop" tabindex="-1" (click)="closeCancelModal()" (keydown.escape)="closeCancelModal()" role="dialog" aria-modal="true" aria-labelledby="cancelModalTitle">
-      <div class="ws-modal-dialog" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeCancelModal()">
+    <div class="ws-modal-backdrop" tabindex="-1" (keydown.escape)="closeCancelModal()" role="dialog" aria-modal="true" aria-labelledby="cancelModalTitle">
+      <div class="ws-modal-dialog" tabindex="-1">
         <div class="ws-modal-header">
           <h3 id="cancelModalTitle">Xác nhận hủy đánh giá tiền nhiệm vụ</h3>
           <button type="button" class="app-btn-action" (click)="closeCancelModal()" [disabled]="busy()">Đóng</button>

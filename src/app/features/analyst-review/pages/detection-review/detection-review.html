@@ -246,7 +246,6 @@
   <div
     class="confirm-modal-backdrop"
     tabindex="-1"
-    (click)="$event.target === $event.currentTarget && closeConfirmModal()"
     (keydown.escape)="closeConfirmModal()"
   >
     <div class="confirm-modal-card" role="dialog" aria-modal="true">
@@ -293,7 +292,6 @@
   <div
     class="reject-modal-backdrop"
     tabindex="-1"
-    (click)="$event.target === $event.currentTarget && closeRejectModal()"
     (keydown.escape)="closeRejectModal()"
   >
     <div class="reject-modal-card" role="dialog" aria-modal="true">

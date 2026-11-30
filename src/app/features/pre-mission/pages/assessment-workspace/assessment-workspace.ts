@@ -29,7 +29,7 @@ import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { roleLabel } from '../../../../core/auth/roles';
-import { ToastService } from '../../../../core/toast/toast.service';
+import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
   AssessmentTowerOption,
   PersonnelCandidate,
@@ -182,7 +182,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     return items;
   }
   protected readonly error = signal('');
-  protected readonly actionMessage = signal('');
   protected readonly isStaleConflict = signal(false);
   protected readonly busy = signal(false);
   protected readonly activeTab = signal<WorkspaceTab>('overview');
@@ -496,20 +495,14 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.initRealtimeSubscription();
 
     effect(() => {
-      const msg = this.actionMessage();
-      if (msg) {
-        this.toast.success(msg);
-        untracked(() => this.actionMessage.set(''));
-      }
-    });
-
-    effect(() => {
       const err = this.error();
       if (err) untracked(() => this.toast.error(err));
     });
 
     effect(() => {
-      if (!this.item() || this.isEvaluating() || this.isExpired() || this.isCancelled() || this.isCompleted() || this.isReady()) return;
+      const item = this.item();
+      if (!item || this.busy() || this.isEvaluating() || this.isExpired() || this.isCancelled() || this.isCompleted() || this.isReady()) return;
+      if (this.toast.isTagSuppressed(toastActionKey('assessment-reeval', item.id))) return;
       const count = this.failedConditions().length;
       if (count) untracked(() => this.toast.warning(`Còn ${count} điều kiện chưa đạt.`));
     });
@@ -551,8 +544,8 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
             this.api.reEvaluate(current.id).subscribe({
               next: (updated) => {
                 this.applyAssessment(updated);
-                if (evt.message) this.actionMessage.set(evt.message);
               },
+              error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể đánh giá lại tiền nhiệm vụ.')),
             });
           }
           break;
@@ -563,8 +556,8 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
           this.api.get(current.id).subscribe({
             next: (updated) => {
               this.applyAssessment(updated);
-              if (evt.message) this.actionMessage.set(evt.message);
             },
+            error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải đánh giá vừa cập nhật.')),
           });
           break;
         }
@@ -651,15 +644,17 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     const a = this.item();
     if (!a || this.busy() || !this.canManage()) return;
     this.busy.set(true);
-    this.actionMessage.set('');
     this.error.set('');
     this.isStaleConflict.set(false);
 
+    const toastTag = toastActionKey('assessment-reeval', a.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.reEvaluate(a.id).subscribe({
       next: (updated) => {
         this.applyAssessment(updated);
         this.busy.set(false);
-        this.actionMessage.set('Đã hoàn tất đánh giá lại tính khả thi và nguồn lực.');
+        this.toast.suppressTag(toastTag);
+        this.toast.action('assessment-reeval', a.id);
       },
       error: (err: unknown) => {
         this.busy.set(false);
@@ -693,7 +688,10 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   /** Reloads the assessment quietly (after an action failed because its state changed on the server). */
   private refreshItem(id: string): void {
-    this.api.get(id).subscribe({ next: (updated) => this.applyAssessment(updated), error: () => undefined });
+    this.api.get(id).subscribe({
+      next: (updated) => this.applyAssessment(updated),
+      error: (err: unknown) => this.toast.error(describeHttpError(err, 'Không thể tải lại đánh giá tiền nhiệm vụ.')),
+    });
   }
 
   protected closeCancelModal(): void {
@@ -709,12 +707,15 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.isStaleConflict.set(false);
     const reason = this.cancelReason().trim() || 'Người dùng hủy tại trang chi tiết';
 
+    const toastTag = toastActionKey('assessment-cancel', a.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.cancel(a.id, reason).subscribe({
       next: (updated) => {
         this.applyAssessment(updated);
         this.busy.set(false);
         this.showCancelModal.set(false);
-        this.actionMessage.set(`Đã hủy bản đánh giá ${a.assessmentCode}.`);
+        this.toast.suppressTag(toastTag);
+        this.toast.action('assessment-cancel', a.id);
       },
       error: (err: unknown) => {
         this.busy.set(false);

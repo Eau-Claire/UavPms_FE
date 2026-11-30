@@ -202,7 +202,6 @@
     <div
       class="report-modal-backdrop"
       tabindex="-1"
-      (click)="$event.target === $event.currentTarget && closeCreateModal()"
       (keydown.escape)="closeCreateModal()"
     >
       <div
@@ -211,7 +210,6 @@
         aria-modal="true"
         aria-labelledby="create-report-title"
         tabindex="-1"
-        (click)="$event.stopPropagation()"
         (keydown.escape)="closeCreateModal()"
       >
         <header class="report-modal-header">

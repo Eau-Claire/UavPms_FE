@@ -89,7 +89,7 @@ describe('TowerList', () => {
     component.save(request);
     expect(api.create).toHaveBeenCalledWith(request);
     expect(api.list).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('T-01'));
+    expect(toast.success).toHaveBeenCalledWith('Đã thêm cột điện thành công.');
   });
 
   it('updates the tower being edited and surfaces backend validation errors', () => {
@@ -109,7 +109,22 @@ describe('TowerList', () => {
     component.askDelete(tower);
     component.confirmDelete();
     expect(api.delete).toHaveBeenCalledWith('t1');
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('T-01'));
+    expect(toast.success).toHaveBeenCalledWith('Đã xóa cột điện thành công.');
+  });
+
+  it('keeps the tower form open on a backdrop click and still closes with its button', () => {
+    setup();
+    const host = fixture.nativeElement as HTMLElement;
+    const openButton = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Thêm cột điện'))!;
+    openButton.click();
+    fixture.detectChanges();
+    const dialog = host.querySelector('app-tower-form-dialog dialog')!;
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }));
+    fixture.detectChanges();
+    expect(host.contains(dialog)).toBe(true);
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click();
+    fixture.detectChanges();
+    expect(host.contains(dialog)).toBe(false);
   });
 
   it('shows the load error state', () => {

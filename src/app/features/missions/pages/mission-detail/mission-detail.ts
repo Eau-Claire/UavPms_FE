@@ -29,7 +29,7 @@ import {
   setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
 import { Observable, Subscription, concatMap, finalize, from, switchMap, tap } from 'rxjs';
-import { ToastService } from '../../../../core/toast/toast.service';
+import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { priorityColorClass, statusColorClass, statusLabel as globalStatusLabel } from '../../../../shared/status/status';
 import {
   InspectionObjective,
@@ -1909,7 +1909,7 @@ export class MissionDetail {
         next: (updated) => {
           this.mission.set(updated);
           this.showSuspendModal.set(false);
-          this.toast.success('Đã ra lệnh tạm đình chỉ nhiệm vụ bay.');
+          this.toast.success('Đã tạm đình chỉ nhiệm vụ.');
         },
         error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
@@ -1929,12 +1929,7 @@ export class MissionDetail {
       .subscribe({
         next: (updated) => {
           this.mission.set(updated);
-          // Resume lands in PendingAcceptance when a required member has not accepted yet.
-          this.toast.success(
-            updated.status === 'PendingAcceptance'
-              ? 'Đã khôi phục nhiệm vụ. Còn thành viên bắt buộc chưa chấp nhận nên nhiệm vụ quay về trạng thái Chờ tiếp nhận.'
-              : 'Đã khôi phục nhiệm vụ bay.',
-          );
+          this.toast.success('Đã khôi phục nhiệm vụ thành công.');
         },
         error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
@@ -1955,6 +1950,8 @@ export class MissionDetail {
     if (!currentMission || !reason || this.actionBusy()) return;
     this.actionBusy.set(true);
     this.cancelInitiatedLocally = true;
+    const cancelToastTag = toastActionKey('mission-cancel', currentMission.id);
+    this.toast.suppressTag(cancelToastTag, 30_000);
 
     this.api
       .cancelMissionWithReason(currentMission.id, reason)
@@ -1966,7 +1963,8 @@ export class MissionDetail {
         next: (updated) => {
           this.mission.set(updated);
           this.showCancelModal.set(false);
-          this.toast.success('Đã hủy nhiệm vụ.');
+          this.toast.suppressTag(cancelToastTag);
+          this.toast.action('mission-cancel', currentMission.id);
         },
         error: (err: unknown) => {
           this.cancelInitiatedLocally = false;
@@ -2683,10 +2681,10 @@ export class MissionDetail {
         status: 'Suspended',
         suspendedReason: event.reason || curr.suspendedReason,
       } : null);
-      this.toast.warning(`[LỆNH ĐÌNH CHỈ] Nhiệm vụ tạm đình chỉ: ${event.reason || ''}`);
+      this.toast.warning(event.reason ? `Nhiệm vụ tạm đình chỉ: ${event.reason}` : 'Nhiệm vụ đã tạm đình chỉ.');
     } else if (event.type === 'RESUMED') {
       this.mission.update((curr) => curr ? { ...curr, status: event.status ? normalizeMissionStatus(event.status) : 'Assigned' } : null);
-      this.toast.success('[THÔNG BÁO] Nhiệm vụ đã được khôi phục, sẵn sàng bay.');
+      this.toast.success('Nhiệm vụ đã được khôi phục thành công.');
     } else if (event.type === 'CANCELLED') {
       const wasAlreadyCancelled = normalizeMissionStatus(currentMission.status) === 'Cancelled';
       const isSelfActor = Boolean(event.actorId && event.actorId === this.auth.user()?.id);
@@ -2701,7 +2699,7 @@ export class MissionDetail {
       );
       // Tránh bắn toast trùng nếu chính người dùng vừa xác nhận hủy trên màn hình này.
       if (!this.cancelInitiatedLocally && !isSelfActor && !wasAlreadyCancelled) {
-        this.toast.warning('Đã hủy nhiệm vụ.');
+        this.toast.action('mission-cancel', currentMission.id, 'warning');
       }
     } else if (event.type === 'COMMUNICATION') {
       if (event.message) {
@@ -2733,7 +2731,7 @@ export class MissionDetail {
       this.loadDetections(currentMission.id, true);
       this.loadMaintenanceTasks(currentMission.id);
     } else if (event.type === 'MEDIA_UPLOADED') {
-      this.toast.info(`[HIỆN TRƯỜNG] Đã có tệp bay mới được tải lên.`);
+      this.toast.info('Đã có tệp bay mới được tải lên.');
       this.loadDetections(currentMission.id, true);
     } else if (event.type === 'MAINTENANCE_TASK_CREATED' || event.type === 'MAINTENANCE_TASK_STATUS_CHANGED') {
       this.toast.info('Phiếu bảo dưỡng đã được cập nhật.');

@@ -127,6 +127,7 @@ export const normalizeNotification = (value: unknown, fallbackId = ''): AppNotif
   return {
     id,
     userId: readFirstString(source, ['userId', 'recipientId', 'UserId', 'RecipientId']) || undefined,
+    actorId: extractNotificationActorId(value) || undefined,
     type: readFirstString(source, ['type', 'notificationType', 'Type', 'NotificationType']) || undefined,
     referenceType: readFirstString(source, ['referenceType', 'entityType', 'ReferenceType', 'EntityType']) || undefined,
     referenceId,

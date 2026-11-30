@@ -187,8 +187,8 @@
 
 <!-- ================= MODAL: CREATE DRONE (Quiet Chrome, 0 Icons) ================= -->
 @if (modalOpen()) {
-<div class="modal-backdrop" tabindex="-1" (click)="closeModal()" (keydown.escape)="closeModal()">
-  <div class="modal-dialog drone-qc-modal" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeModal()">
+<div class="modal-backdrop" tabindex="-1"(keydown.escape)="closeModal()">
+  <div class="modal-dialog drone-qc-modal" tabindex="-1" >
     <div class="modal-header">
       <h3>Thêm mới phương tiện UAV</h3>
       <button type="button" class="app-btn-action" (click)="closeModal()">Đóng</button>

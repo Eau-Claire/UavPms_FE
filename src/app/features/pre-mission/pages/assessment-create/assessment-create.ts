@@ -1,4 +1,4 @@
-import { ToastService } from '../../../../core/toast/toast.service';
+import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import {
   AfterViewInit,
@@ -398,6 +398,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       maxDronesLimit: raw.maxDronesLimit,
     };
     this.busy.set(true);
+    const toastAction = this.editId ? 'assessment-reeval' : 'assessment-create';
+    this.toast.suppressTag(toastActionKey(toastAction, this.editId), 30_000);
     const request = this.editId
       ? this.api.reEvaluate(this.editId, {
           inspectorCount: raw.inspectorCount,
@@ -413,6 +415,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       )
       .subscribe({
         next: (created) => {
+          this.toast.suppressTag(toastActionKey(toastAction, created.id));
+          this.toast.action(toastAction, created.id);
           this.targetSelection.clear();
           void this.router.navigate(['/pre-mission', created.id]);
         },

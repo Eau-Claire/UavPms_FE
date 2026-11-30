@@ -365,10 +365,10 @@ export class DetectionReview {
 
           const next = this.nextPendingId();
           if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-            this.toast.success(`Đã chấp nhận phát hiện #${item.id}. Đang chuyển sang sự cố tiếp theo...`);
+            this.toast.success('Đã xác nhận phát hiện thành công.');
             this.navigateToNext(next);
           } else {
-            this.toast.success(`Đã chấp nhận phát hiện #${item.id}. Hoàn tất toàn bộ hàng đợi thẩm định!`);
+            this.toast.success('Đã xác nhận phát hiện và hoàn tất hàng đợi thẩm định.');
             this.goBack();
           }
         },
@@ -442,10 +442,10 @@ export class DetectionReview {
             next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000' ? next : null;
 
           if (validNext) {
-            this.toast.warning(`Đã từ chối phát hiện #${item.id}. Đang chuyển sang sự cố tiếp theo...`);
+            this.toast.warning('Đã từ chối phát hiện.');
             this.navigateToNext(validNext);
           } else {
-            this.toast.warning(`Đã từ chối phát hiện #${item.id}. Hoàn tất toàn bộ hàng đợi thẩm định!`);
+            this.toast.warning('Đã từ chối phát hiện và hoàn tất hàng đợi thẩm định.');
             this.goBack();
           }
         },

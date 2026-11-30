@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { ToastService } from '../../../../core/toast/toast.service';
+import { ACTION_TOAST_COPY, ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { AssessmentPage, PreMissionAssessment } from '../../../../models/pre-mission.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
@@ -416,18 +416,21 @@ export class AssessmentList implements OnDestroy {
     this.error.set('');
     this.successMessage.set('');
 
+    const toastTag = toastActionKey('assessment-reeval', item.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.reEvaluate(item.id).subscribe({
       next: (updated) => {
         this.invalidateCache();
         this.items.update((list) => list.map((x) => (x.id === updated.id ? updated : x)));
-        const msg = `Đã đánh giá lại thành công cho mã ${item.assessmentCode}.`;
+        const msg = ACTION_TOAST_COPY['assessment-reeval'];
+        this.toast.suppressTag(toastTag);
         this.successMessage.set(msg);
-        this.toast.success(msg);
+        this.toast.action('assessment-reeval', item.id);
         this.actionBusyId.set(null);
       },
       error: (err: unknown) => {
         this.actionBusyId.set(null);
-        const errMsg = `${item.assessmentCode}: ${describeHttpError(err, 'Không thể đánh giá lại hồ sơ.')}`;
+        const errMsg = describeHttpError(err, 'Không thể đánh giá lại hồ sơ.');
         this.error.set(errMsg);
         this.toast.error(errMsg);
       },
@@ -471,17 +474,19 @@ export class AssessmentList implements OnDestroy {
     this.successMessage.set('');
     const reason = this.cancelReason().trim() || 'Người dùng hủy từ danh sách';
 
+    const toastTag = toastActionKey('assessment-cancel', item.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.cancel(item.id, reason).subscribe({
       next: (cancelled) => {
         this.invalidateCache();
         this.items.update((list) => list.map((x) => (x.id === cancelled.id ? cancelled : x)));
         this.itemToCancel.set(null);
-        this.successMessage.set(`Đã hủy bản đánh giá ${item.assessmentCode}.`);
+        this.toast.suppressTag(toastTag);
+        this.successMessage.set(ACTION_TOAST_COPY['assessment-cancel']);
+        this.toast.action('assessment-cancel', item.id);
       },
       error: (err: unknown) => {
-        this.error.set(
-          `${item.assessmentCode}: ${describeHttpError(err, 'Không thể hủy hồ sơ.')}`,
-        );
+        this.error.set(describeHttpError(err, 'Không thể hủy hồ sơ.'));
         this.itemToCancel.set(null);
         this.actionBusyId.set(null);
       },

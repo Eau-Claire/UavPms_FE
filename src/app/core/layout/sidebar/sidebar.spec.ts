@@ -34,7 +34,7 @@ describe('Sidebar', () => {
 
   it('gives inspectors a short field menu', () => {
     const { links } = setup('Inspector');
-    expect(links().map((l) => l.href)).toEqual(['/dashboard', '/missions', '/gis', '/towers', '/reports']);
+    expect(links().map((l) => l.href)).toEqual(['/dashboard', '/missions', '/gis', '/towers']);
     expect(links().find((l) => l.href === '/missions')?.label).toBe('Nhiệm vụ của tôi');
     expect(links().find((l) => l.href === '/inspections')).toBeUndefined();
   });
@@ -51,7 +51,7 @@ describe('Sidebar', () => {
     for (const role of ['Technician', 'MaintenanceTechnician']) {
       TestBed.resetTestingModule();
       const { links } = setup(role);
-      expect(links().map((l) => l.href)).toEqual(['/dashboard', '/maintenance', '/drones', '/pre-mission', '/missions', '/gis', '/towers', '/reports']);
+      expect(links().map((l) => l.href)).toEqual(['/dashboard', '/maintenance', '/drones', '/pre-mission', '/missions', '/gis', '/towers']);
       expect(links().find((l) => l.href === '/maintenance')?.label).toBe('Phiếu bảo trì của tôi');
     }
   });

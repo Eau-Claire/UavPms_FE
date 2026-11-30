@@ -44,7 +44,7 @@ describe('AssessmentList', () => {
         { provide: Auth, useValue: { user: signal(principal) } },
         { provide: PreMissionApi, useValue: api },
         { provide: NotificationsRealtime, useValue: realtime },
-        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), suppressTag: vi.fn(), action: vi.fn() } },
       ],
     });
 

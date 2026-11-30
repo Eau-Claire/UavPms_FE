@@ -412,7 +412,7 @@ export class UserManagement {
             username: user.email,
             temporaryPassword,
           });
-          this.toast.success(`Đã tạo tài khoản ${user.fullName || user.email}. Mật khẩu khởi tạo: ${temporaryPassword}`);
+          this.toast.success(`Đã tạo tài khoản ${user.fullName || user.email} thành công.`);
         },
         error: (err: unknown) => {
           const msg = describeHttpError(err, 'Không thể tạo người dùng mới. Vui lòng kiểm tra email có bị trùng hoặc dữ liệu chưa hợp lệ.');

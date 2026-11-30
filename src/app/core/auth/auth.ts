@@ -94,7 +94,8 @@ export class Auth {
   login(credentials: { username: string; password: string }) {
     const rawUsername = this.normalizeUsername(credentials.username);
     const deviceId = this.trustedDevice.getDeviceId();
-    const isTrusted = this.trustedDevice.isDeviceTrusted(rawUsername);
+    const deviceTrustToken = this.trustedDevice.getTrustToken(rawUsername, deviceId);
+    const isTrusted = Boolean(deviceTrustToken);
     const normalizedCredentials = {
       username: rawUsername,
       email: rawUsername,
@@ -103,6 +104,7 @@ export class Auth {
       deviceFingerprint: deviceId,
       isTrustedDevice: isTrusted,
       trustDevice: isTrusted,
+      ...(deviceTrustToken ? { deviceTrustToken } : {}),
     };
     return this.http.post<unknown>(`${environment.apiBaseUrl}/auth/login`, normalizedCredentials).pipe(
       switchMap((response) => {
@@ -166,9 +168,14 @@ export class Auth {
         const payload = unwrapApiData<Record<string, unknown>>(response);
         const authPayload = (payload['authResult'] ?? payload) as Record<string, unknown> | null | undefined;
         if (authPayload && this.hasTokens(authPayload)) {
-          this.setSession(this.normalizeSession(authPayload));
-          if (request.trustDevice) {
-            this.trustedDevice.trustDevice(request.email, 30);
+          const session = this.normalizeSession(authPayload);
+          this.setSession(session);
+          const token = payload['deviceTrustToken'] ?? authPayload['deviceTrustToken'] ?? payload['trustToken'];
+          if (request.trustDevice === true && typeof token === 'string' && token.trim()) {
+            const user = authPayload['user'] as Record<string, unknown> | undefined;
+            const username = typeof user?.['username'] === 'string' ? user['username'] : undefined;
+            const trustedUntil = payload['trustedUntil'] ?? authPayload['trustedUntil'];
+            this.trustedDevice.trustDevice(session.user.email || body.email, deviceId, token, trustedUntil, username);
           }
           return { authenticated: true };
         }

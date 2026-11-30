@@ -346,7 +346,7 @@ export class DroneManagement {
     ).subscribe({
       next: () => {
         this.modalOpen.set(false);
-        this.showNotification(withInspection ? 'Đã tạo UAV và lưu FC, BIST.' : 'Đã tạo UAV. Chưa kiểm định.');
+        this.showNotification(withInspection ? 'Đã tạo UAV và lưu kiểm định thành công.' : 'Đã tạo UAV thành công.');
       },
       error: (err: unknown) => this.createError.set(describeHttpError(err, stepError)),
     });

@@ -221,7 +221,7 @@ export class MissionInspector {
           this.actionMessage.set('[THÔNG BÁO] Quản lý đã dỡ bỏ lệnh tạm đình chỉ. Bạn có thể tiếp tục nhiệm vụ.');
         } else if (event.type === 'CANCELLED') {
           this.mission.update((curr) => curr ? { ...curr, status: 'Cancelled' } : null);
-          this.actionMessage.set(`[HỦY BỎ] Nhiệm vụ đã bị hủy bởi Quản lý: ${event.reason || ''}`);
+          this.toast.action('mission-cancel', m.id, 'warning');
         } else if (event.type === 'REMINDER') {
           if (this.state() === 'awaiting') {
             this.actionMessage.set('[NHẮC NHỞ] Quản lý yêu cầu bạn xác nhận tiếp nhận nhiệm vụ.');
