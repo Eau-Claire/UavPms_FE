@@ -49,7 +49,7 @@ interface ReviewNavigationState {
 
 @Component({
   selector: 'app-detection-review',
-  imports: [DatePipe, RouterLink, FormsModule, LabelEditorModal],
+  imports: [DatePipe, RouterLink, FormsModule],
   templateUrl: './detection-review.html',
   styleUrl: './detection-review.scss',
   encapsulation: ViewEncapsulation.None,
