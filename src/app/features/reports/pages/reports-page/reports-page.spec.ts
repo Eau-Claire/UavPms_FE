@@ -132,7 +132,7 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     fixture.detectChanges();
 
     expect(api.downloadReportFile).toHaveBeenCalledWith('rp-001', 'pdf');
-    expect(toast.success).toHaveBeenCalledWith('Đã tải tệp PDF (BC-2026-001.pdf).');
+    expect(toast.success).toHaveBeenCalledWith('Đã tải tệp PDF thành công.');
 
     createObjectURL.mockRestore();
     revokeObjectURL.mockRestore();
@@ -242,7 +242,7 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     pdfBtn.click();
     fixture.detectChanges();
 
-    expect(toast.error).toHaveBeenCalledWith('Bạn không có quyền tải báo cáo BC-2026-001.');
+    expect(toast.error).toHaveBeenCalledWith('Bạn không có quyền tải báo cáo này.');
     expect(pdfBtn.disabled).toBe(false);
     expect(queryButtonByText('Tải Excel').disabled).toBe(false);
   });
@@ -315,6 +315,6 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     );
     expect(api.listReports.mock.calls.length).toBe(listCallsBeforeCreate + 1);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
-    expect(toast.success).toHaveBeenCalledWith('Đã lập báo cáo BC-2026-001.');
+    expect(toast.success).toHaveBeenCalledWith('Đã tạo báo cáo thành công.');
   });
 });
