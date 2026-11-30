@@ -1,3 +1,5 @@
+import { ToastService } from '../../../../core/toast/toast.service';
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -15,8 +17,8 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { finalize, Subscription } from 'rxjs';
-import { AssessmentTowerOption, RegionOption, SelectablePreMissionDrone } from '../../../../models/pre-mission.models';
-import { droneReadinessLabel } from '../../../../models/drone-management.models';
+import { AssessmentTowerOption, PreMissionAssessment, RegionOption } from '../../../../models/pre-mission.models';
+import { RegionDroneOption, uavInspectionLabel } from '../../data-access/candidate-labels';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
 import { isValidGuid, PreMissionApi } from '../../data-access/pre-mission-api';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
@@ -32,6 +34,11 @@ import {
   setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
 import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotency-key';
+
+const QUOTA_FIELDS = ['inspectorCount', 'analystCount', 'technicianCount', 'maxDronesLimit'] as const;
+type QuotaField = typeof QUOTA_FIELDS[number];
+const positiveQuota = (value: number | null | undefined): number =>
+  value != null && Number.isFinite(value) && value > 0 ? value : 1;
 
 function formatDatetimeLocal(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -58,7 +65,7 @@ function notInPastValidator(control: AbstractControl): ValidationErrors | null {
  */
 @Component({
   selector: 'app-assessment-create',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink],
   templateUrl: './assessment-create.html',
   styleUrl: './assessment-create.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,6 +77,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
   private regionDronesRequest?: Subscription;
 
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('createMapContainer');
@@ -87,12 +95,20 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly loadingTowers = signal(false);
   protected readonly loadingDrones = signal(false);
   protected readonly error = signal('');
+  protected readonly editId = this.route.snapshot.queryParamMap.get('editId');
+  protected readonly editAssessment = signal<PreMissionAssessment | null>(null);
 
   protected readonly regions = signal<readonly RegionOption[]>([]);
   protected readonly towers = signal<readonly AssessmentTowerOption[]>([]);
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
-  protected readonly regionDrones = signal<readonly SelectablePreMissionDrone[]>([]);
+  protected readonly regionDrones = signal<readonly RegionDroneOption[]>([]);
+  protected readonly regionDronesError = signal('');
   protected readonly selectedDroneIds = signal<readonly string[]>([]);
+  protected readonly missingSelectedDroneIds = computed(() => {
+    if (!this.editAssessment() || this.loadingDrones()) return [];
+    const availableIds = new Set(this.regionDrones().map((drone) => drone.id));
+    return this.selectedDroneIds().filter((id) => !availableIds.has(id));
+  });
   protected readonly towerSearch = signal('');
 
   /**
@@ -106,27 +122,30 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       regionId: ['', [Validators.required]],
       plannedStart: [formatDatetimeLocal(new Date(Date.now() + 60 * 60 * 1000)), [Validators.required]],
       plannedEnd: [formatDatetimeLocal(new Date(Date.now() + 4 * 60 * 60 * 1000)), [Validators.required]],
-      inspectorCount: [1, [Validators.required, Validators.min(1), Validators.max(10)]],
-      analystCount: [1, [Validators.required, Validators.min(1), Validators.max(10)]],
-      technicianCount: [1, [Validators.required, Validators.min(1), Validators.max(10)]],
-      maxDronesLimit: [1, [Validators.required, Validators.min(1), Validators.max(5)]],
+      inspectorCount: [1, Validators.pattern(/^\d+$/)],
+      analystCount: [1, Validators.pattern(/^\d+$/)],
+      technicianCount: [1, Validators.pattern(/^\d+$/)],
+      maxDronesLimit: [1, Validators.pattern(/^\d+$/)],
     },
-    { validators: [dateWindowValidator, notInPastValidator] },
+    { validators: this.editId ? [] : [dateWindowValidator, notInPastValidator] },
   );
 
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
 
-  protected readonly cleanInspectors = computed(() => Math.max(1, Number(this.formValue().inspectorCount) || 1));
-  protected readonly cleanAnalysts = computed(() => Math.max(1, Number(this.formValue().analystCount) || 1));
-  protected readonly cleanTechnicians = computed(() => Math.max(1, Number(this.formValue().technicianCount) || 1));
-  protected readonly cleanMaxDrones = computed(() => Math.max(1, Number(this.formValue().maxDronesLimit) || 1));
+  protected readonly cleanInspectors = computed(() => positiveQuota(this.formValue().inspectorCount));
+  protected readonly cleanAnalysts = computed(() => positiveQuota(this.formValue().analystCount));
+  protected readonly cleanTechnicians = computed(() => positiveQuota(this.formValue().technicianCount));
+  protected readonly cleanMaxDrones = computed(() => {
+    const limit = this.editId ? this.editAssessment()?.maxDronesLimit : this.formValue().maxDronesLimit;
+    return positiveQuota(limit);
+  });
 
   protected readonly totalRequiredPersonnel = computed(() => {
     return this.cleanInspectors() + this.cleanAnalysts() + this.cleanTechnicians();
   });
 
   protected readonly selectedRegion = computed(() => {
-    const id = this.formValue().regionId;
+    const id = this.editAssessment()?.regionId ?? this.formValue().regionId;
     return this.regions().find((r) => r.id === id) ?? null;
   });
 
@@ -156,6 +175,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
         error: () => this.error.set('Không thể tải danh sách khu vực.'),
       });
 
+    if (this.editId) {
+      this.form.controls.regionId.disable();
+      if (isValidGuid(this.editId)) this.prefillFromAssessment(this.editId);
+      else this.error.set('Mã hồ sơ đánh giá không hợp lệ.');
+      return;
+    }
     const sourceId = this.route.snapshot.queryParamMap.get('assessmentId');
     if (sourceId && isValidGuid(sourceId)) {
       this.prefillFromAssessment(sourceId);
@@ -192,16 +217,33 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     return this.selectedDroneIds().includes(id);
   }
 
-  protected toggleDrone(drone: SelectablePreMissionDrone): void {
-    // Chỉ cho chọn UAV ở trạng thái Đạt chuẩn / Sẵn sàng (FR-003).
-    if (drone.readiness !== 'Ready' || drone.regionId !== this.form.controls.regionId.value) return;
-    this.selectedDroneIds.update((ids) =>
-      ids.includes(drone.id) ? ids.filter((x) => x !== drone.id) : [...ids, drone.id],
-    );
+  protected toggleDrone(drone: RegionDroneOption): void {
+    if (this.isDroneSelected(drone.id)) {
+      this.removeDrone(drone.id);
+      return;
+    }
+    if (!this.isRegionDroneReady(drone) || drone.regionId !== this.form.controls.regionId.value) return;
+    this.selectedDroneIds.update((ids) => [...ids, drone.id]);
   }
 
-  protected droneReadinessText(drone: SelectablePreMissionDrone): string {
-    return droneReadinessLabel(drone.readiness);
+  protected removeDrone(id: string): void {
+    this.selectedDroneIds.update((ids) => ids.filter((selected) => selected !== id));
+  }
+
+  protected droneReadinessText(drone: RegionDroneOption): string {
+    if (this.isRegionDroneReady(drone)) return 'Đạt chuẩn kỹ thuật · Chờ kiểm tra lịch';
+    const expired = this.inspectionExpiresBeforeFlight(drone);
+    return uavInspectionLabel(expired ? 'NO_VALID_TECHNICAL_INSPECTION' : drone.reasonCode);
+  }
+
+  protected isRegionDroneReady(drone: RegionDroneOption): boolean {
+    return drone.readiness === 'Ready' && !this.inspectionExpiresBeforeFlight(drone);
+  }
+
+  private inspectionExpiresBeforeFlight(drone: RegionDroneOption): boolean {
+    const plannedStart = this.formValue().plannedStart;
+    return Boolean(plannedStart && drone.inspectionValidUntil &&
+      Date.parse(drone.inspectionValidUntil) <= Date.parse(plannedStart));
   }
 
   protected onTowerSearch(event: Event): void {
@@ -218,6 +260,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected toggleTower(id: string): void {
+    if (this.editId) return;
     this.selectedTowerIds.update((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     this.renderMap(false);
   }
@@ -275,6 +318,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected onDrop(targetIndex: number, event: DragEvent): void {
+    if (this.editId) return;
     event.preventDefault();
     const sourceIndex = this.draggedIndex();
     this.draggedIndex.set(null);
@@ -286,64 +330,61 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.renderMap(false);
   }
 
-  protected blockInvalidNumberKeys(event: KeyboardEvent): void {
-    if (['-', '+', 'e', 'E', '.'].includes(event.key)) {
+  protected normalizeQuota(name: QuotaField): void {
+    const control = this.form.controls[name];
+    if (control.disabled) return;
+    const value = positiveQuota(control.value);
+    if (control.value !== value) control.setValue(value);
+  }
+
+  protected incrementQuota(name: QuotaField): void {
+    const control = this.form.controls[name];
+    control.setValue(positiveQuota(control.value) + 1);
+    control.markAsDirty();
+  }
+
+  protected decrementQuota(name: QuotaField): void {
+    const control = this.form.controls[name];
+    control.setValue(Math.max(1, positiveQuota(control.value) - 1));
+    control.markAsDirty();
+  }
+
+  /** Chặn nhấn Enter trên input/select tự submit form lớn; vẫn cho Enter xuống dòng trong textarea. */
+  protected onFormEnter(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    const tagName = target?.tagName.toUpperCase();
+    if (tagName === 'INPUT' || tagName === 'SELECT') {
       event.preventDefault();
     }
   }
 
-  protected onQuotaInput(
-    name: 'inspectorCount' | 'analystCount' | 'technicianCount' | 'maxDronesLimit',
-    min = 1,
-    max = 10,
-  ): void {
-    const control = this.form.get(name);
-    if (!control) return;
-    const raw = control.value;
-    const num = parseInt(String(raw), 10);
-    if (Number.isNaN(num) || num < min) {
-      control.setValue(min);
-    } else if (num > max) {
-      control.setValue(max);
-    } else {
-      control.setValue(num);
-    }
-    control.markAsDirty();
-  }
-
-  protected incrementQuota(name: 'inspectorCount' | 'analystCount' | 'technicianCount' | 'maxDronesLimit', max = 10): void {
-    const control = this.form.get(name);
-    if (!control) return;
-    const current = Number(control.value) || 1;
-    if (current < max) {
-      control.setValue(current + 1);
-      control.markAsDirty();
-    }
-  }
-
-  protected decrementQuota(name: 'inspectorCount' | 'analystCount' | 'technicianCount' | 'maxDronesLimit', min = 1): void {
-    const control = this.form.get(name);
-    if (!control) return;
-    const current = Number(control.value) || 1;
-    if (current > min) {
-      control.setValue(current - 1);
-      control.markAsDirty();
-    }
-  }
-
   protected submit(): void {
+    if (this.busy() || (this.editId && !this.editAssessment())) return;
     this.error.set('');
+    for (const field of QUOTA_FIELDS) this.normalizeQuota(field);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.error.set('Thông tin biểu mẫu không hợp lệ. Vui lòng kiểm tra lại khung giờ và định mức nhân sự / UAV (tối thiểu 1).');
+      this.showSubmitError('Vui lòng kiểm tra lại khung giờ và định mức nhân sự, UAV.');
       return;
     }
     const towerIds = [...this.selectedTowerIds()];
-    if (!towerIds.length) {
-      this.error.set('Vui lòng chọn ít nhất một cột điện trong phạm vi đánh giá.');
+    if (!this.editId && !towerIds.length) {
+      this.showSubmitError('Vui lòng chọn ít nhất một cột điện trong phạm vi đánh giá.');
       return;
     }
     const raw = this.form.getRawValue();
+    const selectedDroneIds = [...this.selectedDroneIds()];
+    if (this.regionDrones().some((drone) => selectedDroneIds.includes(drone.id) && !this.isRegionDroneReady(drone))) {
+      this.showSubmitError('Có UAV đã chọn chưa đủ điều kiện. Vui lòng kiểm tra lại danh sách UAV.');
+      return;
+    }
+    const savedDroneIds = this.editAssessment()?.selectedDroneIds ?? [];
+    const droneSelectionChanged = selectedDroneIds.length !== savedDroneIds.length ||
+      selectedDroneIds.some((id) => !savedDroneIds.includes(id));
+    if (this.editId && droneSelectionChanged && !selectedDroneIds.length) {
+      this.showSubmitError('Hãy chọn ít nhất một UAV để thay danh sách đã lưu.');
+      return;
+    }
     // `datetime-local` values are local time; the API sends them as ISO-8601 UTC (`toISOString()`, with `Z`).
     const scope = {
       regionId: raw.regionId,
@@ -353,12 +394,19 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       inspectorCount: raw.inspectorCount,
       analystCount: raw.analystCount,
       technicianCount: raw.technicianCount,
-      droneIds: [...this.selectedDroneIds()],
+      droneIds: selectedDroneIds,
       maxDronesLimit: raw.maxDronesLimit,
     };
     this.busy.set(true);
-    this.api
-      .create({ ...scope, idempotencyKey: this.idempotency.keyFor(scope) })
+    const request = this.editId
+      ? this.api.reEvaluate(this.editId, {
+          inspectorCount: raw.inspectorCount,
+          analystCount: raw.analystCount,
+          technicianCount: raw.technicianCount,
+          ...(droneSelectionChanged ? { droneIds: selectedDroneIds } : {}),
+        })
+      : this.api.create({ ...scope, idempotencyKey: this.idempotency.keyFor(scope) });
+    request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.busy.set(false)),
@@ -369,10 +417,15 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           void this.router.navigate(['/pre-mission', created.id]);
         },
         error: (err: unknown) =>
-          this.error.set(
-            describeHttpError(err, 'Không thể tạo đánh giá tiền nhiệm vụ. Vui lòng kiểm tra lại phạm vi và thời gian.'),
+          this.showSubmitError(
+            describeHttpError(err, 'Không thể lưu đánh giá tiền nhiệm vụ.'),
           ),
       });
+  }
+
+  private showSubmitError(message: string): void {
+    this.error.set(message);
+    this.toast.error(message);
   }
 
   protected setMapType(mode: LocalMapMode): void {
@@ -426,7 +479,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           this.towers.set(list);
           const available = new Set(list.map((t) => t.id));
           // Cột đã chọn trên bản đồ GIS (nếu có) được chọn sẵn.
-          const fromGis = this.targetSelection.selected().map((t) => t.towerId);
+          const fromGis = this.editId ? [] : this.targetSelection.selected().map((t) => t.towerId);
           const wanted = [...preselect, ...fromGis].filter((id, i, all) => available.has(id) && all.indexOf(id) === i);
           if (wanted.length) this.selectedTowerIds.set(wanted);
           this.scheduleMapTask(() => {
@@ -440,6 +493,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   private loadRegionDrones(regionId: string): void {
     this.regionDronesRequest?.unsubscribe();
+    this.regionDronesError.set('');
     this.regionDrones.set([]);
     if (!regionId || typeof this.api.getRegionDrones !== 'function') return;
     this.loadingDrones.set(true);
@@ -454,7 +508,9 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           const matchingRegion = list.filter((drone) => drone.regionId === regionId);
           this.regionDrones.set(matchingRegion);
         },
-        error: () => this.regionDrones.set([]),
+        error: (err: unknown) => {
+          this.regionDronesError.set(describeHttpError(err, 'Không thể tải danh sách UAV của khu vực.'));
+        },
       });
   }
 
@@ -465,6 +521,23 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (a) => {
+          if (this.editId) {
+            const status = a.status.toUpperCase();
+            if (a.completedMissionId || ['CANCELLED', 'COMPLETED', 'EXPIRED', 'EVALUATING'].includes(status)) {
+              this.error.set('Hồ sơ ở trạng thái hiện tại không thể chỉnh sửa.');
+              return;
+            }
+            this.editAssessment.set(a);
+            this.form.patchValue({
+              plannedStart: formatDatetimeLocal(new Date(a.plannedStart)),
+              plannedEnd: formatDatetimeLocal(new Date(a.plannedEnd)),
+              maxDronesLimit: a.maxDronesLimit ?? 1,
+            });
+            this.form.controls.plannedStart.disable();
+            this.form.controls.plannedEnd.disable();
+            this.form.controls.maxDronesLimit.disable();
+            this.selectedDroneIds.set(a.selectedDroneIds ?? []);
+          }
           this.form.controls.regionId.setValue(a.regionId);
           if (typeof a.inspectorCount === 'number' && a.inspectorCount >= 1) {
             this.form.controls.inspectorCount.setValue(a.inspectorCount);
@@ -481,7 +554,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           );
           this.loadRegionDrones(a.regionId);
         },
-        error: () => this.error.set('Không thể tải hồ sơ đánh giá nguồn để sao chép phạm vi.'),
+        error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải hồ sơ đánh giá.')),
       });
   }
 

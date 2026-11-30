@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { DroneManagement } from './drone-management';
 import { DroneManagementApi } from '../../data-access/drone-management-api';
@@ -12,11 +12,10 @@ import { Auth } from '../../../../core/auth/auth';
 
 interface DroneManagementApiMock {
   getDrones: ReturnType<typeof vi.fn>;
+  getRegions: ReturnType<typeof vi.fn>;
   createDrone: ReturnType<typeof vi.fn>;
-  updateDrone: ReturnType<typeof vi.fn>;
-  deleteDrone: ReturnType<typeof vi.fn>;
-  getTechnicalInspections: ReturnType<typeof vi.fn>;
-  submitBasicTechnicalCheck: ReturnType<typeof vi.fn>;
+  pairFlightController: ReturnType<typeof vi.fn>;
+  submitUavInspection: ReturnType<typeof vi.fn>;
 }
 
 interface DroneManagementHarness {
@@ -26,8 +25,7 @@ interface DroneManagementHarness {
   statusFilter: { set(value: string): void };
   healthFilter: { set(value: string): void };
   filteredDrones(): readonly UavRecord[];
-  historyItems(): readonly unknown[];
-  openHistory(drone: UavRecord): void;
+  openCreate(): void;
 }
 
 describe('DroneManagement Component', () => {
@@ -35,7 +33,7 @@ describe('DroneManagement Component', () => {
   let harness: DroneManagementHarness;
   let fixture: ComponentFixture<DroneManagement>;
   let apiMock: DroneManagementApiMock;
-  const authUser = signal<{ id: string; role: string } | null>({ id: 'u1', role: 'Manager' });
+  const authUser = signal<{ id: string; role: string; roles?: readonly string[] } | null>({ id: 'u1', role: 'Manager' });
 
   const mockDrones: UavRecord[] = [
     {
@@ -63,6 +61,7 @@ describe('DroneManagement Component', () => {
         pairedAt: new Date().toISOString(),
         isActive: true,
       },
+      lastTechnicalInspection: { id: 'i-ready', status: 'Passed', health: 'Healthy', validUntil: '2099-01-01T00:00:00Z', metricCount: 8 },
       createdAt: new Date().toISOString(),
     },
     {
@@ -78,6 +77,7 @@ describe('DroneManagement Component', () => {
       operationalRangeKm: 12,
       cameraPayloadInfo: 'H20 Optical',
       batteryLevel: 25,
+      lastTechnicalInspection: { id: 'i-failed', status: 'Failed', health: 'Critical', metricCount: 8 },
       createdAt: new Date().toISOString(),
     },
   ];
@@ -85,11 +85,13 @@ describe('DroneManagement Component', () => {
   beforeEach(async () => {
     apiMock = {
       getDrones: vi.fn().mockReturnValue(of(mockDrones)),
+      getRegions: vi.fn().mockReturnValue(of([
+        { id: 'reg-cpc', name: 'EVN CPC' },
+        { id: 'reg-spc', name: 'EVN SPC' },
+      ])),
       createDrone: vi.fn().mockReturnValue(of(mockDrones[0])),
-      updateDrone: vi.fn().mockReturnValue(of(mockDrones[0])),
-      deleteDrone: vi.fn().mockReturnValue(of(undefined)),
-      getTechnicalInspections: vi.fn().mockReturnValue(of([{ id: 'i1', status: 'Passed', health: 'Healthy', technicianName: 'KTV A', completedAt: '2026-10-30T08:00:00Z', metricCount: 8 }])),
-      submitBasicTechnicalCheck: vi.fn().mockReturnValue(of({ status: 'Passed', health: 'Healthy' })),
+      pairFlightController: vi.fn(),
+      submitUavInspection: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
@@ -114,6 +116,10 @@ describe('DroneManagement Component', () => {
     expect(component).toBeTruthy();
     expect(apiMock.getDrones).toHaveBeenCalled();
     expect(harness.drones().length).toBe(2);
+    const table = (fixture.nativeElement as HTMLElement).querySelector('table');
+    expect(table?.textContent).toContain('Đạt chuẩn');
+    expect(table?.textContent).toContain('Cần bảo trì');
+    expect(table?.textContent).not.toContain('Đạt chuẩn / Sẵn sàng');
   });
 
   it('should compute KPI statistics properly', () => {
@@ -123,6 +129,63 @@ describe('DroneManagement Component', () => {
     expect(stats.maintenance).toBe(1);
     expect(stats.healthy).toBe(1);
     expect(stats.critical).toBe(1);
+  });
+
+  it('creates an unchecked UAV without a manual health field or a BIST request', () => {
+    for (const role of ['Manager', 'Technician', 'SystemAdmin']) {
+      apiMock.createDrone.mockClear();
+      authUser.set({ id: 'u-create', role });
+      harness.openCreate();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('.modal-dialog [formControlName="technicalHealth"]')).toBeNull();
+      const toggle = root.querySelector<HTMLInputElement>('.create-inspection-toggle input');
+      expect(toggle?.checked ?? null).toBe(role === 'Manager' ? null : false);
+      root.querySelector<HTMLButtonElement>('.modal-dialog button[type="submit"]')!.click();
+      fixture.detectChanges();
+      expect(apiMock.createDrone).toHaveBeenCalledOnce();
+      expect(apiMock.createDrone.mock.calls[0][0]).not.toHaveProperty('technicalHealth');
+      expect(apiMock.pairFlightController).not.toHaveBeenCalled();
+      expect(apiMock.submitUavInspection).not.toHaveBeenCalled();
+    }
+  });
+
+  it('creates, pairs and submits in order and retries a failed BIST without duplicating the UAV', () => {
+    authUser.set({ id: 'u-create', role: 'Technician' });
+    apiMock.createDrone.mockReturnValue(of({ ...mockDrones[0], id: 'new-uav', activeFlightController: null }));
+    const paired = new Subject<UavRecord['activeFlightController']>();
+    apiMock.pairFlightController.mockReturnValue(paired);
+    apiMock.submitUavInspection
+      .mockReturnValueOnce(throwError(() => new Error('inspection failed')))
+      .mockReturnValueOnce(of({ id: 'new-inspection', status: 'Incomplete', health: 'Critical', metricCount: 1 }));
+
+    harness.openCreate();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLInputElement>('.create-inspection-toggle input')!.click();
+    fixture.detectChanges();
+    for (const [id, value] of [['create-fc-uid', 'SYN-FC-NEW'], ['create-batteryPercent', '85']]) {
+      const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    const submit = root.querySelector<HTMLButtonElement>('.modal-dialog button[type="submit"]')!;
+    submit.click();
+    expect(apiMock.createDrone).toHaveBeenCalledOnce();
+    expect(apiMock.pairFlightController).toHaveBeenCalledWith('new-uav', expect.objectContaining({ flightControllerUid: 'SYN-FC-NEW' }));
+    expect(apiMock.submitUavInspection).not.toHaveBeenCalled();
+    paired.next({ id: 'fc-2', droneId: 'new-uav', flightControllerUid: 'SYN-FC-NEW', pairedAt: '', isActive: true });
+    paired.complete();
+    fixture.detectChanges();
+    expect(root.querySelector('.modal-dialog [role="alert"]')?.textContent).toContain('Không thể lưu biên bản');
+    expect(root.querySelector<HTMLInputElement>('#create-batteryPercent')?.value).toBe('85');
+
+    submit.click();
+    fixture.detectChanges();
+    expect(apiMock.createDrone).toHaveBeenCalledOnce();
+    expect(apiMock.pairFlightController).toHaveBeenCalledOnce();
+    expect(apiMock.submitUavInspection).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('.modal-dialog')).toBeNull();
   });
 
   it('should filter drones by search keyword', () => {
@@ -140,25 +203,51 @@ describe('DroneManagement Component', () => {
   const buttonTitles = (): string[] =>
     Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).map((b) => b.getAttribute('title') ?? b.textContent?.trim() ?? '');
 
-  it('shows add, edit and delete to managers without removed GIS estimate', () => {
-    harness.openHistory(mockDrones[0]);
-    fixture.detectChanges();
+  it('routes detail actions directly and keeps only the create modal on the list page', () => {
     const titles = buttonTitles();
-    expect(titles).toContain('Xóa UAV');
-    expect(titles).toContain('Chỉnh sửa thông số UAV');
-    expect(titles).not.toContain('Ước tính tải Drone theo hành lang GIS');
     expect(titles.some((t) => t.includes('Thêm UAV mới'))).toBe(true);
+    expect(titles).not.toContain('Xóa UAV');
+    expect(titles).not.toContain('Chỉnh sửa thông số UAV');
+    expect(titles).not.toContain('Kiểm định kỹ thuật an toàn (Checklist)');
+
+    const detailLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'a[aria-label="Chi tiết UAV-001"]',
+    );
+    expect(detailLink?.getAttribute('href')).toBe('/drones/d-001');
   });
 
-  it('lets technicians edit and check drones but not delete or plan', () => {
+  it('lets technicians create a UAV without rendering duplicate edit, delete, FC or inspection actions', () => {
     authUser.set({ id: 'u2', role: 'Technician' });
-    harness.openHistory(mockDrones[0]);
     fixture.detectChanges();
     const titles = buttonTitles();
-    expect(titles).toContain('Chỉnh sửa thông số UAV');
-    expect(titles).toContain('Kiểm định kỹ thuật an toàn (Checklist)');
+    expect(titles.some((title) => title.includes('Thêm UAV mới'))).toBe(true);
+    expect(titles).not.toContain('Chỉnh sửa thông số UAV');
+    expect(titles).not.toContain('Kiểm định kỹ thuật an toàn (Checklist)');
     expect(titles).not.toContain('Xóa UAV');
-    expect(titles).not.toContain('Ước tính tải Drone theo hành lang GIS');
+  });
+
+  it('uses API Region options in the create modal for a multi-role Technician', () => {
+    authUser.set({ id: 'u4', role: 'Inspector', roles: ['Inspector', 'Technician'] });
+    harness.openCreate();
+    fixture.detectChanges();
+
+    const regionSelect = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('#drone-region');
+    expect(regionSelect).not.toBeNull();
+    expect(regionSelect?.tagName).toBe('SELECT');
+    expect(Array.from(regionSelect?.options ?? []).map((option) => option.textContent?.trim())).toEqual([
+      'Chưa phân vùng',
+      'EVN CPC',
+      'EVN SPC',
+    ]);
+    expect((fixture.nativeElement as HTMLElement).querySelector('input#drone-region')).toBeNull();
+
+    regionSelect!.value = 'reg-spc';
+    regionSelect!.dispatchEvent(new Event('change'));
+    regionSelect!.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+
+    expect(apiMock.createDrone).toHaveBeenCalledWith(
+      expect.objectContaining({ assignedRegionId: 'reg-spc' }),
+    );
   });
 
   it('keeps inspectors and analysts read-only', () => {
@@ -169,16 +258,8 @@ describe('DroneManagement Component', () => {
       expect(titles).not.toContain('Chỉnh sửa thông số UAV');
       expect(titles).not.toContain('Xóa UAV');
       expect(titles.some((t) => t.includes('Thêm UAV mới'))).toBe(false);
-      expect(titles.some((t) => t.includes('Chi tiết'))).toBe(true);
+      expect((fixture.nativeElement as HTMLElement).querySelector('a[aria-label^="Chi tiết"]')).not.toBeNull();
     }
-  });
-
-  it('loads the technical inspection history of a drone', () => {
-    harness.openHistory(mockDrones[0]);
-    expect(apiMock.getTechnicalInspections).toHaveBeenCalledWith('d-001', 1, 20);
-    expect(harness.historyItems().length).toBe(1);
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('KTV A');
   });
 
   it('should filter drones by technical health', () => {

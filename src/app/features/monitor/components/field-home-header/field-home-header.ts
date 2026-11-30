@@ -18,8 +18,6 @@ import { roleLabel } from '../../../../core/auth/roles';
         <h1>Xin chào, {{ displayName() }}</h1>
         <p>
           <span class="role-label">{{ role() }}</span>
-          <span class="role-sep" aria-hidden="true">·</span>
-          <span>{{ subtitle() }}</span>
         </p>
       </div>
       <div class="head-actions">

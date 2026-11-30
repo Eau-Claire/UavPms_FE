@@ -1,0 +1,636 @@
+openapi: 3.0.3
+info:
+  title: UAV-PMS MF02 contract draft
+  version: 3.0.0-draft
+  description: Contract kỳ vọng để đồng bộ BRL-06 và BRL-07 với backend.
+paths:
+  /api/v1/pre-mission-assessments/{id}:
+    get:
+      summary: Lấy chi tiết hồ sơ đánh giá tiền nhiệm vụ (MF01)
+      parameters:
+        - $ref: '#/components/parameters/AssessmentId'
+      responses:
+        '200':
+          description: Chi tiết hồ sơ đánh giá tiền nhiệm vụ, gồm tên/vai trò người khởi tạo và thông tin nhiệm vụ bay đã tạo (nếu có).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreMissionAssessmentDetail'
+        '404':
+          description: Không tìm thấy hồ sơ đánh giá.
+  /api/v1/pre-mission-assessments/{id}/create-mission:
+    post:
+      summary: Tạo và giao Mission từ hồ sơ MF01
+      parameters:
+        - $ref: '#/components/parameters/AssessmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMissionRequest'
+      responses:
+        '201':
+          description: Mission được tạo và chuyển PendingAcceptance.
+        '400':
+          description: Sai định mức role, một user giữ nhiều role, hoặc có isRequired khác true.
+        '409':
+          description: UAV hoặc nhân sự trùng lịch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+  /api/v1/missions/{id}/assignments/accept:
+    post:
+      summary: Xác nhận nhận nhiệm vụ
+      description: >-
+        Thành viên xác nhận phân công của chính mình. SystemAdmin có thể truyền assignmentId để thao tác
+        theo quyền Superuser. Mission chỉ chuyển Confirmed khi 100% phân công đang hoạt động đã Accept.
+      parameters:
+        - $ref: '#/components/parameters/MissionId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                assignmentId:
+                  type: string
+                  format: uuid
+                  description: Chỉ SystemAdmin được phép xác nhận thay phân công đích danh.
+      responses:
+        '200':
+          description: Đã ghi nhận Accept; Mission là Confirmed chỉ khi acceptedCount bằng totalAssignedCount.
+        '403':
+          description: Người gọi không được gán và không phải SystemAdmin.
+        '404':
+          description: Mission hoặc assignment không tồn tại.
+        '409':
+          description: CONFIRMATION_DEADLINE_EXPIRED khi đã đến hoặc quá confirmationDeadline.
+  /api/v1/missions/{id}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    post:
+      summary: Thêm thành viên
+      responses:
+        '409':
+          $ref: '#/components/responses/ResourceLocked'
+  /api/v1/missions/{id}/assignments/{assignmentId}:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+      - $ref: '#/components/parameters/AssignmentId'
+    delete:
+      summary: Gỡ thành viên
+      responses:
+        '409':
+          $ref: '#/components/responses/ResourceLocked'
+  /api/v1/missions/{id}/assignments/{assignmentId}/reassign:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+      - $ref: '#/components/parameters/AssignmentId'
+    post:
+      summary: Đổi người
+      responses:
+        '409':
+          $ref: '#/components/responses/ResourceLocked'
+  /api/v1/missions/{id}/drone:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    put:
+      summary: Đổi UAV
+      responses:
+        '409':
+          $ref: '#/components/responses/ResourceLocked'
+  /api/v1/missions/{id}/postpone:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    post:
+      summary: Hoãn hoặc đổi lịch Mission
+      responses:
+        '409':
+          $ref: '#/components/responses/ResourceLocked'
+  /api/v1/missions:
+    get:
+      summary: Lấy danh sách nhiệm vụ bay
+      responses:
+        '200':
+          description: Danh sách nhiệm vụ kèm tên khu vực (`regionName`) và họ tên đầy đủ của người phụ trách, quản lý duyệt.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MissionSummary'
+  /api/v1/missions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    get:
+      summary: Lấy chi tiết nhiệm vụ bay
+      responses:
+        '200':
+          description: Chi tiết nhiệm vụ gồm `regionName`, `assignedToFullName` và `createdByFullName` thay vì email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MissionSummary'
+        '404':
+          description: Không tìm thấy nhiệm vụ.
+    put:
+      summary: Cập nhật thông tin hoặc lịch Mission khi còn Draft
+      description: Không cho phép client đưa Mission đã giao quay lại Draft.
+      responses:
+        '200':
+          description: Đã cập nhật Mission còn ở Draft.
+        '409':
+          $ref: '#/components/responses/ResourceLocked'
+  /api/v1/missions/{id}/check-in:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    post:
+      summary: Check-in GPS tại điểm bay (BRL-05)
+      description: >-
+        Bắt buộc truyền `{ latitude, longitude }` thật từ thiết bị của Inspector được phân công. Backend kiểm tra
+        khoảng cách Haversine tới Cột điện số 1 (`sequence = 1`) không vượt quá `CheckInRadiusMeters` (mặc định 50m).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitude, longitude]
+              properties:
+                latitude:
+                  type: number
+                  minimum: -90
+                  maximum: 90
+                longitude:
+                  type: number
+                  minimum: -180
+                  maximum: 180
+      responses:
+        '200':
+          description: Check-in hợp lệ trong bán kính cho phép.
+        '400':
+          description: '`GPS_REQUIRED` khi thiếu tọa độ GPS hoặc Cột điện số 1 chưa có tọa độ.'
+        '403':
+          description: Chỉ Inspector được phân công trong Mission mới có quyền check-in.
+        '409':
+          description: '`CHECKIN_OUT_OF_RANGE` khi khoảng cách tới Cột số 1 vượt quá `CheckInRadiusMeters` (50m).'
+  /api/v1/missions/{id}/remind:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    post:
+      summary: Gửi nhắc nhở tiếp nhận / check-in nhiệm vụ
+      description: >-
+        Ở `PendingAcceptance`, gửi thông báo nhắc nhở tới tất cả thành viên CHƯA xác nhận thuộc cả 3 vai trò
+        (`INSPECTOR`, `ANALYST`, `TECHNICIAN`). Ở `Confirmed`, gửi nhắc nhở tới các `INSPECTOR` chưa check-in.
+      responses:
+        '200':
+          description: Đã gửi nhắc nhở đúng nhóm thành viên đang chờ thao tác.
+  /api/v1/auth/me/geographic-scopes:
+    get:
+      summary: Lấy phạm vi khu vực được phân quyền của chính user đang đăng nhập
+      description: >-
+        Cho phép mọi tài khoản đã đăng nhập tự đọc danh sách `regions` được giao mà không cần quyền SystemAdmin/Manager
+        trên `/api/v1/users/{id}/geographic-scopes`.
+      responses:
+        '200':
+          description: Phạm vi khu vực của user hiện tại (`{ userId, regions }`).
+        '401':
+          description: Chưa đăng nhập hoặc token hết hạn.
+  /api/v1/auth/trusted-devices:
+    get:
+      summary: Lấy danh sách thiết bị đăng nhập / tin cậy của chính user hiện tại
+      responses:
+        '200':
+          description: Danh sách TrustedDevice của người dùng đang đăng nhập.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrustedDevice'
+    delete:
+      summary: Đăng xuất và thu hồi tất cả thiết bị tin cậy khác của user hiện tại
+      description: >-
+        Thu hồi đồng thời toàn bộ TrustedDevice (trừ thiết bị hiện tại) và RefreshTokens gắn với các thiết bị đó
+        để buộc đăng xuất và yêu cầu xác thực OTP lại khi đăng nhập mới.
+      responses:
+        '204':
+          description: Đã thu hồi toàn bộ thiết bị khác và RefreshTokens tương ứng.
+  /api/v1/auth/trusted-devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    delete:
+      summary: Đăng xuất và thu hồi một thiết bị tin cậy của user hiện tại
+      description: >-
+        Phải thu hồi đồng thời bản ghi TrustedDevice và các RefreshTokens gắn với deviceId này
+        để buộc thiết bị đó đăng xuất ngay và yêu cầu OTP ở lần đăng nhập kế tiếp.
+      responses:
+        '204':
+          description: Đã thu hồi thiết bị và RefreshTokens tương ứng.
+        '404':
+          description: Thiết bị không tồn tại hoặc không thuộc người dùng hiện tại.
+  /api/v1/users/{id}/trusted-devices:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      summary: SystemAdmin xem danh sách thiết bị đăng nhập / tin cậy của một user
+      responses:
+        '200':
+          description: Danh sách TrustedDevice của user đích.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrustedDevice'
+        '403':
+          description: Chỉ SystemAdmin được phép truy cập.
+    delete:
+      summary: SystemAdmin thu hồi toàn bộ thiết bị đăng nhập của một user
+      description: >-
+        Phải thu hồi đồng thời toàn bộ TrustedDevice và RefreshTokens của userId này
+        để buộc đăng xuất trên mọi thiết bị và yêu cầu OTP lại khi đăng nhập mới.
+      responses:
+        '204':
+          description: Đã thu hồi toàn bộ thiết bị và RefreshTokens của user.
+        '403':
+          description: Chỉ SystemAdmin được phép truy cập.
+  /api/v1/users/{id}/trusted-devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/DeviceId'
+    delete:
+      summary: SystemAdmin thu hồi một thiết bị đăng nhập cụ thể của user
+      description: >-
+        Phải thu hồi đồng thời TrustedDevice và RefreshTokens gắn với deviceId của userId này
+        để buộc thiết bị đó đăng xuất và yêu cầu OTP lại khi đăng nhập mới.
+      responses:
+        '204':
+          description: Đã thu hồi thiết bị và RefreshTokens tương ứng.
+        '403':
+          description: Chỉ SystemAdmin được phép truy cập.
+        '404':
+          description: User hoặc thiết bị không tồn tại.
+  /api/v1/towers/{id}/history:
+    get:
+      summary: Lấy lịch sử bất thường và phiếu bảo trì của cột điện
+      parameters:
+        - $ref: '#/components/parameters/TowerId'
+      responses:
+        '200':
+          description: Danh sách bất thường kèm tên người duyệt và lịch sử bảo trì của cột điện.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  anomalies:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TowerAnomalyHistoryItem'
+        '404':
+          description: Không tìm thấy cột điện.
+components:
+  parameters:
+    TowerId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema:
+        type: string
+    AssessmentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MissionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    ResourceLocked:
+      description: Nguồn lực và lịch đã khóa từ PendingAcceptance; phải Cancel và tạo Mission mới.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ConflictError'
+          example:
+            errorCode: RESOURCE_LOCKED_CANCEL_REQUIRED
+            message: Nguồn lực và lịch bay đã cố định. Hãy hủy nhiệm vụ và tạo mới.
+  schemas:
+    CreateMissionRequest:
+      type: object
+      required: [personnel, droneIds]
+      properties:
+        personnel:
+          type: array
+          minItems: 3
+          description: >-
+            Số lượng mỗi role phải bằng inspectorCount, analystCount và technicianCount trong Findings của MF01.
+            Một userId chỉ xuất hiện một lần trong toàn mảng.
+          items:
+            type: object
+            required: [userId, role, isRequired]
+            properties:
+              userId:
+                type: string
+                format: uuid
+              role:
+                type: string
+                enum: [INSPECTOR, ANALYST, TECHNICIAN]
+              isRequired:
+                type: boolean
+                enum: [true]
+        droneIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+    ConflictError:
+      type: object
+      required: [errorCode, message]
+      properties:
+        errorCode:
+          type: string
+          enum: [RESOURCE_BOOKING_CONFLICT, RESOURCE_LOCKED_CANCEL_REQUIRED]
+        message:
+          type: string
+    TrustedDevice:
+      type: object
+      required: [id, deviceName, userAgent, ipAddress, isCurrentDevice]
+      properties:
+        id:
+          type: string
+        deviceName:
+          type: string
+        userAgent:
+          type: string
+        ipAddress:
+          type: string
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        isCurrentDevice:
+          type: boolean
+    PreMissionAssessmentDetail:
+      type: object
+      required: [id, assessmentCode, regionId, regionName, plannedStart, plannedEnd, status, createdByName, createdByRole]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assessmentCode:
+          type: string
+        regionId:
+          type: string
+          format: uuid
+        regionName:
+          type: string
+        plannedStart:
+          type: string
+          format: date-time
+        plannedEnd:
+          type: string
+          format: date-time
+        status:
+          type: string
+        createdByName:
+          type: string
+          description: Họ tên đầy đủ của người khởi tạo hồ sơ.
+        createdByRole:
+          type: string
+          description: Vai trò của người khởi tạo (VD Manager, SystemAdmin).
+        completedMissionId:
+          type: string
+          format: uuid
+          nullable: true
+        completedMissionCode:
+          type: string
+          nullable: true
+          description: Mã nhiệm vụ bay đã tạo từ hồ sơ (nếu có).
+        completedMissionTitle:
+          type: string
+          nullable: true
+          description: Tên nhiệm vụ bay đã tạo từ hồ sơ (nếu có).
+    TowerAnomalyHistoryItem:
+      type: object
+      required: [id, categoryName, confidenceScore, validationStatus, detectedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        categoryName:
+          type: string
+        confidenceScore:
+          type: number
+        validationStatus:
+          type: string
+          enum: [Pending, InReview, Confirmed, Rejected, Resolved]
+        detectedAt:
+          type: string
+          format: date-time
+        validatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        validatedByName:
+          type: string
+          nullable: true
+          description: Họ tên Analyst hoặc SystemAdmin đã duyệt/xác nhận/từ chối bất thường (null khi chưa duyệt).
+    MissionSummary:
+      type: object
+      required: [id, missionCode, title, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        missionCode:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+        regionId:
+          type: string
+          format: uuid
+          nullable: true
+        regionName:
+          type: string
+          nullable: true
+          description: Tên khu vực thực hiện nhiệm vụ để hiển thị trực tiếp ở danh sách nhiệm vụ.
+        assignedToUserId:
+          type: string
+          format: uuid
+          nullable: true
+        assignedToUsername:
+          type: string
+          nullable: true
+        assignedToFullName:
+          type: string
+          nullable: true
+          description: Họ tên đầy đủ của người phụ trách / Inspector chính (trả họ tên thay cho email).
+        managerId:
+          type: string
+          format: uuid
+          nullable: true
+        managerUsername:
+          type: string
+          nullable: true
+        createdByFullName:
+          type: string
+          nullable: true
+          description: Họ tên đầy đủ của Quản lý duyệt / người tạo nhiệm vụ (trả họ tên thay cho email).
+x-be-notes:
+  brl12UavTechnicalHealth:
+    endpoints: ['POST /api/v1/uavs', 'PUT /api/v1/uavs/{droneId}']
+    expectedBehavior: Bỏ nhận technicalHealth từ dữ liệu chỉnh sửa tài sản. UAV mới mặc định Unknown. Chỉ POST /api/v1/uavs/{droneId}/inspections mới cập nhật technicalHealth theo biên bản.
+  brl12LatestInspectionMetrics:
+    endpoint: GET /api/v1/uavs/{droneId}/inspections/latest
+    expectedBehavior: Trả sourceType, conclusion, notes, status, validUntil và đầy đủ metrics[] của biên bản mới nhất. Mỗi mục có metricCode và số đo numericValue hoặc boolValue thực tế. Giá trị thiếu để null.
+    metricCodes: [BATTERY_PERCENT, BATTERY_VOLTAGE, GPS_SATELLITES, RF_SIGNAL_QUALITY, FRAME_INTEGRITY, PROPELLERS_OK, MOTORS_OK, CAMERA_PAYLOAD_OK]
+  brl12FlightControllerBinding:
+    endpoint: POST /api/v1/drones/{droneId}/flight-controller
+    expectedBehavior: Trả bản ghi ghép nối đã lưu với flightControllerUid và isActive. FE chỉ gửi BIST sau khi xác nhận ghép nối thành công.
+  brl12FlightEligibility:
+    endpoints: ['GET /api/v1/drones/eligible', 'GET /api/v1/pre-mission-assessments/{id}/resource-readiness']
+    expectedBehavior: Kiểm đồng thời AssignedRegionId khớp RegionId, Available và không trùng lịch, FC đang ghép nối, biên bản gần nhất Passed còn hiệu lực tại giờ bắt đầu bay. Trả hasActiveFlightController và reasonCode phù hợp, gồm FLIGHT_CONTROLLER_NOT_PAIRED hoặc NO_VALID_TECHNICAL_INSPECTION khi thiếu bằng chứng.
+  feReq008aSystemSettings:
+    endpoint: GET /api/v1/system-settings
+    expectedBehavior: Trả đủ đúng 13 key chuẩn. Loại toàn bộ secret và Otp:BypassCode khỏi payload.
+    canonicalKeys: [CheckInRadiusMeters, PreMissionMaxValidityDays, PreMissionMaxWindSpeedMs, PreMissionMinBatteryPct, MaxImageSizeMb, MaxVideoSizeMb, AccessTokenExpiryMinutes, RefreshTokenExpiryDays, RemindBeforeFlightMinutes, CheckInOverdueMinutes, EmergencyAiReviewOverdueMinutes, MaintenanceRemindNormalHours, MaintenanceRemindEmergencyHours]
+  feReq008aNotifications:
+    endpoints: ['GET /api/v1/notifications/history', '/hubs/notifications']
+    expectedBehavior: Chuẩn hóa một route danh sách tại /api/v1/notifications/history. Sự kiện SignalR phải có notificationId hoặc eventId ổn định, type, referenceId, actorId và createdAt theo ISO 8601 UTC.
+  missionDetectionsRbacBug:
+    severity: P0-BLOCKER
+    endpoint: GET /api/v1/missions/{missionId}/detections
+    relatedRules:
+      - C-02 (Superuser 100%)
+      - BRL-10
+    currentBehavior: >-
+      Backend đang trả 403 FORBIDDEN với thông báo "CHỈ CHUYÊN VIÊN PHÂN TÍCH (ANALYST) ĐƯỢC PHÂN CÔNG TRONG NHIỆM VỤ
+      MỚI CÓ QUYỀN XEM KẾT QUẢ KHUYẾT TẬT" kể cả khi SystemAdmin gọi (vi phạm C-02 và BRL-10).
+    expectedFix: >-
+      Mở quyền xem GET /api/v1/missions/{missionId}/detections cho SystemAdmin và toàn bộ thành viên hợp lệ của
+      Mission (Manager phụ trách, Inspector, Analyst, Technician).
+  missionUserFullNames:
+    endpoints:
+      - GET /api/v1/missions
+      - GET /api/v1/missions/{id}
+    note: >-
+      Backend cần bổ sung assignedToFullName và createdByFullName (tên thật người dùng) trong payload Mission
+      để màn Chi tiết nhiệm vụ và Danh sách nhiệm vụ hiển thị họ tên thay vì chuỗi email đăng nhập.
+  auditLogsClientMetadata:
+    endpoint: GET /api/v1/audit-logs
+    note: >-
+      Ocelot API Gateway và Nginx reverse proxy cần bật UseForwardedHeaders (chuyển tiếp X-Forwarded-For, X-Forwarded-Proto)
+      và IdentityService/AuditService phải đọc IP client thật từ ForwardedHeaders + header User-Agent gốc từ request
+      thay vì lưu IP nội bộ của container Docker (172.x / 10.x).
+x-be-defects:
+  missionAcceptanceDeadline:
+    endpoint: POST /api/v1/missions/{id}/assignments/accept
+    expectedFix: Trả 409 CONFIRMATION_DEADLINE_EXPIRED khi đã đến hoặc quá confirmationDeadline.
+  missionCheckInAssignment:
+    endpoint: POST /api/v1/missions/{id}/check-in
+    expectedFix: Chỉ cho phép tài khoản Inspector được phân công làm Inspector trong Mission. Trả 403 FORBIDDEN cho SystemAdmin và các trường hợp còn lại.
+  missionDetailMembership:
+    endpoint: GET /api/v1/missions/{id}
+    expectedFix: Trả 403 FORBIDDEN khi Inspector, Analyst hoặc Technician không được phân công trong Mission.
+  anomalyValidationImmutable:
+    endpoint: PUT /api/v1/anomalies/{id}/validate
+    expectedFix: Trả 409 ANOMALY_ALREADY_VALIDATED nếu bản ghi đã Đã xác nhận hoặc Đã từ chối. Không ghi lại quyết định hay sinh thêm phiếu bảo trì.
+  standaloneAnalysisRetired:
+    endpoint: POST /api/v1/ai-analysis/upload
+    note: Duyệt độc lập đã bị loại khỏi FE. Hai đường dẫn /ai-analysis và /ai-analysis/upload chuyển về /missions. Chỉ còn thao tác kiểm tra và thẩm định ảnh trong Mission.
+  anomaliesPendingRbac:
+    endpoint: GET /api/v1/anomalies/pending
+    severity: P1
+    issue: Có thể trả 403 với SystemAdmin hoặc một số role thẩm định; FE từng tự lách sang GET /api/v1/anomalies?status=Pending.
+    expectedFix: Mở quyền đúng RBAC cho SystemAdmin/Analyst/Manager theo đặc tả trên GET /api/v1/anomalies/pending.
+  anomalyListReviewedFilter:
+    endpoint: GET /api/v1/anomalies
+    severity: P1
+    issue: Chưa hỗ trợ bộ lọc status=Reviewed (FE phải gọi 3 request Confirmed/Rejected/Resolved) và một số item thiếu confidenceScore/executionLocation/categoryName/createdAt.
+    expectedFix: Hỗ trợ status=Reviewed và đảm bảo trả đủ id, categoryName, confidenceScore, validationStatus, executionLocation, createdAt.
+  aiAnalysisRunRbacAndFields:
+    endpoint: GET /api/v1/ai-analysis/{runId}
+    severity: P1
+    issue: SystemAdmin bị 403 khi đọc thông tin run; payload upload/run có thể thiếu runId, status, analysisType, createdAt hoặc detection thiếu confidence/boundingBox/detectedAt.
+    expectedFix: Cho phép SystemAdmin (C-02) đọc GET /api/v1/ai-analysis/{runId} và luôn trả đủ metadata + detections[] đầy đủ field.
+  missionResourcesRbacAndFields:
+    endpoints:
+      - GET /api/v1/missions/{id}/detections
+      - GET /api/v1/missions/{id}/maintenance-tasks
+      - GET /api/v1/missions/{id}/activities
+      - GET /api/v1/missions/{id}/assignments
+      - POST /api/v1/missions/{id}/activities
+    severity: P1
+    issue: Một số vai trò thành viên hợp lệ hoặc SystemAdmin bị 403 ở sub-endpoint hoặc payload thiếu status/priority/confidence/senderName/senderRole/detectedAt.
+    expectedFix: Mở quyền đúng vai trò trên từng sub-endpoint và trả đầy đủ status, priority, confidence, detectedAt, senderName, senderRole.
+  maintenanceTechniciansAndFields:
+    endpoints:
+      - GET /api/v1/maintenance/tickets
+      - GET /api/v1/maintenance/tickets/technicians
+    severity: P1
+    issue: Endpoint /maintenance/tickets/technicians từng khiến FE fallback sang /users/assignable; anomaly/proof trong ticket có thể thiếu confidenceScore hoặc proofType.
+    expectedFix: Đảm bảo /maintenance/tickets/technicians hoạt động đúng RBAC cho Manager/SystemAdmin và trả đủ confidenceScore, proofType.
+  monitorDashboardPartialFailuresAndFields:
+    endpoints:
+      - GET /api/v1/monitor/summary
+      - GET /api/v1/monitor/recent-defects
+      - GET /api/v1/monitor/defects-statistics
+      - GET /api/v1/monitor/mission-status
+      - GET /api/v1/monitor/alerts
+    severity: P2
+    issue: Một số record recent-defects/alerts có thể thiếu missionTitle, defectType, title, detectedAt/createdAt.
+    expectedFix: Đảm bảo các endpoint monitor trả đủ trường và đúng RBAC cho SystemAdmin/Manager.
+  auditLogsEmptyFilterAndFields:
+    endpoint: GET /api/v1/audit-logs
+    severity: P2
+    issue: Có thể trả 400/404 khi không khớp filter thay vì 200 items=[], hoặc thiếu operatorEmail, tableName, actionType, ipAddress, userAgent, createdAt.
+    expectedFix: Trả 200 với items=[] khi không có bản ghi khớp filter; trả đầy đủ metadata audit log.
+  usersAssignableMissingRoleStatus:
+    endpoints:
+      - GET /api/v1/users
+      - GET /api/v1/users/assignable
+    severity: P1
+    issue: GET /api/v1/users/assignable hoặc user DTO trả thiếu role/roles hoặc status (FE từng tự gán mặc định Inspector/Active).
+    expectedFix: Luôn trả rõ role/roles và status thật từ DB trong mọi endpoint danh sách user.

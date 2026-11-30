@@ -80,7 +80,8 @@ describe('PreMissionApi (FE-REQ-101)', () => {
       technicianCount: 1,
       droneIds: ['d-ready-1'],
     });
-    req.flush(assessmentDto());
+    req.flush(assessmentDto([{ droneId: 'd-ready-1', isEligible: true, operationalStatus: 'Available',
+      hasActiveFlightController: true, technicalInspectionId: 'i-ready-1' }]));
     expect(status).toBe('Ready');
   });
 
@@ -158,7 +159,9 @@ describe('PreMissionApi (FE-REQ-101)', () => {
     expect(req.request.params.get('detailed')).toBe('true');
     expect(req.request.params.get('regionId')).toBe('r1');
     req.flush([
-      { id: 'd-1', regionId: 'r1', code: 'UAV-01', name: 'Ready Drone', model: 'M300', technicalHealth: 'Healthy', operationalStatus: 'Available' },
+      { id: 'd-1', regionId: 'r1', code: 'UAV-01', name: 'Ready Drone', model: 'M300', technicalHealth: 'Healthy',
+        operationalStatus: 'Available', hasActiveFlightController: true,
+        lastTechnicalInspection: { status: 'Passed', validUntil: '2099-01-01T00:00:00Z' } },
       { id: 'd-2', regionId: 'r1', code: 'UAV-02', name: 'Maint Drone', model: 'M300', technicalHealth: 'Critical', operationalStatus: 'Maintenance' },
       { id: 'd-3', regionId: 'r2', code: 'UAV-03', name: 'Other Region', model: 'M300', technicalHealth: 'Healthy', operationalStatus: 'Available' },
     ]);
@@ -190,14 +193,16 @@ describe('PreMissionApi (FE-REQ-101)', () => {
     http.expectOne(`${URL}/${ID}`).flush(
       assessmentDto([
         { droneId: 'ok', isEligible: true, operationalStatus: 'Available', technicalHealth: 'Healthy', technicalInspectionId: 'i1' },
-        { droneId: 'noinsp', operationalStatus: 'Available', technicalHealth: 'Healthy', reasonCode: 'NO_VALID_TECHNICAL_INSPECTION' },
+        { droneId: 'noinsp', operationalStatus: 'Available', technicalHealth: 'Healthy', reasonCode: 'NO_VALID_TECHNICAL_INSPECTION', isEligible: true, technicalEligibilityStatus: 'Eligible' },
+        { droneId: 'nofc', operationalStatus: 'Available', technicalHealth: 'Healthy', hasActiveFlightController: false, isEligible: true, technicalEligibilityStatus: 'Eligible' },
         { droneId: 'busy', operationalStatus: 'Unavailable', technicalHealth: 'Unknown', reasonCode: 'SCHEDULE_CONFLICT' },
         { droneId: 'scope', operationalStatus: 'Available', technicalHealth: 'Healthy', technicalInspectionId: 'i2', reasonCode: 'SCOPE_EXCEEDS_CAPABILITY', suitability: 'UNSUITABLE' },
       ]),
     );
     const byId = Object.fromEntries(drones.map((d) => [d.id, d]));
     expect(byId['ok']).toMatchObject({ isAvailable: true, technicalEligibility: 'ELIGIBLE' });
-    expect(byId['noinsp']).toMatchObject({ isAvailable: true, technicalEligibility: 'REQUIRES_INSPECTION' });
+    expect(byId['noinsp']).toMatchObject({ isAvailable: true, technicalEligibility: 'REQUIRES_INSPECTION', isEligible: false, readiness: 'MaintenanceRequired' });
+    expect(byId['nofc']).toMatchObject({ reasonCode: 'FLIGHT_CONTROLLER_NOT_PAIRED', isEligible: false, readiness: 'MaintenanceRequired' });
     expect(byId['busy']).toMatchObject({ isAvailable: false, technicalEligibility: 'REQUIRES_INSPECTION' });
     expect(byId['scope']).toMatchObject({ isAvailable: true, technicalEligibility: 'ELIGIBLE' });
   });

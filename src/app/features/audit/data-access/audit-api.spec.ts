@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -83,8 +83,8 @@ describe('AuditApi', () => {
     expect(result?.pagination.totalPages).toBe(2);
   });
 
-  it('returns an empty page when server returns 404', () => {
-    let result: AuditLogPage | undefined;
+  it('propagates 404 error instead of returning a fake empty page', () => {
+    let error: unknown;
 
     api
       .list({
@@ -92,13 +92,12 @@ describe('AuditApi', () => {
         pageSize: 10,
         search: 'An3439',
       })
-      .subscribe((res) => (result = res));
+      .subscribe({ error: (err) => (error = err) });
 
     const req = http.expectOne((r) => r.url === `${environment.apiBaseUrl}/audit-logs`);
     req.flush('Not Found', { status: 404, statusText: 'Not Found' });
 
-    expect(result).toBeDefined();
-    expect(result?.items).toEqual([]);
-    expect(result?.pagination.totalItems).toBe(0);
+    expect(error).toBeInstanceOf(HttpErrorResponse);
+    expect((error as HttpErrorResponse).status).toBe(404);
   });
 });

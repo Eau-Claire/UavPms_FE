@@ -113,6 +113,15 @@ describe('Header', () => {
     expect(el.querySelector('.notification-detail dd')?.textContent?.trim()).toBe('Nhiệm vụ');
   });
 
+  it('keeps the read tabs and refresh action without the advanced filter panel', () => {
+    const { fixture, el } = setup('Manager');
+    openPanel(fixture);
+    expect(el.querySelector('.notification-filters-btn, .notification-filter-menu')).toBeNull();
+    expect(el.querySelector('.notification-header-actions')?.textContent).toContain('Làm mới');
+    expect(el.textContent).toContain('Tất cả');
+    expect(el.textContent).toContain('Chưa đọc');
+  });
+
   it('links a maintenance ticket notification for a technician', () => {
     const { fixture, el } = setup('Technician', notification('MaintenanceTicket', 'MAINTENANCE_ASSIGNED', 't1'));
     openPanel(fixture);

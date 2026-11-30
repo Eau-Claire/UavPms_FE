@@ -20,8 +20,6 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
-import { SaveImageLabelsResult } from '../../active-learning/active-learning.models';
-import { LabelEditorModal } from '../../active-learning/label-editor-modal/label-editor-modal';
 import { AnomalyHistoryService } from '../../data-access/anomaly-history.service';
 import {
   AnalysisRunInfo,
@@ -45,11 +43,13 @@ interface ComputedBoxStyle {
 interface ReviewNavigationState {
   readonly anomaly?: AnomalyItem;
   readonly superseded?: readonly AnomalyItem[];
+  readonly returnUrl?: string;
+  readonly missionQueueIds?: readonly string[];
 }
 
 @Component({
   selector: 'app-detection-review',
-  imports: [DatePipe, RouterLink, FormsModule, LabelEditorModal],
+  imports: [DatePipe, RouterLink, FormsModule],
   templateUrl: './detection-review.html',
   styleUrl: './detection-review.scss',
   encapsulation: ViewEncapsulation.None,
@@ -83,6 +83,9 @@ export class DetectionReview {
   protected readonly canOpenMaintenance = computed(() => isMaintenanceManager(this.auth.user()?.role));
   protected readonly executionLabels = EXECUTION_LOCATION_LABELS;
 
+  protected readonly returnUrl = signal('');
+  private readonly missionQueueIds = signal<readonly string[] | null>(null);
+
   // Queue controls
   protected readonly queueIds = signal<string[]>([]);
   protected readonly queueIndex = computed(() => {
@@ -115,18 +118,8 @@ export class DetectionReview {
   protected readonly rejectDetailNotes = signal('');
   protected readonly rejectReasons = REJECT_REASONS;
 
-  // Active Learning (isolated behind feature flag — only enabled after rejection)
+  // Chỉ đọc trạng thái nhãn đã lưu.
   protected readonly activeLearningEnabled = this.activeLearning.enabled;
-  protected readonly canEditLabels = computed(
-    () =>
-      this.activeLearningEnabled &&
-      this.canReview() &&
-      this.detection()?.validationStatus === 'Rejected',
-  );
-  protected readonly showLabelEditor = signal(false);
-  protected readonly showPostRejectPrompt = signal(false);
-  private postRejectNextId: string | null = null;
-
   protected readonly currentLabelStatus = computed(() => {
     const item = this.detection();
     if (!item || !this.activeLearningEnabled) return null;
@@ -144,14 +137,12 @@ export class DetectionReview {
 
   protected readonly canReview = computed(() => {
     const family = roleFamily(this.auth.user()?.role);
-    return family === 'analyst' || family === 'manager' || family === 'admin';
+    return family === 'analyst' || family === 'admin';
   });
-
-  protected readonly isReReviewing = signal(false);
 
   protected readonly isReviewable = computed(() => {
     const item = this.detection();
-    if (!item || item.supersededById) return false;
+    if (!item || item.supersededById || !(item.missionCode || item.missionName)) return false;
     const status = item.validationStatus;
     return status === 'Pending' || status === 'InReview';
   });
@@ -186,75 +177,87 @@ export class DetectionReview {
       this.error.set('');
       this.feedbackMessage.set('');
       this.maintenanceLinkVisible.set(false);
+      this.showConfirmModal.set(false);
+      this.showRejectModal.set(false);
       this.zoomLevel.set(1);
       this.initData();
     });
   }
 
   private initData(): void {
-    const navState = history.state as ReviewNavigationState | undefined;
+    const currentNav = this.router.currentNavigation();
+    const navState = (currentNav?.extras.state ?? history.state) as ReviewNavigationState | undefined;
     const currentId = this.detectionId();
     if (!currentId || currentId === '00000000-0000-0000-0000-000000000000') {
       void this.router.navigate(['/ai-review'], { replaceUrl: true });
       return;
     }
 
+    const queryReturnUrl =
+      currentNav?.finalUrl?.queryParamMap.get('returnUrl') ??
+      this.route.snapshot.queryParamMap.get('returnUrl');
+    const resolvedReturnUrl = this.sanitizeReturnUrl(queryReturnUrl ?? navState?.returnUrl);
+    this.returnUrl.set(resolvedReturnUrl);
+
     this.notificationsStore?.markReadByReference('detectedanomaly', currentId);
 
-    // Tải hàng đợi pending để lấy danh sách sự cố tiếp theo
-    this.api
-      .listPending({ pageIndex: 1, pageSize: 100 })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          this.queueIds.set(
-            res.items.map((it) => it.id).filter((id) => id && id !== '00000000-0000-0000-0000-000000000000'),
-          );
-        },
-      });
+    const scopedQueue = (navState?.missionQueueIds ?? [])
+      .map((id) => String(id).trim())
+      .filter((id) => Boolean(id) && id !== '00000000-0000-0000-0000-000000000000');
 
-    if (navState?.anomaly && navState.anomaly.id === currentId) {
-      const historyReview = this.history.getReview(currentId);
-      const initialItem = historyReview
-        ? {
-            ...navState.anomaly,
-            validationStatus: historyReview.validationStatus,
-            analystNotes: historyReview.analystNotes ?? navState.anomaly.analystNotes,
-          }
-        : navState.anomaly;
-      this.setDetection(initialItem, navState.superseded ?? []);
-      this.loading.set(false);
-
-      // Đồng bộ trạng thái mới nhất từ server ở chế độ nền
+    // Khi mở từ tab Kết quả của nhiệm vụ, chỉ giữ hàng đợi khuyết tật của nhiệm vụ đó.
+    if (scopedQueue.length > 0) {
+      this.missionQueueIds.set(scopedQueue);
+      this.queueIds.set(scopedQueue);
+    } else if (resolvedReturnUrl && (this.missionQueueIds()?.length ?? 0) > 0) {
+      this.queueIds.set([...(this.missionQueueIds() ?? [])]);
+    } else {
+      this.missionQueueIds.set(null);
+      // Tải hàng đợi pending để lấy danh sách sự cố tiếp theo
       this.api
-        .getAnomalyById(currentId)
+        .listPending({ pageIndex: 1, pageSize: 100 })
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
-          next: (fresh) => {
-            if (fresh) {
-              this.setDetection(fresh, navState.superseded ?? []);
-            }
+          next: (res) => {
+            if (this.detectionId() !== currentId) return;
+            this.queueIds.set(
+              res.items.map((it) => it.id).filter((id) => id && id !== '00000000-0000-0000-0000-000000000000'),
+            );
+          },
+          error: (err: unknown) => {
+            if (this.detectionId() !== currentId) return;
+            this.toast.error(anomalyErrorMessage(err, 'Không thể tải hàng đợi thẩm định.'));
           },
         });
-      return;
     }
 
+    const superseded = navState?.anomaly?.id === currentId ? navState.superseded ?? [] : [];
+    this.loadDetection(currentId, superseded);
+  }
+
+  private loadDetection(currentId: string, superseded: readonly AnomalyItem[]): void {
+    // Chờ máy chủ xác nhận trạng thái để dữ liệu cũ không mở lại quyền thẩm định.
     this.loading.set(true);
+    this.detection.set(null);
     this.api
       .getAnomalyById(currentId)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (this.detectionId() === currentId) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (item) => {
+          if (this.detectionId() !== currentId) return;
           if (item) {
-            this.setDetection(item, []);
+            this.setDetection(item, superseded);
           } else {
             this.error.set(`Không tìm thấy sự cố #${currentId} trong hệ thống.`);
           }
         },
         error: (err: unknown) => {
+          if (this.detectionId() !== currentId) return;
           this.error.set(anomalyErrorMessage(err, 'Không thể tải dữ liệu sự cố.'));
         },
       });
@@ -263,7 +266,6 @@ export class DetectionReview {
   private setDetection(item: AnomalyItem, superseded: readonly AnomalyItem[]): void {
     this.detection.set(item);
     this.supersededItems.set(superseded);
-    this.isReReviewing.set(false);
     const rawNotes = item.analystNotes || '';
     const isAiSlop = /^ai\s/i.test(rawNotes) || /severity=/i.test(rawNotes) || /evaluation:/i.test(rawNotes);
     this.generalNotes.set(isAiSlop ? '' : rawNotes);
@@ -271,7 +273,10 @@ export class DetectionReview {
       this.api
         .getAnalysisRun(item.analysisRunId)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((run) => this.analysisRun.set(run));
+        .subscribe({
+          next: (run) => this.analysisRun.set(run),
+          error: (err: unknown) => this.toast.error(anomalyErrorMessage(err, 'Không thể tải thông tin phiên AI.')),
+        });
     }
   }
 
@@ -322,8 +327,7 @@ export class DetectionReview {
 
   // --- APPROVE FLOW (CHẤP NHẬN) ---
   protected openConfirmModal(): void {
-    const item = this.detection();
-    if (!item || this.actionBusy() || item.supersededById) return;
+    if (!this.canReview() || !this.isReviewable() || this.actionBusy()) return;
     this.confirmNotes.set(this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khuyết tật chính xác.');
     this.showConfirmModal.set(true);
   }
@@ -335,7 +339,7 @@ export class DetectionReview {
 
   protected approveDetection(): void {
     const item = this.detection();
-    if (!item || this.actionBusy() || item.supersededById) return;
+    if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
     const notes = this.confirmNotes().trim() || this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khuyết tật chính xác.';
     this.actionBusy.set(true);
@@ -364,10 +368,10 @@ export class DetectionReview {
           const next = this.nextPendingId();
           if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
             this.toast.success(`Đã chấp nhận phát hiện #${item.id}. Đang chuyển sang sự cố tiếp theo...`);
-            void this.router.navigate(['/ai-review', next]);
+            this.navigateToNext(next);
           } else {
             this.toast.success(`Đã chấp nhận phát hiện #${item.id}. Hoàn tất toàn bộ hàng đợi thẩm định!`);
-            void this.router.navigate(['/ai-review']);
+            this.goBack();
           }
         },
         error: (err: unknown) => {
@@ -383,31 +387,18 @@ export class DetectionReview {
             return;
           }
 
-          if (code === 'ANOMALY_NOT_IN_REVIEW' || rawMsg.includes('ANOMALY_NOT_IN_REVIEW') || rawMsg.includes("Detection is 'Confirmed'")) {
-            this.history.saveReview(item, 'Confirmed', notes, [item.id]);
-            this.detection.update((current) => current ? { ...current, validationStatus: 'Confirmed' } : null);
-
-            const next = this.nextPendingId();
-            if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-              this.toast.info(`Sự cố #${item.id} đã được xác nhận trước đó. Đang chuyển sang sự cố tiếp theo...`);
-              void this.router.navigate(['/ai-review', next]);
-            } else {
-              this.toast.info(`Sự cố #${item.id} đã được xác nhận trước đó. Đã hoàn tất danh sách chờ thẩm định!`);
-              void this.router.navigate(['/ai-review']);
-            }
-            return;
-          }
-
           const msg = anomalyErrorMessage(err, 'Không thể phê duyệt sự cố.');
           this.feedbackType.set('error');
           this.feedbackMessage.set(msg);
           this.toast.error(msg);
+          this.refreshReviewAfterConflict(item.id, code);
         },
       });
   }
 
   // --- REJECT FLOW (TỪ CHỐI) ---
   protected openRejectModal(): void {
+    if (!this.canReview() || !this.isReviewable() || this.actionBusy()) return;
     this.selectedRejectReason.set(REJECT_REASONS[0].value);
     this.rejectDetailNotes.set('');
     this.showRejectModal.set(true);
@@ -420,7 +411,7 @@ export class DetectionReview {
 
   protected confirmReject(): void {
     const item = this.detection();
-    if (!item || this.actionBusy()) return;
+    if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
     const reason = this.selectedRejectReason();
     const detail = this.rejectDetailNotes().trim();
@@ -452,80 +443,62 @@ export class DetectionReview {
           const validNext =
             next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000' ? next : null;
 
-          if (this.activeLearningEnabled) {
-            this.postRejectNextId = validNext;
-            this.toast.warning(`Đã từ chối phát hiện #${item.id}.`);
-            this.showPostRejectPrompt.set(true);
-          } else if (validNext) {
+          if (validNext) {
             this.toast.warning(`Đã từ chối phát hiện #${item.id}. Đang chuyển sang sự cố tiếp theo...`);
-            void this.router.navigate(['/ai-review', validNext]);
+            this.navigateToNext(validNext);
           } else {
             this.toast.warning(`Đã từ chối phát hiện #${item.id}. Hoàn tất toàn bộ hàng đợi thẩm định!`);
-            void this.router.navigate(['/ai-review']);
+            this.goBack();
           }
         },
         error: (err: unknown) => {
-          const code = apiErrorCode(err);
-          const rawMsg = err instanceof HttpErrorResponse && err.error?.message ? String(err.error.message) : '';
-
-          if (code === 'ANOMALY_NOT_IN_REVIEW' || rawMsg.includes('ANOMALY_NOT_IN_REVIEW') || rawMsg.includes("Detection is 'Rejected'")) {
-            this.history.saveReview(item, 'Rejected', fullNotes, [item.id]);
-            this.detection.update((current) => current ? { ...current, validationStatus: 'Rejected' } : null);
-
-            const next = this.nextPendingId();
-            if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-              this.toast.info(`Sự cố #${item.id} đã được thẩm định trước đó. Đang chuyển sang sự cố tiếp theo...`);
-              void this.router.navigate(['/ai-review', next]);
-            } else {
-              this.toast.info(`Sự cố #${item.id} đã được thẩm định trước đó. Đã hoàn tất danh sách chờ thẩm định!`);
-              void this.router.navigate(['/ai-review']);
-            }
-            return;
-          }
-
           const msg = anomalyErrorMessage(err, 'Không thể từ chối phát hiện.');
           this.feedbackType.set('error');
           this.feedbackMessage.set(msg);
           this.toast.error(msg);
+          this.refreshReviewAfterConflict(item.id, apiErrorCode(err));
         },
       });
   }
 
-  protected openLabelEditor(): void {
-    if (!this.canEditLabels()) return;
-    this.showPostRejectPrompt.set(false);
-    this.showLabelEditor.set(true);
-  }
-
-  protected closeLabelEditor(): void {
-    this.showLabelEditor.set(false);
-  }
-
-  protected onLabelsSaved(result: SaveImageLabelsResult): void {
-    this.showLabelEditor.set(false);
-    this.detection.update((current) =>
-      current ? { ...current, labelStatus: result.labelStatus } : null,
-    );
-    const labelText =
-      result.labelStatus === 'FullyReviewed'
-        ? 'Đã lưu nhãn toàn ảnh (Đã gắn nhãn).'
-        : 'Đã lưu nhãn ở trạng thái Nháp.';
-    this.toast.success(labelText);
-  }
-
-  protected skipPostRejectLabeling(): void {
-    const next = this.postRejectNextId;
-    this.postRejectNextId = null;
-    this.showPostRejectPrompt.set(false);
-    if (next) {
-      void this.router.navigate(['/ai-review', next]);
-    } else {
-      void this.router.navigate(['/ai-review']);
-    }
+  private refreshReviewAfterConflict(id: string, code: string | null): void {
+    if (this.detectionId() !== id) return;
+    if (code !== 'ANOMALY_ALREADY_VALIDATED' && code !== 'ANOMALY_NOT_IN_REVIEW') return;
+    this.loadDetection(id, this.supersededItems());
   }
 
   protected goBack(): void {
+    const target = this.returnUrl();
+    if (target) {
+      void this.router.navigateByUrl(target);
+      return;
+    }
     void this.router.navigate(['/ai-review']);
+  }
+
+  private navigateToNext(nextId: string): void {
+    const currentId = this.detectionId();
+    const currentQueue = this.missionQueueIds();
+    const remainingQueue = currentQueue
+      ? currentQueue.filter((id) => id && id !== currentId)
+      : undefined;
+    if (remainingQueue) {
+      this.missionQueueIds.set(remainingQueue);
+    }
+    const targetReturnUrl = this.returnUrl();
+    void this.router.navigate(['/ai-review', nextId], {
+      queryParams: targetReturnUrl ? { returnUrl: targetReturnUrl } : undefined,
+      state: remainingQueue ? { missionQueueIds: remainingQueue } : undefined,
+    });
+  }
+
+  private sanitizeReturnUrl(raw: string | null | undefined): string {
+    const value = (raw ?? '').trim();
+    // Chỉ cho phép đường dẫn nội bộ bắt đầu bằng '/' để tránh open redirect qua query param.
+    if (!value || !value.startsWith('/') || value.startsWith('//')) {
+      return '';
+    }
+    return value;
   }
 
   private calculateBoxStyle(box: AnomalyBoundingBox, naturalW: number, naturalH: number): ComputedBoxStyle | null {
@@ -556,7 +529,7 @@ export class DetectionReview {
 
   protected statusClass(item: AnomalyItem): string {
     if (item.supersededById) return 'text-slate-500 font-medium';
-    return statusColorClass(item.validationStatus || 'Pending');
+    return statusColorClass(item.validationStatus);
   }
 
   protected isEmergencyItem(item: AnomalyItem): boolean {
@@ -568,10 +541,12 @@ export class DetectionReview {
 
   protected statusText(item: AnomalyItem): string {
     if (item.supersededById) return statusLabel('Superseded');
-    return statusLabel(item.validationStatus || 'Pending');
+    if (!item.validationStatus || item.validationStatus === 'Unknown') return 'Thiếu dữ liệu';
+    return statusLabel(item.validationStatus);
   }
 
-  protected confidenceClass(score: number): string {
+  protected confidenceClass(score: number | null): string {
+    if (score === null) return 'conf-low';
     if (score >= 90) return 'conf-high';
     if (score >= 75) return 'conf-med';
     return 'conf-low';

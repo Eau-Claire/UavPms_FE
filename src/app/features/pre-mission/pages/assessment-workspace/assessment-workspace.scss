@@ -117,7 +117,11 @@
 
   .tab-status {
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 700;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
 
     &.is-pass {
       color: #15803d;
@@ -197,6 +201,16 @@
   font-size: 13px;
   color: #0f172a;
   font-weight: 500;
+}
+
+.ws-mission-link {
+  color: #1d4f91;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .ws-map-section {
@@ -491,6 +505,13 @@
     outline-offset: 1px;
     border-color: #1d4f91;
   }
+}
+
+.ws-headcount-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (max-width: 720px) {

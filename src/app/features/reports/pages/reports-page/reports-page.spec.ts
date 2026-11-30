@@ -212,22 +212,20 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     queryButtonByText('Làm mới').click();
     fixture.detectChanges();
 
-    const alert = host.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Bạn không có quyền xem danh sách báo cáo.');
+    expect(host.querySelector('.app-error-banner')).toBeNull();
     expect(host.textContent).toContain('Không tìm thấy báo cáo nào phù hợp điều kiện lọc.');
     expect(queryButtonByText('Tải PDF').disabled).toBe(true);
     expect(toast.error).toHaveBeenCalledWith('Bạn không có quyền xem danh sách báo cáo.');
   });
 
-  it('renders safe retryable alert on 500 error without exposing raw error internals', () => {
+  it('offers retry and shows a safe toast on a server error', () => {
     api.listReports.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' })),
     );
     setup();
 
-    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Không thể tải danh sách báo cáo. Vui lòng thử lại.');
-    expect(alert?.textContent).not.toContain('Internal Server Error');
+    expect(queryButtonByText('Thử lại')).toBeTruthy();
+    expect(toast.error).toHaveBeenCalledWith('Không thể tải danh sách báo cáo. Vui lòng thử lại.');
   });
 
   it('shows 403 toast and re-enables download buttons when downloadReportFile is forbidden', () => {

@@ -24,10 +24,7 @@
   </header>
 
   @if (error()) {
-    <div class="evn-alert" role="alert">
-      <span>{{ error() }}</span>
-      <button type="button" (click)="error.set('')" aria-label="Đóng thông báo lỗi">✕</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
   }
 
   <!-- 1. Chọn hồ sơ đánh giá (chỉ hiển thị khi tạo nhiệm vụ mới; khi sửa bản nháp không bắt chọn lại hồ sơ READY) -->
@@ -36,7 +33,6 @@
       <div class="panel-header">
         <div class="header-title-group">
           <h2 id="assessment-panel-title">1. Hồ sơ đánh giá tiền khả thi</h2>
-          <span class="panel-subinfo">Chọn hồ sơ Sẵn sàng còn hiệu lực hoặc mở từ không gian đánh giá</span>
         </div>
         @if (assessment(); as a) {
           <span [class]="statusColorClass(a.status)">{{ statusLabel(a.status) }}</span>
@@ -48,23 +44,17 @@
           <select
             id="assessment-select"
             class="evn-select"
-            [value]="assessment()?.id ?? ''"
-            [disabled]="loadingAssessment() || busy()"
+            [formControl]="form.controls.assessmentId"
             (change)="onAssessmentSelect($event)"
           >
             <option value="">{{ loadingList() ? 'Đang tải danh sách hồ sơ...' : '-- Chọn hồ sơ Sẵn sàng --' }}</option>
-            @if (assessment(); as a) {
-              @if (!readyAssessmentIds().has(a.id)) {
-                <option [value]="a.id">{{ a.assessmentCode }} · {{ a.regionName }} ({{ statusLabel(a.status) }})</option>
-              }
-            }
-            @for (item of readyAssessments(); track item.id) {
+            @for (item of selectableAssessments(); track item.id) {
               <option [value]="item.id">
                 {{ item.assessmentCode }} · {{ item.regionName }} · {{ item.plannedStart | date: 'dd/MM/yyyy HH:mm' }} ({{ item.towers.length }} cột)
               </option>
             }
           </select>
-          @if (!loadingList() && !readyAssessments().length && !assessment()) {
+          @if (!loadingList() && !selectableAssessments().length) {
             <span class="field-hint">
               Chưa có hồ sơ Sẵn sàng nào. <a routerLink="/pre-mission/new">Lập hồ sơ đánh giá mới</a> và đánh giá đạt trước khi tạo nhiệm vụ.
             </span>
@@ -116,13 +106,12 @@
   }
 
   @if (editingMissionId() || assessment()) {
-    <form [formGroup]="form" (ngSubmit)="submit()" class="dispatch-form-grid">
+    <form [formGroup]="form" (ngSubmit)="submit()" (keydown.enter)="onFormEnter($event)" class="dispatch-form-grid">
       <!-- Thông tin nhiệm vụ -->
       <section class="evn-panel" aria-labelledby="mission-info-title">
         <div class="panel-header">
           <div class="header-title-group">
             <h2 id="mission-info-title">{{ editingMissionId() ? 'Thông tin nhiệm vụ bản nháp' : '2. Thông tin nhiệm vụ' }}</h2>
-            <span class="panel-subinfo">Tên, mức ưu tiên, mục tiêu kiểm tra và chỉ thị quản lý</span>
           </div>
         </div>
         <div class="panel-body form-body-stack">
@@ -156,16 +145,6 @@
             </div>
           }
 
-          <div class="form-field-row">
-            <label class="field-label" for="mission-objective">Mục tiêu kiểm tra</label>
-            <select id="mission-objective" class="evn-select" formControlName="objective">
-              <option value="PERIODIC_INSPECTION">Kiểm tra định kỳ</option>
-              <option value="TARGETED_REINSPECTION">Tái kiểm tra mục tiêu</option>
-              <option value="INCIDENT_FOLLOW_UP">Theo dõi sau sự cố</option>
-              <option value="EMERGENCY_INSPECTION">Kiểm tra khẩn cấp</option>
-            </select>
-          </div>
-
           @if (!editingMissionId()) {
             <div class="form-field-row">
               <label class="field-label" for="confirmation-deadline">Hạn chót thành viên xác nhận</label>
@@ -179,10 +158,7 @@
                 aria-describedby="confirmation-deadline-hint"
               />
               <span id="confirmation-deadline-hint" class="field-hint">
-                Mặc định 24 giờ kể từ lúc tạo, không muộn hơn giờ bay dự kiến
-                @if (assessment(); as a) {
-                  ({{ a.plannedStart | date: 'dd/MM/yyyy HH:mm' }})
-                }. Để trống để hệ thống tự đặt.
+                Mặc định 24 giờ kể từ lúc tạo, không muộn hơn giờ bay dự kiến. Để trống để hệ thống tự đặt.
               </span>
             </div>
           }
@@ -239,8 +215,7 @@
         <section class="evn-panel" aria-labelledby="resource-title">
         <div class="panel-header">
           <div class="header-title-group">
-            <h2 id="resource-title">3. Nhân sự và drone</h2>
-            <span class="panel-subinfo">Chỉ chọn trong danh sách ứng viên đủ điều kiện của hồ sơ</span>
+            <h2 id="resource-title">3. Nhân sự và UAV</h2>
           </div>
           <button
             type="button"
@@ -254,80 +229,158 @@
         <div class="panel-body form-body-stack">
           <fieldset class="candidate-group">
             <legend class="field-label">Nhân sự thực hiện <span class="req">*</span></legend>
-            <p class="field-hint">
-              Định mức yêu cầu: <strong>{{ assessmentConfig().reqInspectors }} Inspector</strong> (đã chọn: {{ selectedInspectorCount() }}), <strong>{{ assessmentConfig().reqAnalysts }} Analyst</strong> (đã chọn: {{ selectedAnalystCount() }}), <strong>{{ assessmentConfig().reqTechnicians }} Technician</strong> (đã chọn: {{ selectedTechnicianCount() }}).
-              Thành viên <strong>bắt buộc xác nhận</strong> phải chấp nhận trước khi nhiệm vụ được bắt đầu.
-            </p>
-            @for (p of eligiblePersonnel(); track p.id) {
-              <div class="candidate-row" [class.selected]="isPersonnelSelected(p.id)">
-                <label class="candidate-check">
-                  <input type="checkbox" [checked]="isPersonnelSelected(p.id)" (change)="togglePersonnel(p.id)" />
-                  <span class="candidate-name">{{ p.name }}</span>
-                </label>
-                <span class="text-sky-600 font-medium">{{ roleLabel(p.role) }}</span>
-                <span class="candidate-meta" [class]="statusColorClass(p.availabilityStatus)">{{ statusLabel(p.availabilityStatus) }}</span>
-                @if (isPersonnelSelected(p.id)) {
-                  <label class="candidate-check required-toggle">
-                    <input type="checkbox" [checked]="isPersonnelRequired(p.id)" (change)="toggleRequired(p.id)" />
-                    Bắt buộc xác nhận
-                  </label>
+            @if (!eligiblePersonnel().length) {
+              <p class="field-error">Hồ sơ không có nhân sự đủ điều kiện. Hãy đánh giá lại hồ sơ.</p>
+            } @else {
+              <div class="role-selector-stack">
+                @for (group of roleDropdownGroups(); track group.role) {
+                  <div class="role-selector-block">
+                    <div class="role-label-row">
+                      <span class="field-label" [id]="'role-label-' + group.role">
+                        {{ group.label }} <span class="req">*</span>
+                      </span>
+                      <span
+                        class="role-quota-badge tabular-nums"
+                        [class.quota-matched]="group.selectedCount === group.requiredCount"
+                        [class.quota-mismatch]="group.selectedCount !== group.requiredCount"
+                      >
+                        Đã chọn {{ group.selectedCount }}/{{ group.requiredCount }}
+                      </span>
+                    </div>
+
+                    <div class="role-dropdown-container">
+                      <button
+                        type="button"
+                        class="evn-select dropdown-trigger"
+                        [attr.data-testid]="'role-dropdown-' + group.role"
+                        [attr.aria-labelledby]="'role-label-' + group.role"
+                        [attr.aria-expanded]="openRoleDropdown() === group.role"
+                        (click)="toggleRoleDropdown(group.role)"
+                      >
+                        <span class="dropdown-trigger-text">
+                          {{ group.selectedCount ? 'Đã chọn ' + group.selectedCount + '/' + group.requiredCount + ' nhân sự' : '-- Chọn ' + group.label + ' --' }}
+                        </span>
+                        <span class="dropdown-chevron" aria-hidden="true">▾</span>
+                      </button>
+
+                      @if (openRoleDropdown() === group.role) {
+                        <div class="dropdown-panel" role="region" [attr.aria-labelledby]="'role-label-' + group.role">
+                          <input
+                            type="search"
+                            class="evn-input dropdown-search"
+                            [attr.data-testid]="'role-search-' + group.role"
+                            [attr.aria-label]="'Tìm ' + group.label"
+                            placeholder="Tìm theo tên nhân sự..."
+                            [value]="group.searchQuery"
+                            (input)="onRoleSearchInput(group.role, $event)"
+                            autocomplete="off"
+                          />
+                          <div class="dropdown-options">
+                            @for (p of group.filteredCandidates; track p.id + ':' + p.role) {
+                              <label
+                                class="dropdown-option"
+                                [class.selected]="isPersonnelSelected(p)"
+                                [class.disabled]="isPersonnelDisabled(p)"
+                              >
+                                <input
+                                  type="checkbox"
+                                  [checked]="isPersonnelSelected(p)"
+                                  [disabled]="isPersonnelDisabled(p)"
+                                  (change)="togglePersonnel(p)"
+                                />
+                                <span class="dropdown-option-name">{{ p.name }}</span>
+                                <span class="candidate-meta" [class]="statusColorClass(p.availabilityStatus)">
+                                  {{ statusLabel(p.availabilityStatus) }}
+                                </span>
+                              </label>
+                            } @empty {
+                              <p class="dropdown-empty">
+                                {{ group.candidates.length ? 'Không tìm thấy nhân sự khớp từ khóa.' : 'Không có ứng viên đủ điều kiện cho vai trò này.' }}
+                              </p>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+
+                    @if (group.selectedMembers.length) {
+                      <div class="selected-chips" [attr.aria-label]="'Danh sách ' + group.label + ' đã chọn'">
+                        @for (member of group.selectedMembers; track member.id + ':' + member.role) {
+                          <span class="resource-chip">
+                            <span class="chip-label">{{ member.name }}</span>
+                            <button
+                              type="button"
+                              class="chip-remove-btn"
+                              [attr.aria-label]="'Bỏ chọn ' + member.name"
+                              (click)="removePersonnel(member)"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
                 }
               </div>
-            } @empty {
-              <p class="field-error">Hồ sơ không có nhân sự đủ điều kiện. Hãy đánh giá lại hồ sơ.</p>
-            }
-            @if (ineligiblePersonnelCount()) {
-              <p class="field-hint">{{ ineligiblePersonnelCount() }} ứng viên không đủ điều kiện đã bị ẩn.</p>
-            }
-            @if (selectedPersonnel().length && !hasSelectedInspector()) {
-              <p class="field-error">Cần ít nhất một Phi công / Inspector phụ trách nhiệm vụ.</p>
-            }
-            @if (selectedPersonnel().length && !requiredSelectedCount()) {
-              <p class="field-error">Cần ít nhất một thành viên bắt buộc xác nhận.</p>
             }
           </fieldset>
 
-          <fieldset class="candidate-group">
-            <legend class="field-label">
-              UAV thực hiện (chọn tối đa {{ maxDronesLimit() }}) <span class="req">*</span>
-            </legend>
-            <p class="field-hint">
-              Giới hạn theo hồ sơ đánh giá: <strong>tối đa {{ maxDronesLimit() }} UAV</strong> cho mỗi chuyến bay. Đã chọn: <strong>{{ selectedDroneIds().length }}/{{ maxDronesLimit() }} UAV</strong>.
-            </p>
-            @for (d of eligibleDrones(); track d.id) {
-              <div class="candidate-row" [class.selected]="isDroneSelected(d.id)">
-                <label class="candidate-check" [attr.for]="'drone-candidate-' + d.id">
-                  @if (maxDronesLimit() === 1) {
-                    <input [id]="'drone-candidate-' + d.id" type="radio" name="primary-drone" [checked]="isDroneSelected(d.id)" (change)="selectDrone(d.id)" />
-                  } @else {
-                    <input
-                      [id]="'drone-candidate-' + d.id"
-                      type="checkbox"
-                      [checked]="isDroneSelected(d.id)"
-                      [disabled]="!isDroneSelected(d.id) && selectedDroneIds().length >= maxDronesLimit()"
-                      (change)="toggleDrone(d.id)"
-                    />
-                  }
-                  <span class="candidate-name">{{ d.code }}</span>
-                  <span class="candidate-meta">{{ d.model }}</span>
-                </label>
-                <span [class]="statusColorClass(d.technicalHealth)">
-                  {{ statusLabel(d.technicalHealth) }}
-                </span>
-                <span class="candidate-meta">Pin {{ d.batteryLevel }}%</span>
-                @if (d.suitability === 'SUITABLE_WITH_SPLIT') {
-                  <span class="candidate-meta">Cần chia {{ d.estimatedFlightsNeeded ?? 2 }} chuyến</span>
-                }
-              </div>
-            } @empty {
+          <div class="candidate-group">
+            <label class="field-label" for="uav-select">
+              UAV thực hiện
+              @if (maxDronesLimit() > 1) {
+                <span class="tabular-nums">({{ selectedDroneIds().length }}/{{ maxDronesLimit() }})</span>
+              }
+              <span class="req">*</span>
+            </label>
+            @if (!eligibleDrones().length) {
               <p class="field-error">Hồ sơ không có UAV đủ điều kiện. Kỹ thuật viên cần kiểm định UAV, sau đó đánh giá lại hồ sơ.</p>
+            } @else if (maxDronesLimit() <= 1) {
+              <select
+                id="uav-select"
+                class="evn-select"
+                [value]="selectedDroneId()"
+                (change)="onSingleDroneSelect($event)"
+              >
+                <option value="" [selected]="!selectedDroneId()">-- Chọn UAV thực hiện --</option>
+                @for (d of eligibleDrones(); track d.id) {
+                  <option [value]="d.id" [selected]="isDroneSelected(d.id)">{{ formatDroneOption(d) }}</option>
+                }
+              </select>
+            } @else {
+              <select
+                id="uav-select"
+                class="evn-select"
+                [disabled]="selectedDroneIds().length >= maxDronesLimit()"
+                (change)="onMultiDroneSelect($event)"
+              >
+                <option value="" selected>
+                  {{ selectedDroneIds().length >= maxDronesLimit() ? 'Đã chọn đủ số UAV tối đa' : '-- Chọn thêm UAV thực hiện --' }}
+                </option>
+                @for (d of availableDronesForSelect(); track d.id) {
+                  <option [value]="d.id">{{ formatDroneOption(d) }}</option>
+                }
+              </select>
+              @if (selectedDrones().length) {
+                <div class="selected-chips" aria-label="Danh sách UAV đã chọn">
+                  @for (d of selectedDrones(); track d.id) {
+                    <span class="resource-chip">
+                      <span class="chip-label">{{ d.code }} · {{ d.model }}</span>
+                      <button
+                        type="button"
+                        class="chip-remove-btn"
+                        [attr.aria-label]="'Bỏ chọn ' + d.code"
+                        (click)="removeDrone(d.id)"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  }
+                </div>
+              }
             }
-            @if (ineligibleDroneCount()) {
-              <p class="field-hint">
-                {{ ineligibleDroneCount() }} UAV không đủ điều kiện đã bị ẩn (không sẵn sàng, trùng lịch hoặc chưa có kiểm định còn hạn).
-              </p>
-            }
-          </fieldset>
+          </div>
         </div>
       </section>
       }

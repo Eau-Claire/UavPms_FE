@@ -1,100 +1,28 @@
-# Documentation
+# UAV-PMS Frontend Documentation Index
 
-This folder contains developer documentation for the UAV-PMS Frontend project.
+Thư mục này chứa tài liệu đặc tả và kỹ thuật cho **UAV-PMS Frontend (Angular 21)** (`d:\UavPms_FEE`).
 
-## Contents
+## 1. Tài liệu Nguồn Sự Thật Hiện Hành (v2.0 — Dùng để Code & Viết Report)
 
-### 1. [DEVELOPMENT_SETUP.md](./DEVELOPMENT_SETUP.md)
-Complete guide for setting up the development environment, including:
-- Installation steps
-- Environment variable setup
-- Available npm scripts
-- Troubleshooting common issues
+1. **[MASTER_SYSTEM_SPEC.md](./MASTER_SYSTEM_SPEC.md)** (**v2.0** — *Single Source of Truth*): Đặc tả tổng thể DB → Backend → OpenAPI/SignalR → Frontend cho toàn hệ thống sau khi hoàn thiện code.
+2. **[BA_REPORT_REFERENCE.md](./BA_REPORT_REFERENCE.md)** (**v2.0**): Tài liệu chuẩn hóa `BR-001..BR-080`, `MSG-001..MSG-504`, 7 State Machines, 37 bảng DB, 6 class AI, bộ NFR và ánh xạ sang Report 3 (SRS), Report 4 (SDD), Report 5 (Test Doc) & BM04.
+3. **[AI_SECURITY_AND_GOVERNANCE.md](./AI_SECURITY_AND_GOVERNANCE.md)**: Quy tắc bảo mật bắt buộc (Local-only GIS, phân loại dữ liệu nhạy cảm, RBAC 5 roles, không rò rỉ PII/JWT/tọa độ).
+4. **[ANGULAR_ARCHITECTURE.md](./ANGULAR_ARCHITECTURE.md)**: Cấu trúc `src/app/`, ranh giới layer (`core/` → `shared/` → `features/`), quy chuẩn Angular 21 & verification gates.
+5. **[TEAM_MVP_ACTION_PLAN.md](./TEAM_MVP_ACTION_PLAN.md)** (**v2.0**) & **[contracts/HANDOFF.md](./contracts/HANDOFF.md)**: Hiện trạng MVP, lộ trình Đợt 0–4 và nhật ký khóa hợp đồng BE ↔ FE.
 
-**Start here if you're new to the project.**
-
-### 2. [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md)
-Detailed breakdown of the project folder structure:
-- What files should and shouldn't be committed
-- Source code organization
-- Component structure
-- Best practices for adding new features
-
-### 3. [CODING_STANDARDS.md](./CODING_STANDARDS.md)
-Code style and quality guidelines:
-- Git and file organization standards
-- TypeScript and React conventions
-- Code formatting rules
-- Commit message conventions
-- Development workflow checklist
-
-## Quick Start
-
-1. Read [DEVELOPMENT_SETUP.md](./DEVELOPMENT_SETUP.md)
-2. Run `npm install`
-3. Create `.env.development` from `.env.example`
-4. Run `npm run dev`
-
-## Important Files in Root
-
-- `.env.example` - Template for environment variables (commit this)
-- `.gitignore` - Files excluded from git (commit this)
-- `.env.development` - Your local development config (DO NOT commit)
-- `.env.production` - Your production config (DO NOT commit)
-
-## Useful Commands
+## 2. Lệnh Kiểm tra Chính thức (`package.json`)
 
 ```bash
-# Development
-npm run dev              # Start dev server
-npm run build            # Build for production
-npm run preview          # Preview production build
-
-# Code Quality
-npm run lint             # Check code style
-npm run lint -- --fix    # Auto-fix style issues
-
-# Testing
-npm run test             # Run unit tests
+npm start                     # Chạy Angular dev server tại http://localhost:5173
+npm run build                 # Production build (dist/uav-pms-frontend/browser)
+npm run lint                  # ESLint + Angular template A11y (WCAG 2.2 AA)
+npx ng test --watch=false     # Chạy toàn bộ Vitest unit tests
+npm run verify:all            # check:policy + check:arch + lint:changed + unit tests + build
+npm run test:e2e              # Playwright E2E (kiểm thử bổ sung nội bộ của FE)
 ```
 
-## Git Workflow
+## 3. Tài liệu Lịch sử / Đã Lỗi thời (`LEGACY / DEPRECATED` — Không dùng làm nguồn đặc tả)
 
-**Before committing:**
-```bash
-npm run lint -- --fix    # Fix style issues
-npm run build            # Verify build works
-npm run test             # Run tests
-git status               # Check files
-```
-
-**Commit message format:**
-```
-type(scope): description
-
-feat(auth): Add login form validation
-fix(users): Resolve profile loading bug
-```
-
-## Getting Help
-
-1. Check the documentation above
-2. Review existing issues in the repository
-3. Ask team members in the chat/discussion channel
-
-## File Organization
-
-### What to commit ✅
-- Source code in `src/`
-- Configuration files
-- `.env.example`
-- `.gitignore`
-
-### What NOT to commit ❌
-- `.env.development` / `.env.production`
-- `node_modules/`
-- `dist/` (build output)
-- IDE settings (`.vscode/`, `.idea/`)
-- Log files
-
-See [CODING_STANDARDS.md](./CODING_STANDARDS.md) for complete guidelines.
+- [`mainflows/MF01_v2.0_FE_PreMission_Readiness.md`](./mainflows/MF01_v2.0_FE_PreMission_Readiness.md), [`mainflows/MF02_v2.0_FE_Create_Assign_Mission.md`](./mainflows/MF02_v2.0_FE_Create_Assign_Mission.md), [`mainflows/UAVPMS_FE_UI_Refactor_v2.0.md`](./mainflows/UAVPMS_FE_UI_Refactor_v2.0.md): Bản nháp trước đợt khóa `v2.0` (`2026-11-27`) — còn chứa Open-Meteo `10 m/s`, Leaflet, BIST trong Pre-Mission, `drone-handover`, `Alerts`.
+- [`PROJECT_FUNCTIONAL_SPEC.md`](./PROJECT_FUNCTIONAL_SPEC.md), [`api_spec.md`](./api_spec.md), [`ISSUES_SIGNALR_REALTIME.md`](./ISSUES_SIGNALR_REALTIME.md), [`AI_CHAT_PROMPTS.md`](./AI_CHAT_PROMPTS.md): Bản cũ trước `v2.0`.
+- [`CODING_STANDARDS.md`](./CODING_STANDARDS.md) & [`DEVELOPMENT_SETUP.md`](./DEVELOPMENT_SETUP.md): Tài liệu khởi tạo ban đầu theo template React/Vite cũ (đã thay thế bởi [`AGENTS.md`](../AGENTS.md) và Angular 21).

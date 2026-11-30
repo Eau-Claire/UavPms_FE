@@ -9,10 +9,27 @@
         <strong>{{ drone()?.code || 'Chi tiết UAV' }}</strong>
       </nav>
       <h1>{{ drone()?.name || 'Chi tiết phương tiện UAV' }}</h1>
-      <p>Kiểm định kỹ thuật BIST, kết nối Flight Controller và theo dõi lịch sử tình trạng sẵn sàng bay.</p>
     </div>
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/drones">Quay lại danh sách UAV</a>
+      @if (drone()) {
+        @if (canEditDrone()) {
+          <button type="button" class="app-btn-primary" data-testid="edit-drone-btn" (click)="openEditModal()">
+            Chỉnh sửa
+          </button>
+        }
+        @if (canDeleteDrone()) {
+          <button
+            type="button"
+            class="app-btn-danger"
+            data-testid="delete-drone-btn"
+            (click)="deleteDrone()"
+            [disabled]="actionBusy()"
+          >
+            Xóa UAV
+          </button>
+        }
+      }
       <button type="button" class="app-btn-secondary" (click)="loadDroneDetail()" [disabled]="loading()">
         Làm mới
       </button>
@@ -20,10 +37,14 @@
   </header>
 
   @if (pageError()) {
-    <div class="app-error-banner" role="alert">
-      <span>{{ pageError() }}</span>
-      <button type="button" class="app-btn-action" (click)="loadDroneDetail()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="pageError()" />
+    <button type="button" class="app-btn-action" (click)="loadDroneDetail()">Thử lại</button>
+  }
+  @if (actionError()) {
+    <ng-container [appFeedbackToast]="actionError()" />
+  }
+  @if (actionSuccess()) {
+    <div class="success-banner" role="status">{{ actionSuccess() }}</div>
   }
 
   @if (loading()) {
@@ -39,13 +60,16 @@
         </div>
         <span
           class="readiness-badge"
-          [class.readiness-ready]="readiness() === 'Ready'"
-          [class.readiness-maint]="readiness() !== 'Ready'"
+          [class.readiness-ready]="technicalState().ready"
+          [class.readiness-maint]="!technicalState().ready"
           data-testid="drone-readiness-badge"
         >
-          {{ readinessText() }}
+          {{ technicalState().label }}
         </span>
       </div>
+      @if (technicalState().reason) {
+        <p class="readiness-reason">{{ technicalState().reason }}</p>
+      }
 
       <dl class="meta-grid">
         <div>
@@ -92,13 +116,13 @@
         </div>
 
         @if (fcError()) {
-          <div class="app-error-banner" role="alert">{{ fcError() }}</div>
+          <ng-container [appFeedbackToast]="fcError()" />
         }
         @if (fcSuccess()) {
           <div class="success-banner" role="status">{{ fcSuccess() }}</div>
         }
 
-        @if (current.activeFlightController; as fc) {
+        @if (current.activeFlightController?.isActive && current.activeFlightController; as fc) {
           <dl class="fc-meta">
             <div>
               <dt>Mã UID</dt>
@@ -127,17 +151,17 @@
               type="button"
               class="app-btn-secondary"
               data-testid="fc-connect-btn"
-              [disabled]="fcBusy() || !serialSupported"
+              [disabled]="fcBusy() || submittingBist() || !serialSupported"
               (click)="readFlightControllerSerial()"
             >
               {{ serialState() === 'connecting' ? 'Đang đọc Serial...' : 'Đọc FC qua Serial' }}
             </button>
-            @if (current.activeFlightController) {
+            @if (current.activeFlightController?.isActive) {
               <button
                 type="button"
                 class="app-btn-danger"
                 data-testid="fc-unpair-btn"
-                [disabled]="fcBusy()"
+                [disabled]="fcBusy() || submittingBist()"
                 (click)="unpairFlightController()"
               >
                 Hủy ghép nối FC
@@ -145,7 +169,8 @@
             }
           </div>
 
-          <form [formGroup]="fcForm" (ngSubmit)="pairFlightController()" class="fc-form" data-testid="fc-pair-form">
+          <div [formGroup]="fcForm" class="fc-form" data-testid="fc-pair-form"
+            [attr.inert]="submittingBist() ? '' : null">
             <div class="form-row">
               <label for="fcUid">Mã định danh FC (UID) <span class="required">*</span></label>
               <input id="fcUid" type="text" formControlName="flightControllerUid" placeholder="Ví dụ: BF-F405-001" />
@@ -156,14 +181,15 @@
                 <input id="fcBoard" type="text" formControlName="boardIdentifier" placeholder="Ví dụ: MATEKF722" />
               </div>
               <div class="form-row">
+                <label for="fcFirmwareName">Tên Firmware</label>
+                <input id="fcFirmwareName" type="text" formControlName="firmwareName" />
+              </div>
+              <div class="form-row">
                 <label for="fcFw">Phiên bản Firmware</label>
                 <input id="fcFw" type="text" formControlName="firmwareVersion" placeholder="Ví dụ: 4.5.1" />
               </div>
             </div>
-            <button type="submit" class="app-btn-primary" [disabled]="fcBusy()">
-              {{ fcBusy() ? 'Đang lưu...' : 'Lưu ghép nối FC' }}
-            </button>
-          </form>
+          </div>
         }
       </section>
 
@@ -175,6 +201,11 @@
             <span class="readonly-pill">Chỉ đọc</span>
           }
         </div>
+
+        @if (latestInspectionError()) {
+          <p class="muted" role="alert">{{ latestInspectionError() }}</p>
+          <ng-container [appFeedbackToast]="latestInspectionError()" />
+        }
 
         @if (missingMetricLabels().length) {
           <div class="app-error-banner" role="alert" id="missingMetricsAlert" data-testid="missing-metrics-alert">
@@ -189,7 +220,7 @@
 
         @if (canEditBist()) {
           @if (bistError()) {
-            <div class="app-error-banner" role="alert">{{ bistError() }}</div>
+            <ng-container [appFeedbackToast]="bistError()" />
           }
           @if (bistSuccess()) {
             <div class="success-banner" role="status">{{ bistSuccess() }}</div>
@@ -198,7 +229,8 @@
           <form
             [formGroup]="bistForm"
             [attr.aria-describedby]="missingMetricLabels().length ? 'missingMetricsAlert' : null"
-            (ngSubmit)="submitInspection()"
+            (ngSubmit)="saveTechnicalCheck()"
+            [attr.inert]="submittingBist() ? '' : null"
             class="bist-form"
             data-testid="bist-manual-form"
           >
@@ -206,6 +238,7 @@
               <div class="form-row">
                 <label for="bistSource">Nguồn kiểm định</label>
                 <select id="bistSource" formControlName="sourceType">
+                  <option value="" disabled>Chọn nguồn kiểm định</option>
                   <option value="manual">Nhập thủ công</option>
                   <option value="fc">Đọc từ Flight Controller</option>
                   <option value="bist">Kiểm định BIST</option>
@@ -214,8 +247,9 @@
               <div class="form-row">
                 <label for="bistConclusion">Kết luận kiểm định</label>
                 <select id="bistConclusion" formControlName="conclusion">
-                  <option value="Passed">Đạt chuẩn / Sẵn sàng</option>
-                  <option value="Failed">Không đạt / Cần bảo trì</option>
+                  <option value="" disabled>Chọn kết luận</option>
+                  <option value="Passed">Đạt</option>
+                  <option value="Failed">Không đạt</option>
                 </select>
               </div>
             </div>
@@ -268,9 +302,9 @@
               type="submit"
               class="app-btn-primary"
               data-testid="bist-submit-btn"
-              [disabled]="submittingBist()"
+              [disabled]="submittingBist() || fcBusy()"
             >
-              {{ submittingBist() ? 'Đang lưu kết quả...' : 'Lưu kết quả kiểm định' }}
+              {{ submittingBist() ? 'Đang lưu...' : 'Lưu FC & Kiểm định' }}
             </button>
           </form>
         } @else {
@@ -289,19 +323,19 @@
       </div>
 
       @if (historyError()) {
-        <div class="app-error-banner" role="alert">{{ historyError() }}</div>
+        <ng-container [appFeedbackToast]="historyError()" />
       } @else if (historyLoading()) {
         <p class="muted" role="status">Đang tải lịch sử kiểm định...</p>
       } @else if (!history().length) {
         <p class="muted">Chưa có bản ghi kiểm định kỹ thuật nào cho UAV này.</p>
       } @else {
-        <div class="app-table-scroll">
-          <table class="app-data-table">
+        <div class="app-table-scroll inspection-history-table-scroll">
+          <table class="app-data-table inspection-history-table">
             <thead>
               <tr>
                 <th>Thời gian (UTC+7)</th>
                 <th>Nguồn</th>
-                <th>Trạng thái</th>
+                <th class="inspection-health-column">Trạng thái</th>
                 <th>Kỹ thuật viên</th>
                 <th>Ghi chú</th>
               </tr>
@@ -311,7 +345,7 @@
                 <tr data-testid="inspection-history-row">
                   <td class="tabular-nums">{{ formatDateTime(item.completedAt) }}</td>
                   <td>{{ sourceLabel(item.sourceType) }}</td>
-                  <td>
+                  <td class="inspection-health-column">
                     <span
                       class="readiness-pill"
                       [class.readiness-ready]="item.readiness === 'Ready'"
@@ -321,7 +355,12 @@
                     </span>
                   </td>
                   <td>{{ item.technicianName || 'Hệ thống' }}</td>
-                  <td>{{ item.notes || 'Không có ghi chú' }}</td>
+                  <td
+                    class="inspection-notes-column"
+                    [title]="item.notes || 'Không có ghi chú'"
+                  >
+                    <span class="cell-truncate">{{ item.notes || 'Không có ghi chú' }}</span>
+                  </td>
                 </tr>
               }
             </tbody>
@@ -331,3 +370,117 @@
     </section>
   }
 </div>
+
+@if (editModalOpen()) {
+  @if (drone(); as current) {
+    <div
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-drone-title"
+      tabindex="-1"
+      (click)="$event.target === $event.currentTarget && closeEditModal()"
+      (keydown.escape)="closeEditModal()"
+    >
+      <div
+        class="modal-dialog drone-edit-modal"
+        tabindex="-1"
+        (click)="$event.stopPropagation()"
+        (keydown)="$event.stopPropagation()"
+      >
+        <div class="modal-header">
+          <h2 id="edit-drone-title">Chỉnh sửa UAV {{ current.code }}</h2>
+          <button type="button" class="app-btn-action" (click)="closeEditModal()" [disabled]="actionBusy()">
+            Đóng
+          </button>
+        </div>
+
+        <form [formGroup]="editForm" (ngSubmit)="saveDroneChanges()" class="modal-body drone-edit-form">
+          @if (actionError()) {
+          }
+
+          <div class="edit-grid">
+            <div class="form-row">
+              <label for="edit-drone-code">Mã UAV</label>
+              <input id="edit-drone-code" type="text" [value]="current.code" readonly />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-name">Tên UAV <span class="required">*</span></label>
+              <input id="edit-drone-name" type="text" formControlName="name" />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-model">Model <span class="required">*</span></label>
+              <input id="edit-drone-model" type="text" formControlName="model" />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-category">Phân loại</label>
+              <select id="edit-drone-category" formControlName="category">
+                <option value="Quadcopter">Quadcopter (4 cánh)</option>
+                <option value="Hexacopter">Hexacopter (6 cánh)</option>
+                <option value="Octocopter">Octocopter (8 cánh)</option>
+                <option value="VTOL">VTOL Cánh bằng</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-serial">Số sê-ri</label>
+              <input id="edit-drone-serial" type="text" formControlName="serialNumber" />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-region">Khu vực quản lý</label>
+              <select id="edit-drone-region" formControlName="assignedRegionId" [disabled]="regionsLoading()">
+                <option value="">Chưa phân vùng</option>
+                @for (region of regions(); track region.id) {
+                  <option [value]="region.id">{{ region.name }}</option>
+                }
+              </select>
+              @if (regionsLoading()) {
+                <span class="field-hint" role="status">Đang tải danh sách khu vực...</span>
+              } @else if (regionsError()) {
+                <span class="field-error" role="alert">{{ regionsError() }}</span>
+              }
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-endurance">Thời gian bay tối đa (phút)</label>
+              <input id="edit-drone-endurance" type="number" min="5" formControlName="flightEnduranceMinutes" />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-range">Bán kính hoạt động (km)</label>
+              <input id="edit-drone-range" type="number" min="1" formControlName="operationalRangeKm" />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-battery">Mức pin (%)</label>
+              <input id="edit-drone-battery" type="number" min="0" max="100" formControlName="batteryLevel" />
+            </div>
+            <div class="form-row">
+              <label for="edit-drone-status">Trạng thái vận hành</label>
+              <select id="edit-drone-status" formControlName="operationalStatus">
+                @for (option of operationalStatuses; track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label for="edit-drone-payload">Camera / Tải trọng</label>
+            <input id="edit-drone-payload" type="text" formControlName="cameraPayloadInfo" />
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="app-btn-secondary" (click)="closeEditModal()" [disabled]="actionBusy()">
+              Hủy
+            </button>
+            <button
+              type="submit"
+              class="app-btn-primary"
+              data-testid="save-drone-btn"
+              [disabled]="actionBusy() || regionsLoading() || !!regionsError()"
+            >
+              {{ actionBusy() ? 'Đang lưu...' : 'Lưu thay đổi' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+}

@@ -11,7 +11,7 @@ import { MonitorApi } from '../../data-access/monitor-api';
 import { AnalystHome } from './analyst-home';
 
 const anomalies = Array.from({ length: 5 }, (_, i) =>
-  normalizeAnomalyItem({ id: `an-${i}`, categoryName: `Ăn mòn ${i}`, towerCode: `T-0${i}`, confidenceScore: 0.9, validationStatus: 'Pending', createdAt: '2026-10-31T01:00:00Z' }, i),
+  normalizeAnomalyItem({ id: `an-${i}`, categoryName: `Ăn mòn ${i}`, towerCode: `T-0${i}`, confidenceScore: 0.9, validationStatus: 'Pending', createdAt: '2026-10-31T01:00:00Z' }),
 );
 
 async function setup() {

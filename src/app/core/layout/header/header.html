@@ -46,16 +46,6 @@
             <div class="notification-header-actions">
               <button
                 type="button"
-                class="notif-tool-btn notification-filters-btn"
-                [class.active]="notificationFiltersOpen()"
-                title="Bộ lọc"
-                aria-label="Bộ lọc thông báo"
-                (click)="notificationFiltersOpen.update((value) => !value)"
-              >
-                Lọc
-              </button>
-              <button
-                type="button"
                 class="notif-tool-btn notification-reset-btn"
                 title="Làm mới"
                 aria-label="Làm mới thông báo"
@@ -76,43 +66,8 @@
             </div>
           </header>
 
-          @if (notificationFiltersOpen()) {
-            <div class="notification-filter-menu">
-              <div class="filter-menu-header">
-                <span>Bộ lọc thông báo</span>
-                <button type="button" class="btn-close-filter" (click)="notificationFiltersOpen.set(false)" aria-label="Đóng bộ lọc">✕</button>
-              </div>
-              <div class="filter-menu-body">
-                <label>
-                  <span>Trạng thái</span>
-                  <select [value]="notifications.filters().read" (change)="updateReadFilter($event)">
-                    <option value="all">Tất cả</option>
-                    <option value="unread">Chưa đọc</option>
-                    <option value="read">Đã đọc</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Loại</span>
-                  <select [value]="notifications.filters().type" (change)="updateTypeFilter($event)">
-                    <option value="">Tất cả loại</option>
-                    @for (type of notifications.types(); track type) {
-                      <option [value]="type">{{ type }}</option>
-                    }
-                  </select>
-                </label>
-                <label>
-                  <span>Sắp xếp</span>
-                  <select [value]="notifications.filters().sort" (change)="updateSortFilter($event)">
-                    <option value="newest">Mới nhất</option>
-                    <option value="oldest">Cũ nhất</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          }
-
           @if (notifications.error()) {
-            <div class="notification-error" role="alert">{{ notifications.error() }}</div>
+            <ng-container [appFeedbackToast]="notifications.error()" />
           }
 
           @if (notifications.selected(); as selected) {

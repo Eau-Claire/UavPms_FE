@@ -18,64 +18,24 @@
             <span class="ws-valid-until tabular-nums">Hiệu lực đến {{ formatDateTime(a.validUntil) }}</span>
           }
         </div>
-        <p>
-          {{ a.regionName }} · {{ a.towers.length }} vị trí cột · Khung giờ {{ formatDateTime(a.plannedStart) }} – {{ formatDateTime(a.plannedEnd) }}
-        </p>
       </div>
       <div class="head-actions">
-        @if (canManage()) {
-          <button type="button" class="app-btn-secondary" (click)="goBack()">Quay lại</button>
+        @if (canMutateAssessment()) {
+          <a
+            class="app-btn-secondary"
+            data-testid="header-edit-assessment-btn"
+            routerLink="/pre-mission/new"
+            [queryParams]="{ editId: a.id }"
+          >
+            Chỉnh sửa
+          </a>
         }
         <a class="app-btn-secondary" routerLink="/pre-mission">Danh sách</a>
       </div>
     </header>
 
-    @if (error()) {
-      <div class="app-error-banner" role="alert">
-        <span>{{ error() }}</span>
-        <button type="button" class="app-btn-action" (click)="error.set('')">Đóng</button>
-      </div>
-    }
-
-    @if (canManage()) {
-      <form
-        class="ws-headcount-form"
-        data-testid="workspace-headcount-form"
-        [formGroup]="headcountForm"
-        (ngSubmit)="reevaluate()"
-        aria-label="Cập nhật định mức nhân sự MF01"
-      >
-        <div class="ws-headcount-field">
-          <label for="workspaceInspectorCount">Số Phi công</label>
-          <input id="workspaceInspectorCount" type="number" min="1" step="1" formControlName="inspectorCount" />
-        </div>
-        <div class="ws-headcount-field">
-          <label for="workspaceAnalystCount">Số Chuyên viên phân tích</label>
-          <input id="workspaceAnalystCount" type="number" min="1" step="1" formControlName="analystCount" />
-        </div>
-        <div class="ws-headcount-field">
-          <label for="workspaceTechnicianCount">Số Kỹ thuật viên</label>
-          <input id="workspaceTechnicianCount" type="number" min="1" step="1" formControlName="technicianCount" />
-        </div>
-        @if (headcountForm.touched && headcountForm.invalid) {
-          <p class="error-msg" role="alert">Mỗi vai trò phải có số lượng nguyên từ 1 trở lên.</p>
-        }
-      </form>
-    }
-
-    <!-- Unmet readiness conditions (only when not ready and not cancelled/completed) -->
-    @if (!isEvaluating() && !isExpired() && !isCancelled() && !isCompleted() && failedConditions().length > 0 && !isReady()) {
-      <div class="ws-banner is-danger ws-banner-stack" role="alert">
-        <strong>Chưa đạt điều kiện sẵn sàng — Còn {{ failedConditions().length }} tiêu chuẩn chưa thỏa mãn:</strong>
-        <ul class="ws-fail-list">
-          @for (fail of failedConditions(); track fail.pillar) {
-            <li>
-              <strong>{{ fail.pillar }}:</strong> {{ fail.reason }}
-              <button type="button" class="app-btn-action" (click)="setTab(fail.actionTab)">{{ fail.actionLabel }}</button>
-            </li>
-          }
-        </ul>
-      </div>
+    @if (isStaleConflict()) {
+      <button type="button" class="app-btn-secondary" (click)="load()">Làm mới dữ liệu</button>
     }
 
     <!-- 4-Tab Clean Navigation (BIST/FC đã chuyển sang Chi tiết UAV) -->
@@ -109,28 +69,30 @@
         <div class="ws-card-body">
           <div class="ws-meta-grid">
             <div class="ws-meta-item">
-              <span class="meta-label">Phạm vi khảo sát</span>
-              <span class="meta-val">Theo danh mục vị trí cột đề xuất ({{ a.towers.length }} vị trí)</span>
+              <span class="meta-label">Khu vực</span>
+              <span class="meta-val">{{ a.regionName || '—' }}</span>
             </div>
             <div class="ws-meta-item">
-              <span class="meta-label">Người khởi tạo</span>
-              <span class="meta-val">{{ formatManagerName(a.managerId) }}</span>
-            </div>
-            <div class="ws-meta-item">
-              <span class="meta-label">Định mức nhân sự yêu cầu</span>
-              <span class="meta-val">
-                {{ assessmentConfig().reqInspectors }} Phi công · {{ assessmentConfig().reqAnalysts }} Chuyên viên phân tích · {{ assessmentConfig().reqTechnicians }} Kỹ thuật viên
+              <span class="meta-label">Khung giờ bay</span>
+              <span class="meta-val tabular-nums">
+                {{ formatDateTime(a.plannedStart, '—') }} – {{ formatDateTime(a.plannedEnd, '—') }}
               </span>
             </div>
             <div class="ws-meta-item">
-              <span class="meta-label">Giới hạn thiết bị bay</span>
-              <strong class="meta-val">Tối đa {{ assessmentConfig().maxDronesLimit }} UAV / chuyến bay</strong>
+              <span class="meta-label">Phạm vi khảo sát</span>
+              <span class="meta-val">{{ a.towers.length }} vị trí cột</span>
             </div>
             <div class="ws-meta-item">
-              <span class="meta-label">Nhiệm vụ bay đã tạo</span>
+              <span class="meta-label">Người khởi tạo</span>
+              <span class="meta-val">{{ formatCreatorDisplay(a) }}</span>
+            </div>
+            <div class="ws-meta-item">
+              <span class="meta-label">Nhiệm vụ bay</span>
               <span class="meta-val">
                 @if (a.completedMissionId) {
-                  <a [routerLink]="['/missions', a.completedMissionId]" class="app-btn-action">Mở nhiệm vụ bay</a>
+                  <a [routerLink]="['/missions', a.completedMissionId]" class="ws-mission-link" data-testid="completed-mission-link">
+                    {{ completedMissionLabel(a) }}
+                  </a>
                 } @else {
                   <span class="cell-muted">Chưa tạo nhiệm vụ</span>
                 }
@@ -143,26 +105,6 @@
             <div class="ws-map-toolbar">
               <h3>Bản đồ vị trí cột trong phạm vi khảo sát ({{ scopeTowers().length }} cột)</h3>
               <div class="ws-map-controls">
-                <div class="ws-segmented" role="group" aria-label="Kiểu bản đồ nền nội bộ">
-                  <button
-                    type="button"
-                    [class.active]="currentMapType() === 'pmtiles'"
-                    [attr.aria-pressed]="currentMapType() === 'pmtiles'"
-                    aria-label="Chuyển sang bản đồ vector nội bộ"
-                    (click)="setMapType('pmtiles')"
-                  >
-                    Bản đồ nội bộ
-                  </button>
-                  <button
-                    type="button"
-                    [class.active]="currentMapType() === 'schematic'"
-                    [attr.aria-pressed]="currentMapType() === 'schematic'"
-                    aria-label="Chuyển sang sơ đồ lưới nội bộ"
-                    (click)="setMapType('schematic')"
-                  >
-                    Sơ đồ lưới
-                  </button>
-                </div>
                 <button type="button" class="app-btn-secondary btn-sm" aria-label="Căn chỉnh khung nhìn bản đồ" (click)="refreshMap()">Căn chỉnh</button>
               </div>
             </div>
@@ -195,14 +137,6 @@
     <!-- TAB 2: SITE & WEATHER FEASIBILITY -->
     @if (activeTab() === 'site') {
       <section class="ws-card">
-        <div class="ws-card-header">
-          <div>
-            <h2>Đánh giá tính khả thi mặt bằng &amp; Khí tượng tuyến</h2>
-            <p>Kiểm tra khoảng cách an toàn hành lang lưới điện và quan trắc khí tượng bề mặt</p>
-          </div>
-          <span [class]="statusColorClass(a.site.status)">{{ statusLabel(a.site.status) }}</span>
-        </div>
-
         <div class="ws-card-body">
           @if (realtimeWeather(); as w) {
             <div class="ws-weather-box">
@@ -295,27 +229,13 @@
     @if (activeTab() === 'personnel') {
       <section class="ws-card">
         <div class="ws-card-header">
-          <div data-testid="role-headcount-summary">
-            <h2>Định mức nhân sự theo vai trò (MF01)</h2>
-            <p>
-              Yêu cầu tối thiểu: {{ roleBreakdown().reqInspectors }} Phi công · {{ roleBreakdown().reqAnalysts }} Chuyên viên phân tích · {{ roleBreakdown().reqTechnicians }} Kỹ thuật viên
-              (Tổng {{ roleBreakdown().totalRequired }} người — chọn nhân sự đích danh ở bước tạo nhiệm vụ MF02)
-            </p>
-          </div>
-          <div class="ws-quota-inline">
-            <span [class]="roleBreakdown().inspectors.length >= roleBreakdown().reqInspectors ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-              Phi công: {{ roleBreakdown().inspectors.length }}/{{ roleBreakdown().reqInspectors }}
-            </span>
-            <span class="ws-sep">·</span>
-            <span [class]="roleBreakdown().analysts.length >= roleBreakdown().reqAnalysts ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-              Phân tích: {{ roleBreakdown().analysts.length }}/{{ roleBreakdown().reqAnalysts }}
-            </span>
-            <span class="ws-sep">·</span>
-            <span [class]="roleBreakdown().technicians.length >= roleBreakdown().reqTechnicians ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-              Kỹ thuật: {{ roleBreakdown().technicians.length }}/{{ roleBreakdown().reqTechnicians }}
-            </span>
-          </div>
+          <h2>Nhân sự</h2>
+          @if (canMutateAssessment() && !isEvaluating()) {
+            <a class="app-btn-secondary" data-testid="edit-headcount-btn"
+              routerLink="/pre-mission/new" [queryParams]="{ editId: a.id }">Chỉnh sửa</a>
+          }
         </div>
+
 
         <div class="ws-filter-strip">
           <div class="ws-segmented" role="group" aria-label="Lọc theo vai trò">
@@ -408,13 +328,6 @@
     <!-- TAB 4: UAV CANDIDATES -->
     @if (activeTab() === 'uav') {
       <section class="ws-card">
-        <div class="ws-card-header">
-          <div>
-            <h2>Danh sách thiết bị bay khả dụng</h2>
-            <p>Đủ điều kiện = sẵn sàng vận hành + kiểm định kỹ thuật còn hạn tại giờ bay + phạm vi không vượt năng lực bay</p>
-          </div>
-        </div>
-
         <div class="app-table-scroll">
           <table class="app-data-table" style="min-width: 1080px;">
             <colgroup>
@@ -495,10 +408,10 @@
 
 
     <!-- Clean Bottom Action Footer (only when actions exist) -->
-    @if ((!isCancelled() && !isCompleted() && canManage()) || canProceedToMf02() || (canManage() && !isCancelled() && !isCompleted())) {
+    @if (showActionFooter()) {
       <footer class="ws-footer" style="justify-content: flex-end;">
         <div class="ws-footer-actions">
-          @if (!isCancelled() && !isCompleted() && canManage()) {
+          @if (canMutateAssessment()) {
             <button type="button" class="app-btn-danger" [disabled]="busy()" (click)="openCancelModal()">Hủy đánh giá</button>
             <button type="button" class="app-btn-secondary" data-testid="re-evaluate-btn" [disabled]="busy()" (click)="reevaluate()">
               {{ busy() ? 'Đang đánh giá...' : 'Đánh giá lại' }}
@@ -508,8 +421,6 @@
             <a class="app-btn-primary" [routerLink]="['/missions/new']" [queryParams]="{ assessmentId: a.id }">
               Tạo nhiệm vụ bay
             </a>
-          } @else if (canManage() && !isCancelled() && !isCompleted()) {
-            <button type="button" class="app-btn-primary" disabled>Tạo nhiệm vụ bay</button>
           }
         </div>
       </footer>
@@ -523,7 +434,6 @@
         <a class="app-btn-secondary" routerLink="/pre-mission">Quay lại danh sách</a>
       </div>
     </header>
-    <div class="app-error-banner" role="alert"><span>{{ error() }}</span></div>
   } @else {
     <header class="page-header">
       <div><h1>Đang tải thông tin đánh giá tiền nhiệm vụ...</h1></div>

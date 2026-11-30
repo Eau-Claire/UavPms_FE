@@ -71,7 +71,7 @@ describe('AnomalyApi', () => {
     expect(distance).toBe(55.6);
   });
 
-  it('lists confirmed defects via monitor inspections fallback', () => {
+  it('reads confirmed defects from monitor inspections without fabricating missing fields', () => {
     let page: AnomalyPage | undefined;
     api.listConfirmed({ pageIndex: 1, pageSize: 15 }).subscribe((p) => (page = p));
     const req = http.expectOne((r) => r.url === `${base}/monitor/inspections`);
@@ -100,7 +100,18 @@ describe('AnomalyApi', () => {
     expect(page?.items.length).toBe(1);
     expect(page?.items[0].id).toBe('ins-1');
     expect(page?.items[0].categoryName).toBe('Rỉ sét');
-    expect(page?.items[0].validationStatus).toBe('Confirmed');
+    expect(page?.items[0].confidenceScore).toBe(88);
+    expect(page?.items[0].validationStatus).toBe('');
+  });
+
+  it('propagates 403 on listPending without falling back to /anomalies', () => {
+    let error: unknown;
+    api.listPending({ pageIndex: 1, pageSize: 12 }).subscribe({ error: (err) => (error = err) });
+    http
+      .expectOne((r) => r.url === `${base}/anomalies/pending`)
+      .flush({ success: false, message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+    expect(error).toBeInstanceOf(HttpErrorResponse);
+    expect((error as HttpErrorResponse).status).toBe(403);
   });
 
   it('does not swallow validation errors and explains TOWER_REQUIRED in Vietnamese', () => {

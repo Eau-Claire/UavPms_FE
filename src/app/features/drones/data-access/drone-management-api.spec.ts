@@ -35,6 +35,25 @@ describe('DroneManagementApi (FE-REQ-101)', () => {
     expect(codes).toEqual(['UAV-001']);
   });
 
+  it('loads every Region page and normalizes id/name for the UAV form dropdown', () => {
+    let regions: readonly { id: string; name: string }[] = [];
+    service.getRegions().subscribe((result) => (regions = result));
+
+    const first = httpMock.expectOne((request) => request.url === `${environment.apiBaseUrl}/regions`);
+    expect(first.request.params.get('page')).toBe('1');
+    expect(first.request.params.get('pageSize')).toBe('100');
+    first.flush({ data: { items: [{ id: 'reg-1', regionName: 'Khu vực 1' }], pagination: { totalPages: 2 } } });
+
+    const second = httpMock.expectOne((request) => request.url === `${environment.apiBaseUrl}/regions`);
+    expect(second.request.params.get('page')).toBe('2');
+    second.flush({ data: { items: [{ id: 'reg-2', name: 'Khu vực 2' }], pagination: { totalPages: 2 } } });
+
+    expect(regions).toEqual([
+      { id: 'reg-1', name: 'Khu vực 1' },
+      { id: 'reg-2', name: 'Khu vực 2' },
+    ]);
+  });
+
   it('submits manual/FC BIST inspection to POST /uavs/{droneId}/inspections without preMissionAssessmentId', () => {
     let resultReadiness = '';
     service
@@ -153,6 +172,16 @@ describe('DroneManagementApi (FE-REQ-101)', () => {
     expect(deleteReq.request.method).toBe('DELETE');
     deleteReq.flush({});
     expect(unpaired).toBe(true);
+  });
+
+  it('does not fabricate an active binding from an empty pairing response', () => {
+    const accepted = vi.fn();
+    const rejected = vi.fn();
+    service.pairFlightController('drone-syn-1', { flightControllerUid: 'SYN-FC' })
+      .subscribe({ next: accepted, error: rejected });
+    httpMock.expectOne(`${environment.apiBaseUrl}/drones/drone-syn-1/flight-controller`).flush({});
+    expect(accepted).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledOnce();
   });
 
   it('propagates 403 Forbidden error from technical inspections endpoint', () => {

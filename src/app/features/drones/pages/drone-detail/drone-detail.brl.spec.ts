@@ -13,7 +13,7 @@ import { DroneDetail } from './drone-detail';
 const droneUrl = `${environment.apiBaseUrl}/drones/syn-drone`;
 const inspectionsUrl = `${environment.apiBaseUrl}/uavs/syn-drone/inspections`;
 
-function setup(binding?: Record<string, unknown>) {
+function setup(binding?: Record<string, unknown>, latest: Record<string, unknown> | null = null) {
   const connectRealSerial = vi.fn<() => Promise<FlightControllerMetadata>>();
   TestBed.configureTestingModule({
     imports: [DroneDetail],
@@ -34,7 +34,7 @@ function setup(binding?: Record<string, unknown>) {
   http.expectOne(droneUrl).flush({
     id: 'syn-drone', code: 'SYN-UAV', name: 'UAV thử nghiệm', activeFlightController: binding, batteryLevel: null,
   });
-  http.expectOne(`${inspectionsUrl}/latest`).flush(null);
+  http.expectOne(`${inspectionsUrl}/latest`).flush(latest);
   http.expectOne((req) => req.url === `${droneUrl}/technical-inspections`).flush([]);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
@@ -49,16 +49,66 @@ function enter(root: HTMLElement, selector: string, value: string): void {
 
 describe('Drone Detail — BRL-02 và BRL-04', () => {
   it('tái sử dụng UID thật, giữ firmware trống và hướng dẫn gỡ ghép cũ khi API trả 409', () => {
-    const { fixture, root, http } = setup({ flightControllerUid: 'SYN-FC', isActive: true });
+    const { fixture, root, http } = setup();
     expect(root.textContent).toContain('Chưa khai báo');
-    root.querySelector<HTMLButtonElement>('[data-testid="fc-pair-form"] button[type="submit"]')!.click();
+    enter(root, '#fcUid', 'SYN-FC');
+    root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
     const request = http.expectOne({ method: 'POST', url: `${droneUrl}/flight-controller` });
     expect(request.request.body.flightControllerUid).toBe('SYN-FC');
     expect(request.request.body.firmwareName).toBeUndefined();
     request.flush({ errorCode: 'FC_ALREADY_PAIRED' }, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
-    expect(root.querySelector('[role="alert"]')?.textContent).toMatch(/đang gắn.*khác.*ngắt kết nối.*cũ/i);
+    expect(TestBed.inject(ToastService).toasts().find((toast) => toast.type === 'error')?.message)
+      .toMatch(/đang gắn.*khác.*ngắt kết nối.*cũ/i);
     expect(root.querySelector<HTMLInputElement>('#fcUid')?.value).toBe('SYN-FC');
+    http.verify();
+  });
+
+  it('ghép FC trước rồi mới lưu BIST và giữ số đo khi phải thử lại BIST', () => {
+    const { fixture, root, http } = setup();
+    enter(root, '#fcUid', 'SYN-FC');
+    enter(root, '#bistBattery', '86');
+    root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
+    const pair = http.expectOne({ method: 'POST', url: `${droneUrl}/flight-controller` });
+    http.expectNone(inspectionsUrl);
+    pair.flush({ id: 'fc-1', flightControllerUid: 'SYN-FC', isActive: true });
+    http.expectOne(inspectionsUrl).flush({ errorCode: 'FORBIDDEN' }, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('#bistBattery')?.value).toBe('86');
+    root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
+    http.expectNone(`${droneUrl}/flight-controller`);
+    const retry = http.expectOne(inspectionsUrl);
+    expect(retry.request.body.metrics[0]).toMatchObject({ metricCode: 'BATTERY_PERCENT', numericValue: 86 });
+    retry.flush({ id: 'syn-inspection', status: 'Incomplete' });
+    http.verify();
+  });
+
+  it('nạp lại tám số đo và giữ nhãn chưa ghép FC dù biên bản còn hạn', () => {
+    const { root, http } = setup(undefined, {
+      id: 'syn-inspection', status: 'Passed', validUntil: '2099-01-01T00:00:00Z',
+      sourceType: 'bist', conclusion: 'Passed', notes: 'Biên bản mẫu',
+      metrics: [
+        { metricCode: 'BATTERY_PERCENT', numericValue: 86 },
+        { metricCode: 'BATTERY_VOLTAGE', numericValue: 24 },
+        { metricCode: 'GPS_SATELLITES', numericValue: 12 },
+        { metricCode: 'RF_SIGNAL_QUALITY', numericValue: 75 },
+        { metricCode: 'FRAME_INTEGRITY', boolValue: false },
+        { metricCode: 'PROPELLERS_OK', boolValue: true },
+        { metricCode: 'MOTORS_OK', boolValue: true },
+        { metricCode: 'CAMERA_PAYLOAD_OK', boolValue: true },
+      ],
+    });
+    for (const [id, value] of [['bistBattery', '86'], ['bistVoltage', '24'], ['bistGps', '12'], ['bistRf', '75']]) {
+      expect(root.querySelector<HTMLInputElement>(`#${id}`)?.value).toBe(value);
+    }
+    for (const [id, label] of [['framePassed', 'Không đạt'], ['propellersPassed', 'Đạt'], ['motorsPassed', 'Đạt'], ['cameraPassed', 'Đạt']]) {
+      expect(root.querySelector<HTMLSelectElement>(`#${id}`)?.selectedOptions[0]?.textContent).toBe(label);
+    }
+    expect(root.querySelector<HTMLTextAreaElement>('#bistNotes')?.value).toBe('Biên bản mẫu');
+    expect(root.querySelector<HTMLSelectElement>('#bistSource')?.value).toBe('bist');
+    expect(root.querySelector<HTMLSelectElement>('#bistConclusion')?.value).toBe('Passed');
+    expect(root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).toContain('Chưa ghép FC');
+    expect(root.textContent).not.toContain('Đạt chuẩn');
     http.verify();
   });
 
@@ -114,3 +164,4 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     http.verify();
   });
 });
+import { ToastService } from '../../../../core/toast/toast.service';

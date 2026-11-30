@@ -295,5 +295,6 @@ export const roleLabelVietnamese = (role?: string | null): string => {
   if (key === 'ANALYST') return 'Chuyên viên phân tích';
   if (key === 'TECHNICIAN' || key === 'MAINTENANCETECHNICIAN') return 'Kỹ thuật viên';
   if (key === 'SYSTEM') return 'Hệ thống';
+  if (key === 'UNKNOWN' || !key) return 'Thiếu dữ liệu';
   return 'Người dùng';
 };

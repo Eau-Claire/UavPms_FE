@@ -109,7 +109,40 @@ describe('MissionsApi', () => {
 
   it('accepts an assignment without legacy fallbacks and reloads the mission', () => {
     api.acceptAssignment('m1').subscribe();
-    http.expectOne(`${base}/m1/assignments/accept`).flush({ success: true });
+    const accept = http.expectOne(`${base}/m1/assignments/accept`);
+    expect(accept.request.body).toEqual({});
+    accept.flush({ success: true });
     http.expectOne(`${base}/m1`).flush({ data: { id: 'm1' } });
+  });
+
+  it('sends the target assignment when SystemAdmin accepts as superuser', () => {
+    api.acceptAssignment('m1', 'assignment-2').subscribe();
+    const accept = http.expectOne(`${base}/m1/assignments/accept`);
+    expect(accept.request.body).toEqual({ assignmentId: 'assignment-2' });
+    accept.flush({ success: true });
+    http.expectOne(`${base}/m1`).flush({ data: { id: 'm1' } });
+  });
+
+  it('prefers fullName fields over email addresses for mission assignee and creator', () => {
+    let loaded: Mission | undefined;
+    api.get('m-names').subscribe((value) => (loaded = value));
+    http.expectOne(`${base}/m-names`).flush({
+      success: true,
+      data: {
+        id: 'm-names',
+        missionCode: 'MS-099',
+        title: 'Kiểm tra fullName',
+        status: 'InProgress',
+        inspectorFullName: 'Trần Bình An',
+        assignedToEmail: 'an.tran@evn.vn',
+        createdByFullName: 'Nguyễn Nhật An',
+        managerEmail: 'an.nguyen@evn.vn',
+      },
+    });
+
+    expect(loaded?.assignedToFullName).toBe('Trần Bình An');
+    expect(loaded?.assignedToUsername).toBe('Trần Bình An');
+    expect(loaded?.createdByFullName).toBe('Nguyễn Nhật An');
+    expect(loaded?.managerUsername).toBe('Nguyễn Nhật An');
   });
 });

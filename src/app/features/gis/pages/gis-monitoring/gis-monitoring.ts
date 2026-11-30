@@ -51,6 +51,7 @@ import {
 } from '../../data-access/gis-api';
 
 export type MapType = LocalMapMode;
+export type GisFloatingPanel = 'towers' | 'legend' | null;
 export type SelectionDrawMode = 'none' | 'rectangle' | 'polygon';
 export type SelectionUxState = 'idle' | 'choosing' | 'drawing-rectangle' | 'drawing-polygon' | 'editing' | 'querying' | 'success' | 'empty' | 'error';
 
@@ -131,8 +132,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   // State signals
   protected readonly loading = signal(false);
   protected readonly error = signal('');
-  protected readonly showFilterPanel = signal(false);
-  protected readonly showLegendPanel = signal(false);
+  protected readonly activePanel = signal<GisFloatingPanel>(null);
   protected readonly selectedEntity = signal<SelectedGisEntity | null>(null);
   protected readonly selectedMarkerId = signal<string>('');
   protected readonly drawMode = signal<SelectionDrawMode>('none');
@@ -192,12 +192,16 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly showDefectsLayer = signal(true);
   protected readonly showAlertsLayer = signal(true);
 
-  // Assets panel state
-  protected readonly showAssetsPanel = signal(false);
+  // Assets panel state & synchronized region filtering
   protected readonly assetSearchQuery = signal('');
+  protected readonly visibleTowers = computed(() => {
+    const regionId = this.regionFilter();
+    const all = this.towers();
+    return regionId ? all.filter((tower) => tower.regionId === regionId) : all;
+  });
   protected readonly filteredAssets = computed(() => {
     const q = this.assetSearchQuery().trim().toLowerCase();
-    const list = this.towers();
+    const list = this.visibleTowers();
     if (!q) return list;
     return list.filter((t) =>
       t.towerCode.toLowerCase().includes(q) ||
@@ -207,12 +211,15 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     );
   });
 
-  protected toggleAssetsPanel(): void {
-    this.showAssetsPanel.update((v) => !v);
-    if (this.showAssetsPanel()) {
-      this.showFilterPanel.set(false);
-      this.showLegendPanel.set(false);
+  protected togglePanel(panel: 'towers' | 'legend'): void {
+    if (this.activePanel() === panel) {
+      this.activePanel.set(null);
+      return;
     }
+    if (this.showSelectionPopup()) {
+      this.closeSelectionPopup();
+    }
+    this.activePanel.set(panel);
   }
 
   protected focusTowerAsset(tower: GisTower): void {
@@ -228,7 +235,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly statusFilter = signal<string>('');
 
   // Computed metrics
-  protected readonly totalTowersCount = computed(() => this.towers().length);
+  protected readonly totalTowersCount = computed(() => this.visibleTowers().length);
   /** Chỉ đếm các sự cố đang mở (loại trừ Resolved và Rejected / Báo động giả) */
   protected readonly activeDefectsCount = computed(() =>
     this.anomalies().filter((a) => !this.isAnomalyClosed(a)).length,
@@ -362,37 +369,12 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     map.on('dblclick', (e: MapMouseEvent) => this.onMapDblClick(e));
   }
 
-  /** Bật/tắt bảng bộ lọc (tự động đóng chú giải & khoanh vùng để tránh đè lấn) */
-  protected toggleFilterPanel(): void {
-    const next = !this.showFilterPanel();
-    if (next) {
-      this.showLegendPanel.set(false);
-      if (this.showSelectionPopup()) {
-        this.closeSelectionPopup();
-      }
-    }
-    this.showFilterPanel.set(next);
-  }
-
-  /** Bật/tắt bảng chú giải (tự động đóng bộ lọc & khoanh vùng để tránh đè lấn) */
-  protected toggleLegendPanel(): void {
-    const next = !this.showLegendPanel();
-    if (next) {
-      this.showFilterPanel.set(false);
-      if (this.showSelectionPopup()) {
-        this.closeSelectionPopup();
-      }
-    }
-    this.showLegendPanel.set(next);
-  }
-
-  /** Toggle the selection tool: open/close the popup, closing other floating panels. */
+  /** Toggle the selection tool: open/close the popup, closing any floating panel. */
   protected toggleSelectionTool(): void {
     if (this.showSelectionPopup()) {
       this.closeSelectionPopup();
     } else {
-      this.showFilterPanel.set(false);
-      this.showLegendPanel.set(false);
+      this.activePanel.set(null);
       this.showSelectionPopup.set(true);
       if (!this.hasBoundary()) {
         this.uxState.set('choosing');
@@ -843,7 +825,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     this.activeTooltipPopup = null;
     if (!this.map || !this.showTowersLayer()) return;
 
-    const validTowers = filterValidCoordinates(this.towers(), (tower) => ({
+    const validTowers = filterValidCoordinates(this.visibleTowers(), (tower) => ({
       latitude: tower.latitude,
       longitude: tower.longitude,
     }));
@@ -955,7 +937,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
 
   protected fitMapBounds(): void {
     if (!this.map) return;
-    const validTowers = filterValidCoordinates(this.towers(), (tower) => ({
+    const validTowers = filterValidCoordinates(this.visibleTowers(), (tower) => ({
       latitude: tower.latitude,
       longitude: tower.longitude,
     }));

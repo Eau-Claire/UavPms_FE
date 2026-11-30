@@ -94,6 +94,14 @@ describe('GisMonitoring tower selection', () => {
     expect(component.uxState()).toBe('idle');
   });
 
+  it('keeps map tools visible without a manual base map switch', () => {
+    api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.gis-map-type-switcher')).toBeNull();
+    expect(root.querySelector('.gis-floating-toolbar')?.textContent).toContain('Căn giữa');
+  });
+
   it('toggleSelectionTool opens the popup and sets ux to choosing', () => {
     const component = fixture.componentInstance as unknown as GisHarness;
     component.toggleSelectionTool();
@@ -532,6 +540,88 @@ describe('GisMonitoring tower selection', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('FE-UI-POLISH-05 toolbar & exclusive panel controls', () => {
+    it('renders only Cột điện, Chú giải, and Căn giữa without a separate Bộ lọc button', () => {
+      api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+      fixture.detectChanges();
+
+      const buttons = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'),
+      ).map((btn) => btn.textContent?.trim());
+      expect(buttons).toEqual(['Cột điện', 'Chú giải', 'Căn giữa']);
+      expect(buttons).not.toContain('Bộ lọc');
+    });
+
+    it('toggles Cột điện and Chú giải exclusively without header Đóng buttons', () => {
+      api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const toolbarButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'));
+      const towersBtn = toolbarButtons[0];
+      const legendBtn = toolbarButtons[1];
+
+      towersBtn.click();
+      fixture.detectChanges();
+      expect(root.querySelector('.gis-assets-panel')).not.toBeNull();
+      expect(root.querySelector('.gis-legend-panel')).toBeNull();
+      expect(towersBtn.classList.contains('active')).toBe(true);
+      expect(root.querySelector('.gis-assets-panel .panel-header button')).toBeNull();
+
+      legendBtn.click();
+      fixture.detectChanges();
+      expect(root.querySelector('.gis-assets-panel')).toBeNull();
+      expect(root.querySelector('.gis-legend-panel')).not.toBeNull();
+      expect(legendBtn.classList.contains('active')).toBe(true);
+      expect(towersBtn.classList.contains('active')).toBe(false);
+      expect(root.querySelector('.gis-legend-panel .panel-header button')).toBeNull();
+
+      legendBtn.click();
+      fixture.detectChanges();
+      expect(root.querySelector('.gis-legend-panel')).toBeNull();
+      expect(legendBtn.classList.contains('active')).toBe(false);
+    });
+
+    it('filters towers inside Cột điện panel by Khu vực / Vùng and reloads GIS data', () => {
+      api.getRegions.mockReturnValue(
+        of([
+          { id: 'reg-1', name: 'Thủ Đức' },
+          { id: 'reg-2', name: 'Quận 1' },
+        ]),
+      );
+      api.getAllGisData.mockReturnValue(
+        of({
+          towers: [
+            { id: 't1', regionId: 'reg-1', towerCode: 'TD-01', latitude: 10.8, longitude: 106.7 },
+            { id: 't2', regionId: 'reg-2', towerCode: 'Q1-01', latitude: 10.77, longitude: 106.7 },
+          ],
+          anomalies: [],
+          alerts: [],
+        }),
+      );
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const towersBtn = root.querySelector<HTMLButtonElement>('.gis-floating-toolbar button');
+      towersBtn?.click();
+      fixture.detectChanges();
+
+      expect(root.querySelectorAll('.asset-list-card')).toHaveLength(2);
+
+      const regionSelect = root.querySelector<HTMLSelectElement>('#region-select');
+      expect(regionSelect).not.toBeNull();
+      regionSelect!.value = 'reg-1';
+      regionSelect!.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      expect(api.getAllGisData).toHaveBeenLastCalledWith({ administrativeAreaId: 'reg-1' });
+      const cards = Array.from(root.querySelectorAll('.asset-list-card')).map((el) => el.textContent ?? '');
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toContain('TD-01');
+      expect(cards[0]).not.toContain('Q1-01');
     });
   });
 });

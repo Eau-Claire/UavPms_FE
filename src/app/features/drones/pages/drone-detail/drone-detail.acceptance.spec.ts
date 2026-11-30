@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
@@ -111,6 +111,14 @@ function setupDroneDetail(options: SetupOptions) {
       }),
     ),
     unpairFlightController: vi.fn(() => of(undefined)),
+    getRegions: vi.fn(() =>
+      of([
+        { id: 'syn-reg-1', name: 'Khu vực Thử nghiệm' },
+        { id: 'syn-reg-2', name: 'Khu vực Miền Nam' },
+      ]),
+    ),
+    updateDrone: vi.fn(() => of(makeDrone({ assignedRegionId: 'syn-reg-2', assignedRegionName: 'Khu vực Miền Nam' }))),
+    deleteDrone: vi.fn(() => of(undefined)),
   };
 
   const serialMock = {
@@ -156,6 +164,63 @@ function setupDroneDetail(options: SetupOptions) {
 }
 
 describe('DroneDetail Acceptance (FE-REQ-101)', () => {
+  it('BRL-11: lets Manager edit with API Region dropdown, then reloads the detail', () => {
+    const { fixture, api } = setupDroneDetail({ user: { id: 'u-manager', role: 'Manager' } });
+    const el = fixture.nativeElement as HTMLElement;
+
+    el.querySelector<HTMLButtonElement>('[data-testid="edit-drone-btn"]')!.click();
+    fixture.detectChanges();
+
+    const regionSelect = el.querySelector<HTMLSelectElement>('#edit-drone-region');
+    expect(el.querySelector('[formControlName="technicalHealth"]')).toBeNull();
+    expect(api.getRegions).toHaveBeenCalled();
+    expect(Array.from(regionSelect!.options).map((option) => option.textContent?.trim())).toEqual([
+      'Chưa phân vùng',
+      'Khu vực Thử nghiệm',
+      'Khu vực Miền Nam',
+    ]);
+
+    regionSelect!.value = 'syn-reg-2';
+    regionSelect!.dispatchEvent(new Event('change'));
+    el.querySelector<HTMLButtonElement>('[data-testid="save-drone-btn"]')!.click();
+    fixture.detectChanges();
+
+    expect(api.updateDrone).toHaveBeenCalledWith(
+      DRONE_ID,
+      expect.objectContaining({ assignedRegionId: 'syn-reg-2' }),
+    );
+    expect(api.getDrone).toHaveBeenCalledTimes(2);
+  });
+
+  it('BRL-11: gives Technician edit-only access and keeps Inspector read-only', () => {
+    const technician = setupDroneDetail({ user: { id: 'u-tech', role: 'Technician' } });
+    let el = technician.fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="edit-drone-btn"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="delete-drone-btn"]')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const inspector = setupDroneDetail({ user: { id: 'u-inspector', role: 'Inspector' } });
+    el = inspector.fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="edit-drone-btn"]')).toBeNull();
+    expect(el.querySelector('[data-testid="delete-drone-btn"]')).toBeNull();
+  });
+
+  it('BRL-11: confirms Manager deletion and returns to /drones after the API succeeds', () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { fixture, api } = setupDroneDetail({ user: { id: 'u-manager', role: 'Manager' } });
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const el = fixture.nativeElement as HTMLElement;
+
+    el.querySelector<HTMLButtonElement>('[data-testid="delete-drone-btn"]')!.click();
+    fixture.detectChanges();
+
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(api.deleteDrone).toHaveBeenCalledWith(DRONE_ID);
+    expect(navigateSpy).toHaveBeenCalledWith(['/drones']);
+    confirmSpy.mockRestore();
+  });
+
   it('FR-001: allows Technician to save manual BIST, updates readiness label and prepends newest record in UTC+7', () => {
     const { fixture, api } = setupDroneDetail({
       user: { id: 'u-tech', role: 'Technician' },
@@ -163,7 +228,7 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
     });
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('Không đạt / Cần bảo trì');
+    expect(el.textContent).toContain('Cần bảo trì');
 
     const notesInput = el.querySelector<HTMLTextAreaElement>('[data-testid="bist-notes-input"]');
     expect(notesInput).not.toBeNull();
@@ -184,7 +249,7 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
     expect(payload['notes']).toBe('Đạt chuẩn sau kiểm tra tay');
     expect('preMissionAssessmentId' in payload).toBe(false);
 
-    expect(el.textContent).toContain('Đạt chuẩn / Sẵn sàng');
+    expect(el.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).not.toContain('Đạt chuẩn');
 
     // Bản ghi mới nhất (2026-11-27T03:00:00Z = 27/11/2026 10:00 UTC+7) phải nằm đầu danh sách lịch sử
     const rows = Array.from(el.querySelectorAll('[data-testid="inspection-history-row"]'));
@@ -203,7 +268,7 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
       });
 
       const el = fixture.nativeElement as HTMLElement;
-      expect(el.textContent).toContain('Đạt chuẩn / Sẵn sàng');
+      expect(el.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).toContain('Chưa kiểm định');
       expect(el.querySelector('[data-testid="bist-manual-form"]')).toBeNull();
       expect(el.querySelector('[data-testid="fc-connect-btn"]')).toBeNull();
       expect(el.querySelectorAll('[data-testid="inspection-history-row"]').length).toBe(2);
@@ -220,6 +285,26 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
     expect(el.querySelector('[data-testid="fc-connect-btn"]')).not.toBeNull();
   });
 
+  it('keeps Technician BIST/FC access when the history read API returns 403', () => {
+    const { fixture } = setupDroneDetail({
+      user: { id: 'u-tech', role: 'Technician' },
+      historyResult: throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 403,
+            error: { errorCode: 'DRONE_ACCESS_DENIED' },
+          }),
+      ),
+    });
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="bist-manual-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="fc-connect-btn"]')).not.toBeNull();
+    expect(TestBed.inject(ToastService).toasts().some((toast) =>
+      toast.message.includes('Không thể đọc lịch sử kiểm định kỹ thuật'))).toBe(true);
+    expect(el.textContent).not.toContain('Bạn không có quyền thao tác trên UAV này.');
+  });
+
   it('FR-005 & HC-03: never renders "N/A" for empty optional fields and sorts history DESC in UTC+7', () => {
     const { fixture } = setupDroneDetail({
       user: { id: 'u-admin', role: 'SystemAdmin' },
@@ -234,7 +319,7 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
     expect(rows[1].textContent).toContain('25/11/2026 09:15');
   });
 
-  it('FR-006: preserves form input and shows accessible role="alert" on 403/400/409 submit errors without leaking raw payload', () => {
+  it('preserves form input and reports submission errors through the shared toast', () => {
     const { fixture } = setupDroneDetail({
       user: { id: 'u-tech', role: 'Technician' },
       submitResult: throwError(
@@ -254,9 +339,10 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
     fixture.detectChanges();
 
-    const alertEl = el.querySelector('[role="alert"]');
-    expect(alertEl).not.toBeNull();
-    expect(alertEl!.textContent).not.toContain('secret-stack-trace');
+    const feedback = TestBed.inject(ToastService).toasts().find((toast) => toast.type === 'error');
+    expect(feedback?.message).toBeTruthy();
+    expect(feedback?.message).not.toContain('secret-stack-trace');
     expect(notesInput.value).toBe('Ghi chú giữ nguyên khi lỗi');
   });
 });
+import { ToastService } from '../../../../core/toast/toast.service';

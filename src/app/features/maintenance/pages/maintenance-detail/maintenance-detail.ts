@@ -110,13 +110,16 @@ export class MaintenanceDetail {
 
   private readonly status = computed(() => this.ticket()?.status ?? '');
   protected readonly isClosed = computed(() => isClosedStatus(this.status()));
+  protected readonly isCancelled = computed(() => this.status() === 'Cancelled');
   protected readonly hasProof = computed(() => (this.ticket()?.proofs.length ?? 0) > 0);
   /** Manager/Admin, or the technician assigned to this ticket. */
   protected readonly canWork = computed(() => this.isManager() || this.isAssignedTechnician());
   protected readonly canAssign = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
-  protected readonly canStart = computed(() => this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
-  protected readonly canSubmit = computed(() => this.canWork() && (this.status() === 'InProgress' || (this.status() === 'Assigned' && this.hasProof())));
-  protected readonly canClose = computed(() => this.isManager() && this.status() === 'PendingVerification');
+  protected readonly canStart = computed(() =>
+    Boolean(this.ticket()?.technicianId) && this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
+  protected readonly canSubmit = computed(() =>
+    this.hasProof() && this.canWork() && (this.status() === 'InProgress' || this.status() === 'Assigned'));
+  protected readonly canClose = computed(() => this.hasProof() && this.isManager() && this.status() === 'PendingVerification');
   protected readonly canAddEvidence = computed(
     () => this.canWork() && (this.status() === 'Assigned' || this.status() === 'InProgress' || this.status() === 'PendingVerification'),
   );
@@ -215,7 +218,8 @@ export class MaintenanceDetail {
       },
       error: (error: unknown) => {
         const msg = maintenanceErrorMessage(error, `Không thể thực hiện "${ACTIONS[action].label}".`);
-        this.actionError.set(msg);
+        this.pendingAction.set(null);
+        this.actionError.set('');
         this.toast.error(msg);
       },
     });
@@ -241,6 +245,9 @@ export class MaintenanceDetail {
   }
 
   protected personName(person: { readonly fullName: string; readonly email: string } | undefined): string {
-    return person ? person.fullName || person.email : '';
+    if (!person) return '';
+    const fullName = person.fullName.trim();
+    if (fullName && !fullName.includes('@')) return fullName;
+    return fullName || person.email;
   }
 }

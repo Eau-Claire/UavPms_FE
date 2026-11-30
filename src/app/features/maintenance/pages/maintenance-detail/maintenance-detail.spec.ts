@@ -4,6 +4,7 @@ import { ArrowLeftOutline, CheckCircleOutline, SafetyCertificateOutline, ToolOut
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
 import { buildTimeline } from '../../components/ticket-timeline/ticket-timeline';
 import { MaintenanceApi } from '../../data-access/maintenance-api';
@@ -86,7 +87,8 @@ describe('MaintenanceDetail', () => {
     expect(api.technicians).toHaveBeenCalled();
     expect(text()).toContain('Giao kỹ thuật viên');
     expect(text()).toContain('Nguyễn Văn Thợ — 2 phiếu chưa đóng');
-    expect(button('Bắt đầu sửa chữa')?.disabled).toBe(true);
+    expect(button('Bắt đầu sửa chữa')).toBeUndefined();
+    expect(text()).not.toContain('Cần giao kỹ thuật viên trước khi bắt đầu sửa chữa.');
     expect(button('Gửi nghiệm thu')).toBeUndefined();
     expect(button('Nghiệm thu & đóng phiếu')).toBeUndefined();
   });
@@ -105,9 +107,9 @@ describe('MaintenanceDetail', () => {
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 
-  it('disables "Gửi nghiệm thu" until a proof exists and shows only proof upload while in progress', async () => {
+  it('hides "Gửi nghiệm thu" until proof exists and shows proof upload while in progress', async () => {
     await setup('MaintenanceTechnician', ticket({ technicianId: 'u1', status: 'InProgress' }));
-    expect(button('Gửi nghiệm thu')?.disabled).toBe(true);
+    expect(button('Gửi nghiệm thu')).toBeUndefined();
     expect(element().querySelector('app-proof-upload')).not.toBeNull();
     expect(element().querySelector('app-material-form')).toBeNull();
   });
@@ -143,14 +145,22 @@ describe('MaintenanceDetail', () => {
     expect(button('Nghiệm thu & đóng phiếu')).toBeUndefined();
   });
 
-  it('shows the Vietnamese error when an action fails', async () => {
+  it('closes the confirmation modal and shows a single red toast when an action fails', async () => {
     api.updateStatus.mockReturnValue(throwError(() => ({ status: 400, error: { errorCode: 'Cannot submit ticket for verification without repair proof photo', message: 'Cannot submit ticket for verification without repair proof photo' } })));
     await setup('Manager', ticket({ technicianId: 'tech1', status: 'InProgress', proofs: [proof] }));
     const component = fixture.componentInstance as unknown as DetailHarness;
     component.ask('submit');
+    fixture.detectChanges();
+    expect(element().querySelector('app-tower-confirm-dialog')).not.toBeNull();
+
     component.runAction();
     fixture.detectChanges();
-    expect(text()).toContain('Cần tải lên ít nhất một ảnh minh chứng sau sửa chữa.');
+
+    expect(element().querySelector('app-tower-confirm-dialog')).toBeNull();
+    const toasts = TestBed.inject(ToastService).toasts();
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].type).toBe('error');
+    expect(toasts[0].message).toBe('Cần tải lên ít nhất một ảnh minh chứng sau sửa chữa.');
   });
 
   it('shows a not-found state for 404', async () => {

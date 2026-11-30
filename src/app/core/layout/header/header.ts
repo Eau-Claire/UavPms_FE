@@ -1,8 +1,9 @@
+import { FeedbackToast } from '../../../shared/ui/feedback-toast.directive';
 import { NgOptimizedImage } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, output, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NzIconModule } from 'ng-zorro-antd/icon';
-import { AppNotification, NotificationReadFilter, NotificationSort } from '../../../models/notification.models';
+import { AppNotification } from '../../../models/notification.models';
 import { formatAsiaDate } from '../../../shared/utils/date-utils';
 import { Auth } from '../../auth/auth';
 import { isAdminRole, isManagerRole, roleLabel } from '../../auth/roles';
@@ -16,7 +17,7 @@ import { NotificationLink, notificationLink, referenceTypeLabel } from './notifi
     '(document:click)': 'handleDocumentClick($event)',
     '(document:keydown.escape)': 'onEscape()',
   },
-  imports: [NgOptimizedImage, NzIconModule, RouterLink],
+  imports: [FeedbackToast, NgOptimizedImage, NzIconModule, RouterLink],
   templateUrl: './header.html',
   styleUrl: './header.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,7 +30,6 @@ export class Header {
   protected readonly user = this.auth.user;
   protected readonly menuOpen = signal(false);
   protected readonly notificationOpen = signal(false);
-  protected readonly notificationFiltersOpen = signal(false);
 
   protected readonly userEmail = computed(() => {
     const u = this.user();
@@ -92,7 +92,7 @@ export class Header {
       this.menuOpen.set(false);
     }
   }
-  protected closeNotifications(): void { this.notificationOpen.set(false); this.notificationFiltersOpen.set(false); this.notifications.clearSelection(); }
+  protected closeNotifications(): void { this.notificationOpen.set(false); this.notifications.clearSelection(); }
 
   protected onEscape(): void {
     this.closeNotifications();
@@ -123,9 +123,6 @@ export class Header {
     }
   }
   protected deleteNotification(event: Event, id: string): void { event.stopPropagation(); this.notifications.delete(id); }
-  protected updateReadFilter(event: Event): void { this.notifications.setReadFilter(((event.target as HTMLSelectElement | null)?.value ?? 'all') as NotificationReadFilter); }
-  protected updateTypeFilter(event: Event): void { this.notifications.setTypeFilter((event.target as HTMLSelectElement | null)?.value ?? ''); }
-  protected updateSortFilter(event: Event): void { this.notifications.setSortFilter(((event.target as HTMLSelectElement | null)?.value ?? 'newest') as NotificationSort); }
   protected cleanTitle(title?: string | null): string {
     if (!title) return 'Thông báo';
     return title.replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim() || 'Thông báo';

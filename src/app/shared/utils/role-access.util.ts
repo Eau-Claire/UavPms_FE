@@ -6,6 +6,7 @@ export interface MultiRolePrincipal {
 }
 
 const ROLE_FAMILY_MAP: Readonly<Record<string, StandardRoleFamily>> = {
+  admin: 'admin',
   systemadmin: 'admin',
   manager: 'manager',
   inspector: 'inspector',
@@ -55,17 +56,27 @@ export function hasAnyRoleFamily(
   return false;
 }
 
-/** Chỉ `Technician` và `SystemAdmin` (kể cả multi-role union) được ghi BIST/FC tại Chi tiết Drone. */
+/** Chỉ `Technician` và family admin (kể cả multi-role union) được ghi BIST/FC tại Chi tiết Drone. */
 export function canPerformDroneBist(user: MultiRolePrincipal | null | undefined): boolean {
   return hasAnyRoleFamily(user, ['admin', 'technician']);
 }
 
-/** `SystemAdmin`, `Technician`, `Manager`, `Inspector` xem được lịch sử kỹ thuật; `Analyst` bị 403. */
+/** Family admin, `Technician`, `Manager`, `Inspector` xem được lịch sử kỹ thuật; `Analyst` bị 403. */
 export function canViewDroneTechnicalHistory(user: MultiRolePrincipal | null | undefined): boolean {
   return hasAnyRoleFamily(user, ['admin', 'technician', 'manager', 'inspector']);
 }
 
-/** Chỉ `Manager` và `SystemAdmin` (kể cả multi-role union) được tạo/duyệt/đánh giá lại MF01. */
+/** Family admin và `Manager` được quản trị vòng đời đội UAV, gồm cả xóa UAV. */
+export function canManageDroneFleet(user: MultiRolePrincipal | null | undefined): boolean {
+  return hasAnyRoleFamily(user, ['admin', 'manager']);
+}
+
+/** Family admin, `Manager` và `Technician` được sửa thông tin hoặc chuyển vùng UAV. */
+export function canEditDroneFleet(user: MultiRolePrincipal | null | undefined): boolean {
+  return hasAnyRoleFamily(user, ['admin', 'manager', 'technician']);
+}
+
+/** Chỉ `Manager` và family admin (kể cả multi-role union) được tạo/duyệt/đánh giá lại MF01. */
 export function canManagePreMission(user: MultiRolePrincipal | null | undefined): boolean {
   return hasAnyRoleFamily(user, ['admin', 'manager']);
 }

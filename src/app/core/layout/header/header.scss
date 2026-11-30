@@ -1,5 +1,7 @@
 .app-notification-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
 }
 
 .app-notification-button {
@@ -944,6 +946,8 @@
 
 .app-profile-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
 }
 
 .app-profile-menu {

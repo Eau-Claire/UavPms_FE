@@ -3,11 +3,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, finalize } from 'rxjs';
 import { Auth } from '../../../core/auth/auth';
+import { ToastService } from '../../../core/toast/toast.service';
 import { AppNotification, NotificationFilters, NotificationReadFilter, NotificationSort } from '../../../models/notification.models';
+import { describeHttpError } from '../../../shared/errors/business-error-messages';
 import { NotificationsApi } from './notifications-api';
 import { NotificationsRealtime } from './notifications-realtime';
 
 import { markAlertIdAsReadLocally, markAllAlertIdsAsReadLocally } from '../../monitor/data-access/monitor-api';
+
+const STORE_DEDUPE_WINDOW_MS = 5_000;
 
 @Injectable({
   providedIn: 'root',
@@ -16,10 +20,12 @@ export class NotificationsStore {
   private readonly api = inject(NotificationsApi);
   private readonly realtime = inject(NotificationsRealtime);
   private readonly auth = inject(Auth);
+  private readonly toast = inject(ToastService);
   private readonly router = inject(Router, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly notificationsState = signal<readonly AppNotification[]>([]);
   private readonly selectedState = signal<AppNotification | null>(null);
+  private readonly recentKeys = new Map<string, number>();
   private realtimeStarted = false;
   private lastConnectedUserId: string | null = null;
   private lastConnectedAt = 0;
@@ -44,10 +50,18 @@ export class NotificationsStore {
     for (const item of list) {
       if (item.id && seenIds.has(item.id)) continue;
       const minuteBucket = item.createdAt ? item.createdAt.slice(0, 16) : '';
-      const fingerprint = `${(item.title ?? '').trim().toLowerCase()}|${(item.body ?? '').trim().toLowerCase()}|${minuteBucket}`;
-      if (seenFingerprints.has(fingerprint)) continue;
-      if (item.id) seenIds.add(item.id);
-      seenFingerprints.add(fingerprint);
+      const typeKey = (item.type ?? '').trim().toLowerCase();
+      const refKey = (item.referenceId ?? '').trim().toLowerCase();
+      const titleKey = (item.title ?? '').trim().toLowerCase();
+      const bodyKey = (item.body ?? '').trim().toLowerCase();
+      const fingerprint = `${typeKey}|${refKey}|${titleKey}|${bodyKey}|${minuteBucket}`;
+
+      if (!item.id && seenFingerprints.has(fingerprint)) continue;
+      if (item.id) {
+        seenIds.add(item.id);
+      } else {
+        seenFingerprints.add(fingerprint);
+      }
       deduped.push(item);
     }
     return deduped;
@@ -74,10 +88,7 @@ export class NotificationsStore {
     this.realtime.notifications$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((notification) => {
-        this.upsert(notification);
-        if (this.router && typeof this.router.url === 'string') {
-          this.handleAutoReadOnNavigation(this.router.url);
-        }
+        this.receiveRealtime(notification);
       });
     this.realtime.status$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -111,8 +122,67 @@ export class NotificationsStore {
     this.realtimeStarted = false;
     this.lastConnectedUserId = null;
     this.lastConnectedAt = 0;
+    this.recentKeys.clear();
     this.realtime.disconnect();
     this.realtimeStatus.set('disconnected');
+  }
+
+  /**
+   * Tiếp nhận thông báo realtime, khử trùng lặp trước khi thêm vào danh sách và bật tối đa 1 popup toast.
+   */
+  receiveRealtime(notification: AppNotification, now = Date.now()): boolean {
+    for (const [key, ts] of this.recentKeys) {
+      if (now - ts >= STORE_DEDUPE_WINDOW_MS) {
+        this.recentKeys.delete(key);
+      }
+    }
+
+    const typeKey = (notification.type ?? '').trim().toLowerCase();
+    const refKey = (notification.referenceId ?? '').trim().toLowerCase();
+    const contentKey = (notification.title || notification.body || '').trim().toLowerCase();
+    const fallbackKey = `fb:${typeKey}|${refKey}|${contentKey}`;
+
+    if (notification.id) {
+      const alreadyInList = this.notificationsState().some((item) => item.id === notification.id);
+      if (alreadyInList || this.recentKeys.has(`id:${notification.id}`)) {
+        return false;
+      }
+      this.recentKeys.set(`id:${notification.id}`, now);
+      this.recentKeys.set(fallbackKey, now);
+    } else {
+      const lastTs = this.recentKeys.get(fallbackKey);
+      if (lastTs !== undefined && now - lastTs < STORE_DEDUPE_WINDOW_MS) {
+        return false;
+      }
+      this.recentKeys.set(fallbackKey, now);
+    }
+
+    this.upsert(notification);
+    if (!notification.isRead) {
+      this.showRealtimeToast(notification);
+    }
+    if (this.router && typeof this.router.url === 'string') {
+      this.handleAutoReadOnNavigation(this.router.url);
+    }
+    return true;
+  }
+
+  private showRealtimeToast(notification: AppNotification): void {
+    const cleanTitle = cleanToastCopy(notification.title);
+    const cleanBody = cleanToastCopy(notification.body);
+    const message = cleanBody || cleanTitle || 'Có thông báo vận hành mới.';
+    const title = cleanBody && cleanTitle ? cleanTitle : undefined;
+    const normalizedType = (notification.type ?? '').toLowerCase();
+
+    if (
+      normalizedType.includes('emergency') ||
+      normalizedType.includes('overdue') ||
+      normalizedType.includes('failed')
+    ) {
+      this.toast.warning(message, title);
+      return;
+    }
+    this.toast.info(message, title);
   }
 
   load(userId?: string, showLoading = true): void {
@@ -141,9 +211,11 @@ export class NotificationsStore {
             this.handleAutoReadOnNavigation(this.router.url);
           }
         },
-        error: () => {
+        error: (err: unknown) => {
+          const msg = describeHttpError(err, 'Không thể tải danh sách thông báo từ máy chủ.');
           this.notificationsState.set([]);
-          this.error.set('Không thể tải danh sách thông báo từ máy chủ.');
+          this.error.set(msg);
+          this.toast.error(msg);
         },
       });
   }
@@ -165,7 +237,10 @@ export class NotificationsStore {
             this.markRead(detail.id);
           }
         },
-        error: () => {
+        error: (err: unknown) => {
+          const msg = describeHttpError(err, 'Không thể tải chi tiết thông báo.');
+          this.error.set(msg);
+          this.toast.error(msg);
           this.selectedState.set(notification);
           if (!notification.isRead) {
             this.markRead(notification.id);
@@ -200,18 +275,28 @@ export class NotificationsStore {
   }
 
   markRead(id: string): void {
+    if (!id) return;
+    const existing = this.notificationsState().find((item) => item.id === id);
+    const wasRead = existing?.isRead ?? false;
     markAlertIdAsReadLocally(id);
     this.patch(id, { isRead: true });
     this.api
       .markRead(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        error: () => undefined,
+        error: (err: unknown) => {
+          if (!wasRead) {
+            this.patch(id, { isRead: false });
+          }
+          const msg = describeHttpError(err, 'Không thể cập nhật trạng thái đã đọc.');
+          this.error.set(msg);
+          this.toast.error(msg);
+        },
       });
   }
 
   markAllRead(): void {
-    const unread = this.notificationsState().filter((item) => !item.isRead);
+    const unread = this.notificationsState().filter((item) => !item.isRead && item.id);
     const ids = unread.map((item) => item.id);
     if (ids.length > 0) {
       markAllAlertIdsAsReadLocally(ids);
@@ -299,11 +384,16 @@ export class NotificationsStore {
           this.notificationsState.update((items) => items.filter((item) => item.id !== id));
           if (this.selectedState()?.id === id) this.selectedState.set(null);
         },
-        error: () => this.error.set('Không thể xóa thông báo.'),
+        error: (err: unknown) => {
+          const msg = describeHttpError(err, 'Không thể xóa thông báo.');
+          this.error.set(msg);
+          this.toast.error(msg);
+        },
       });
   }
 
   private patch(id: string, patch: Partial<AppNotification>): void {
+    if (!id) return;
     this.notificationsState.update((items) => {
       return items.map((item) => (item.id === id ? { ...item, ...patch } : item));
     });
@@ -312,7 +402,9 @@ export class NotificationsStore {
 
   upsert(notification: AppNotification): void {
     this.notificationsState.update((items) => {
-      const existingIndex = items.findIndex((item) => item.id === notification.id);
+      const existingIndex = notification.id
+        ? items.findIndex((item) => item.id === notification.id)
+        : -1;
       let nextList: AppNotification[];
       if (existingIndex >= 0) {
         nextList = [...items];
@@ -322,12 +414,27 @@ export class NotificationsStore {
       }
       return sortNotifications(nextList, this.filters().sort);
     });
-    if (this.selectedState()?.id === notification.id) this.selectedState.set(notification);
+    if (notification.id && this.selectedState()?.id === notification.id) {
+      this.selectedState.set(notification);
+    }
   }
 }
 
+const cleanToastCopy = (text: string): string => {
+  const noEmoji = text.replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim();
+  if (!noEmoji) return '';
+  const withoutParens = noEmoji.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
+  return withoutParens || noEmoji;
+};
+
+const parseCreatedAtMs = (value: string): number => {
+  if (!value) return 0;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
 const sortNotifications = (items: readonly AppNotification[], sort: NotificationSort) =>
   [...items].sort((a, b) => {
-    const delta = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    const delta = parseCreatedAtMs(b.createdAt) - parseCreatedAtMs(a.createdAt);
     return sort === 'newest' ? delta : -delta;
   });

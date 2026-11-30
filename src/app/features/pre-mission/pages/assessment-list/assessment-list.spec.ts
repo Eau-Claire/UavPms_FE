@@ -54,9 +54,18 @@ describe('AssessmentList', () => {
   };
 
   it.each([
+    { label: 'Admin', principal: { role: 'Admin' } },
+    { label: 'uppercase Admin', principal: { role: 'ADMIN' } },
     { label: 'SystemAdmin', principal: { role: 'SystemAdmin' } },
+    { label: 'uppercase SystemAdmin', principal: { role: 'SYSTEM_ADMIN' } },
+    { label: 'lowercase SystemAdmin', principal: { role: 'systemadmin' } },
     { label: 'Manager', principal: { role: 'Manager' } },
     { label: 'multi-role Manager', principal: { role: 'Inspector', roles: ['Inspector', 'Manager'] } },
+    { label: 'multi-role Admin', principal: { role: 'Admin', roles: ['Inspector', 'Analyst'] } },
+    { label: 'multi-role uppercase Admin', principal: { role: 'ADMIN', roles: ['Inspector'] } },
+    { label: 'multi-role SystemAdmin', principal: { role: 'SystemAdmin', roles: ['Analyst'] } },
+    { label: 'multi-role uppercase SystemAdmin', principal: { role: 'SYSTEM_ADMIN', roles: ['Inspector'] } },
+    { label: 'multi-role lowercase SystemAdmin', principal: { role: 'systemadmin', roles: ['Analyst'] } },
   ])('shows the create action for $label', ({ principal }) => {
     const fixture = setup(principal);
     const element = fixture.nativeElement as HTMLElement;

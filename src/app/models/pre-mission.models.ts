@@ -175,9 +175,15 @@ export interface PreMissionAssessment extends BaseAuditableEntity {
   readonly inspectorCount?: number;
   readonly analystCount?: number;
   readonly technicianCount?: number;
+  readonly maxDronesLimit?: number;
+  readonly selectedDroneIds?: readonly string[];
   readonly evaluationPolicyVersion?: string | null;
   /** Nhiệm vụ đã tạo từ hồ sơ (`consumedByMissionId` / `completedMissionId`). */
   readonly completedMissionId?: string | null;
+  readonly completedMissionCode?: string | null;
+  readonly completedMissionTitle?: string | null;
+  readonly createdByName?: string | null;
+  readonly createdByRole?: string | null;
   readonly towers: readonly AssessmentTower[];
   readonly personnelCandidates: readonly PersonnelCandidate[];
   readonly uavCandidates: readonly UavCandidate[];

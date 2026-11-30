@@ -111,9 +111,7 @@ describe('AssessmentWorkspace unit & local GIS', () => {
       uavCandidates: [{ droneId: 'syn-stale' }],
     })));
     c['reevaluate']();
-    expect(api['reEvaluate']).toHaveBeenCalledWith(ID, {
-      inspectorCount: 1, analystCount: 1, technicianCount: 1,
-    });
+    expect(api['reEvaluate']).toHaveBeenCalledWith(ID);
     expect((c['item']() as PreMissionAssessment).uavCandidates).toEqual([]);
   });
 

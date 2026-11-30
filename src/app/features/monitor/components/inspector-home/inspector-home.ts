@@ -34,7 +34,7 @@ const STATUS_TONES: Record<string, Tone> = {
 /** "Việc của tôi" for Inspector / Pilot: my missions grouped by what I have to do next (`GET /missions/my`). */
 @Component({
   selector: 'app-inspector-home',
-  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader],
+  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader, FeedbackToast],
   templateUrl: './inspector-home.html',
   styleUrl: './inspector-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,3 +83,4 @@ export class InspectorHome {
     this.missions.refresh();
   }
 }
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';

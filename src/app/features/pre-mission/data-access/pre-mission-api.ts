@@ -18,14 +18,13 @@ import {
   ReadinessCheck,
   RegionOption,
   ResourceReadiness,
-  SelectablePreMissionDrone,
   SiteCheckItem,
   SubsystemHealth,
   TechnicalMetric,
   UavCandidate,
   UavTechnicalEligibility,
 } from '../../../models/pre-mission.models';
-import { resolveDroneReadiness } from '../../../models/drone-management.models';
+import { RegionDroneOption } from './candidate-labels';
 
 export interface RealtimeWeatherSnapshot {
   temperature: number;
@@ -259,7 +258,7 @@ export class PreMissionApi {
   }
 
   /** Danh sách UAV theo khu vực để chọn khi tạo MF01 (chỉ cho chọn UAV `Ready`). */
-  getRegionDrones(regionId?: string): Observable<readonly SelectablePreMissionDrone[]> {
+  getRegionDrones(regionId?: string): Observable<readonly RegionDroneOption[]> {
     let params = new HttpParams().set('detailed', 'true');
     if (regionId) params = params.set('regionId', regionId);
     return this.http.get<unknown>(`${this.baseUrl}/drones`, { params }).pipe(
@@ -268,10 +267,24 @@ export class PreMissionApi {
           const d = objectOf(item);
           const technicalHealth = stringOf(d['technicalHealth'], 'Unknown');
           const operationalStatus = stringOf(d['operationalStatus'], 'Unknown');
-          const readiness = resolveDroneReadiness({
-            readiness: optionalStringOf(d['readiness']),
-            technicalHealth,
-          });
+          const controller = asRecord(d['activeFlightController']);
+          const inspection = asRecord(d['lastTechnicalInspection']);
+          const inspectionValidUntil = optionalStringOf(inspection?.['validUntil']);
+          let reasonCode = optionalStringOf(d['reasonCode'])?.trim().toUpperCase() ?? null;
+          if (d['hasActiveFlightController'] === false || controller?.['isActive'] === false) {
+            reasonCode = 'FLIGHT_CONTROLLER_NOT_PAIRED';
+          } else if (!reasonCode && d['hasActiveFlightController'] !== true &&
+              !(controller?.['isActive'] === true && stringOf(controller['flightControllerUid']))) {
+            reasonCode = 'FLIGHT_CONTROLLER_NOT_PAIRED';
+          }
+          if (!reasonCode && (stringOf(inspection?.['status']).toUpperCase() !== 'PASSED' ||
+              !inspectionValidUntil || !(Date.parse(inspectionValidUntil) > Date.now()))) {
+            reasonCode = 'NO_VALID_TECHNICAL_INSPECTION';
+          }
+          if (!reasonCode && (operationalStatus.toUpperCase() !== 'AVAILABLE' || d['isAvailable'] === false)) {
+            reasonCode = 'DRONE_NOT_AVAILABLE';
+          }
+          const readiness = reasonCode ? 'MaintenanceRequired' : 'Ready';
           return {
             id: stringOf(d['id']),
             regionId: stringOf(d['assignedRegionId'] ?? d['regionId']),
@@ -281,7 +294,9 @@ export class PreMissionApi {
             readiness,
             operationalStatus,
             technicalHealth,
-          };
+            reasonCode,
+            inspectionValidUntil,
+          } satisfies RegionDroneOption;
         });
         if (!regionId) return drones;
         return drones.filter((drone) => drone.regionId === regionId);
@@ -395,6 +410,7 @@ const normalizeSuitability = (value: unknown): string | null => {
 };
 
 const TECHNICAL_REASON: Readonly<Record<string, UavTechnicalEligibility>> = {
+  FLIGHT_CONTROLLER_NOT_PAIRED: 'UNKNOWN',
   NO_VALID_TECHNICAL_INSPECTION: 'REQUIRES_INSPECTION',
   TECHNICAL_HEALTH_CRITICAL: 'CRITICAL',
   TECHNICAL_HEALTH_DEGRADED: 'DEGRADED',
@@ -404,47 +420,54 @@ const TECHNICAL_REASON: Readonly<Record<string, UavTechnicalEligibility>> = {
  * Kết quả kỹ thuật của một ứng viên UAV. Backend lưu `TechnicalEligibilityStatus` nhưng DTO chỉ trả `reasonCode`
  * (lý do đầu tiên theo thứ tự ưu tiên), nên khi UAV không khả dụng hoặc trùng lịch thì kết quả kỹ thuật bị che.
  */
-function technicalEligibilityOf(d: Record<string, unknown>, reasonCode: string | null, available: boolean): UavTechnicalEligibility {
+function technicalEligibilityOf(d: Record<string, unknown>, reasonCode: string | null): UavTechnicalEligibility {
+  const code = reasonCode ?? '';
+  if (TECHNICAL_REASON[code]) return TECHNICAL_REASON[code];
   const explicit = stringOf(d['technicalEligibilityStatus']).replace(/[\s_-]/g, '').toUpperCase();
   if (explicit === 'ELIGIBLE') return 'ELIGIBLE';
   if (explicit === 'REQUIRESINSPECTION') return 'REQUIRES_INSPECTION';
   if (typeof d['isTechnicallyReady'] === 'boolean' && d['isTechnicallyReady']) return 'ELIGIBLE';
 
-  const code = (reasonCode ?? '').toUpperCase();
-  if (TECHNICAL_REASON[code]) return TECHNICAL_REASON[code];
   if (explicit === 'INELIGIBLE') return 'CRITICAL';
-  // Lý do đầu tiên là phạm vi bay (hoặc không có lý do) nghĩa là đã qua bước kiểm tra kỹ thuật.
-  if (available && (!code || code === 'SCOPE_EXCEEDS_CAPABILITY')) return 'ELIGIBLE';
+  // Kết quả tổng hợp của backend đã bao gồm kiểm tra lịch và kỹ thuật.
+  if (d['isEligible'] === true || (code === 'SCOPE_EXCEEDS_CAPABILITY' && d['technicalInspectionId'])) return 'ELIGIBLE';
   if (stringOf(d['technicalHealth']).toUpperCase() === 'CRITICAL') return 'CRITICAL';
   if (!d['technicalInspectionId']) return 'REQUIRES_INSPECTION';
   return 'UNKNOWN';
 }
 
-const normalizeDrone = (value: unknown): UavCandidate => {
+const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => {
   const d = objectOf(value);
   const droneId = stringOf(d['droneId']);
   const rawHealth = stringOf(d['technicalHealth'], 'Unknown');
   const rawInspectionId = optionalStringOf(d['technicalInspectionId']);
-  const rawReasonCode = optionalStringOf(d['reasonCode']);
+  const backendReasonCode = optionalStringOf(d['reasonCode'])?.trim().toUpperCase() ?? null;
+  let rawReasonCode = backendReasonCode;
+  const controller = asRecord(d['activeFlightController']);
+  const inspection = asRecord(d['lastTechnicalInspection'] ?? d['latestInspection']);
+  const validUntil = optionalStringOf(inspection?.['validUntil']);
+  const start = plannedStart ? Date.parse(plannedStart) : Date.now();
+  if (inspection && (stringOf(inspection['status']).toUpperCase() !== 'PASSED' ||
+      !validUntil || !(Date.parse(validUntil) > start))) {
+    rawReasonCode = 'NO_VALID_TECHNICAL_INSPECTION';
+  }
+  if (d['hasActiveFlightController'] === false || controller?.['isActive'] === false) {
+    rawReasonCode = 'FLIGHT_CONTROLLER_NOT_PAIRED';
+  }
   const rawEligible = d['isEligible'] === true;
 
   const operationalStatus = stringOf(d['operationalStatus'], 'Unknown');
-  const code = (rawReasonCode ?? '').toUpperCase();
-  const isAvailable =
-    typeof d['isAvailable'] === 'boolean'
-      ? d['isAvailable']
-      : operationalStatus.toUpperCase() === 'AVAILABLE' && code !== 'DRONE_NOT_AVAILABLE' && code !== 'SCHEDULE_CONFLICT';
-  const techElig = technicalEligibilityOf(d, rawReasonCode, isAvailable);
-  const isCritical = rawHealth.toUpperCase() === 'CRITICAL' || techElig === 'CRITICAL' || code === 'TECHNICAL_HEALTH_CRITICAL';
-  const isEligible = rawEligible && !isCritical && isAvailable && techElig === 'ELIGIBLE';
+  const status = operationalStatus.toUpperCase();
+  const isAvailable = d['isAvailable'] !== false && backendReasonCode !== 'DRONE_NOT_AVAILABLE' && backendReasonCode !== 'SCHEDULE_CONFLICT' &&
+    (status === 'AVAILABLE' || (status === 'UNKNOWN' && d['isAvailable'] === true));
+  const techElig = technicalEligibilityOf(d, rawReasonCode);
+  const isCritical = rawHealth.toUpperCase() === 'CRITICAL' || techElig === 'CRITICAL' || rawReasonCode === 'TECHNICAL_HEALTH_CRITICAL';
+  const isEligible = rawEligible && !rawReasonCode && !isCritical && isAvailable && techElig === 'ELIGIBLE';
 
   return {
     isAvailable,
     technicalEligibility: isCritical ? 'CRITICAL' : techElig,
-    readiness: resolveDroneReadiness({
-      readiness: optionalStringOf(d['readiness']),
-      technicalHealth: rawHealth,
-    }),
+    readiness: isEligible ? 'Ready' : 'MaintenanceRequired',
     id: droneId,
     regionId: optionalStringOf(d['assignedRegionId'] ?? d['regionId']),
     candidateId: stringOf(d['id']),
@@ -526,9 +549,10 @@ export function normalizeAssessmentStatus(value: unknown): string {
 export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
   const x = objectOf(value);
   const regionId = stringOf(x['regionId']);
+  const plannedStart = optionalStringOf(x['plannedStart']) ?? undefined;
   // Danh sách chính thức có thể rỗng sau khi backend loại drone ở lần đánh giá lại.
-  const drones = arrayOf(x['droneCandidates'] ?? x['uavCandidates']);
-  const uavCandidates = drones.map(normalizeDrone).filter((drone) => {
+  const droneCandidates = x['droneCandidates'] ?? x['uavCandidates'];
+  const uavCandidates = arrayOf(droneCandidates).map((drone) => normalizeDrone(drone, plannedStart)).filter((drone) => {
     // DTO cũ chưa trả vùng của từng drone. Backend đã giới hạn danh sách theo vùng hồ sơ.
     return drone.id && (!drone.regionId || drone.regionId === regionId);
   });
@@ -537,7 +561,7 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
   let techCheck = checkOf(x['technical']);
   let status = normalizeAssessmentStatus(x['status']);
 
-  if (uavCandidates.length > 0 && eligibleDrones.length === 0) {
+  if (Array.isArray(droneCandidates) && eligibleDrones.length === 0) {
     uavCheck = {
       status: 'FAIL',
       reason: 'Chưa có UAV nào đạt hạn kiểm định hoặc khả dụng trong khung giờ này.',
@@ -571,9 +595,9 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
       findingsObj = {};
     }
   }
-  const inspectorCount = optionalNumberOf(x['inspectorCount'] ?? findingsObj['inspectorCount']) ?? undefined;
-  const analystCount = optionalNumberOf(x['analystCount'] ?? findingsObj['analystCount']) ?? undefined;
-  const technicianCount = optionalNumberOf(x['technicianCount'] ?? findingsObj['technicianCount']) ?? undefined;
+  const inspectorCount = optionalNumberOf(x['inspectorCount'] ?? findingsObj['inspectorCount'] ?? findingsObj['requiredInspectors']) ?? undefined;
+  const analystCount = optionalNumberOf(x['analystCount'] ?? findingsObj['analystCount'] ?? findingsObj['requiredAnalysts']) ?? undefined;
+  const technicianCount = optionalNumberOf(x['technicianCount'] ?? findingsObj['technicianCount'] ?? findingsObj['requiredTechnicians']) ?? undefined;
 
   return {
     id: stringOf(x['id']),
@@ -592,8 +616,16 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
     inspectorCount,
     analystCount,
     technicianCount,
+    maxDronesLimit: optionalNumberOf(x['maxDronesLimit'] ?? findingsObj['maxDronesLimit']) ?? undefined,
+    selectedDroneIds: arrayOf(x['droneIds'] ?? findingsObj['droneIds']).filter(
+      (id): id is string => typeof id === 'string' && isValidGuid(id),
+    ),
     evaluationPolicyVersion: optionalStringOf(x['evaluationPolicyVersion']),
     completedMissionId: optionalStringOf(x['completedMissionId'] ?? x['consumedByMissionId']),
+    completedMissionCode: optionalStringOf(x['completedMissionCode'] ?? x['consumedByMissionCode']),
+    completedMissionTitle: optionalStringOf(x['completedMissionTitle'] ?? x['consumedByMissionTitle']),
+    createdByName: optionalStringOf(x['createdByName'] ?? x['createdByFullName'] ?? x['managerName']),
+    createdByRole: optionalStringOf(x['createdByRole'] ?? x['managerRole']),
     towers: arrayOf(x['towers']).map(normalizeTower).sort((a, b) => a.sequence - b.sequence),
     personnelCandidates: arrayOf(x['personnelCandidates']).map(normalizePersonnel),
     uavCandidates,
@@ -608,14 +640,21 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
 
 const normalizeResourceReadiness = (value: unknown, assessmentId: string): ResourceReadiness => {
   const x = objectOf(value);
+  const plannedStart = optionalStringOf(x['plannedStart']) ?? undefined;
+  const regionId = optionalStringOf(x['regionId']);
+  const droneCandidates = x['droneCandidates'] ?? x['uavCandidates'];
+  const uavCandidates = arrayOf(droneCandidates)
+    .map((drone) => normalizeDrone(drone, plannedStart))
+    .filter((drone) => drone.id && (!regionId || !drone.regionId || drone.regionId === regionId));
+  const hasEligibleUav = !Array.isArray(droneCandidates) || uavCandidates.some((drone) => drone.isEligible);
   return {
     assessmentId: stringOf(x['assessmentId'] ?? x['id'], assessmentId),
     status: normalizeAssessmentStatus(x['status']),
     siteFeasibilityStatus: stringOf(x['siteFeasibilityStatus']),
     overallTechnicalHealth: stringOf(x['overallTechnicalHealth']),
-    isReady: x['isReady'] === true || normalizeAssessmentStatus(x['status']) === 'Ready' || normalizeAssessmentStatus(x['status']) === 'READY',
+    isReady: hasEligibleUav && (x['isReady'] === true || normalizeAssessmentStatus(x['status']).toUpperCase() === 'READY'),
     personnelCandidates: arrayOf(x['personnelCandidates']).map(normalizePersonnel),
-    uavCandidates: arrayOf(x['droneCandidates']).map(normalizeDrone),
+    uavCandidates,
     evaluatedAt: stringOf(x['evaluatedAt'] ?? x['updatedAt']),
   };
 };

@@ -54,27 +54,31 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     };
   };
 
-  it('defaults to local pmtiles mode and switches cleanly to schematic with accessible controls', () => {
+  it('uses the local schematic fallback without exposing a map mode switch', () => {
     const { fixture, instance } = createComponent();
     const currentMapType = instance['currentMapType'] as () => LocalMapMode;
-    const setMapType = (instance['setMapType'] as (mode: LocalMapMode) => void).bind(instance);
 
     // Trong môi trường jsdom không có WebGL, createLocalGisMap tự hạ cấp an toàn sang schematic.
     expect(currentMapType()).toBe('schematic');
 
-    setMapType('pmtiles');
-    fixture.detectChanges();
-    expect(currentMapType()).toBe('pmtiles');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.map-type-btn')).toBeNull();
+  });
 
-    const buttons = Array.from(fixture.nativeElement.querySelectorAll('.map-type-btn')) as HTMLButtonElement[];
-    expect(buttons.length).toBe(2);
-    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
-    expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
-
-    setMapType('schematic');
-    fixture.detectChanges();
-    expect(currentMapType()).toBe('schematic');
-    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+  it('lets all four quota inputs stay blank or large until blur and resets nonpositive values to one', () => {
+    const { fixture } = createComponent();
+    const root = fixture.nativeElement as HTMLElement;
+    for (const id of ['inspectorCount', 'analystCount', 'technicianCount', 'maxDronesLimit']) {
+      const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
+      for (const value of ['', '123', '0', '-3']) {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(input.value).toBe(value);
+        input.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        expect(input.value).toBe(value === '123' ? '123' : '1');
+      }
+    }
   });
 
   it('filters malformed coordinates safely without dropping valid synthetic towers or logging', () => {
@@ -130,5 +134,23 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     expect(el.getAttribute('aria-label')).toContain('Thứ tự #2: <img src=x>');
     expect(el.querySelector('img')).toBeNull();
     expect(el.textContent).toBe('2');
+  });
+
+  it('prevents Enter key inside form inputs and selects from submitting the form', () => {
+    const { fixture, instance } = createComponent();
+    const submitSpy = vi.spyOn(instance as { submit: () => void }, 'submit');
+    const root = fixture.nativeElement as HTMLElement;
+
+    const regionSelect = root.querySelector<HTMLSelectElement>('#regionId')!;
+    const selectEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    regionSelect.dispatchEvent(selectEnter);
+    expect(selectEnter.defaultPrevented).toBe(true);
+
+    const quotaInput = root.querySelector<HTMLInputElement>('#inspectorCount')!;
+    const inputEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    quotaInput.dispatchEvent(inputEnter);
+    expect(inputEnter.defaultPrevented).toBe(true);
+
+    expect(submitSpy).not.toHaveBeenCalled();
   });
 });

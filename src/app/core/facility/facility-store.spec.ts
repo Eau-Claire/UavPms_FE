@@ -1,30 +1,46 @@
 import '@angular/compiler';
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { of, throwError } from 'rxjs';
 import { ALL_REGIONS, FacilityStore } from './facility-store';
 import { RegionsApi } from '../../features/towers/data-access/regions-api';
 import { UsersApi } from '../../features/users/data-access/users-api';
 import { Auth } from '../auth/auth';
+import { ToastService } from '../toast/toast.service';
 
 describe('FacilityStore', () => {
   let store: FacilityStore;
+  let getAllMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     localStorage.removeItem('uavpms.selectedFacilityId');
+    getAllMock = vi.fn(() => of([{ id: 'r1', name: 'Hải Phòng' }, { id: 'r2', name: 'Hà Nội' }]));
     TestBed.configureTestingModule({
       providers: [
         FacilityStore,
         {
           provide: RegionsApi,
           useValue: {
-            getAll: () => of([{ id: 'r1', name: 'Hải Phòng' }, { id: 'r2', name: 'Hà Nội' }]),
+            getAll: getAllMock,
+          },
+        },
+        {
+          provide: Auth,
+          useValue: {
+            isAuthenticated: signal(true),
+            user: signal({ id: 'u-admin', role: 'Admin' }),
           },
         },
       ],
     });
     store = TestBed.inject(FacilityStore);
+    TestBed.flushEffects();
+  });
+
+  afterEach(() => {
+    TestBed.inject(ToastService).clear();
   });
 
   it('lists the "all regions" entry followed by the regions from the API', () => {
@@ -57,6 +73,7 @@ describe('FacilityStore', () => {
         {
           provide: Auth,
           useValue: {
+            isAuthenticated: signal(true),
             user: signal({ id: 'u-mgr-1', role: 'Manager' }),
           },
         },
@@ -72,9 +89,51 @@ describe('FacilityStore', () => {
       ],
     });
     const scopedStore = TestBed.inject(FacilityStore);
+    TestBed.flushEffects();
     expect(scopedStore.facilities().length).toBe(1);
     expect(scopedStore.facilities()[0].id).toBe('r2');
     expect(scopedStore.selectedFacilityId()).toBe('r2');
     expect(scopedStore.currentFacilityName()).toBe('PHƯỜNG 25, QUẬN BÌNH THẠNH');
+  });
+
+  it('does not call regionsApi.getAll() when user is not authenticated', () => {
+    TestBed.resetTestingModule();
+    const unauthGetAll = vi.fn(() => of([]));
+    TestBed.configureTestingModule({
+      providers: [
+        FacilityStore,
+        { provide: RegionsApi, useValue: { getAll: unauthGetAll } },
+        { provide: Auth, useValue: { isAuthenticated: signal(false), user: signal(null) } },
+      ],
+    });
+    const unauthStore = TestBed.inject(FacilityStore);
+    TestBed.flushEffects();
+
+    expect(unauthGetAll).not.toHaveBeenCalled();
+    expect(unauthStore.facilities()).toEqual([ALL_REGIONS]);
+  });
+
+  it('surfaces geographic-scope HTTP errors instead of falling back to localStorage', () => {
+    localStorage.setItem('uavpms.scopes.u-mgr-err', JSON.stringify({ userId: 'u-mgr-err', regions: [{ regionId: 'r1', name: 'Cached' }] }));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        FacilityStore,
+        { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r1', name: 'Hải Phòng' }]) } },
+        { provide: Auth, useValue: { isAuthenticated: signal(true), user: signal({ id: 'u-mgr-err', role: 'Manager' }) } },
+        {
+          provide: UsersApi,
+          useValue: {
+            getGeographicScopes: () => throwError(() => new HttpErrorResponse({ status: 403, statusText: 'Forbidden' })),
+          },
+        },
+      ],
+    });
+    const errStore = TestBed.inject(FacilityStore);
+    TestBed.flushEffects();
+
+    expect(errStore.error()).toContain('không có quyền');
+    expect(TestBed.inject(ToastService).toasts().some((t) => t.type === 'error')).toBe(true);
+    localStorage.removeItem('uavpms.scopes.u-mgr-err');
   });
 });

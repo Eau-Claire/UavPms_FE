@@ -10,17 +10,16 @@ import {
   effect,
   inject,
   signal,
-  untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
 import {
   LocalMapMode,
-  buildLocalGisStyle,
   createLocalGisMap,
   filterValidCoordinates,
   fitLocalGisBounds,
@@ -29,7 +28,7 @@ import {
   resolveLocalMapMode,
   setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
-import { Observable, catchError, concatMap, finalize, from, of, switchMap, tap } from 'rxjs';
+import { Observable, concatMap, finalize, from, switchMap, tap } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { priorityColorClass, statusColorClass, statusLabel as globalStatusLabel } from '../../../../shared/status/status';
 import {
@@ -53,9 +52,11 @@ import { NotificationsStore } from '../../../notifications/data-access/notificat
 import { MissionsApi } from '../../data-access/missions-api';
 import { UsersApi } from '../../../users/data-access/users-api';
 import { Auth } from '../../../../core/auth/auth';
-import { isAdminRole, isAnalystRole, isInspectorRole, isManagerRole, isTechnicianRole, roleFamily, roleLabel } from '../../../../core/auth/roles';
+import { isAnalystRole, isInspectorRole, isManagerRole, isTechnicianRole, roleLabel } from '../../../../core/auth/roles';
 import {
+  DEFAULT_CHECKIN_RADIUS_METERS,
   MissionTab,
+  acquireCurrentGpsPosition,
   activitySenderKind,
   activitySenderLabel,
   activitySenderRole,
@@ -64,9 +65,18 @@ import {
   canOpenPreMissionAssessment,
   canReviewDetections,
   canUploadMissionMedia,
+  canCheckInMission,
+  canViewMission,
+  cleanMissionDisplayName,
   defaultMissionTab,
   findMyAssignment,
+  findTowerOneForCheckIn,
+  formatMissionApprover,
+  formatMissionFlightCrew,
+  formatMissionReminderToast,
+  haversineDistanceMeters,
   isAwaitingMyResponse,
+  isConfirmationDeadlineExpired,
   isTowerInspected,
   missionStartBlocker,
   maintenanceStatusLabel,
@@ -75,8 +85,154 @@ import {
   userDirectorySource,
 } from '../../data-access/mission-access';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
+
+export { cleanMissionDisplayName, formatMissionApprover, formatMissionFlightCrew };
 
 export type MissionDetailTab = MissionTab;
+
+const RESOURCE_LOCKED_STATUSES = new Set([
+  'PendingAcceptance',
+  'Postponed',
+  'Confirmed',
+  'Ready',
+  'InProgress',
+  'Suspended',
+  'Completed',
+  'Cancelled',
+]);
+
+export const activeMissionAssignments = (mission: Mission | null): readonly MissionAssignment[] =>
+  (mission?.team ?? []).filter(
+    (member) =>
+      member.status !== 'Revoked' &&
+      member.responseStatus !== 'REPLACED' &&
+      member.responseStatus !== 'CANCELLED',
+  );
+
+export const missionAcceptanceProgress = (mission: Mission | null): { accepted: number; total: number } => {
+  const members = activeMissionAssignments(mission);
+  return {
+    accepted: members.filter((member) => member.responseStatus === 'ACCEPTED').length,
+    total: members.length,
+  };
+};
+
+export const isMissionResourceLocked = (status: string | null | undefined): boolean =>
+  RESOURCE_LOCKED_STATUSES.has(normalizeMissionStatus(status));
+
+export const canAcceptMissionAssignment = (
+  userId: string | null | undefined,
+  member: MissionAssignment,
+): boolean => Boolean(userId && member.userId === userId);
+
+export type AiPipelineStepState = 'done' | 'active' | 'pending' | 'error';
+
+export interface MissionHeaderInfo {
+  readonly displayTitle: string;
+  readonly assessmentCode: string | null;
+}
+
+/** Splits an optional bracketed assessment code prefix from the mission title for header display. */
+export const parseMissionHeader = (
+  mission: Pick<Mission, 'missionCode' | 'title' | 'description' | 'sourceAssessmentCode'>,
+): MissionHeaderInfo => {
+  const stripBracketCode = (value: string): { code: string | null; text: string } => {
+    const trimmed = value.trim();
+    const match = trimmed.match(/\[([A-Za-z]{2,10}-[A-Za-z0-9-]+)\]/);
+    if (!match) return { code: null, text: trimmed };
+    const textWithoutCode = trimmed
+      .replace(match[0], '')
+      .replace(/^\s*[-–—:]\s*/, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    return { code: match[1], text: textWithoutCode };
+  };
+
+  const titleParsed = stripBracketCode(mission.title ?? '');
+  const descParsed = stripBracketCode(mission.description ?? '');
+  const displayTitle = titleParsed.text || descParsed.text || mission.missionCode;
+  const rawAssessmentCode = (mission.sourceAssessmentCode ?? '').trim().replace(/^\[+|\]+$/g, '');
+  const assessmentCode = rawAssessmentCode || titleParsed.code || descParsed.code || null;
+  return { displayTitle, assessmentCode };
+};
+
+export interface DefectCropStyle {
+  readonly transform: string;
+  readonly transformOrigin: string;
+}
+
+/** Tính CSS transform zoom vùng lỗi theo boundingBox (0..100%) kèm padding 15%, không phụ thuộc canvas CORS. */
+export const computeDefectCropStyle = (
+  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null | undefined,
+): DefectCropStyle | null => {
+  if (!box || box.width <= 0 || box.height <= 0) return null;
+
+  const padX = Math.max(6, box.width * 0.15);
+  const padY = Math.max(6, box.height * 0.15);
+
+  const left = Math.max(0, box.x - padX);
+  const top = Math.max(0, box.y - padY);
+  const right = Math.min(100, box.x + box.width + padX);
+  const bottom = Math.min(100, box.y + box.height + padY);
+
+  const cropW = Math.max(10, right - left);
+  const cropH = Math.max(10, bottom - top);
+  const scale = Math.min(6, Math.max(1, Math.min(100 / cropW, 100 / cropH)));
+
+  const centerX = left + cropW / 2;
+  const centerY = top + cropH / 2;
+  const minTranslate = 100 - 100 * scale;
+  const tx = Math.max(minTranslate, Math.min(0, 50 - scale * centerX));
+  const ty = Math.max(minTranslate, Math.min(0, 50 - scale * centerY));
+
+  return {
+    transformOrigin: '0 0',
+    transform: `translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%) scale(${scale.toFixed(2)})`,
+  };
+};
+
+/** Chỉ cho phép lập phiếu bảo trì với phát hiện đã được xác nhận có khuyết tật (loại bỏ ảnh sạch/chờ duyệt/từ chối). */
+export const canCreateMaintenanceForDetection = (
+  detection: Pick<MissionDetectionView, 'status' | 'title' | 'confidence' | 'boundingBox'> | null | undefined,
+): boolean => {
+  if (!detection) return false;
+  const status = detection.status.trim().toLowerCase();
+  if (status !== 'approved' && status !== 'confirmed' && status !== 'accepted') {
+    return false;
+  }
+  if (/không phát hiện|ảnh sạch|0 lỗi|no defect/i.test(detection.title)) {
+    return false;
+  }
+  if ((detection.confidence ?? 0) <= 0 && !detection.boundingBox) {
+    return false;
+  }
+  return true;
+};
+
+/** Formats optional metadata strings without surfacing raw `N/A` placeholders. */
+export const formatMissionMetaValue = (value: string | null | undefined): string => value?.trim() || '—';
+
+/** Maps AI pipeline progress into the four step states shown in the processing view. */
+export const resolveAiPipelineStepState = (
+  stepIndex: 1 | 2 | 3 | 4,
+  currentStep: 0 | 1 | 2 | 3 | 4,
+  isProcessing: boolean,
+  isComplete: boolean,
+  failedStep: 0 | 1 | 2 | 3 | 4 = 0,
+): AiPipelineStepState => {
+  // Khi tiến trình dừng do lỗi ở một bước, khóa dấu lỗi tại bước đó và giữ mờ các bước sau.
+  if (failedStep > 0) {
+    if (stepIndex < failedStep) return 'done';
+    if (stepIndex === failedStep) return 'error';
+    return 'pending';
+  }
+  if (isComplete) return 'done';
+  if (currentStep === 0) return 'pending';
+  if (stepIndex < currentStep) return 'done';
+  if (stepIndex === currentStep) return isProcessing ? 'active' : 'done';
+  return 'pending';
+};
 
 /** A step of the mission lifecycle shown in the activity sidebar and used for the progress bar. */
 export interface MissionMilestone {
@@ -86,6 +242,21 @@ export interface MissionMilestone {
   readonly state: 'completed' | 'active' | 'pending';
 }
 export type DetectionReviewDecision = 'Approved' | 'Rejected';
+export type ResultStatusFilter = 'ALL' | 'Pending' | 'Approved' | 'Rejected';
+export type ResultPriorityFilter = '' | 'emergency' | 'normal';
+export type ResultViewMode = 'grid' | 'table';
+
+const APPROVED_RESULT_STATUSES = new Set(['approved', 'confirmed', 'accepted']);
+const REJECTED_RESULT_STATUSES = new Set(['rejected', 'dismissed']);
+const FINALIZED_RESULT_STATUSES = new Set([
+  'approved',
+  'confirmed',
+  'accepted',
+  'rejected',
+  'dismissed',
+  'resolved',
+  'closed',
+]);
 export type MediaKind = 'image' | 'video';
 
 export interface MissionMediaPreview {
@@ -115,7 +286,7 @@ export interface MissionDetectionView {
   readonly id: string;
   readonly mediaId: string;
   readonly title: string;
-  readonly confidence: number;
+  readonly confidence: number | null;
   readonly timestampLabel: string;
   readonly timestampSeconds: number | null;
   readonly frameIndex: number | null;
@@ -123,7 +294,7 @@ export interface MissionDetectionView {
   readonly status: string;
   readonly mediaStatus: string;
   readonly categoryCode: string;
-  readonly severityWeight: number;
+  readonly severityWeight: number | null;
   readonly isEmergency: boolean;
   readonly aiSource: string;
   readonly mediaType: string;
@@ -153,7 +324,7 @@ export interface MissionTimelineMarker {
   readonly timestampLabel: string;
   readonly percent: number;
   readonly title: string;
-  readonly confidence: number;
+  readonly confidence: number | null;
   readonly isEmergency: boolean;
 }
 
@@ -171,7 +342,7 @@ export interface MissionTowerItem {
 export interface MissionMaintenanceTask {
   readonly id: string;
   readonly title: string;
-  readonly priority: 'Urgent' | 'High' | 'Medium' | 'Scheduled';
+  readonly priority: string;
   readonly towerCode: string;
   readonly defectDescription: string;
   readonly suggestedAction: string;
@@ -183,7 +354,7 @@ export interface MissionMaintenanceTask {
 
 @Component({
   selector: 'app-mission-detail',
-  imports: [DatePipe, RouterLink, FormsModule],
+  imports: [DatePipe, RouterLink, FormsModule, FeedbackToast, Pagination],
   templateUrl: './mission-detail.html',
   styleUrl: './mission-detail.scss',
   encapsulation: ViewEncapsulation.None,
@@ -195,6 +366,7 @@ export class MissionDetail {
   private readonly realtime = inject(NotificationsRealtime);
   private readonly notificationsStore = inject(NotificationsStore, { optional: true });
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(Auth);
   private readonly toast = inject(ToastService);
@@ -214,26 +386,27 @@ export class MissionDetail {
     const userId = this.auth.user()?.id;
     return !!userId && (!!this.myAssignment() || this.mission()?.assignedToUserId === userId);
   });
-  /** Detection review: SystemAdmin, Manager and Analyst. */
+  /** Detection decisions are editable by SystemAdmin and the assigned Analyst. */
   protected readonly canReview = computed(() => canReviewDetections(this.userRole()));
   protected readonly canReviewEmergencyAnomalies = computed(() => canReviewDetections(this.userRole()));
   protected readonly canOpenPreMission = computed(() => canOpenPreMissionAssessment(this.userRole()));
   protected readonly canOpenMaintenance = computed(() => canOpenMaintenanceTicket(this.userRole()));
 
   protected canEditDraft(status: string | null | undefined): boolean {
-    const s = normalizeMissionStatus(status);
-    return s === 'Draft' || s === 'PendingAcceptance' || s === 'Preparing' || s === 'Ready';
+    return normalizeMissionStatus(status) === 'Draft';
+  }
+
+  protected canCancelOrAdjustMission(status: string | null | undefined): boolean {
+    const normalized = normalizeMissionStatus(status);
+    return normalized !== 'Cancelled' && normalized !== 'Completed';
   }
   /** The signed-in user's assignment on this mission, if any. */
   protected readonly myAssignment = computed(() => findMyAssignment(this.mission(), this.auth.user()?.id));
-  /** Start/complete flight: managers, or an Inspector who is on this mission's team. */
-  /** Any assigned team member (Inspector, Analyst, Technician) or Manager/Admin can check in at site. */
-  protected readonly canCheckIn = computed(() => {
-    if (this.isManager()) return true;
-    const userId = this.auth.user()?.id;
-    return Boolean(userId && (this.myAssignment() || this.mission()?.assignedToUserId === userId));
-  });
+  protected readonly canCheckIn = computed(() =>
+    canCheckInMission(this.mission(), this.userRole(), this.auth.user()?.id),
+  );
 
+  /** Start/complete flight: managers, or an Inspector who is on this mission's team. */
   protected readonly canOperateFlight = computed(() => {
     if (this.isManager()) return true;
     if (!this.isFlightCrew()) return false;
@@ -249,24 +422,8 @@ export class MissionDetail {
   /** The command console is for managers and the flight crew; Analyst/Technician only see the read-only summary. */
   protected readonly showCommandConsole = computed(() => this.isManager() || this.isFlightCrew());
   protected readonly consoleTitle = computed(() => roleLabel(this.userRole()));
-  protected readonly consoleSubtitle = computed(() => {
-    switch (roleFamily(this.userRole())) {
-      case 'admin':
-      case 'manager':
-        return 'Giám sát và điều phối tiến độ tiếp nhận, thực hiện bay';
-      case 'inspector':
-        return 'Tiếp nhận, thực hiện chuyến bay và tải dữ liệu';
-      case 'analyst':
-        return 'Theo dõi tiến độ; thẩm định kết quả ở tab Kết quả giám định';
-      case 'technician':
-        return 'Theo dõi tiến độ; xử lý phiếu ở tab Bảo trì';
-      default:
-        return 'Theo dõi tiến độ nhiệm vụ';
-    }
-  });
   /** Role sent with a new activity message (the backend re-checks it). */
   protected readonly senderRole = computed(() => activitySenderRole(this.userRole(), this.myAssignment()));
-  protected readonly senderRoleText = computed(() => activitySenderLabel(activitySenderKind(this.senderRole())));
   protected readonly senderName = computed(() => {
     const user = this.auth.user();
     return user?.fullName || user?.email || 'Bạn';
@@ -286,6 +443,11 @@ export class MissionDetail {
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly mission = signal<Mission | null>(null);
+  protected readonly headerInfo = computed<MissionHeaderInfo>(() => {
+    const current = this.mission();
+    if (!current) return { displayTitle: '', assessmentCode: null };
+    return parseMissionHeader(current);
+  });
 
   protected readonly showPriorityModal = signal(false);
   protected readonly editPriority = signal<MissionPriority>('NORMAL');
@@ -295,7 +457,6 @@ export class MissionDetail {
   protected readonly priorityDefectCategories = PRIORITY_DEFECT_CATEGORIES;
 
   protected readonly actionBusy = signal(false);
-  protected readonly actionMessage = signal('');
   protected readonly showPostponeModal = signal(false);
   protected readonly selectedAssignmentToPostpone = signal<MissionAssignment | null>(null);
   protected readonly postponeReason = signal('');
@@ -303,6 +464,7 @@ export class MissionDetail {
   protected readonly suspendReason = signal('');
   protected readonly showCancelModal = signal(false);
   protected readonly cancelReason = signal('');
+  private cancelInitiatedLocally = false;
   protected readonly chatMessage = signal('');
   protected readonly currentTime = signal(Date.now());
 
@@ -314,8 +476,19 @@ export class MissionDetail {
   protected readonly reassignReason = signal<string>('');
 
   protected readonly multiRoleTeam = computed<readonly MissionAssignment[]>(() => {
-    return this.mission()?.team ?? [];
+    return activeMissionAssignments(this.mission());
   });
+
+  protected readonly visibleConfirmationMembers = computed(() => {
+    const team = this.multiRoleTeam();
+    if (this.isManager()) return team;
+    const userId = this.auth.user()?.id;
+    return team.filter((member) => canAcceptMissionAssignment(userId, member));
+  });
+
+  protected readonly acceptanceProgress = computed(() => missionAcceptanceProgress(this.mission()));
+
+  protected readonly resourceLocked = computed(() => isMissionResourceLocked(this.mission()?.status));
 
   protected readonly allRolesConfirmed = computed<boolean>(() => {
     return this.mission()?.allConfirmed ?? false;
@@ -324,9 +497,9 @@ export class MissionDetail {
   protected readonly confirmationProgressPct = computed<number>(() => {
     const m = this.mission();
     if (!m) return 0;
-    const total = m.totalRequiredCount || 0;
+    const total = this.acceptanceProgress().total;
     if (!total) return 0;
-    const count = m.confirmedCount || 0;
+    const count = this.acceptanceProgress().accepted;
     return Math.round((count / Math.max(1, total)) * 100);
   });
 
@@ -347,8 +520,7 @@ export class MissionDetail {
   });
 
   private cleanDisplayName(name: string): string {
-    if (!name) return '';
-    return name.replace(/\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Chuyên viên|Phi công|Kỹ thuật viên)[^)]*\)/gi, '').trim();
+    return cleanMissionDisplayName(name);
   }
 
   protected roleText(assignmentRole: string): string {
@@ -360,27 +532,28 @@ export class MissionDetail {
   }
 
   protected getMemberDisplayName(member: MissionAssignment): string {
+    const memberFull = this.cleanDisplayName(member.userFullName ?? '');
     const users = this.availableUsers();
-    if (member.userId && users.length > 0) {
-      const found = users.find((u) => u.id === member.userId || u.username === member.userId);
-      if (found) {
-        return this.cleanDisplayName(found.fullName || found.username || found.email);
-      }
-    }
-    if (member.userName && users.length > 0) {
-      const found = users.find(
-        (u) => u.username.toLowerCase() === member.userName.toLowerCase() || u.id === member.userName,
-      );
-      if (found) {
-        return this.cleanDisplayName(found.fullName || found.username || found.email);
-      }
-    }
-    return this.cleanDisplayName(member.userFullName || member.userName || member.assignmentRole || 'Thành viên');
+    const byId = member.userId
+      ? users.find((u) => u.id === member.userId || u.username === member.userId)
+      : undefined;
+    const byUserName =
+      !byId && member.userName
+        ? users.find((u) => u.username.toLowerCase() === member.userName.toLowerCase() || u.id === member.userName)
+        : undefined;
+    const matched = byId ?? byUserName;
+    const matchedFull = this.cleanDisplayName(matched?.fullName ?? '');
+    if (matchedFull && !matchedFull.includes('@')) return matchedFull;
+    if (memberFull && !memberFull.includes('@')) return memberFull;
+    const fallback = this.cleanDisplayName(matched?.username || matched?.email || member.userName || '');
+    return fallback || memberFull || 'Thành viên';
   }
 
   protected getAssignedPilotDisplayName(): string {
     const m = this.mission();
     if (!m) return 'Chưa phân công';
+    const crew = formatMissionFlightCrew(m);
+    if (crew && !crew.includes('@')) return crew;
     const users = this.availableUsers();
     if (m.assignedToUserId && users.length > 0) {
       const found = users.find((u) => u.id === m.assignedToUserId || u.username === m.assignedToUserId);
@@ -389,23 +562,24 @@ export class MissionDetail {
       }
     }
     if (m.assignedToUsername && users.length > 0) {
+      const target = m.assignedToUsername.toLowerCase();
       const found = users.find(
-        (u) => u.username.toLowerCase() === m.assignedToUsername.toLowerCase() || u.id === m.assignedToUsername,
+        (u) =>
+          u.username.toLowerCase() === target ||
+          u.email.toLowerCase() === target ||
+          u.id === m.assignedToUsername,
       );
       if (found) {
         return this.cleanDisplayName(found.fullName || found.username || found.email);
       }
     }
-    return this.cleanDisplayName(m.assignedToUsername || 'Chưa phân công');
+    return crew || 'Chưa phân công';
   }
 
   protected canAcceptMemberAssignment(member: MissionAssignment): boolean {
     const user = this.auth.user();
     if (!user) return false;
-    // Managers or Administrators cannot accept assignments on behalf of assigned roles
-    if (isManagerRole(user.role)) return false;
-
-    return !!member.userId && user.id === member.userId;
+    return canAcceptMissionAssignment(user.id, member);
   }
 
   protected canPostponeMemberAssignment(member: MissionAssignment): boolean {
@@ -414,11 +588,16 @@ export class MissionDetail {
 
   /** Accept/postpone are open only in PendingAcceptance/Assigned/Preparing/Ready (`409 INVALID_MISSION_STATE`). */
   protected canRespondTo(member: MissionAssignment): boolean {
-    return isAwaitingMyResponse(this.mission(), member) && member.responseStatus !== 'POSTPONED';
+    return (
+      !this.isDeadlineOverdue() &&
+      normalizeMissionStatus(this.mission()?.status) === 'PendingAcceptance' &&
+      isAwaitingMyResponse(this.mission(), member) &&
+      member.responseStatus !== 'POSTPONED'
+    );
   }
 
   protected canReassignMember(member: MissionAssignment): boolean {
-    return member.responseStatus === 'POSTPONED' && this.isManager();
+    return !this.resourceLocked() && member.responseStatus === 'POSTPONED' && this.isManager();
   }
 
   protected readonly confirmationDeadlineDate = computed(() => {
@@ -427,12 +606,10 @@ export class MissionDetail {
     return m.confirmationDeadline ? new Date(m.confirmationDeadline) : null;
   });
 
-  protected readonly isDeadlineOverdue = computed(() => {
-    const deadline = this.confirmationDeadlineDate();
-    const m = this.mission();
-    if (!deadline || !m) return false;
-    return m.status === 'PendingAcceptance' && this.currentTime() > deadline.getTime();
-  });
+  protected readonly isDeadlineOverdue = computed(() =>
+    this.mission()?.status === 'PendingAcceptance' &&
+    isConfirmationDeadlineExpired(this.mission(), this.currentTime()),
+  );
 
   protected readonly isLinearUploadBlocked = computed(() => {
     const m = this.mission();
@@ -445,7 +622,7 @@ export class MissionDetail {
     if (!deadline) return null;
     const now = this.currentTime();
     const diffMs = deadline.getTime() - now;
-    const isPast = diffMs < 0;
+    const isPast = diffMs <= 0;
     const absDiffMs = Math.abs(diffMs);
     const hours = Math.floor(absDiffMs / (1000 * 60 * 60));
     const minutes = Math.floor((absDiffMs % (1000 * 60 * 60)) / (1000 * 60));
@@ -460,6 +637,14 @@ export class MissionDetail {
     const m = this.mission();
     if (!m) return [];
     return m.communicationLogs ?? [];
+  });
+  protected readonly flightCrewDisplay = computed(() => {
+    const m = this.mission();
+    return m ? formatMissionFlightCrew(m) : '';
+  });
+  protected readonly approverManagerDisplay = computed(() => {
+    const m = this.mission();
+    return m ? formatMissionApprover(m) : '';
   });
   protected readonly targetsWithCoordinates = computed(() =>
     filterValidCoordinates(this.mission()?.targets ?? [], (target) => ({
@@ -494,51 +679,94 @@ export class MissionDetail {
   protected readonly lastUploadBatchId = signal('');
   protected readonly aiRealtimeStatus = signal<'connected' | 'disconnected' | 'reconnecting'>('disconnected');
 
-  // AI Worker Mock & Pipeline Flow State (Steps: 1: Tải dữ liệu, 2: Trích xuất khung hình, 3: Phát hiện khuyết tật, 4: Lập báo cáo rủi ro)
-  protected readonly aiPipelineStep = signal<1 | 2 | 3 | 4>(2);
+  // AI Worker & Pipeline Flow State (Steps: Tải dữ liệu, Trích xuất khung hình, Phát hiện khuyết tật, Lập báo cáo rủi ro)
+  protected readonly aiPipelineStep = signal<0 | 1 | 2 | 3 | 4>(0);
+  protected readonly aiPipelineFailedStep = signal<0 | 1 | 2 | 3 | 4>(0);
   protected readonly isAiProcessing = signal<boolean>(false);
   protected readonly isAiProcessingComplete = signal<boolean>(false);
-  protected readonly aiPipelineStatusText = signal<string>(
-    'Hệ thống đang trích xuất khung hình và phân tích khuyết tật thiết bị'
-  );
+  protected readonly aiPipelineStatusText = signal<string>('');
+  protected readonly aiPipelineSteps = computed(() => {
+    const currentStep = this.aiPipelineStep();
+    const isProcessing = this.isAiProcessing();
+    const isComplete = this.isAiProcessingComplete();
+    const failedStep = this.aiPipelineFailedStep();
+    return [
+      {
+        index: 1 as const,
+        label: 'Tải dữ liệu',
+        state: resolveAiPipelineStepState(1, currentStep, isProcessing, isComplete, failedStep),
+      },
+      {
+        index: 2 as const,
+        label: 'Trích xuất khung hình',
+        state: resolveAiPipelineStepState(2, currentStep, isProcessing, isComplete, failedStep),
+      },
+      {
+        index: 3 as const,
+        label: 'Phát hiện khuyết tật',
+        state: resolveAiPipelineStepState(3, currentStep, isProcessing, isComplete, failedStep),
+      },
+      {
+        index: 4 as const,
+        label: 'Lập báo cáo rủi ro',
+        state: resolveAiPipelineStepState(4, currentStep, isProcessing, isComplete, failedStep),
+      },
+    ];
+  });
 
   // Detections & AI Results State
   protected readonly detectionsLoading = signal(false);
   protected readonly detections = signal<readonly MissionDetectionView[]>([]);
+  protected readonly resultStatusFilter = signal<ResultStatusFilter>('ALL');
+  protected readonly resultSearch = signal('');
+  protected readonly resultPriorityFilter = signal<ResultPriorityFilter>('');
+  protected readonly resultViewMode = signal<ResultViewMode>('grid');
+  protected readonly hasResultFilters = computed(() =>
+    Boolean(
+      this.resultSearch().trim() ||
+      this.resultPriorityFilter() ||
+      this.resultStatusFilter() !== 'ALL',
+    ),
+  );
   protected readonly displayedDetections = computed(() => {
-    return this.detections();
+    const statusFilter = this.resultStatusFilter();
+    const query = this.resultSearch().trim().toLowerCase();
+    const priority = this.resultPriorityFilter();
+
+    return this.detections().filter((item) => {
+      if (statusFilter !== 'ALL' && this.resultReviewGroup(item.status) !== statusFilter) {
+        return false;
+      }
+      if (priority === 'emergency' && !item.isEmergency) {
+        return false;
+      }
+      if (priority === 'normal' && item.isEmergency) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      const haystack = `${item.title} ${item.tower} ${item.categoryCode} ${item.description}`.toLowerCase();
+      return haystack.includes(query);
+    });
   });
 
   protected readonly resultPage = signal(1);
-  protected readonly resultPageSize = signal(6);
+  protected readonly resultPageSize = signal(12);
   protected readonly resultTotalPages = computed(() =>
     Math.max(1, Math.ceil(this.displayedDetections().length / this.resultPageSize())),
-  );
-  protected readonly resultPageButtons = computed(() =>
-    this.compactPages(this.resultPage(), this.resultTotalPages()),
   );
   protected readonly pagedDisplayedDetections = computed(() => {
     const page = Math.min(this.resultPage(), this.resultTotalPages());
     const start = (page - 1) * this.resultPageSize();
     return this.displayedDetections().slice(start, start + this.resultPageSize());
   });
-  protected readonly resultStartIndex = computed(() => {
-    const total = this.displayedDetections().length;
-    if (!total) return 0;
-    return (Math.min(this.resultPage(), this.resultTotalPages()) - 1) * this.resultPageSize() + 1;
-  });
-  protected readonly resultEndIndex = computed(() =>
-    Math.min(
-      this.displayedDetections().length,
-      Math.min(this.resultPage(), this.resultTotalPages()) * this.resultPageSize(),
-    ),
-  );
 
   protected readonly approvedDetectionCount = computed(
-    () => this.detections().filter((item) => ['Approved', 'Accepted'].includes(item.status)).length,
+    () => this.detections().filter((item) => this.resultReviewGroup(item.status) === 'Approved').length,
   );
   protected readonly rejectedDetectionCount = computed(
-    () => this.detections().filter((item) => item.status === 'Rejected').length,
+    () => this.detections().filter((item) => this.resultReviewGroup(item.status) === 'Rejected').length,
   );
   protected readonly pendingDetectionCount = computed(
     () => this.detections().length - this.approvedDetectionCount() - this.rejectedDetectionCount(),
@@ -623,10 +851,15 @@ export class MissionDetail {
       state: done ? 'completed' : active ? 'active' : 'pending',
     });
 
-    let teamDetail = `Đang chờ thành viên phản hồi (${m.confirmedCount ?? 0}/${m.totalRequiredCount ?? 0})`;
-    if (teamDone) teamDetail = 'Các thành viên bắt buộc đã tiếp nhận';
-    else if (this.postponedMember()) teamDetail = 'Có thành viên xin hoãn, chờ Quản lý xử lý';
-    else if (this.isDeadlineOverdue()) teamDetail = 'Đã quá hạn xác nhận';
+    let teamDetail = this.myAssignment()?.responseStatus === 'ACCEPTED'
+      ? 'Bạn đã xác nhận'
+      : 'Tiếp nhận nhiệm vụ';
+    if (this.isManager()) {
+      teamDetail = `Đang chờ thành viên phản hồi (${m.confirmedCount ?? 0}/${m.totalRequiredCount ?? 0})`;
+      if (teamDone) teamDetail = 'Các thành viên bắt buộc đã tiếp nhận';
+      else if (this.postponedMember()) teamDetail = 'Có thành viên xin hoãn, chờ Quản lý xử lý';
+      else if (this.isDeadlineOverdue()) teamDetail = 'Đã quá hạn xác nhận';
+    }
 
     return [
       step(
@@ -675,8 +908,7 @@ export class MissionDetail {
     return Math.round((steps.filter((s) => s.state === 'completed').length / steps.length) * 100);
   });
 
-  // Emergency Siren and Banner Alert
-  protected readonly activeEmergency = signal<{ title: string; message: string; timestamp: string } | null>(null);
+  protected readonly emergencyReviewAvailable = signal(false);
   private audioCtx: AudioContext | null = null;
   private sirenInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -706,9 +938,10 @@ export class MissionDetail {
     const directory = userDirectorySource(this.userRole());
     const users$: Observable<readonly UserRecord[]> | null =
       directory === 'all' ? this.usersApi.getAll() : directory === 'assignable' ? this.usersApi.getAssignable() : null;
-    users$?.pipe(takeUntilDestroyed(this.destroyRef), catchError(() => of([] as readonly UserRecord[]))).subscribe((users) =>
-      this.availableUsers.set(users),
-    );
+    users$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (users) => this.availableUsers.set(users),
+      error: (err: unknown) => this.toast.error(this.errorMessage(err, 'Không thể tải danh sách nhân sự.')),
+    });
 
     this.realtime.status$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -732,19 +965,7 @@ export class MissionDetail {
         }
       });
 
-    effect(() => {
-      const msg = this.actionMessage();
-      if (!msg) return;
-      const lower = msg.toLowerCase();
-      if (lower.startsWith('không thể') || lower.startsWith('lỗi') || lower.includes('không có quyền') || lower.includes('không thể nhận việc') || lower.includes('không thể báo hoãn')) {
-        this.toast.error(msg);
-      } else {
-        this.toast.success(msg);
-      }
-      untracked(() => this.actionMessage.set(''));
-    });
-
-    const timer = setInterval(() => this.currentTime.set(Date.now()), 30000);
+    const timer = setInterval(() => this.currentTime.set(Date.now()), 1000);
     const pollTimer = setInterval(() => {
       const m = this.mission();
       if (m && !m.allConfirmed && m.status === 'PendingAcceptance') {
@@ -767,8 +988,6 @@ export class MissionDetail {
       this.cleanupMap();
     });
     this.realtime.connect();
-    this.realtime.joinMission(id);
-
     this.api
       .get(id)
       .pipe(
@@ -777,7 +996,8 @@ export class MissionDetail {
       )
       .subscribe({
         next: (mission) => {
-          this.mission.set(mission);
+          if (!this.showAuthorizedMission(mission)) return;
+          this.realtime.joinMission(id);
           this.notificationsStore?.markReadByReference('mission', mission.id);
           if (!requestedTab) this.activeTab.set(this.allowedTab(defaultMissionTab(this.userRole(), mission.status)));
           this.selectedTargetId.set(mission.targets[0]?.towerId ?? '');
@@ -787,8 +1007,23 @@ export class MissionDetail {
           this.loadActivities(mission.id);
           this.loadMediaQueue();
         },
-        error: (error: unknown) => this.error.set(this.errorMessage(error, 'Không thể tải chi tiết nhiệm vụ.')),
+        error: (error: unknown) => this.showMissionLoadError(error),
       });
+  }
+
+  private showAuthorizedMission(mission: Mission): boolean {
+    if (canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
+      this.mission.set(mission);
+      return true;
+    }
+    this.mission.set(null);
+    this.error.set('Bạn không có quyền xem nhiệm vụ này.');
+    return false;
+  }
+
+  private showMissionLoadError(error: unknown): void {
+    this.mission.set(null);
+    this.error.set(this.errorMessage(error, 'Không thể tải chi tiết nhiệm vụ.'));
   }
 
   /** Upload and processing are only for roles that may upload media; anyone else lands on the overview. */
@@ -805,18 +1040,17 @@ export class MissionDetail {
     const missionId = this.mission()?.id;
     if (!missionId) return;
 
-    if (tab === 'results' || tab === 'processing' || tab === 'upload') {
+    if (tab === 'results' || tab === 'processing') {
       this.loadMediaQueue();
       this.loadDetections(missionId);
       if (tab === 'processing') {
-        if (this.detections().length > 0) {
+        if (this.aiPipelineFailedStep() === 0 && this.detections().length > 0) {
           this.isAiProcessingComplete.set(true);
+          this.isAiProcessing.set(false);
           this.aiPipelineStep.set(4);
-          this.aiPipelineStatusText.set(
-            `✅ Đã có ${this.detections().length} khuyết tật được phát hiện từ phân tích AI.`
-          );
-        } else {
-          this.aiPipelineStatusText.set('Hệ thống đang sẵn sàng xử lý dữ liệu hình ảnh và video.');
+          this.aiPipelineStatusText.set(`Đã phát hiện ${this.detections().length} khuyết tật.`);
+        } else if (!this.isAiProcessing()) {
+          this.aiPipelineStatusText.set('');
         }
       }
     } else if (tab === 'maintenance') {
@@ -825,15 +1059,6 @@ export class MissionDetail {
       this.loadActivities(missionId);
     } else if (tab === 'overview') {
       this.loadAssignmentsOverview(missionId);
-    }
-  }
-
-  protected setMapMode(mode: LocalMapMode): void {
-    this.mapMode.set(mode);
-    if (!this.map) return;
-    this.map.setStyle(buildLocalGisStyle(mode));
-    if (this.routeCoords.length > 1) {
-      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0284c7', width: 3 });
     }
   }
 
@@ -1033,6 +1258,10 @@ export class MissionDetail {
     this.activeMediaId.set(previews[0]?.id ?? this.activeMediaId());
     this.uploadProgress.set(0);
     this.uploadMessage.set('');
+    this.aiPipelineFailedStep.set(0);
+    if (!this.isAiProcessing()) {
+      this.aiPipelineStep.set(0);
+    }
     this.selectedDetection.set(null);
 
     previews.forEach((media) => {
@@ -1070,10 +1299,31 @@ export class MissionDetail {
   }
 
   protected clearMediaQueue(): void {
+    for (const media of this.mediaQueue()) {
+      if (media.url.startsWith('blob:')) {
+        URL.revokeObjectURL(media.url);
+      }
+    }
     this.mediaQueue.set([]);
     this.activeMediaId.set('');
+    this.lightboxMedia.set(null);
     this.uploadProgress.set(0);
     this.uploadMessage.set('');
+    this.aiPipelineFailedStep.set(0);
+    if (!this.isAiProcessing()) {
+      this.aiPipelineStep.set(0);
+    }
+  }
+
+  /** Xóa hàng đợi hiện tại, đặt lại trạng thái pipeline AI và đưa người dùng về tab tải tệp mới. */
+  protected resetAndReupload(): void {
+    this.isAiProcessing.set(false);
+    this.isAiProcessingComplete.set(false);
+    this.aiPipelineStatusText.set('');
+    this.clearMediaQueue();
+    this.aiPipelineStep.set(0);
+    this.aiPipelineFailedStep.set(0);
+    this.setTab('upload');
   }
 
   protected removeMedia(id: string, event?: Event): void {
@@ -1153,6 +1403,11 @@ export class MissionDetail {
 
     this.uploadBusy.set(true);
     this.uploadProgress.set(0);
+    this.isAiProcessingComplete.set(false);
+    this.isAiProcessing.set(true);
+    this.aiPipelineFailedStep.set(0);
+    this.aiPipelineStep.set(1);
+    this.aiPipelineStatusText.set('');
     this.uploadMessage.set('Đang tải tệp lên máy chủ AI Inspection...');
     this.setQueueProgress('Đang tải lên', 0);
 
@@ -1160,6 +1415,7 @@ export class MissionDetail {
     const totalBytes = media.reduce((sum, item) => sum + item.file.size, 0) || 1;
     let uploadedBytes = 0;
     let duplicates = 0;
+    let acceptedCount = 0;
 
     from(media)
       .pipe(
@@ -1174,12 +1430,24 @@ export class MissionDetail {
                 uploadedBytes += item.file.size;
                 const body = event.body && typeof event.body === 'object' ? (event.body as Record<string, unknown>) : {};
                 const data = body['data'] && typeof body['data'] === 'object' ? (body['data'] as Record<string, unknown>) : {};
-                const isDuplicate = data['isDuplicate'] === true;
+                const isDuplicate = data['isDuplicate'] === true || body['isDuplicate'] === true;
+                const isRejected =
+                  body['success'] === false || data['accepted'] === false || body['accepted'] === false;
                 if (isDuplicate) duplicates++;
+                const isAccepted = !isDuplicate && !isRejected;
+                if (isAccepted) acceptedCount++;
+
+                let statusText = 'Đã tải lên, chờ phân tích';
+                if (isDuplicate) {
+                  statusText = 'Tệp đã có trong nhiệm vụ';
+                } else if (isRejected) {
+                  statusText = 'Tệp không hợp lệ';
+                }
+
                 this.updateMedia(item.id, {
-                  status: isDuplicate ? 'Tệp đã có trong nhiệm vụ (bỏ qua)' : 'Đã tải lên, chờ phân tích',
+                  status: statusText,
                   progress: 100,
-                  accepted: true,
+                  accepted: isAccepted,
                 });
               }
             }),
@@ -1191,22 +1459,59 @@ export class MissionDetail {
       .subscribe({
         complete: () => {
           this.uploadProgress.set(100);
+          // Dừng pipeline ngay tại bước Tải dữ liệu nếu 100% tệp bị trùng hoặc không hợp lệ.
+          if (acceptedCount === 0) {
+            this.isAiProcessing.set(false);
+            this.isAiProcessingComplete.set(false);
+            this.aiPipelineStep.set(1);
+            this.aiPipelineFailedStep.set(1);
+            this.aiPipelineStatusText.set('');
+            this.uploadMessage.set('Không có tệp mới hợp lệ để phân tích AI.');
+            this.toast.warning('Không có tệp mới hợp lệ để phân tích AI.');
+            this.setTab('processing');
+            return;
+          }
+
+          this.aiPipelineFailedStep.set(0);
+          this.aiPipelineStep.set(2);
+          this.isAiProcessing.set(true);
           this.uploadMessage.set(
-            duplicates
-              ? `Đã tải lên ${media.length - duplicates}/${media.length} tệp, ${duplicates} tệp trùng đã bỏ qua.`
-              : `Đã tải lên ${media.length} tệp. Hệ thống AI đang phân tích dữ liệu.`,
+            duplicates > 0
+              ? `Đã tải lên ${acceptedCount}/${media.length} tệp hợp lệ, bỏ qua ${duplicates} tệp trùng.`
+              : `Đã tải lên ${acceptedCount} tệp. Hệ thống AI đang phân tích dữ liệu.`,
           );
           this.setTab('processing');
         },
         error: (error: unknown) => {
+          this.isAiProcessing.set(false);
+          this.isAiProcessingComplete.set(false);
+          this.aiPipelineStep.set(1);
+          this.aiPipelineFailedStep.set(1);
+          this.aiPipelineStatusText.set('');
           this.setQueueProgress('Tải lên lỗi', this.uploadProgress());
-          this.uploadMessage.set(this.errorMessage(error, 'Không thể tải tệp lên. Vui lòng thử lại.'));
+          const message = this.errorMessage(error, 'Không thể tải tệp lên. Vui lòng thử lại.');
+          this.uploadMessage.set(message);
+          this.toast.error(message);
         },
       });
   }
 
   // JUMP TO DETECTION & VIDEO SEEK
   protected jumpToDetection(detection: MissionDetectionView): void {
+    // Quản lý dùng cùng trang chi tiết nhưng chỉ xem kết quả.
+    if (this.canReview() || this.isManager()) {
+      const missionId = this.mission()?.id;
+      const returnUrl = missionId ? `/missions/${missionId}?tab=results` : '/missions';
+      const missionQueueIds = this.displayedDetections()
+        .map((item) => item.id)
+        .filter((id) => Boolean(id));
+      void this.router.navigate(['/ai-review', detection.id], {
+        queryParams: { returnUrl },
+        state: { missionQueueIds },
+      });
+      return;
+    }
+
     if (this.selectedDetection()?.id === detection.id) {
       this.closeDetectionDetail();
       return;
@@ -1274,7 +1579,7 @@ export class MissionDetail {
   protected reviewDetection(decision: DetectionReviewDecision): void {
     const selected = this.selectedDetection();
     const missionId = this.mission()?.id;
-    if (!selected || !missionId || !this.canReview()) return;
+    if (!selected || !missionId || !this.canReview() || this.reviewBusy() || this.isDetectionFinalized(selected.status)) return;
 
     this.reviewBusy.set(true);
     this.resultMessage.set('');
@@ -1295,14 +1600,16 @@ export class MissionDetail {
             ...selected,
             status: backendStatus,
             notes: this.reviewNotes(),
-            validatedAt: new Date().toISOString(),
           };
           this.selectedDetection.set(updated);
           this.detections.update((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-          this.applyReviewSuccess(selected, backendStatus, missionId);
+          this.resultMessage.set(backendStatus === 'Approved' ? 'Đã xác nhận khuyết tật.' : 'Đã từ chối phát hiện AI.');
+          this.loadMaintenanceTasks(missionId);
         },
         error: (err: unknown) => {
-          this.resultMessage.set(this.errorMessage(err, 'Không thể thẩm định kết quả phát hiện khuyết tật.'));
+          const message = this.errorMessage(err, 'Không thể thẩm định kết quả phát hiện khuyết tật.');
+          this.resultMessage.set(message);
+          this.toast.error(message);
         },
       });
   }
@@ -1332,17 +1639,18 @@ export class MissionDetail {
   }
 
   protected acceptMemberAssignment(assignment: MissionAssignment): void {
-    if (!this.canAcceptMemberAssignment(assignment)) {
-      this.actionMessage.set('Vai trò Quản lý (Manager) không thể nhận việc thay cho vai trò được phân công.');
+    const currentMission = this.mission();
+    if (!currentMission || this.actionBusy()) return;
+    if (isConfirmationDeadlineExpired(currentMission, Date.now())) {
+      this.toast.warning('Đã quá hạn xác nhận nhiệm vụ.');
       return;
     }
-
-    const currentMission = this.mission();
-    if (!currentMission) return;
+    if (!this.canAcceptMemberAssignment(assignment) || !this.canRespondTo(assignment)) {
+      this.toast.warning('Bạn không thể xác nhận phân công này.');
+      return;
+    }
     this.actionBusy.set(true);
-    this.actionMessage.set('');
 
-    const userName = this.getMemberDisplayName(assignment);
     this.api
       .acceptAssignment(currentMission.id)
       .pipe(
@@ -1352,15 +1660,15 @@ export class MissionDetail {
       .subscribe({
         next: (updated) => {
           this.mission.set(updated);
-          this.actionMessage.set(`${userName} (${assignmentRoleLabel(assignment.assignmentRole)}) đã xác nhận tiếp nhận.`);
+          this.toast.success('Bạn đã xác nhận nhiệm vụ.');
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
   protected openPostponeModal(assignment?: MissionAssignment): void {
     if (assignment && !this.canPostponeMemberAssignment(assignment)) {
-      this.actionMessage.set('Vai trò Quản lý (Manager) không thể báo hoãn thay cho vai trò được phân công.');
+      this.toast.warning('Bạn chỉ có thể báo hoãn phân công của mình.');
       return;
     }
     this.selectedAssignmentToPostpone.set(assignment ?? null);
@@ -1392,31 +1700,60 @@ export class MissionDetail {
         next: (updated) => {
           this.mission.set(updated);
           this.showPostponeModal.set(false);
-          this.actionMessage.set(`Đã gửi yêu cầu hoãn vai trò ${assignmentRoleLabel(role)} tới Quản lý.`);
+          this.toast.success(`Đã gửi yêu cầu hoãn vai trò ${assignmentRoleLabel(role)} tới Quản lý.`);
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
-  protected checkInFlight(): void {
+  protected async checkInFlight(): Promise<void> {
     const currentMission = this.mission();
-    if (!currentMission) return;
+    if (!currentMission || this.actionBusy()) return;
+    if (!this.canCheckIn()) {
+      this.toast.warning('Chỉ Inspector được phân công mới có thể check-in.');
+      return;
+    }
+    const towerOne = findTowerOneForCheckIn(currentMission);
+    if (!towerOne) {
+      this.toast.error('Cột điện số 1 chưa có tọa độ GPS, không thể check-in.');
+      return;
+    }
     this.actionBusy.set(true);
-    this.actionMessage.set('');
+    let position: { readonly latitude: number; readonly longitude: number };
+    try {
+      position = await acquireCurrentGpsPosition();
+    } catch {
+      this.actionBusy.set(false);
+      this.toast.error('Vui lòng bật định vị GPS để check-in tại điểm bay.');
+      return;
+    }
+
+    const distance = haversineDistanceMeters(
+      position.latitude,
+      position.longitude,
+      towerOne.latitude,
+      towerOne.longitude,
+    );
+    if (distance > DEFAULT_CHECKIN_RADIUS_METERS) {
+      this.actionBusy.set(false);
+      const meters = Math.max(Math.round(distance), DEFAULT_CHECKIN_RADIUS_METERS + 1);
+      this.toast.error(`Cách Cột 1 khoảng ${meters}m, vượt giới hạn ${DEFAULT_CHECKIN_RADIUS_METERS}m.`);
+      return;
+    }
 
     this.api
-      .checkIn(currentMission.id)
+      .checkIn(currentMission.id, position)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.actionBusy.set(false)),
       )
       .subscribe({
         next: () => {
-          this.mission.update((curr) => (curr ? { ...curr, status: 'Ready' } : null));
-          this.actionMessage.set('Đã hoàn tất check-in tại điểm bay. Trạng thái: Sẵn sàng bay.');
+          this.toast.success('Check-in thành công.');
+          this.reloadMission(currentMission.id);
         },
         error: (err: unknown) => {
-          this.actionMessage.set(this.errorMessage(err, 'Không thể check-in tại điểm bay.'));
+          this.toast.error(this.errorMessage(err, 'Không thể check-in tại điểm bay.'));
         },
       });
   }
@@ -1426,11 +1763,10 @@ export class MissionDetail {
     if (!currentMission) return;
     const blocker = this.startBlocker();
     if (blocker) {
-      this.actionMessage.set(blocker);
+      this.toast.warning(blocker);
       return;
     }
     this.actionBusy.set(true);
-    this.actionMessage.set('');
 
     this.api
       .start(currentMission.id)
@@ -1443,11 +1779,11 @@ export class MissionDetail {
           const now = new Date().toISOString();
           this.mission.update((curr) => (curr ? { ...curr, status: 'InProgress', actualStart: now } : null));
           this.loadActivities(currentMission.id);
-          this.actionMessage.set('Đã bắt đầu chuyến bay khảo sát. Trạng thái: Đang bay.');
+          this.toast.success('Đã bắt đầu chuyến bay khảo sát. Trạng thái: Đang bay.');
         },
         error: (err: unknown) => {
           // REQUIRED_ACCEPTANCE_PENDING, MISSION_START_TOO_EARLY, DRONE_IN_USE, ... (Vietnamese).
-          this.actionMessage.set(this.errorMessage(err, 'Không thể bắt đầu chuyến bay.'));
+          this.toast.error(this.errorMessage(err, 'Không thể bắt đầu chuyến bay.'));
           this.reloadMission(currentMission.id);
         },
       });
@@ -1457,7 +1793,6 @@ export class MissionDetail {
     const currentMission = this.mission();
     if (!currentMission) return;
     this.actionBusy.set(true);
-    this.actionMessage.set('');
 
     this.api
       .complete(currentMission.id)
@@ -1470,9 +1805,9 @@ export class MissionDetail {
           const now = new Date().toISOString();
           this.mission.update((curr) => (curr ? { ...curr, status: 'Completed', actualCompleted: now } : null));
           this.loadActivities(currentMission.id);
-          this.actionMessage.set('Chuyến bay khảo sát đã hoàn tất. Có thể tải ảnh/video lên để phân tích.');
+          this.toast.success('Chuyến bay khảo sát đã hoàn tất. Có thể tải ảnh/video lên để phân tích.');
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
@@ -1510,15 +1845,15 @@ export class MissionDetail {
           this.showReassignModal.set(false);
           const newUser = this.availableUsers().find((u) => u.id === newUserId);
           const newName = newUser?.fullName || newUser?.email || 'Thành viên mới';
-          this.actionMessage.set(`Đã tái phân công vai trò ${assignmentRoleLabel(assignment.assignmentRole)} cho ${newName}.`);
+          this.toast.success(`Đã tái phân công vai trò ${assignmentRoleLabel(assignment.assignmentRole)} cho ${newName}.`);
           // The backend revokes the old assignment and creates a new one (new id): reload the member list.
           this.loadAssignmentsOverview(currentMission.id);
         },
         error: (err: unknown) => {
           const notFound = err instanceof HttpErrorResponse && err.status === 404;
-          this.actionMessage.set(
+          this.toast.error(
             notFound
-              ? 'Phân công này không còn tồn tại (có thể đã được thay thế). Danh sách thành viên đã được tải lại.'
+              ? 'Phân công này không còn tồn tại. Danh sách thành viên đã được tải lại.'
               : this.errorMessage(err, 'Không thể tái phân công nhân sự.'),
           );
           if (notFound) {
@@ -1554,9 +1889,9 @@ export class MissionDetail {
         next: (updated) => {
           this.mission.set(updated);
           this.showSuspendModal.set(false);
-          this.actionMessage.set('Đã ra lệnh tạm đình chỉ nhiệm vụ bay.');
+          this.toast.success('Đã ra lệnh tạm đình chỉ nhiệm vụ bay.');
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
@@ -1575,13 +1910,13 @@ export class MissionDetail {
         next: (updated) => {
           this.mission.set(updated);
           // Resume lands in PendingAcceptance when a required member has not accepted yet.
-          this.actionMessage.set(
+          this.toast.success(
             updated.status === 'PendingAcceptance'
               ? 'Đã khôi phục nhiệm vụ. Còn thành viên bắt buộc chưa chấp nhận nên nhiệm vụ quay về trạng thái Chờ tiếp nhận.'
               : 'Đã khôi phục nhiệm vụ bay.',
           );
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
@@ -1597,8 +1932,9 @@ export class MissionDetail {
   protected submitCancel(): void {
     const currentMission = this.mission();
     const reason = this.cancelReason().trim();
-    if (!currentMission || !reason) return;
+    if (!currentMission || !reason || this.actionBusy()) return;
     this.actionBusy.set(true);
+    this.cancelInitiatedLocally = true;
 
     this.api
       .cancelMissionWithReason(currentMission.id, reason)
@@ -1610,9 +1946,12 @@ export class MissionDetail {
         next: (updated) => {
           this.mission.set(updated);
           this.showCancelModal.set(false);
-          this.actionMessage.set('Đã hủy bỏ nhiệm vụ bay.');
+          this.toast.success('Đã hủy nhiệm vụ.');
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => {
+          this.cancelInitiatedLocally = false;
+          this.toast.error(this.errorMessage(err));
+        },
       });
   }
 
@@ -1624,7 +1963,6 @@ export class MissionDetail {
     this.api
       .update(currentMission.id, { status: 'PendingAcceptance' })
       .pipe(
-        catchError(() => of(null)),
         switchMap(() => this.api.sendReminder(currentMission.id)),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.actionBusy.set(false)),
@@ -1632,15 +1970,25 @@ export class MissionDetail {
       .subscribe({
         next: (updated) => {
           this.mission.set(updated);
-          this.actionMessage.set('Đã xác nhận bản nháp và gửi yêu cầu tiếp nhận tới đội ngũ.');
+          this.toast.success('Đã xác nhận bản nháp và gửi yêu cầu tiếp nhận tới đội ngũ.');
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err, 'Không thể xác nhận và gửi tiếp nhận nhiệm vụ.')),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err, 'Không thể xác nhận và gửi tiếp nhận nhiệm vụ.')),
       });
+  }
+
+  protected canRemindCheckIn(): boolean {
+    if (normalizeMissionStatus(this.mission()?.status) !== 'Confirmed') return false;
+    return this.multiRoleTeam().some(
+      (member) => activitySenderKind(member.assignmentRole) === 'INSPECTOR' && !member.checkedInAt,
+    );
   }
 
   protected sendReminder(): void {
     const currentMission = this.mission();
     if (!currentMission) return;
+    const reminderMessage = formatMissionReminderToast(currentMission, (member) =>
+      this.getMemberDisplayName(member),
+    );
     this.actionBusy.set(true);
 
     this.api
@@ -1652,9 +2000,9 @@ export class MissionDetail {
       .subscribe({
         next: (updated) => {
           this.mission.set(updated);
-          this.actionMessage.set('Đã gửi thông báo nhắc nhở tới Inspector!');
+          this.toast.success(reminderMessage);
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
@@ -1666,18 +2014,12 @@ export class MissionDetail {
     // The backend resolves the sender's role itself; we send the real one for consistency.
     const role = this.senderRole();
     const senderName = this.senderName();
-    // POST /communications is SystemAdmin/Manager/Inspector only, so Analyst/Technician get no fallback.
-    const canFallback = this.isManager() || this.isFlightCrew();
 
     this.actionBusy.set(true);
     this.api
       .addMissionActivity(currentMission.id, content, role)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        catchError((error: unknown) => {
-          if (canFallback) return this.api.sendCommunication(currentMission.id, content);
-          throw error;
-        }),
         finalize(() => this.actionBusy.set(false)),
       )
       .subscribe({
@@ -1705,7 +2047,7 @@ export class MissionDetail {
           }
           this.chatMessage.set('');
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
@@ -1781,7 +2123,7 @@ export class MissionDetail {
     const reason = this.editEmergencyReason().trim();
 
     if (p === 'EMERGENCY' && reason.length < 10) {
-      this.actionMessage.set('Theo quy định an toàn BR-06, nhiệm vụ Khẩn cấp yêu cầu nhập lý do khẩn cấp tối thiểu 10 ký tự.');
+      this.toast.warning('Theo quy định an toàn BR-06, nhiệm vụ Khẩn cấp yêu cầu nhập lý do khẩn cấp tối thiểu 10 ký tự.');
       return;
     }
 
@@ -1814,9 +2156,9 @@ export class MissionDetail {
           };
           this.mission.set(merged);
           this.closePriorityModal();
-          this.actionMessage.set(`Đã cập nhật mức độ ưu tiên nhiệm vụ thành: ${this.priorityLabel(p)}.`);
+          this.toast.success(`Đã cập nhật mức độ ưu tiên nhiệm vụ thành: ${this.priorityLabel(p)}.`);
         },
-        error: (err: unknown) => this.actionMessage.set(this.errorMessage(err)),
+        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
   }
 
@@ -1851,12 +2193,70 @@ export class MissionDetail {
     return maintenanceStatusTone(status);
   }
 
+  protected formatSenderName(name: string): string {
+    return cleanMissionDisplayName(name) || 'Thành viên';
+  }
+
   protected senderBadge(senderRole: string): string {
     return activitySenderLabel(activitySenderKind(senderRole));
   }
 
   protected senderClass(senderRole: string): string {
     return activitySenderKind(senderRole).toLowerCase();
+  }
+
+  protected setResultStatusFilter(status: ResultStatusFilter): void {
+    this.resultStatusFilter.set(status);
+    this.resultPage.set(1);
+  }
+
+  protected onResultSearchInput(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    this.resultSearch.set(input?.value ?? '');
+    this.resultPage.set(1);
+  }
+
+  protected onResultPriorityChange(event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    const raw = select?.value ?? '';
+    const nextPriority: ResultPriorityFilter =
+      raw === 'emergency' || raw === 'normal' ? raw : '';
+    this.resultPriorityFilter.set(nextPriority);
+    this.resultPage.set(1);
+  }
+
+  protected resetResultFilters(): void {
+    this.resultStatusFilter.set('ALL');
+    this.resultSearch.set('');
+    this.resultPriorityFilter.set('');
+    this.resultPage.set(1);
+  }
+
+  protected detectionConfidenceClass(confidence: number | null): string {
+    if (confidence === null) return 'text-slate-500';
+    if (confidence >= 90) return 'text-emerald-700 font-semibold';
+    if (confidence >= 75) return 'text-blue-700 font-semibold';
+    return 'text-amber-700 font-semibold';
+  }
+
+  protected detectionStatusTextClass(status: string): string {
+    const group = this.resultReviewGroup(status);
+    if (group === 'Approved') return 'text-emerald-700 font-semibold';
+    if (group === 'Rejected') return 'text-rose-600 font-semibold';
+    return 'text-amber-700 font-medium';
+  }
+
+  protected isDetectionFinalized(status: string): boolean {
+    const normalized = String(status || '').trim().toLowerCase().replace(/[\s_-]/g, '');
+    return FINALIZED_RESULT_STATUSES.has(normalized);
+  }
+
+  // Nhóm trạng thái thẩm định thành 3 tab thống nhất giữa số đếm và bộ lọc danh sách.
+  private resultReviewGroup(status: string): 'Approved' | 'Rejected' | 'Pending' {
+    const normalized = String(status || '').trim().toLowerCase().replace(/[\s_-]/g, '');
+    if (APPROVED_RESULT_STATUSES.has(normalized)) return 'Approved';
+    if (REJECTED_RESULT_STATUSES.has(normalized)) return 'Rejected';
+    return 'Pending';
   }
 
   protected detectionStatusLabel(status: string): string {
@@ -1868,8 +2268,8 @@ export class MissionDetail {
     return 'Chờ duyệt';
   }
 
-  protected displayValue(value: string): string {
-    return value?.trim() || 'N/A';
+  protected displayValue(value: string | null | undefined): string {
+    return formatMissionMetaValue(value);
   }
 
   protected middleEllipsis(value: string, max = 32): string {
@@ -1893,36 +2293,29 @@ export class MissionDetail {
   private loadAssignmentsOverview(missionId: string): void {
     this.api
       .getAssignmentsOverview(missionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        catchError(() => of(null)),
-      )
-      .subscribe((overview) => {
-        if (!overview) return;
-        this.mission.update((curr) =>
-          curr
-            ? {
-                ...curr,
-                team: overview.assignments.length ? overview.assignments : curr.team,
-                totalRequiredCount: overview.totalRequiredCount,
-                confirmedCount: overview.confirmedCount,
-                allConfirmed: overview.allConfirmed,
-                confirmationProgress: `${overview.confirmedCount}/${overview.totalRequiredCount}`,
-                confirmationDeadline: overview.confirmationDeadline || curr.confirmationDeadline,
-              }
-            : null,
-        );
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (overview) => {
+          if (!overview) return;
+          this.mission.update((curr) =>
+            curr
+              ? {
+                  ...curr,
+                  team: overview.assignments.length ? overview.assignments : curr.team,
+                  totalRequiredCount: overview.totalRequiredCount,
+                  confirmedCount: overview.confirmedCount,
+                  allConfirmed: overview.allConfirmed,
+                  confirmationProgress: `${overview.confirmedCount}/${overview.totalRequiredCount}`,
+                  confirmationDeadline: overview.confirmationDeadline || curr.confirmationDeadline,
+                }
+              : null,
+          );
+        },
+        error: (err: unknown) => this.toast.error(this.errorMessage(err, 'Không thể tải danh sách phân công.')),
       });
   }
 
   private loadDetections(missionId: string): void {
-    if (isAdminRole(this.userRole())) {
-      this.detectionsLoading.set(false);
-      this.detections.set([]);
-      this.selectedDetection.set(null);
-      this.loadMediaQueue();
-      return;
-    }
     this.detectionsLoading.set(true);
     this.api
       .getMissionDetections(missionId)
@@ -1935,14 +2328,18 @@ export class MissionDetail {
           const mapped = detections.map((item) => this.mapDetection(item));
           this.resultPage.set(1);
           this.detections.set(mapped);
-          this.selectedDetection.set(mapped[0] ?? null);
+          // Giữ danh sách toàn chiều rộng như /ai-review, không tự mở panel chi tiết bên phải.
+          this.selectedDetection.set(null);
           this.loadMediaQueue();
         },
-        error: () => {
+        error: (err: unknown) => {
           this.resultPage.set(1);
           this.detections.set([]);
           this.selectedDetection.set(null);
           this.loadMediaQueue();
+          const msg = this.errorMessage(err, 'Không thể tải danh sách khuyết tật.');
+          this.resultMessage.set(msg);
+          this.toast.error(msg);
         },
       });
   }
@@ -1950,31 +2347,25 @@ export class MissionDetail {
   private loadMaintenanceTasks(missionId: string): void {
     this.api
       .getMissionMaintenanceTasks(missionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        catchError(() => of([])),
-      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (tasks) => {
           const mapped: MissionMaintenanceTask[] = tasks.map((t) => ({
             id: t.id,
             title: t.title,
-            priority: (t.priority === 'Urgent' || t.priority === 'High' || t.priority === 'Medium' || t.priority === 'Scheduled'
-              ? t.priority
-              : t.priority === 'Low'
-              ? 'Scheduled'
-              : 'Medium') as MissionMaintenanceTask['priority'],
+            priority: t.priority === 'Low' ? 'Scheduled' : t.priority,
             towerCode: t.towerCode || '—',
             defectDescription: t.defectDescription || '—',
             suggestedAction: t.suggestedAction || '—',
-            status: t.status || 'Pending',
+            status: t.status,
             assignedTeam: t.assignedTeam || '—',
             detectionId: t.detectionId,
           }));
           this.maintenanceTasks.set(mapped);
         },
-        error: () => {
+        error: (err: unknown) => {
           this.maintenanceTasks.set([]);
+          this.toast.error(this.errorMessage(err, 'Không thể tải danh sách phiếu bảo trì.'));
         },
       });
   }
@@ -1982,10 +2373,7 @@ export class MissionDetail {
   private loadActivities(missionId: string): void {
     this.api
       .getMissionActivities(missionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        catchError(() => of([])),
-      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (activities) => {
           if (!activities || !activities.length) return;
@@ -2018,21 +2406,23 @@ export class MissionDetail {
             return { ...curr, communicationLogs: merged };
           });
         },
+        error: (err: unknown) => this.toast.error(this.errorMessage(err, 'Không thể tải nhật ký hoạt động.')),
       });
   }
 
   private mapDetection(item: MissionBackendDetection): MissionDetectionView {
     const tsSec = item.timestampSeconds ?? null;
-    const tsLabel =
-      item.timestampLabel ||
-      (tsSec !== null ? this.formatTime(tsSec) : item.frameIndex != null ? `Frame ${item.frameIndex}` : 'N/A');
+    const tsLabel = item.timestampLabel || (tsSec !== null ? this.formatTime(tsSec) : '—');
     const isVideo = tsSec !== null || /\.(mp4|mov|avi|webm)(\?|$)/i.test(item.sourceUrl ?? '');
 
     return {
       id: item.id,
       mediaId: item.mediaId || '',
       title: item.title,
-      confidence: Math.round(item.confidence <= 1 && item.confidence > 0 ? item.confidence * 100 : item.confidence),
+      confidence:
+        item.confidence === null
+          ? null
+          : Math.round(item.confidence <= 1 && item.confidence > 0 ? item.confidence * 100 : item.confidence),
       timestampLabel: tsLabel,
       timestampSeconds: tsSec,
       frameIndex: item.frameIndex ?? null,
@@ -2040,9 +2430,9 @@ export class MissionDetail {
       status: item.status,
       mediaStatus: 'Analyzed',
       categoryCode: item.categoryCode || '—',
-      severityWeight: item.severityWeight ?? 1,
+      severityWeight: item.severityWeight ?? null,
       isEmergency: item.isEmergency ?? false,
-      aiSource: 'SERVER',
+      aiSource: '',
       mediaType: isVideo ? 'video' : 'image',
       sourceUrl: item.sourceUrl,
       imageUrl: item.imageUrl || item.sourceUrl,
@@ -2050,9 +2440,9 @@ export class MissionDetail {
       boundingBox: item.boundingBox,
       missionId: item.missionId,
       towerId: item.towerId || '',
-      tower: item.tower || 'Chưa gắn cột',
+      tower: item.tower || '—',
       gps: item.gps || '—',
-      description: item.description || 'Không có mô tả.',
+      description: item.description || '—',
       notes: item.reviewNotes || '',
       detectedAt: item.detectedAt || '',
       validatedAt: item.reviewedAt || '',
@@ -2089,16 +2479,34 @@ export class MissionDetail {
     }
 
     if (normalizedStatus === 'completed') {
+      this.aiPipelineFailedStep.set(0);
+      this.isAiProcessing.set(false);
+      this.isAiProcessingComplete.set(true);
+      this.aiPipelineStep.set(4);
+      this.aiPipelineStatusText.set(`Đã phát hiện ${event.savedDetections} khuyết tật.`);
       this.uploadMessage.set(`AI hoàn tất. Lưu ${event.savedDetections} detection, tạo ${event.createdAlerts} cảnh báo.`);
       this.loadDetections(missionId);
       return;
     }
 
     if (normalizedStatus === 'failed') {
-      this.uploadMessage.set(event.errorMessage || 'AI xử lý thất bại.');
+      this.isAiProcessing.set(false);
+      this.isAiProcessingComplete.set(false);
+      const currentStep = this.aiPipelineStep();
+      const failedAt: 1 | 2 | 3 | 4 = currentStep === 0 ? 2 : currentStep;
+      this.aiPipelineStep.set(failedAt);
+      this.aiPipelineFailedStep.set(failedAt);
+      const failMessage = event.errorMessage || 'Xử lý AI thất bại.';
+      this.aiPipelineStatusText.set(failMessage);
+      this.uploadMessage.set(failMessage);
+      this.toast.warning(failMessage);
       return;
     }
 
+    this.aiPipelineFailedStep.set(0);
+    this.isAiProcessing.set(true);
+    this.isAiProcessingComplete.set(false);
+    this.aiPipelineStep.set(normalizedStatus.includes('extract') ? 2 : 3);
     this.uploadMessage.set('AI đang xử lý media đã upload.');
   }
 
@@ -2147,10 +2555,10 @@ export class MissionDetail {
 
       this.loadAssignmentsOverview(currentMission.id);
 
-      if (event.allConfirmed) {
-        this.actionMessage.set(`[THỜI GIAN THỰC] Tất cả thành viên bắt buộc đã tiếp nhận. Nhiệm vụ sẵn sàng bay.`);
-      } else {
-        this.actionMessage.set(`[THỜI GIAN THỰC] ${event.actorName || 'Thành viên'} (${assignmentRoleLabel(event.actorRole)}) đã xác nhận tiếp nhận (${event.confirmedCount ?? 0}/${event.totalRequiredCount ?? 0}).`);
+      if (this.isManager() && event.actorId !== this.auth.user()?.id) {
+        this.toast.info(event.allConfirmed
+          ? 'Tất cả thành viên bắt buộc đã xác nhận.'
+          : `${event.actorName || 'Thành viên'} đã xác nhận nhiệm vụ.`);
       }
     } else if (event.type === 'POSTPONED') {
       this.mission.update((curr) => {
@@ -2182,25 +2590,37 @@ export class MissionDetail {
       });
 
       this.loadAssignmentsOverview(currentMission.id);
-      this.actionMessage.set(`[CẢNH BÁO THỰC THỜI] Thành viên ${event.actorName || 'Đội bay'} (${assignmentRoleLabel(event.actorRole)}) yêu cầu hoãn: "${event.reason || ''}". Quản lý có thể tái phân công ngay vai trò này.`);
+      if (this.isManager()) {
+        this.toast.warning(`${event.actorName || 'Thành viên'} đã yêu cầu hoãn nhiệm vụ.`);
+      }
     } else if (event.type === 'REASSIGNED') {
-      this.actionMessage.set(`[THỜI GIAN THỰC] Quản lý đã tái phân công nhân sự mới cho vai trò ${assignmentRoleLabel(event.actorRole)}.`);
-      this.api.get(currentMission.id).subscribe({
-        next: (fresh) => this.mission.set(fresh),
-      });
+      this.reloadMission(currentMission.id);
     } else if (event.type === 'SUSPENDED') {
       this.mission.update((curr) => curr ? {
         ...curr,
         status: 'Suspended',
         suspendedReason: event.reason || curr.suspendedReason,
       } : null);
-      this.actionMessage.set(`[LỆNH ĐÌNH CHỈ] Nhiệm vụ tạm đình chỉ: ${event.reason || ''}`);
+      this.toast.warning(`[LỆNH ĐÌNH CHỈ] Nhiệm vụ tạm đình chỉ: ${event.reason || ''}`);
     } else if (event.type === 'RESUMED') {
       this.mission.update((curr) => curr ? { ...curr, status: event.status ? normalizeMissionStatus(event.status) : 'Assigned' } : null);
-      this.actionMessage.set('[THÔNG BÁO] Nhiệm vụ đã được khôi phục, sẵn sàng bay.');
+      this.toast.success('[THÔNG BÁO] Nhiệm vụ đã được khôi phục, sẵn sàng bay.');
     } else if (event.type === 'CANCELLED') {
-      this.mission.update((curr) => curr ? { ...curr, status: 'Cancelled' } : null);
-      this.actionMessage.set(`[HỦY BỎ] Nhiệm vụ đã bị hủy: ${event.reason || ''}`);
+      const wasAlreadyCancelled = normalizeMissionStatus(currentMission.status) === 'Cancelled';
+      const isSelfActor = Boolean(event.actorId && event.actorId === this.auth.user()?.id);
+      this.mission.update((curr) =>
+        curr
+          ? {
+              ...curr,
+              status: 'Cancelled',
+              cancellationReason: event.reason || curr.cancellationReason,
+            }
+          : null,
+      );
+      // Tránh bắn toast trùng nếu chính người dùng vừa xác nhận hủy trên màn hình này.
+      if (!this.cancelInitiatedLocally && !isSelfActor && !wasAlreadyCancelled) {
+        this.toast.warning('Đã hủy nhiệm vụ.');
+      }
     } else if (event.type === 'COMMUNICATION') {
       if (event.message) {
         const newLog: MissionCommunicationLog = {
@@ -2225,16 +2645,16 @@ export class MissionDetail {
         });
       }
     } else if (event.type === 'DETECTION_REVIEWED') {
-      this.actionMessage.set(
-        `[GIÁM ĐỊNH AI] ${event.actorName || 'Chuyên viên'} đã ${event.status === 'Approved' ? 'xác nhận' : 'từ chối'} khuyết tật.`
+      this.toast.info(
+        `[THẨM ĐỊNH AI] ${event.actorName || 'Chuyên viên'} đã ${event.status === 'Approved' ? 'xác nhận' : 'từ chối'} khuyết tật.`
       );
       this.loadDetections(currentMission.id);
       this.loadMaintenanceTasks(currentMission.id);
     } else if (event.type === 'MEDIA_UPLOADED') {
-      this.actionMessage.set(`[HIỆN TRƯỜNG] Đã có tệp bay mới được tải lên.`);
+      this.toast.info(`[HIỆN TRƯỜNG] Đã có tệp bay mới được tải lên.`);
       this.loadDetections(currentMission.id);
     } else if (event.type === 'MAINTENANCE_TASK_CREATED' || event.type === 'MAINTENANCE_TASK_STATUS_CHANGED') {
-      this.actionMessage.set(`[BẢO TRÌ] Phiếu bảo dưỡng được cập nhật (${event.status || 'Mới'}).`);
+      this.toast.info('Phiếu bảo dưỡng đã được cập nhật.');
       this.loadMaintenanceTasks(currentMission.id);
     } else if (event.type === 'EMERGENCY_ALERT') {
       this.triggerEmergencySiren(event.reason || event.message || 'Phát hiện sự cố khẩn cấp trên tuyến bay!');
@@ -2269,11 +2689,8 @@ export class MissionDetail {
   }
 
   protected triggerEmergencySiren(title: string, message?: string): void {
-    this.activeEmergency.set({
-      title,
-      message: message || 'Phát hiện sự cố nghiêm trọng (cháy rừng, đổ cột, đứt dây) trên tuyến bay.',
-      timestamp: new Date().toISOString(),
-    });
+    this.emergencyReviewAvailable.set(true);
+    this.toast.warning(message || 'Phát hiện sự cố nghiêm trọng trên tuyến bay.', title);
     this.playWarningBeep();
     if (this.sirenInterval) clearInterval(this.sirenInterval);
     let count = 0;
@@ -2286,14 +2703,6 @@ export class MissionDetail {
         this.playWarningBeep();
       }
     }, 1000);
-  }
-
-  protected dismissEmergency(): void {
-    if (this.sirenInterval) {
-      clearInterval(this.sirenInterval);
-      this.sirenInterval = null;
-    }
-    this.activeEmergency.set(null);
   }
 
   private applyAiStatusToMedia(
@@ -2315,7 +2724,7 @@ export class MissionDetail {
   private readImageMetadata(id: string, url: string): void {
     const image = new Image();
     image.onload = () => this.updateMedia(id, { resolution: `${image.naturalWidth} x ${image.naturalHeight}` });
-    image.onerror = () => this.updateMedia(id, { resolution: 'N/A' });
+    image.onerror = () => this.updateMedia(id, { resolution: '—' });
     image.src = url;
   }
 
@@ -2344,13 +2753,6 @@ export class MissionDetail {
     return `${minutes.toString().padStart(2, '0')}:${remaining.toString().padStart(2, '0')}`;
   }
 
-  private compactPages(current: number, total: number): readonly number[] {
-    if (total <= 0) return [1];
-    if (total <= 2) return Array.from({ length: total }, (_, index) => index + 1);
-    const start = Math.min(Math.max(1, current - 1), total - 2);
-    return [start, start + 1, start + 2];
-  }
-
   private clampPage(page: number, total: number, fallback: number): number {
     if (!Number.isFinite(page)) return fallback;
     return Math.min(Math.max(1, Math.trunc(page)), Math.max(1, total));
@@ -2370,18 +2772,23 @@ export class MissionDetail {
     return describeHttpError(error, fallback);
   }
 
-  /** Reloads the mission and its member list quietly (after an action failed because the state moved on). */
+  /** Reloads the mission and its member list (surfaces real backend error if reload fails). */
   private reloadMission(missionId: string): void {
     this.api
       .get(missionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        catchError(() => of(null)),
-      )
-      .subscribe((mission) => {
-        if (!mission) return;
-        this.mission.set(mission);
-        this.loadAssignmentsOverview(mission.id);
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (mission) => {
+          if (!this.showAuthorizedMission(mission)) return;
+          this.loadAssignmentsOverview(mission.id);
+        },
+        error: (err: unknown) => {
+          if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403)) {
+            this.showMissionLoadError(err);
+            return;
+          }
+          this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
+        },
       });
   }
 
@@ -2389,8 +2796,20 @@ export class MissionDetail {
   // AI WORKER MOCK & MAINTENANCE FLOW (MF04)
   // ==========================================
 
-  protected isTicketCreatedFor(detectionId: string): boolean {
-    return this.maintenanceTasks().some((t) => t.detectionId === detectionId);
+  protected ticketForDetection(detectionId: string): MissionMaintenanceTask | null {
+    return this.maintenanceTasks().find((t) => t.detectionId === detectionId) ?? null;
+  }
+
+  protected defectCropStyle(box: MissionDetectionView['boundingBox']): DefectCropStyle | null {
+    return computeDefectCropStyle(box);
+  }
+
+  protected canCreateMaintenance(detection: MissionDetectionView): boolean {
+    return canCreateMaintenanceForDetection(detection);
+  }
+
+  protected formatDetectedAt(iso: string | null | undefined): string {
+    return formatVietnamDateTime(iso);
   }
 
   protected refreshAiDetections(): void {
@@ -2429,150 +2848,21 @@ export class MissionDetail {
     }
   }
 
-  private applyReviewSuccess(selected: MissionDetectionView, backendStatus: 'Approved' | 'Rejected', missionId: string): void {
-    const updated: MissionDetectionView = {
-      ...selected,
-      status: backendStatus,
-      notes: this.reviewNotes(),
-      validatedAt: new Date().toISOString(),
-    };
-    this.selectedDetection.set(updated);
-    this.detections.update((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-
-    if (backendStatus === 'Approved') {
-      this.resultMessage.set('Đã duyệt khuyết tật. Đang tự động lập phiếu bảo trì (MF04)...');
-      this.createMaintenanceTaskFromDetection(updated, false);
-    } else {
-      this.resultMessage.set('Đã từ chối phát hiện AI (nhận diện sai - Dương tính giả).');
-    }
-    this.loadMaintenanceTasks(missionId);
-  }
-
-  protected createMaintenanceTaskFromDetection(detection: MissionDetectionView, triggerReviewApi = true): void {
-    const mission = this.mission();
-    if (!mission) return;
-    const missionId = mission.id;
-
-    if (this.isTicketCreatedFor(detection.id)) {
-      this.resultMessage.set(`Phiếu bảo trì cho khuyết tật "${detection.title}" đã được lập trước đó.`);
-      return;
-    }
-
-    const taskId = crypto.randomUUID();
-    const cleanMissionSuffix = mission.missionCode
-      ? mission.missionCode.replace(/^MS-/, '')
-      : new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const towerPart = detection.tower.replace(/^.*-/, '');
-    const randCode = Math.floor(100 + Math.random() * 900);
-    const ticketCode = `MT-${cleanMissionSuffix}-${towerPart}-${randCode}`;
-
-    // Get REAL technician from mission team or user directory (from DB)
-    const teamTech = mission.team?.find(
-      (m) => (m.assignmentRole || '').toUpperCase().includes('TECH') || (m.assignmentRole || '').toUpperCase().includes('KTV')
-    );
-    const availableTech = this.availableUsers().find((u) => u.role === 'Technician');
-
-    const realTechName =
-      teamTech?.userFullName || teamTech?.userName || availableTech?.fullName || availableTech?.username || 'Regression Technician';
-
-    // Real team name based on mission region and real technician
-    const realTeamName = mission.regionName
-      ? `Đội QLVH Lưới điện ${mission.regionName} (${realTechName})`
-      : `Đội Quản lý Vận hành Lưới điện (${realTechName})`;
-
-    let suggestedAction = 'Kiểm tra hiện trường và bảo dưỡng xử lý thiết bị';
-    if (detection.title.includes('Rỉ sét') || detection.categoryCode === 'CORROSION') {
-      suggestedAction = 'Cạo rỉ sét, vệ sinh bề mặt và sơn phủ mạ kẽm bảo vệ thanh giằng.';
-    } else if (detection.title.includes('Nứt vỡ') || detection.categoryCode === 'INSULATOR_CRACK') {
-      suggestedAction = 'Cô lập nguồn điện và thay thế chuỗi bát sứ cách điện pha B mới đạt chuẩn.';
-    } else if (detection.title.includes('bu-lông') || detection.categoryCode === 'MISSING_BOLT') {
-      suggestedAction = 'Lắp bổ sung bu-lông mạ kẽm nhúng nóng M20, siết lực tiêu chuẩn 180 N·m.';
-    } else if (detection.title.includes('Cây cối') || detection.categoryCode === 'VEGETATION_CLEARANCE') {
-      suggestedAction = 'Chặt tỉa phát quang cành cây, khôi phục khoảng cách an toàn hành lang lưới điện >= 4.0m.';
-    }
-
-    const newTask: MissionMaintenanceTask = {
-      id: taskId,
-      title: `Bảo dưỡng: ${detection.title} [${detection.tower}]`,
-      priority: detection.isEmergency ? 'Urgent' : 'High',
-      towerCode: detection.tower,
-      defectDescription: `${detection.title} (Độ tin cậy AI ${detection.confidence}%). ${detection.description}`,
-      suggestedAction,
-      status: 'Open',
-      assignedTeam: realTeamName,
-      detectionId: detection.id,
-    };
-
-    // Update detection status to Approved if not already
-    const updatedDetection: MissionDetectionView = {
-      ...detection,
-      status: 'Approved',
-      validatedAt: new Date().toISOString(),
-    };
-    this.selectedDetection.set(updatedDetection);
-    this.detections.update((items) => items.map((d) => (d.id === detection.id ? updatedDetection : d)));
-
-    // Update maintenance tasks
-    this.maintenanceTasks.update((tasks) => [newTask, ...tasks]);
-
-    // Notify backend API of review decision to keep database synced
-    if (triggerReviewApi) {
-      this.api
-        .reviewDetection(missionId, detection.id, {
-          status: 'Approved',
-          reviewNotes: `Duyệt khuyết tật từ AI (MF04) - Lập phiếu bảo trì #${ticketCode}`,
-        })
-        .subscribe({
-          next: () => this.loadMaintenanceTasks(missionId),
-          error: () => this.loadMaintenanceTasks(missionId),
-        });
-    }
-
-    this.resultMessage.set(`✅ Đã lập lệnh công tác / phiếu bảo trì #${ticketCode} thành công.`);
-  }
-
-  protected createTicketsForAllDetections(): void {
-    const list = this.detections();
-    const mission = this.mission();
-    const missionId = mission?.id;
-    if (!list.length || !missionId) {
-      this.resultMessage.set('Chưa có khuyết tật nào để tạo phiếu bảo trì.');
-      return;
-    }
-    let count = 0;
-    list.forEach((d) => {
-      if (!this.isTicketCreatedFor(d.id)) {
-        this.createMaintenanceTaskFromDetection(d, false);
-        count++;
-        // Notify backend of approval in background without triggering nested task wiping
-        this.api
-          .reviewDetection(missionId, d.id, {
-            status: 'Approved',
-            reviewNotes: 'Duyệt khuyết tật từ AI (MF04) - Lập phiếu bảo trì',
-          })
-          .subscribe({
-            next: () => undefined,
-            error: () => undefined,
-          });
-      }
-    });
-    this.resultMessage.set(`✅ Đã lập thành công ${count} phiếu bảo trì từ các khuyết tật AI.`);
-  }
-
   private loadMediaQueue(): void {
     if (this.mediaQueue().length > 0) {
-      if (this.detections().length > 0) {
+      if (this.aiPipelineFailedStep() === 0 && this.detections().length > 0) {
         this.isAiProcessingComplete.set(true);
+        this.isAiProcessing.set(false);
         this.aiPipelineStep.set(4);
         this.aiPipelineStatusText.set(
-          `✅ Hoàn tất xử lý AI: Đã trích xuất khung hình, phát hiện ${this.detections().length} khuyết tật và lập báo cáo rủi ro thành công.`
+          `Hoàn tất xử lý AI: đã phát hiện ${this.detections().length} khuyết tật.`
         );
       }
       return;
     }
 
     const detections = this.detections();
-    if (detections.length > 0) {
+    if (detections.length > 0 && this.aiPipelineFailedStep() === 0) {
       const seenUrls = new Set<string>();
       const previews: MissionMediaPreview[] = [];
       for (const d of detections) {
@@ -2600,11 +2890,13 @@ export class MissionDetail {
         this.mediaQueue.set(previews);
         this.activeMediaId.set(previews[0]?.id ?? '');
         this.isAiProcessingComplete.set(true);
+        this.isAiProcessing.set(false);
         this.aiPipelineStep.set(4);
         this.aiPipelineStatusText.set(
-          `✅ Hoàn tất xử lý AI: Đã trích xuất khung hình, phát hiện ${detections.length} khuyết tật và lập báo cáo rủi ro thành công.`
+          `Hoàn tất xử lý AI: đã phát hiện ${detections.length} khuyết tật.`
         );
       }
     }
   }
 }
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';

@@ -1,13 +1,12 @@
 <div class="ops-page field-home">
   <app-field-home-header
-    subtitle="Phiếu bảo trì được giao cho bạn và UAV cần kiểm tra kỹ thuật."
     [loading]="loading()"
     [loadedAt]="loadedAt()"
     (refresh)="refresh()"
   />
 
   @if (tickets.error() && tickets.value()) {
-    <p class="stale-warning" role="status">{{ tickets.error() }} Đang hiển thị dữ liệu cập nhật thành công gần nhất.</p>
+    <ng-container [appFeedbackToast]="(tickets.error() || '') + ' Đang hiển thị dữ liệu gần nhất.'" toastTone="warning" />
   }
 
   <ul class="count-strip" aria-label="Tóm tắt công việc bảo trì">

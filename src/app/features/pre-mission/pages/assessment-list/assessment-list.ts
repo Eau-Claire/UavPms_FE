@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -27,7 +28,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-assessment-list',
-  imports: [RouterLink, Pagination],
+  imports: [FeedbackToast, RouterLink, Pagination],
   templateUrl: './assessment-list.html',
   styleUrl: './assessment-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,8 +48,8 @@ export class AssessmentList implements OnDestroy {
   /** Shared total metadata per filter group (`status|search|pageSize`) so all pages stay consistent. */
   private readonly filterTotals = new Map<string, FilterTotalMeta>();
 
-  /** Create, re-evaluate and cancel are manager actions (multi-role union); others read the list. */
-  protected readonly canManage = computed(() =>
+  /** Manager and admin-family users can create assessments (including multi-role union). */
+  protected readonly canCreate = computed(() =>
     canManagePreMission(this.auth.user() as MultiRolePrincipal | null),
   );
 

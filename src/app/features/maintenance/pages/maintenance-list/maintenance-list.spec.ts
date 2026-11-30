@@ -108,6 +108,9 @@ describe('MaintenanceList', () => {
   it('shows the backend error', async () => {
     api.list.mockReturnValue(throwError(() => ({ status: 403, error: null })));
     await setup('Manager');
-    expect(text()).toContain('Bạn không có quyền thực hiện thao tác này.');
+    expect(TestBed.inject(ToastService).toasts().some((toast) =>
+      toast.message === 'Bạn không có quyền thực hiện thao tác này.')).toBe(true);
+    expect(text()).toContain('Thử lại');
   });
 });
+import { ToastService } from '../../../../core/toast/toast.service';

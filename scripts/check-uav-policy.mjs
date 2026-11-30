@@ -96,6 +96,47 @@ function inspectFile(fullPath) {
         });
       }
     }
+
+    if (!isSpec && relPath.startsWith('src/app/') && relPath.endsWith('.ts')) {
+      if (/\bcatchError\s*\(\s*\([^)]*\)\s*=>\s*of\s*(?:<[^>]*>)?\s*\(\s*(?:\[\s*\]|null)\b/.test(line)) {
+        const prevLine = idx > 0 ? lines[idx - 1] : '';
+        if (!prevLine.includes('// policy-allow: fe-first-draft-404')) {
+          violations.push({
+            key: `${relPath}|uav/no-silent-catch-swallow|${lineNo}`,
+            file: relPath,
+            line: lineNo,
+            rule: 'uav/no-silent-catch-swallow',
+            message: 'Silent catchError(() => of([] | null)) masks HTTP errors into empty UI states.',
+            fix: 'Surface the real HTTP error via ToastService / error signal; annotate with // policy-allow: fe-first-draft-404 on the line above only for documented unimplemented 404 endpoints.',
+          });
+        }
+      }
+
+      if (relPath.startsWith('src/app/core/auth/') && (/['"`]123456['"`]/.test(line) || /\bloginDemo\s*\(/.test(line))) {
+        violations.push({
+          key: `${relPath}|uav/no-hardcoded-otp-or-demo-auth|${lineNo}`,
+          file: relPath,
+          line: lineNo,
+          rule: 'uav/no-hardcoded-otp-or-demo-auth',
+          message: 'Hardcoded OTP ("123456") or loginDemo() bypasses C-03 authentication invariants.',
+          fix: 'Remove hardcoded OTP bypasses and demo login helpers from src/app/core/auth/.',
+        });
+      }
+
+      if (
+        relPath.includes('/data-access/') &&
+        /\b(?:readString|readFirstString)\s*\([^;\n]*new\s+Date\s*\(\s*\)\.toISOString\s*\(\s*\)/.test(line)
+      ) {
+        violations.push({
+          key: `${relPath}|uav/no-fabricated-timestamp|${lineNo}`,
+          file: relPath,
+          line: lineNo,
+          rule: 'uav/no-fabricated-timestamp',
+          message: 'Fabricating a client timestamp fallback inside data-access normalizers hides missing backend fields.',
+          fix: 'Omit the default new Date().toISOString() argument so missing timestamps render cleanly as empty / "—".',
+        });
+      }
+    }
   });
 }
 

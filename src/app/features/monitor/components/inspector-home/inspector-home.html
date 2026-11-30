@@ -1,13 +1,12 @@
 <div class="ops-page field-home">
   <app-field-home-header
-    subtitle="Nhiệm vụ bay được giao cho bạn: xác nhận, chuẩn bị, bay và tải dữ liệu."
     [loading]="missions.loading()"
     [loadedAt]="missions.loadedAt()"
     (refresh)="refresh()"
   />
 
   @if (missions.error() && missions.value()) {
-    <p class="stale-warning" role="status">{{ missions.error() }} Đang hiển thị dữ liệu cập nhật thành công gần nhất.</p>
+    <ng-container [appFeedbackToast]="(missions.error() || '') + ' Đang hiển thị dữ liệu gần nhất.'" toastTone="warning" />
   }
 
   <ul class="count-strip" aria-label="Tóm tắt nhiệm vụ của tôi">

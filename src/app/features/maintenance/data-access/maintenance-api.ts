@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, map, Observable, of } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { asRecord, readArray, readBoolean, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
@@ -37,9 +37,6 @@ export function sanitizeTicketImage(url?: string | null, categoryCode?: string):
   return url;
 }
 
-/** Technicians from real backend endpoints only (no hardcoded fallback users). */
-export const REAL_DB_TECHNICIANS: readonly TechnicianSummary[] = [];
-
 /** Maintenance tickets (MF04): OperationsService `/maintenance/tickets`. */
 @Injectable({ providedIn: 'root' })
 export class MaintenanceApi {
@@ -62,14 +59,6 @@ export class MaintenanceApi {
           pageIndex: readNumber(data, 'pageIndex', filters.pageIndex),
           pageSize: readNumber(data, 'pageSize') || filters.pageSize,
         };
-      }),
-      catchError(() => {
-        return of({
-          items: [],
-          totalCount: 0,
-          pageIndex: filters.pageIndex,
-          pageSize: filters.pageSize,
-        });
       }),
     );
   }
@@ -98,29 +87,6 @@ export class MaintenanceApi {
           };
         }),
       ),
-      catchError(() => {
-        return this.http.get<unknown>(`${environment.apiBaseUrl}/users/assignable`).pipe(
-          map((resp) => {
-            const data = unwrapApiData<Record<string, unknown>>(resp);
-            const list = Array.isArray(data) ? data : Array.isArray(data?.['items']) ? (data['items'] as unknown[]) : [];
-            const techs = list
-              .map((u) => asRecord(u))
-              .filter((u) => {
-                const r = readString(u, 'role');
-                const roles = readArray(u?.['roles']).map(String);
-                return r.toLowerCase().includes('tech') || roles.some((x) => x.toLowerCase().includes('tech'));
-              })
-              .map((u) => ({
-                id: readString(u, 'id'),
-                fullName: readFirstString(u, ['fullName', 'username']),
-                email: readString(u, 'email'),
-                activeTicketCount: 0,
-              }));
-            return techs.length > 0 ? techs : REAL_DB_TECHNICIANS;
-          }),
-          catchError(() => of(REAL_DB_TECHNICIANS)),
-        );
-      }),
     );
   }
 
@@ -230,11 +196,27 @@ export const toDueDateIso = (value: string): string => {
   return Number.isNaN(date.getTime()) ? value : date.toISOString();
 };
 
-const normalizePerson = (value: unknown): MaintenancePerson | undefined => {
+const resolvePersonFullName = (
+  explicitFullName: string,
+  fallbackFullName: string,
+  username: string,
+): string => {
+  // Prefer a real name over an email string so UI badges do not show Gmail addresses when fullName exists.
+  if (explicitFullName && !explicitFullName.includes('@')) return explicitFullName;
+  if (fallbackFullName && !fallbackFullName.includes('@')) return fallbackFullName;
+  if (username && !username.includes('@')) return username;
+  return explicitFullName || fallbackFullName || username;
+};
+
+const normalizePerson = (value: unknown, fallbackFullName = ''): MaintenancePerson | undefined => {
   const source = asRecord(value);
   const id = optionalId(source, 'id');
   if (!id) return undefined;
-  return { id, email: readString(source, 'email'), fullName: readFirstString(source, ['fullName', 'username']) };
+  const email = readString(source, 'email');
+  const explicitFullName = readFirstString(source, ['fullName', 'userFullName', 'displayName', 'name']);
+  const username = readString(source, 'username');
+  const fullName = resolvePersonFullName(explicitFullName, fallbackFullName, username);
+  return { id, email, fullName };
 };
 
 const normalizeTower = (value: unknown): MaintenanceTowerRef | undefined => {
@@ -248,11 +230,12 @@ const normalizeAnomaly = (value: unknown): MaintenanceAnomalyRef | undefined => 
   const source = asRecord(value);
   const id = optionalId(source, 'id');
   if (!id) return undefined;
-  const confidence = readNumber(source, 'confidenceScore');
+  const rawConfidence = readOptionalNumber(source, 'confidenceScore');
+  const confidenceScore = rawConfidence === null ? null : rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence;
   return {
     id,
     validationStatus: readString(source, 'validationStatus'),
-    confidenceScore: confidence <= 1 ? confidence * 100 : confidence,
+    confidenceScore,
     mediaId: optionalId(source, 'mediaId'),
     missionId: optionalId(source, 'missionId'),
     categoryCode: optionalText(source, 'categoryCode'),
@@ -270,7 +253,7 @@ export const normalizeProof = (value: unknown): MaintenanceProof => {
   const source = asRecord(value);
   return {
     id: readString(source, 'id'),
-    proofType: readString(source, 'proofType', 'After'),
+    proofType: readString(source, 'proofType'),
     fileUrl: readFirstString(source, ['fileUrl', 'afterRepairImageUrl']),
     technicianNotes: readString(source, 'technicianNotes'),
     uploadedAt: readString(source, 'uploadedAt'),
@@ -293,6 +276,12 @@ export const normalizeMaterial = (value: unknown): MaterialLog => {
 export const normalizeTicket = (value: unknown): MaintenanceTicket => {
   const source = asRecord(value);
   const tower = normalizeTower(source?.['tower']);
+  const technicianFallbackName = readFirstString(source, [
+    'technicianFullName',
+    'technicianName',
+    'assignedToFullName',
+  ]);
+  const managerFallbackName = readFirstString(source, ['managerFullName', 'managerName', 'createdByFullName']);
   return {
     id: readString(source, 'id'),
     ticketCode: readString(source, 'ticketCode'),
@@ -310,8 +299,8 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     createdAt: readString(source, 'createdAt'),
     tower,
     anomaly: normalizeAnomaly(source?.['anomaly']),
-    manager: normalizePerson(source?.['manager']),
-    technician: normalizePerson(source?.['technician']),
+    manager: normalizePerson(source?.['manager'], managerFallbackName),
+    technician: normalizePerson(source?.['technician'], technicianFallbackName),
     proofs: readArray(source?.['maintenanceProofs'] ?? source?.['proofs']).map(normalizeProof),
     materials: readArray(source?.['materialLogs'] ?? source?.['materials']).map(normalizeMaterial),
   };

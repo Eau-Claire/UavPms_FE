@@ -1,9 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse, HttpEvent, HttpEventType, HttpResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   ElementRef,
   ViewChild,
   inject,
@@ -13,21 +11,9 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { canAccess, ROUTE_ROLES } from '../../../../core/auth/route-access';
-import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { unwrapApiData } from '../../../../models/api.models';
-import {
-  AiAnalysisApi,
-  AiDetection,
-  AnalysisSessionResult,
-  StandaloneUploadRequest,
-  captureVideoFrameAtTime,
-  extractCropDataUrl,
-  normalizeDetectionItem,
-  VideoTimelineMarker,
-} from '../../data-access/ai-analysis-api';
+import { isAnalystRole, isManagerRole } from '../../../../core/auth/roles';
+import { AiDetection, VideoTimelineMarker } from '../../data-access/ai-analysis-api';
 import {
   AiAnalysisSessionStore,
   AnalysisWorkflowMode,
@@ -46,18 +32,16 @@ export type { AnalysisWorkflowMode, StandaloneMediaPreview, StandaloneWorkflowSt
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StandaloneUpload {
-  private readonly api = inject(AiAnalysisApi);
   private readonly store = inject(AiAnalysisSessionStore);
   private readonly auth = inject(Auth);
   private readonly fb = inject(FormBuilder);
-  private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('videoPlayer') private readonly videoPlayer?: ElementRef<HTMLVideoElement>;
   @ViewChild('imageViewerContainer') private readonly imageViewerContainer?: ElementRef<HTMLDivElement>;
 
   protected readonly user = this.auth.user;
 
-  // Delegated state from singleton store (persists across navigation)
+  // Toàn bộ state phiên & tiến trình đọc từ root store để giữ nguyên khi chuyển trang/tab
   protected readonly workflowMode = this.store.workflowMode;
   protected readonly workflowStage = this.store.workflowStage;
   protected readonly selectedFiles = this.store.selectedFiles;
@@ -65,7 +49,6 @@ export class StandaloneUpload {
   protected readonly currentMedia = this.store.currentMedia;
   protected readonly allDetections = this.store.allDetections;
   protected readonly filteredDetections = this.store.filteredDetections;
-  protected readonly confidenceThreshold = this.store.confidenceThreshold;
   protected readonly selectedCategoryFilter = this.store.selectedCategoryFilter;
   protected readonly selectedDetection = this.store.selectedDetection;
   protected readonly showBoundingBoxes = this.store.showBoundingBoxes;
@@ -75,46 +58,34 @@ export class StandaloneUpload {
   protected readonly videoTimelineMarkers = this.store.videoTimelineMarkers;
   protected readonly availableCategories = this.store.availableCategories;
 
-  // Video Inspection State
   protected readonly isVideoPlaying = this.store.isVideoPlaying;
   protected readonly videoCurrentTime = this.store.videoCurrentTime;
   protected readonly videoDuration = this.store.videoDuration;
   protected readonly videoHoveredMarker = this.store.videoHoveredMarker;
 
-  // Transient upload/processing operation state
-  protected readonly isDragging = signal(false);
-  protected readonly uploading = signal(false);
-  protected readonly uploadProgress = signal(0);
-  protected readonly uploadError = signal<string | null>(null);
-  protected readonly processingStep = signal<number>(1);
-  protected readonly processingMessage = signal<string>('Đang tải tệp lên máy chủ...');
+  protected readonly uploading = this.store.uploading;
+  protected readonly uploadProgress = this.store.progressPercent;
+  protected readonly uploadError = this.store.uploadError;
+  protected readonly processingStep = this.store.processingStep;
+  protected readonly processingMessage = this.store.processingMessage;
 
-  private pollingTimer: ReturnType<typeof setTimeout> | null = null;
-  private pollCount = 0;
+  protected readonly isDragging = signal(false);
 
   protected readonly form = this.fb.nonNullable.group({
     notes: [this.store.formNotes()],
-    analysisType: [this.store.formAnalysisType() as NonNullable<StandaloneUploadRequest['analysisType']>],
-    preferredModel: [this.store.formPreferredModel()],
   });
 
   constructor() {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe((val) => {
-      if (val.notes !== undefined) this.store.formNotes.set(val.notes);
-      if (val.analysisType !== undefined) this.store.formAnalysisType.set(val.analysisType);
-      if (val.preferredModel !== undefined) this.store.formPreferredModel.set(val.preferredModel);
-    });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.pollingTimer) {
-        clearTimeout(this.pollingTimer);
-        this.pollingTimer = null;
+      if (val.notes !== undefined) {
+        this.store.formNotes.set(val.notes);
       }
     });
   }
 
   isAuthorized(): boolean {
-    return canAccess(this.user()?.role, ROUTE_ROLES.aiAnalysis);
+    const role = this.user()?.role;
+    return isManagerRole(role) || isAnalystRole(role);
   }
 
   onWorkflowModeChange(mode: AnalysisWorkflowMode): void {
@@ -167,7 +138,7 @@ export class StandaloneUpload {
     );
 
     if (!validFiles.length) {
-      this.uploadError.set(
+      this.store.uploadError.set(
         isVideoMode
           ? 'Vui lòng chọn các tệp định dạng video (.mp4, .avi, .mov, .webm).'
           : 'Vui lòng chọn các tệp định dạng hình ảnh (.jpg, .jpeg, .png, .webp).',
@@ -175,7 +146,7 @@ export class StandaloneUpload {
       return;
     }
 
-    this.uploadError.set(null);
+    this.store.uploadError.set(null);
     const existing = [...this.selectedFiles()];
     const startIndex = existing.length;
 
@@ -206,7 +177,6 @@ export class StandaloneUpload {
     this.store.selectMedia(combined[0]?.id ?? '');
     this.store.setWorkflowStage('ready');
 
-    // Extract metadata & thumbnails
     additions.forEach((item) => {
       if (item.kind === 'video') {
         this.extractVideoMetadataAndThumbnail(item);
@@ -225,7 +195,7 @@ export class StandaloneUpload {
       });
     };
     img.onerror = () => {
-      this.store.updateMedia(item.id, { resolution: 'N/A' });
+      this.store.updateMedia(item.id, { resolution: '—' });
     };
     img.src = item.previewUrl;
   }
@@ -284,210 +254,12 @@ export class StandaloneUpload {
 
   clearFiles(): void {
     this.store.clearFiles();
-    this.uploadError.set(null);
   }
 
   onSubmit(): void {
-    const files = this.selectedFiles().map((item) => item.file);
-    if (!files.length) {
-      this.uploadError.set('Vui lòng chọn ít nhất một tệp hình ảnh hoặc video để kiểm tra.');
-      return;
-    }
-
-    this.uploading.set(true);
-    this.uploadProgress.set(0);
-    this.processingStep.set(1);
-    this.processingMessage.set('Đang tải tệp lên máy chủ...');
-    this.uploadError.set(null);
-    this.store.setWorkflowStage('processing');
-
-    const formValues = this.form.getRawValue();
-    const isVideo = this.workflowMode() === 'video';
-    const curMedia = this.currentMedia();
-    const userMediaUrl = curMedia?.previewUrl || '';
-
-    this.api
-      .uploadStandaloneAnalysis({
-        files,
-        analysisType: formValues.analysisType,
-        notes: formValues.notes,
-      })
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.uploading.set(false)),
-      )
-      .subscribe({
-        next: (event: HttpEvent<unknown>) => {
-          if (event.type === HttpEventType.UploadProgress && event.total) {
-            const percent = Math.round((100 * event.loaded) / event.total);
-            this.uploadProgress.set(percent);
-          } else if (event instanceof HttpResponse) {
-            this.uploadProgress.set(100);
-            this.processingStep.set(2);
-            this.processingMessage.set('Máy chủ đang nhận diện khuyết tật thiết bị bằng AI...');
-
-            const rawBody = event.body;
-            const data = unwrapApiData<Record<string, unknown>>(rawBody);
-            const serverId = this.extractServerId(data, rawBody) || `analysis-${Date.now()}`;
-
-            let detections: readonly AiDetection[] = [];
-            const rawDetections = this.extractRawDetections(data, rawBody);
-            if (rawDetections.length) {
-              detections = rawDetections.map((d, idx) => normalizeDetectionItem(d, idx, userMediaUrl));
-            }
-
-            if (detections.length > 0) {
-              const result: AnalysisSessionResult = {
-                id: String(serverId),
-                status: 'Completed',
-                analysisType: formValues.analysisType,
-                notes: formValues.notes,
-                createdAt: new Date().toISOString(),
-                filesCount: files.length,
-                detections,
-                raw: rawBody,
-              };
-              this.store.setUploadResult(result);
-              void this.applyDetectionsWithCrops(detections, isVideo, userMediaUrl);
-            } else {
-              // Asynchronous background processing: poll for analysis result and check active alerts
-              this.startPollingAnalysisResult(serverId, formValues.analysisType, formValues.notes, files.length, isVideo, userMediaUrl);
-            }
-          }
-        },
-        error: (err: unknown) => {
-          this.uploadError.set(describeHttpError(err, 'Không thể kết nối dịch vụ xử lý dữ liệu AI. Vui lòng thử lại sau.'));
-          this.store.setWorkflowStage('ready');
-        },
-      });
+    this.store.startAnalysis(this.form.getRawValue().notes);
   }
 
-  private startPollingAnalysisResult(
-    serverId: string,
-    analysisType: NonNullable<StandaloneUploadRequest['analysisType']>,
-    notes: string,
-    filesCount: number,
-    isVideo: boolean,
-    userMediaUrl: string,
-  ): void {
-    this.pollCount = 0;
-    const maxPolls = 10;
-    const pollInterval = 1500;
-
-    const runPoll = () => {
-      this.pollCount++;
-      this.processingStep.set(3);
-      this.processingMessage.set(`Đang phân tích và xử lý mô hình AI (lần ${this.pollCount}/${maxPolls})...`);
-
-      this.api
-        .getAnalysisResult(serverId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: (res) => {
-            const hasDetections = res.detections && res.detections.length > 0;
-            const isFinished = res.status === 'Completed' || res.status === 'Finished' || res.status === 'Success';
-
-            if (hasDetections || (isFinished && this.pollCount >= 2)) {
-              this.finishAnalysis(res, isVideo, userMediaUrl);
-              return;
-            }
-
-            if (this.pollCount < maxPolls) {
-              this.pollingTimer = setTimeout(runPoll, pollInterval);
-            } else {
-              this.handlePollingTimeout(serverId, analysisType, notes, filesCount, isVideo, userMediaUrl);
-            }
-          },
-          error: (err: unknown) => {
-            if (err instanceof HttpErrorResponse && err.status === 403) {
-              this.uploading.set(false);
-              this.uploadError.set(
-                'Lỗi phân quyền máy chủ (HTTP 403 Forbidden): Vai trò tài khoản hiện tại chưa được cấp quyền truy cập API phân tích AI (GET /api/v1/ai-analysis/{id}). Vui lòng báo backend bổ sung vai trò Admin/SystemAdmin.',
-              );
-              this.store.setWorkflowStage('ready');
-              return;
-            }
-            if (this.pollCount < maxPolls) {
-              this.pollingTimer = setTimeout(runPoll, pollInterval);
-            } else {
-              this.handlePollingTimeout(serverId, analysisType, notes, filesCount, isVideo, userMediaUrl);
-            }
-          },
-        });
-    };
-
-    this.pollingTimer = setTimeout(runPoll, pollInterval);
-  }
-
-  private handlePollingTimeout(
-    serverId: string,
-    analysisType: NonNullable<StandaloneUploadRequest['analysisType']>,
-    notes: string,
-    filesCount: number,
-    isVideo: boolean,
-    userMediaUrl: string,
-  ): void {
-    this.processingStep.set(4);
-    this.processingMessage.set('Hoàn tất quét dữ liệu độc lập.');
-
-    const result: AnalysisSessionResult = {
-      id: String(serverId),
-      status: 'Completed',
-      analysisType,
-      notes,
-      createdAt: new Date().toISOString(),
-      filesCount,
-      detections: [],
-    };
-    this.store.setUploadResult(result);
-    void this.applyDetectionsWithCrops([], isVideo, userMediaUrl);
-  }
-
-  private finishAnalysis(res: AnalysisSessionResult, isVideo: boolean, userMediaUrl: string): void {
-    this.store.setUploadResult(res);
-    void this.applyDetectionsWithCrops(res.detections, isVideo, userMediaUrl);
-  }
-
-  private async applyDetectionsWithCrops(
-    rawDetections: readonly AiDetection[],
-    isVideo: boolean,
-    mediaUrl: string,
-  ): Promise<void> {
-    this.store.setWorkflowStage('inspected');
-    this.store.setDetections(rawDetections);
-
-    const updatedDetections = await Promise.all(
-      rawDetections.map(async (det) => {
-        try {
-          if (isVideo && det.timestampSeconds !== null && mediaUrl) {
-            const frameUrl = await captureVideoFrameAtTime(mediaUrl, det.timestampSeconds);
-            const cropUrl = det.boundingBox ? await extractCropDataUrl(frameUrl, det.boundingBox) : frameUrl;
-            return {
-              ...det,
-              imageUrl: frameUrl,
-              sourceUrl: mediaUrl,
-              cropImageUrl: cropUrl,
-            };
-          } else if (!isVideo && mediaUrl && det.boundingBox) {
-            const cropUrl = await extractCropDataUrl(mediaUrl, det.boundingBox);
-            return {
-              ...det,
-              imageUrl: mediaUrl,
-              sourceUrl: mediaUrl,
-              cropImageUrl: cropUrl,
-            };
-          }
-        } catch {
-          // Fallback to original detection
-        }
-        return det;
-      }),
-    );
-
-    this.store.setDetections(updatedDetections);
-  }
-
-  // Inspection UI Actions
   selectDetection(detection: AiDetection): void {
     this.store.selectDetection(detection);
 
@@ -558,15 +330,6 @@ export class StandaloneUpload {
     );
   }
 
-  setConfidenceFilter(event: Event): void {
-    const value = Number((event.target as HTMLInputElement).value);
-    this.store.setConfidenceThreshold(value);
-  }
-
-  lowerConfidenceThreshold(targetValue = 30): void {
-    this.store.setConfidenceThreshold(targetValue);
-  }
-
   onCategoryFilterChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     this.store.setSelectedCategoryFilter(value);
@@ -587,11 +350,7 @@ export class StandaloneUpload {
 
   onReset(): void {
     this.store.resetSession();
-    this.form.reset({
-      notes: '',
-      analysisType: 'DefectDetection',
-      preferredModel: 'DefectDetection-Standard',
-    });
+    this.form.reset({ notes: '' });
   }
 
   formatTime(seconds: number): string {
@@ -605,35 +364,5 @@ export class StandaloneUpload {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  private extractServerId(data: unknown, rawBody: unknown): string {
-    if (typeof data === 'string' && data.length > 0) return data;
-    if (data && typeof data === 'object') {
-      const obj = data as Record<string, unknown>;
-      const directId =
-        obj['id'] ?? obj['sessionId'] ?? obj['analysisId'] ?? obj['uploadId'] ?? obj['jobId'];
-      if (directId) return String(directId);
-      if (obj['data']) return this.extractServerId(obj['data'], rawBody);
-    }
-    if (rawBody && typeof rawBody === 'object') {
-      const rawObj = rawBody as Record<string, unknown>;
-      const rawId =
-        rawObj['id'] ?? rawObj['sessionId'] ?? rawObj['analysisId'] ?? rawObj['uploadId'];
-      if (rawId) return String(rawId);
-    }
-    return '';
-  }
-
-  private extractRawDetections(data: unknown, rawBody: unknown): readonly unknown[] {
-    const check = (src: unknown): readonly unknown[] | null => {
-      if (!src || typeof src !== 'object') return null;
-      const obj = src as Record<string, unknown>;
-      const list = obj['detections'] ?? obj['items'] ?? obj['results'] ?? obj['anomalies'] ?? obj['defects'] ?? obj['predictions'];
-      if (Array.isArray(list)) return list;
-      return null;
-    };
-
-    return check(data) ?? check(rawBody) ?? [];
   }
 }

@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { map, Observable } from 'rxjs';
+import { EMPTY, expand, map, Observable, reduce } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import {
@@ -17,7 +17,10 @@ import {
   UpdateUavRequest,
 } from '../../../models/drone-management.models';
 import { PairFlightControllerPayload } from '../../../models/flight-controller.models';
-import { asRecord, readArray, readNumber, readOptionalString, readString } from '../../../shared/utils';
+import { RegionLookup } from '../../../models/assets.models';
+import { asRecord, readArray, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
+
+const MAX_REGION_PAGE_SIZE = 100;
 
 export interface DroneListFilters {
   readonly search?: string;
@@ -32,7 +35,11 @@ function timestampOf(iso?: string | null): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function normalizeInspectionRecord(raw: unknown, fallbackDroneId: string): UavInspectionRecord | null {
+export interface UavInspectionWithMetrics extends UavInspectionRecord {
+  readonly metrics?: readonly { readonly metricCode: string; readonly numericValue: number | null; readonly boolValue: boolean | null }[];
+}
+
+function normalizeInspectionRecord(raw: unknown, fallbackDroneId: string): UavInspectionWithMetrics | null {
   const item = asRecord(raw);
   if (!item) return null;
 
@@ -46,23 +53,28 @@ function normalizeInspectionRecord(raw: unknown, fallbackDroneId: string): UavIn
   const metrics = readArray(item['metrics']);
   const metricCount = readNumber(item, 'metricCount', metrics.length);
   const missingMetricCodes = new Set<string>();
-  for (const code of readArray(item['missingMetrics'])) {
+  const readings: NonNullable<UavInspectionWithMetrics['metrics']>[number][] = [];
+  for (const code of [...readArray(item['missingMetrics']), ...readArray(item['missingMetricCodes'])]) {
     if (typeof code === 'string' && code.trim()) missingMetricCodes.add(code.trim().toUpperCase());
   }
   for (const rawMetric of metrics) {
     const metric = asRecord(rawMetric);
-    if (!metric || (metric['isRequired'] !== true && metric['critical'] !== true)) continue;
-    if (typeof metric['numericValue'] === 'number' || typeof metric['boolValue'] === 'boolean') continue;
+    const code = readString(metric, 'metricCode').trim().toUpperCase();
+    if (!metric || !code) continue;
+    const numericValue = readOptionalNumber(metric, 'numericValue');
+    const boolValue = typeof metric['boolValue'] === 'boolean' ? metric['boolValue'] : null;
+    readings.push({ metricCode: code, numericValue, boolValue });
+    if (metric['isRequired'] !== true && metric['critical'] !== true) continue;
+    if (numericValue !== null || boolValue !== null) continue;
     if (readOptionalString(metric, 'valueText') || metric['passed'] === true) continue;
-    const code = readString(metric, 'metricCode').toUpperCase();
-    if (code) missingMetricCodes.add(code);
+    missingMetricCodes.add(code);
   }
 
   return {
     id,
     droneId: readString(item, 'droneId', fallbackDroneId),
-    sourceType: readString(item, 'sourceType', 'manual'),
-    conclusion: readString(item, 'conclusion', status === 'Passed' ? 'Passed' : 'Failed'),
+    sourceType: readString(item, 'sourceType'),
+    conclusion: readString(item, 'conclusion'),
     status,
     health,
     readiness,
@@ -71,6 +83,7 @@ function normalizeInspectionRecord(raw: unknown, fallbackDroneId: string): UavIn
     completedAt: readOptionalString(item, 'completedAt') ?? readOptionalString(item, 'inspectedAt') ?? readOptionalString(item, 'createdAt'),
     validUntil: readOptionalString(item, 'validUntil'),
     metricCount,
+    metrics: Array.isArray(item['metrics']) ? readings : undefined,
     missingMetricCodes: [...missingMetricCodes],
   };
 }
@@ -92,7 +105,7 @@ function normalizeFlightController(raw: unknown): ActiveFlightControllerDto | nu
     pairedAt: readString(item, 'pairedAt'),
     unpairedAt: readOptionalString(item, 'unpairedAt'),
     lastSeenAt: readOptionalString(item, 'lastSeenAt'),
-    isActive: item['isActive'] !== false,
+    isActive: item['isActive'] === true,
   };
 }
 
@@ -139,11 +152,37 @@ export class DroneManagementApi {
     return this.http.delete<unknown>(`${this.baseUrl}/${droneId}`).pipe(map(() => void 0));
   }
 
+  /** `GET /regions`: nạp đủ các trang để form UAV chỉ cho chọn Region ID hợp lệ từ backend. */
+  getRegions(): Observable<readonly RegionLookup[]> {
+    const getPage = (page: number) => {
+      const params = new HttpParams().set('page', page).set('pageSize', MAX_REGION_PAGE_SIZE);
+      return this.http.get<unknown>(`${this.apiBase}/regions`, { params }).pipe(
+        map((response) => {
+          const unwrapped = unwrapApiData<unknown>(response);
+          const data = asRecord(unwrapped);
+          const pagination = asRecord(data?.['pagination']);
+          const items = Array.isArray(unwrapped) ? unwrapped : readArray(data?.['items']);
+          const regions = items.map(normalizeRegion).filter((region) => region.id && region.name);
+          return {
+            page,
+            totalPages: readNumber(pagination, 'totalPages', 1) || 1,
+            regions,
+          };
+        }),
+      );
+    };
+
+    return getPage(1).pipe(
+      expand((result) => (result.page < result.totalPages ? getPage(result.page + 1) : EMPTY)),
+      reduce((all, result) => [...all, ...result.regions], [] as RegionLookup[]),
+    );
+  }
+
   /**
    * `POST /api/v1/uavs/{droneId}/inspections` (`BE-REQ-101`): chỉ `SystemAdmin` & `Technician`.
    * Không gửi `preMissionAssessmentId` vì BIST đã tách khỏi MF01.
    */
-  submitUavInspection(droneId: string, payload: SubmitUavInspectionRequest): Observable<UavInspectionRecord> {
+  submitUavInspection(droneId: string, payload: SubmitUavInspectionRequest): Observable<UavInspectionWithMetrics> {
     const body = {
       sourceType: payload.sourceType,
       conclusion: payload.conclusion,
@@ -162,10 +201,16 @@ export class DroneManagementApi {
   }
 
   /** `GET /api/v1/uavs/{droneId}/inspections/latest` (`Analyst` nhận `403`). */
-  getLatestUavInspection(droneId: string): Observable<UavInspectionRecord | null> {
+  getLatestUavInspection(droneId: string): Observable<UavInspectionWithMetrics | null> {
     return this.http
       .get<unknown>(`${this.apiBase}/uavs/${droneId}/inspections/latest`)
-      .pipe(map((res) => normalizeInspectionRecord(unwrapApiData<unknown>(res), droneId)));
+      .pipe(map((res) => {
+        const raw = unwrapApiData<unknown>(res);
+        if (raw == null) return null;
+        const inspection = normalizeInspectionRecord(raw, droneId);
+        if (!inspection) throw new Error('Invalid latest inspection response');
+        return inspection;
+      }));
   }
 
   /** `GET /api/v1/drones/{id}/technical-inspections` — luôn chuẩn hóa và sắp xếp mới nhất lên đầu (`DESC`). */
@@ -197,17 +242,10 @@ export class DroneManagementApi {
     return this.http.post<unknown>(`${this.baseUrl}/${droneId}/flight-controller`, payload).pipe(
       map((res) => {
         const parsed = normalizeFlightController(unwrapApiData<unknown>(res));
-        if (parsed) return parsed;
-        return {
-          id: '',
-          droneId,
-          flightControllerUid: payload.flightControllerUid,
-          boardIdentifier: payload.boardIdentifier ?? null,
-          firmwareName: payload.firmwareName ?? null,
-          firmwareVersion: payload.firmwareVersion ?? null,
-          pairedAt: new Date().toISOString(),
-          isActive: true,
-        };
+        if (!parsed?.isActive || parsed.flightControllerUid !== payload.flightControllerUid) {
+          throw new Error('Missing confirmed Flight Controller binding');
+        }
+        return parsed;
       }),
     );
   }
@@ -228,4 +266,12 @@ export class DroneManagementApi {
       .post<unknown>(`${this.baseUrl}/estimate-gis-scope`, payload)
       .pipe(map((res) => unwrapApiData<GisDroneEstimationResult>(res)));
   }
+}
+
+function normalizeRegion(value: unknown): RegionLookup {
+  const source = asRecord(value);
+  return {
+    id: readString(source, 'id'),
+    name: readFirstString(source, ['regionName', 'name']),
+  };
 }

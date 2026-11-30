@@ -55,10 +55,10 @@ const mission = (overrides: Partial<Mission> = {}): Mission =>
 
 describe('mission access rules', () => {
   describe('list tab visibility', () => {
-    it('shows "all missions" only to managers and analysts', () => {
+    it('shows "all missions" only to SystemAdmin and Manager', () => {
       expect(canViewAllMissions('SystemAdmin')).toBe(true);
       expect(canViewAllMissions('Manager')).toBe(true);
-      expect(canViewAllMissions('Analyst')).toBe(true);
+      expect(canViewAllMissions('Analyst')).toBe(false);
       expect(canViewAllMissions('Inspector')).toBe(false);
       expect(canViewAllMissions('Pilot')).toBe(false);
       expect(canViewAllMissions('Technician')).toBe(false);
@@ -68,32 +68,28 @@ describe('mission access rules', () => {
 
   describe('row target', () => {
     it('opens the dashboard for managers', () => {
-      expect(missionRowLink(mission(), 'Manager', 'u-mgr', 'all')).toEqual({ commands: ['/missions', 'm1'] });
+      expect(missionRowLink(mission(), 'Manager', 'u-mgr')).toEqual({ commands: ['/missions', 'm1'] });
     });
 
     it('opens the acceptance page while the field user still has to answer', () => {
-      expect(missionRowLink(mission(), 'Inspector', 'u-me', 'my')).toEqual({ commands: ['/missions', 'm1', 'inspector'] });
+      expect(missionRowLink(mission(), 'Inspector', 'u-me')).toEqual({ commands: ['/missions', 'm1', 'inspector'] });
       const postponed = mission({ status: 'Postponed', team: [assignment({ responseStatus: 'POSTPONED' })] });
-      expect(missionRowLink(postponed, 'Technician', 'u-me', 'my').commands).toEqual(['/missions', 'm1', 'inspector']);
+      expect(missionRowLink(postponed, 'Technician', 'u-me').commands).toEqual(['/missions', 'm1', 'inspector']);
     });
 
     it('opens the dashboard once accepted or once the mission has started', () => {
       const accepted = mission({ team: [assignment({ responseStatus: 'ACCEPTED' })] });
-      expect(missionRowLink(accepted, 'Inspector', 'u-me', 'my')).toEqual({ commands: ['/missions', 'm1'] });
+      expect(missionRowLink(accepted, 'Inspector', 'u-me')).toEqual({ commands: ['/missions', 'm1'] });
       const started = mission({ status: 'InProgress' });
-      expect(missionRowLink(started, 'Inspector', 'u-me', 'my')).toEqual({ commands: ['/missions', 'm1'] });
+      expect(missionRowLink(started, 'Inspector', 'u-me')).toEqual({ commands: ['/missions', 'm1'] });
     });
 
     it('opens the dashboard when the user has no assignment', () => {
-      expect(missionRowLink(mission(), 'Inspector', 'someone-else', 'my')).toEqual({ commands: ['/missions', 'm1'] });
+      expect(missionRowLink(mission(), 'Inspector', 'someone-else')).toEqual({ commands: ['/missions', 'm1'] });
     });
 
-    it('sends analysts on the "all" tab to the results tab', () => {
-      expect(missionRowLink(mission(), 'Analyst', 'u-me', 'all')).toEqual({
-        commands: ['/missions', 'm1'],
-        queryParams: { tab: 'results' },
-      });
-      expect(missionRowLink(mission(), 'Analyst', 'u-me', 'my').commands).toEqual(['/missions', 'm1', 'inspector']);
+    it('sends an assigned Analyst to the acceptance page while they still have to answer', () => {
+      expect(missionRowLink(mission(), 'Analyst', 'u-me').commands).toEqual(['/missions', 'm1', 'inspector']);
     });
   });
 
@@ -117,9 +113,10 @@ describe('mission access rules', () => {
       }
     });
 
-    it('limits detection review to managers and analysts', () => {
+    it('limits detection decisions to SystemAdmin and analysts', () => {
       expect(canReviewDetections('Analyst')).toBe(true);
-      expect(canReviewDetections('Manager')).toBe(true);
+      expect(canReviewDetections('SystemAdmin')).toBe(true);
+      expect(canReviewDetections('Manager')).toBe(false);
       expect(canReviewDetections('Inspector')).toBe(false);
       expect(canReviewDetections('Technician')).toBe(false);
     });

@@ -30,7 +30,7 @@ const DRONE_PREVIEW = 8;
 /** "Việc của tôi" for Technician / MaintenanceTechnician: my maintenance tickets and drones needing a technical check. */
 @Component({
   selector: 'app-technician-home',
-  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader],
+  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader, FeedbackToast],
   templateUrl: './technician-home.html',
   styleUrl: './technician-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,3 +88,4 @@ export class TechnicianHome {
     this.drones.refresh();
   }
 }
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';

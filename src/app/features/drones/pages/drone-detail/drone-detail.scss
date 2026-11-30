@@ -30,29 +30,55 @@
 .readiness-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.65rem;
-  border-radius: 999px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .readiness-ready {
-  background: #dcfce7;
+  background-color: transparent;
   color: #166534;
 }
 
 .readiness-maint {
-  background: #fee2e2;
+  background-color: transparent;
   color: #991b1b;
 }
 
 .readonly-pill {
   font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.2rem 0.5rem;
-  border-radius: 999px;
-  background: #f1f5f9;
+  font-weight: 700;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
   color: #475569;
+}
+
+.inspection-history-table-scroll {
+  overflow-x: auto;
+}
+
+.inspection-history-table {
+  min-width: 900px;
+  table-layout: auto;
+
+  thead th,
+  tbody td {
+    padding: 12px 16px;
+  }
+
+  .inspection-health-column {
+    min-width: 185px;
+  }
+
+  .inspection-notes-column {
+    width: 100%;
+    max-width: 320px;
+  }
 }
 
 .meta-grid,
@@ -81,6 +107,35 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 1rem;
+}
+
+.drone-edit-modal {
+  width: min(760px, calc(100vw - 2rem));
+}
+
+.drone-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.field-hint,
+.field-error {
+  font-size: 0.75rem;
+}
+
+.field-hint {
+  color: #64748b;
+}
+
+.field-error {
+  color: #b91c1c;
 }
 
 .fc-actions {
@@ -168,4 +223,14 @@
 
 .required {
   color: #dc2626;
+}
+
+@media (max-width: 640px) {
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.readiness-reason {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
 }

@@ -22,6 +22,8 @@ export {
 export {
   type MultiRolePrincipal,
   type StandardRoleFamily,
+  canEditDroneFleet,
+  canManageDroneFleet,
   canManagePreMission,
   canPerformDroneBist,
   canViewDroneTechnicalHistory,

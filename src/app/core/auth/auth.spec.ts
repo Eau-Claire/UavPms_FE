@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { Auth } from './auth';
 import { TrustedDeviceService } from './trusted-device.service';
@@ -32,7 +32,11 @@ describe('Auth', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => { http.verify(); localStorage.clear(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+    localStorage.clear();
+  });
 
   it('routes tokenless login responses into OTP verification', () => {
     let result: { otpRequired: boolean; email?: string } | undefined;
@@ -117,35 +121,104 @@ describe('Auth', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('automatically verifies OTP when device is already trusted', () => {
-    // 1. Trust the device first
+  it('never auto-submits hardcoded OTP even when device is trusted, removes loginDemo, and rejects bypass OTP 123456', () => {
+    expect('loginDemo' in auth).toBe(false);
+
     const trustedDevice = TestBed.inject(TrustedDeviceService);
     trustedDevice.trustDevice('operator@evn.vn', 30);
     expect(trustedDevice.isDeviceTrusted('operator@evn.vn')).toBe(true);
 
-    // 2. Perform login which asks for OTP from server
-    let result: { otpRequired?: boolean } | undefined;
+    let result: { otpRequired?: boolean; email?: string } | undefined;
     auth.login({ username: 'operator@evn.vn', password: 'secret12' }).subscribe((val) => (result = val));
 
     const loginReq = http.expectOne(`${environment.apiBaseUrl}/auth/login`);
     expect(loginReq.request.body.isTrustedDevice).toBe(true);
     loginReq.flush({ data: { otpRequired: true, email: 'operator@evn.vn' } });
 
-    // 3. Since device is trusted, Auth automatically calls verifyOtp
-    const otpReq = http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`);
-    otpReq.flush({
+    http.expectNone(`${environment.apiBaseUrl}/auth/otp/verify`);
+    expect(result).toEqual({ otpRequired: true, email: 'operator@evn.vn' });
+    expect(auth.isAuthenticated()).toBe(false);
+
+    let verifyStatus = 0;
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '123456', purpose: 'Login' }).subscribe({
+      error: (err: { status: number }) => (verifyStatus = err.status),
+    });
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush(
+      { message: 'Invalid OTP' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    expect(verifyStatus).toBe(400);
+    expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('proactively refreshes token 60s before expiry and only logs out when refresh fails', () => {
+    vi.useFakeTimers();
+    const baseNow = new Date('2026-11-30T10:00:00Z').getTime();
+    vi.setSystemTime(baseNow);
+
+    const expSeconds = Math.floor((baseNow + 120_000) / 1000);
+    const nextExpSeconds = Math.floor((baseNow + 600_000) / 1000);
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '654321', purpose: 'Login' }).subscribe();
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({
       data: {
         authResult: {
-          accessToken: 'trusted-access-token',
-          refreshToken: 'trusted-refresh-token',
-          user: { id: 'u-trusted', email: 'operator@evn.vn', role: 'Inspector' },
+          accessToken: jwtWithExpiry(expSeconds),
+          refreshToken: 'refresh-1',
+          user: { id: 'u1', email: 'operator@evn.vn', role: 'Inspector' },
         },
       },
     });
 
-    expect(result?.otpRequired).toBe(false);
+    vi.advanceTimersByTime(59_000);
+    http.expectNone(`${environment.apiBaseUrl}/auth/refresh-token`);
     expect(auth.isAuthenticated()).toBe(true);
-    expect(auth.user()?.id).toBe('u-trusted');
+
+    vi.advanceTimersByTime(1_000);
+    const firstRefresh = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    firstRefresh.flush({
+      data: { accessToken: jwtWithExpiry(nextExpSeconds), refreshToken: 'refresh-2' },
+    });
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.session()?.tokens.refreshToken).toBe('refresh-2');
+
+    // Khi refresh thất bại ở lần hết hạn kế tiếp, mới thực hiện logout().
+    vi.advanceTimersByTime(540_000);
+    const failingRefresh = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    failingRefresh.flush({ message: 'Refresh expired' }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.session()).toBeNull();
+  });
+
+  it('refreshes expiring token when tab becomes visible again', () => {
+    vi.useFakeTimers();
+    const baseNow = new Date('2026-11-30T10:00:00Z').getTime();
+    vi.setSystemTime(baseNow);
+
+    const expSeconds = Math.floor((baseNow + 180_000) / 1000);
+    const freshExpSeconds = Math.floor((baseNow + 900_000) / 1000);
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '654321', purpose: 'Login' }).subscribe();
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({
+      data: {
+        authResult: {
+          accessToken: jwtWithExpiry(expSeconds),
+          refreshToken: 'refresh-tab-1',
+          user: { id: 'u1', email: 'operator@evn.vn', role: 'Inspector' },
+        },
+      },
+    });
+
+    // Giả lập máy sleep quá hạn JWT rồi mở lại tab.
+    vi.setSystemTime(baseNow + 200_000);
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    const refreshReq = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    expect(refreshReq.request.body).toEqual({ refreshToken: 'refresh-tab-1' });
+    refreshReq.flush({
+      data: { accessToken: jwtWithExpiry(freshExpSeconds), refreshToken: 'refresh-tab-2' },
+    });
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.session()?.tokens.refreshToken).toBe('refresh-tab-2');
   });
 });
 

@@ -408,3 +408,45 @@
 | **RabbitMQ (+ Outbox)** | Hàng đợi phân tích AI giữa `AIInspectionService` ↔ `FastAPI AI Worker`, sự kiện domain bất đồng bộ (`OutboxMessages`) | Gói tin Telemetry real-time độ trễ cao |
 | **RAM / SignalR (`/hubs/telemetry`, `/hubs/notifications`)** | Luồng Telemetry MF03 (pin, vị trí GPS, độ cao, `DroneOnline`/`Offline`), registry `connectionId` (`Distinct`, tự dọn trong `OnDisconnectedAsync`) | Ghi xuống đĩa hoặc PostgreSQL cho luồng bay real-time |
 | **Local Assets (`d:\UavPms_FEE\public\maps\`)** | Bản đồ vector offline `evnspc-south-z12.pmtiles` + dữ liệu schematic local fallback | Gọi tile/CDN từ Google Maps, OpenStreetMap, Mapbox, ArcGIS |
+
+---
+
+## Mục 7 — Chuẩn Hóa AI 6 Classes, NFRs (BM04) & Ánh Xạ Report 3/4/5 Sau Code
+
+### 7.1. Danh mục 6 Lớp Nhận diện AI (`Finding Nemo V5`)
+- Server-side AI detector chỉ xử lý cố định **6 lớp** (mọi lớp khác thuộc *Out of Scope*):
+  1. `insulator` — **Normal / Healthy class** (*Sứ cách điện bình thường*, không sinh `DetectedAnomaly` lỗi / `MaintenanceTicket`).
+  2. `insulator_broken` — Defect class (*Sứ vỡ / rạn nứt*).
+  3. `insulator_flashover` — Defect class (*Sứ phóng điện*).
+  4. `bird_nest` — Defect class (*Tổ chim*).
+  5. `foreign_object` — Defect class (*Dị vật vướng dây*).
+  6. `broken_strand` — Defect class (*Đứt sợi dây dẫn*).
+- *(Lưu ý kỹ thuật FE khi hoàn thiện Đợt 3–4: chuẩn hóa `src/app/models/system-settings.models.ts` để 5 lớp lỗi ánh xạ đúng mã `DefectCategories` thay vì dồn về `BROKEN_INSULATOR`, và dọn nhánh category cũ trong `mission-detail.ts`.)*
+
+### 7.2. Bảng Non-Functional Requirements Chuẩn (BM04 → Report 3 & Report 5)
+
+| Mã NFR | Thuộc tính chất lượng | Chỉ số & Ngưỡng cam kết | Phương pháp đo / Phạm vi |
+|---|---|---|---|
+| **NFR-AI-04** | AI Model Quality / Accuracy | `mAP@50 >= 0.75`, `Precision >= 0.80` | Đánh giá checkpoint triển khai trên tập **`Finding Nemo V5`** (tách biệt với operational acceptance). |
+| **NFR-PER-02** | AI Processing Latency | `<= 3.0 giây` / ảnh 4K | Log GPU worker (không tính queue wait và transfer). |
+| **NFR-USA-01** | Navigation Efficiency | `<= 3 clicks` từ Dashboard (`SCR-02`) tới mọi màn hình chính | Kiểm tra luồng điều hướng UI (sidebar `1` click; `/system/settings` & `/system/audit-logs` qua profile menu `2` clicks). |
+| **NFR-R01** | Research Reproducibility | Benchmark chạy chính có config & execution logs kiểm chứng | Audit artifact & log thực nghiệm. |
+| **BR-054 / BR-055** | Live Telemetry | Delay `<= 10 s` / cảnh báo offline `> 30 s` mất gói tin | Quan sát staging với phần cứng UAV / Mission Planner thật (không CI phần cứng riêng). |
+| **NFR-PER-01** | API Performance | REST CRUD chuẩn `p95 < 500 ms` | Đo từ bộ test API / Postman hiện có. |
+| **NFR-SEC-01** | Security & Authorization | Tỷ lệ truy cập trái phép chéo vùng / sai role `0%` (`401`/`403`) | Bộ regression test phân quyền & RBAC. |
+
+### 7.3. Ánh xạ 4 Workflows BM04 (`WF-01..WF-04`) ↔ 5 Luồng `MASTER_SYSTEM_SPEC.md`
+
+- **Quy tắc chung cho Report 3/4/5 & Bảo vệ đồ án**:
+  - **Auth (`Luồng 1`: JWT, SMTP OTP, Silent Refresh, `SystemSettings`)** là chức năng nền bắt buộc có trong code và tài liệu `SRS (CF)` / `NFR-SEC-01`, nhưng **không tách thành workflow thứ 5** trên BM04 (hội đồng chấm theo 4 main workflows).
+  - **Ranh giới `WF-03` vs `WF-04`**: Toàn bộ Upload Media staging (`SR-01`, `MF04.1`) và nhóm test case **`MF03-TC-009..012`** thuộc **`WF-04` (Phạm Hoàng Minh Châu)**; **`WF-03` (Trần Ánh Quốc)** chỉ gồm GPS Check-in `50m`, thực thi bay, Telemetry RAM-only và tự động trả UAV.
+  - **Playwright E2E (`Đợt 4`)**: Là kiểm thử bổ sung nội bộ phía FE để tự verify giao diện, **không** đưa vào cam kết bắt buộc của Review 2 (BM04 `SR-03` giữ phạm vi build + unit/API regression, `0` E2E CI bắt buộc).
+  - **State Path trên BM04 vs Full State Machine**: Chuỗi trạng thái trên BM04 là *Happy Path* (`Draft -> PendingAcceptance -> Confirmed -> Ready -> InProgress -> Completed`; `Assigned -> InProgress -> PendingVerification -> Closed`); trong Report 3/4 vẫn giữ đầy đủ các trạng thái biên (`Postponed`, `Suspended`, `Cancelled`, `Open`) và quy tắc `before/after` proof (`BR-073`).
+
+| Workflow BM04 | Owner | Tính năng BM04 & Test IDs (Report 5) | Ánh xạ trong `MASTER_SYSTEM_SPEC.md` |
+|---|---|---|---|
+| **WF-01** | Nguyễn Nhật An | `MF01.2`, `MF01.4` (`MF01-TC-005..017` — 11 cases: 7 auto / 4 manual) | **Luồng 2** (chỉ phần Pre-Mission & kế thừa BIST từ Drone Detail) |
+| **WF-02** | Nguyễn Quốc Khánh | `MF02.1`, `MF02.5` (`MF02-TC-001..018` — 12 cases: 8 auto / 4 manual) | **Luồng 3** (tạo/giao Mission 3 role, `ResourceBookings` 409, 3/3 `Accept`) |
+| **WF-03** | Trần Ánh Quốc | `MF03.1`, `MF03.2` (`MF03-TC-001..008` + telemetry — 16 cases: 8 auto / 8 manual) | **Luồng 3** (GPS Check-in `50m`, bay, Telemetry RAM `<= 10s`, trả UAV tự động) |
+| **WF-04** | Phạm Hoàng Minh Châu | `MF04.1..MF04.4` (`MF04-TC-001..018` + `MF03-TC-009..012` + `SR-01` — 24 cases: 15 auto / 9 manual) | **Luồng 4** (Upload EXIF/Video, AI 6 classes, Review) + **Luồng 5** (Auto Maintenance + Export PDF/Excel) |
+| **Cross-cutting (`CF`)** | Toàn nhóm / An | Auth/JWT/OTP SMTP, Silent Refresh, `SystemSettings`, Notification Matrix, Hangfire 6 crons | **Luồng 1** + **Luồng 5** (phần Notification, Hangfire, List `DESC`) |

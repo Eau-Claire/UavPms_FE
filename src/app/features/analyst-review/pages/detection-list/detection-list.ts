@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -34,7 +35,7 @@ type ReviewStatusFilter = 'Pending' | 'Confirmed' | 'Rejected' | 'Labeling';
 
 @Component({
   selector: 'app-detection-list',
-  imports: [DatePipe, RouterLink, Pagination, LabelEditorModal],
+  imports: [FeedbackToast, DatePipe, RouterLink, Pagination, LabelEditorModal],
   templateUrl: './detection-list.html',
   styleUrl: './detection-list.scss',
   encapsulation: ViewEncapsulation.None,
@@ -269,17 +270,22 @@ export class DetectionList {
       case 'InReview':
         return 'Đang thẩm định';
       case 'Pending':
+        return statusLabel('Pending');
+      case 'Unknown':
+      case '':
+        return 'Thiếu dữ liệu';
       default:
-        return statusLabel(item.validationStatus || 'Pending');
+        return statusLabel(item.validationStatus);
     }
   }
 
   protected itemStatusColorClass(item: AnomalyItem): string {
     if (item.supersededById) return statusColorClass('CANCELLED');
-    return statusColorClass(item.validationStatus || 'PENDING');
+    return statusColorClass(item.validationStatus);
   }
 
-  protected confidenceColorClass(score: number): string {
+  protected confidenceColorClass(score: number | null): string {
+    if (score === null) return 'text-slate-500';
     if (score >= 90) return 'text-emerald-700 font-semibold';
     if (score >= 75) return 'text-blue-700 font-semibold';
     return 'text-amber-700 font-semibold';

@@ -81,6 +81,7 @@ export interface TowerAnomaly extends BaseAuditableEntity {
   readonly cropUrl?: string;
   readonly detectedAt: string;
   readonly validatedAt?: string;
+  readonly validatedByName?: string;
   readonly createdBy?: string | null;
   readonly updatedBy?: string | null;
   readonly createdAt?: string | null;

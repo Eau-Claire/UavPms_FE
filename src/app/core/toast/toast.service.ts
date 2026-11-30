@@ -17,6 +17,8 @@ export class ToastService {
   readonly toasts = signal<readonly ToastItem[]>([]);
 
   show(message: string, type: ToastType = 'info', title?: string, duration = 3500): string {
+    const existing = this.toasts().find((item) => item.message === message && item.type === type && item.title === title);
+    if (existing) return existing.id;
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newToast: ToastItem = { id, type, message, title, duration };
 

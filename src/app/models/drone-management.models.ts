@@ -16,8 +16,8 @@ export const UAV_OPERATIONAL_STATUSES: readonly { readonly value: UavOperational
 export type DroneReadinessStatus = 'Ready' | 'MaintenanceRequired';
 
 export const DRONE_READINESS_LABELS: Readonly<Record<DroneReadinessStatus, string>> = {
-  Ready: 'Đạt chuẩn / Sẵn sàng',
-  MaintenanceRequired: 'Không đạt / Cần bảo trì',
+  Ready: 'Đạt chuẩn',
+  MaintenanceRequired: 'Cần bảo trì',
 };
 
 export function resolveDroneReadiness(input: {
@@ -86,9 +86,9 @@ export interface UavInspectionRecord {
 export type UavTechnicalHealth = 'Unknown' | 'Healthy' | 'Warning' | 'Critical' | string;
 
 export const UAV_TECHNICAL_HEALTHS: readonly { readonly value: UavTechnicalHealth; readonly label: string }[] = [
-  { value: 'Healthy', label: 'Đạt chuẩn / Sẵn sàng' },
-  { value: 'Warning', label: 'Không đạt / Cần bảo trì' },
-  { value: 'Critical', label: 'Không đạt / Cần bảo trì' },
+  { value: 'Healthy', label: 'Đạt chuẩn' },
+  { value: 'Warning', label: 'Cần bảo trì' },
+  { value: 'Critical', label: 'Cần bảo trì' },
   { value: 'Unknown', label: 'Chưa kiểm định' },
 ];
 

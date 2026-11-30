@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -24,7 +25,7 @@ interface CachedTowerPage {
 
 @Component({
   selector: 'app-tower-list',
-  imports: [DecimalPipe, RouterLink, Pagination, TowerFormDialog, ConfirmDialog],
+  imports: [FeedbackToast, DecimalPipe, RouterLink, Pagination, TowerFormDialog, ConfirmDialog],
   templateUrl: './tower-list.html',
   styleUrl: './tower-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

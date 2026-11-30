@@ -34,15 +34,15 @@ describe('Sidebar', () => {
 
   it('gives inspectors a short field menu', () => {
     const { links } = setup('Inspector');
-    expect(links().map((l) => l.href)).toEqual(['/dashboard', '/missions', '/gis', '/towers', '/inspections', '/reports']);
+    expect(links().map((l) => l.href)).toEqual(['/dashboard', '/missions', '/gis', '/towers', '/reports']);
     expect(links().find((l) => l.href === '/missions')?.label).toBe('Nhiệm vụ của tôi');
-    expect(links().find((l) => l.href === '/inspections')?.label).toBe('Lịch sử kiểm tra');
+    expect(links().find((l) => l.href === '/inspections')).toBeUndefined();
   });
 
   it('gives analysts the unified ai-review link without alert badges', () => {
     const { fixture, links } = setup('Analyst');
     expect(links().map((l) => l.href)).toEqual([
-      '/dashboard', '/ai-review', '/ai-analysis/upload', '/missions', '/gis', '/towers', '/inspections', '/reports',
+      '/dashboard', '/ai-review', '/missions', '/gis', '/towers', '/reports',
     ]);
     expect((fixture.nativeElement as HTMLElement).querySelector('.app-nav-badge-danger')).toBeNull();
   });
@@ -62,7 +62,8 @@ describe('Sidebar', () => {
     expect(hrefs).toContain('/admin/users');
     expect(hrefs).toContain('/system/audit-logs');
     expect(hrefs).not.toContain('/system');
-    expect(hrefs.filter((h) => h === '/inspections')).toHaveLength(1);
+    expect(hrefs).not.toContain('/ai-analysis/upload');
+    expect(hrefs.filter((h) => h === '/inspections')).toHaveLength(0);
   });
 
   it('shows no secondary links to field roles', () => {

@@ -1,7 +1,7 @@
 import { BaseAuditableEntity } from './api.models';
 import { UserRole } from './auth.models';
 
-export type UserStatus = 'Active' | 'Inactive' | 'Locked';
+export type UserStatus = 'Active' | 'Inactive' | 'Locked' | 'Unknown';
 
 export interface UserRecord extends BaseAuditableEntity {
   readonly id: string;
@@ -9,7 +9,7 @@ export interface UserRecord extends BaseAuditableEntity {
   readonly fullName: string;
   readonly email: string;
   readonly phone?: string;
-  readonly role: UserRole;
+  readonly role: UserRole | 'Unknown';
   readonly status: UserStatus;
   readonly createdAt?: string;
   readonly updatedAt?: string | null;
@@ -37,5 +37,16 @@ export interface UserScopeRegion {
 export interface UserGeographicScopes {
   readonly userId: string;
   readonly regions: readonly UserScopeRegion[];
+}
+
+/** Trusted device session record for self-service and SystemAdmin revocation. */
+export interface TrustedDevice {
+  readonly id: string;
+  readonly deviceName: string;
+  readonly userAgent: string;
+  readonly ipAddress: string;
+  readonly lastUsedAt: string | null;
+  readonly createdAt: string | null;
+  readonly isCurrentDevice: boolean;
 }
 

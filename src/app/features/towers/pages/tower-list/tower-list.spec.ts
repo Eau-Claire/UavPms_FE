@@ -115,6 +115,7 @@ describe('TowerList', () => {
   it('shows the load error state', () => {
     api.list.mockReturnValue(throwError(() => ({ status: 500, error: { message: 'Lỗi máy chủ' } })));
     setup();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Lỗi máy chủ');
+    expect(toast.error).toHaveBeenCalledWith('Lỗi máy chủ');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Thử lại');
   });
 });

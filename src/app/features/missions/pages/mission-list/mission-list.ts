@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, OnDestroy, signal } from '@angular/core';
@@ -22,7 +23,13 @@ import {
   statusLabel,
 } from '../../../../shared/status/status';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
-import { MissionLink, MissionListScope, canViewAllMissions, missionRowLink } from '../../data-access/mission-access';
+import {
+  MissionLink,
+  MissionListScope,
+  canViewAllMissions,
+  formatMissionFlightCrew,
+  missionRowLink,
+} from '../../data-access/mission-access';
 import { MissionsApi } from '../../data-access/missions-api';
 
 interface CachedMissionPage {
@@ -35,7 +42,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-mission-list',
-  imports: [DatePipe, RouterLink, Pagination],
+  imports: [FeedbackToast, DatePipe, RouterLink, Pagination],
   templateUrl: './mission-list.html',
   styleUrl: './mission-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,7 +59,7 @@ export class MissionList implements OnDestroy {
 
   protected readonly user = computed(() => this.auth.user());
   protected readonly canCreateMission = computed(() => isManagerRole(this.user()?.role));
-  /** `GET /missions` (all missions) is only open to SystemAdmin, Manager and Analyst. */
+  /** Only SystemAdmin and Manager can select the all-missions scope. */
   protected readonly canViewAll = computed(() => canViewAllMissions(this.user()?.role));
 
   protected readonly initialLoading = signal(true);
@@ -312,18 +319,20 @@ export class MissionList implements OnDestroy {
   }
 
   protected rowLink(mission: Mission): MissionLink {
-    return missionRowLink(mission, this.user()?.role, this.user()?.id, this.scope());
+    return missionRowLink(mission, this.user()?.role, this.user()?.id);
   }
 
-  protected routeLabel(mission: Mission): string {
-    return mission.routeData || mission.description || 'Chưa có tuyến';
+  protected regionLabel(mission: Mission): string {
+    return mission.regionName?.trim() || '—';
   }
 
   protected assigneeLabel(mission: Mission): string {
-    const rawName = (mission.assignedToUsername || '').trim();
-    const displayName = rawName.includes('@')
-      ? rawName.split('@')[0].split('+')[0].trim()
-      : rawName;
+    const crewName = formatMissionFlightCrew(mission);
+    const displayName = crewName && !crewName.includes('@')
+      ? crewName
+      : crewName.includes('@')
+        ? crewName.split('@')[0].split('+')[0].trim()
+        : '';
     const parts = [displayName, (mission.droneCode || '').trim()].filter(Boolean);
     return parts.length ? parts.join(' · ') : '—';
   }

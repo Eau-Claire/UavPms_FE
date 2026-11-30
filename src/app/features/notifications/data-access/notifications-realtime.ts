@@ -6,7 +6,13 @@ import { BackendFallbackService } from '../../../core/http/backend-fallback.serv
 import { Mission, MissionCommunicationLog } from '../../../models/missions.models';
 import { AppNotification } from '../../../models/notification.models';
 import { asRecord, readArray, readFirstNumber, readFirstString, readOptionalNumber, readString } from '../../../shared/utils';
-import { normalizeNotification } from './notifications-api';
+import { extractNotificationActorId, normalizeNotification } from './notifications-api';
+
+const DEDUPE_FALLBACK_WINDOW_MS = 5_000;
+const DEDUPE_ID_TTL_MS = 300_000;
+const MAX_DEDUPE_CACHE_SIZE = 500;
+const MISSION_GROUP_PREFIX = 'mission_';
+const ASSESSMENT_GROUP_PREFIX = 'assessment_';
 
 export type AiAnalysisRealtimeStatus = 'Pending' | 'Evaluating' | 'Completed' | 'Failed' | string;
 
@@ -120,6 +126,8 @@ export class NotificationsRealtime {
   private readonly activeMissionGroups = new Set<string>();
   private readonly activeAssessmentGroups = new Set<string>();
   private isInAssessmentsListGroup = false;
+  private readonly seenIds = new Map<string, number>();
+  private readonly seenFallbackKeys = new Map<string, number>();
 
   readonly notifications$ = this.notificationSubject.asObservable();
   readonly aiAnalysisStatus$ = this.aiAnalysisStatusSubject.asObservable();
@@ -128,43 +136,46 @@ export class NotificationsRealtime {
   readonly status$ = this.statusSubject.asObservable();
 
   joinMission(missionId: string): void {
-    if (!missionId) return;
-    this.activeMissionGroups.add(missionId);
+    const cleanId = normalizeGroupId(missionId, MISSION_GROUP_PREFIX);
+    if (!cleanId) return;
+    this.activeMissionGroups.add(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      this.connection.invoke('JoinMissionGroup', missionId).catch(() => undefined);
-      this.connection.invoke('JoinMission', missionId).catch(() => undefined);
-      this.connection.invoke('JoinGroup', `mission_${missionId}`).catch(() => undefined);
-      this.connection.invoke('JoinGroup', missionId).catch(() => undefined);
+      this.connection.invoke('JoinMissionGroup', cleanId).catch(() => undefined);
+      this.connection.invoke('JoinMission', cleanId).catch(() => undefined);
+      this.connection.invoke('JoinGroup', `${MISSION_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection.invoke('JoinGroup', cleanId).catch(() => undefined);
     }
   }
 
   leaveMission(missionId: string): void {
-    if (!missionId) return;
-    this.activeMissionGroups.delete(missionId);
+    const cleanId = normalizeGroupId(missionId, MISSION_GROUP_PREFIX);
+    if (!cleanId) return;
+    this.activeMissionGroups.delete(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      this.connection.invoke('LeaveMissionGroup', missionId).catch(() => undefined);
-      this.connection.invoke('LeaveMission', missionId).catch(() => undefined);
-      this.connection.invoke('LeaveGroup', `mission_${missionId}`).catch(() => undefined);
-      this.connection.invoke('LeaveGroup', missionId).catch(() => undefined);
+      this.connection.invoke('LeaveMissionGroup', cleanId).catch(() => undefined);
+      this.connection.invoke('LeaveMission', cleanId).catch(() => undefined);
+      this.connection.invoke('LeaveGroup', `${MISSION_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection.invoke('LeaveGroup', cleanId).catch(() => undefined);
     }
   }
 
-
   joinAssessment(assessmentId: string): void {
-    if (!assessmentId) return;
-    this.activeAssessmentGroups.add(assessmentId);
+    const cleanId = normalizeGroupId(assessmentId, ASSESSMENT_GROUP_PREFIX);
+    if (!cleanId) return;
+    this.activeAssessmentGroups.add(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      this.connection.invoke('JoinAssessmentGroup', assessmentId).catch(() => undefined);
-      this.connection.invoke('JoinGroup', 'assessment_' + assessmentId).catch(() => undefined);
+      this.connection.invoke('JoinAssessmentGroup', cleanId).catch(() => undefined);
+      this.connection.invoke('JoinGroup', `${ASSESSMENT_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
     }
   }
 
   leaveAssessment(assessmentId: string): void {
-    if (!assessmentId) return;
-    this.activeAssessmentGroups.delete(assessmentId);
+    const cleanId = normalizeGroupId(assessmentId, ASSESSMENT_GROUP_PREFIX);
+    if (!cleanId) return;
+    this.activeAssessmentGroups.delete(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      this.connection.invoke('LeaveAssessmentGroup', assessmentId).catch(() => undefined);
-      this.connection.invoke('LeaveGroup', 'assessment_' + assessmentId).catch(() => undefined);
+      this.connection.invoke('LeaveAssessmentGroup', cleanId).catch(() => undefined);
+      this.connection.invoke('LeaveGroup', `${ASSESSMENT_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
     }
   }
 
@@ -216,23 +227,79 @@ export class NotificationsRealtime {
   private onHubConnected(): void {
     this.zone.run(() => {
       this.statusSubject.next('connected');
-      for (const mId of this.activeMissionGroups) {
-        this.joinMission(mId);
-      }
-      for (const aId of this.activeAssessmentGroups) {
-        this.joinAssessment(aId);
-      }
-      if (this.isInAssessmentsListGroup) {
-        this.joinAssessmentsList();
-      }
+      this.rejoinTrackedGroups();
     });
+  }
+
+  private rejoinTrackedGroups(): void {
+    for (const mId of this.activeMissionGroups) {
+      this.joinMission(mId);
+    }
+    for (const aId of this.activeAssessmentGroups) {
+      this.joinAssessment(aId);
+    }
+    if (this.isInAssessmentsListGroup) {
+      this.joinAssessmentsList();
+    }
   }
 
   disconnect(): void {
     const connection = this.connection;
     this.connection = null;
     this.starting = null;
+    this.seenIds.clear();
+    this.seenFallbackKeys.clear();
     void connection?.stop();
+  }
+
+  /**
+   * Khử trùng lặp thông báo SignalR trước khi đẩy vào Store:
+   * ưu tiên khóa theo notificationId/eventId, dự phòng khóa tổng hợp trong cửa sổ 5 giây.
+   */
+  handleIncomingNotification(payload: unknown, now = Date.now()): void {
+    this.pruneDedupeCaches(now);
+    const normalized = normalizeNotification(payload);
+    const actorId = extractNotificationActorId(payload);
+    const rawEntityRef = normalized.referenceId ? '' : extractRawEntityRef(payload);
+    const typeKey = (normalized.type ?? '').trim().toLowerCase();
+    const refKey = (normalized.referenceId || rawEntityRef).trim().toLowerCase();
+    const actorOrTitleKey = (actorId || normalized.title || normalized.body).trim().toLowerCase();
+    const fallbackKey = `${typeKey}|${refKey}|${actorOrTitleKey}`;
+
+    if (normalized.id) {
+      if (this.seenIds.has(normalized.id)) return;
+      this.seenIds.set(normalized.id, now);
+      this.seenFallbackKeys.set(fallbackKey, now);
+    } else {
+      const prevTs = this.seenFallbackKeys.get(fallbackKey);
+      if (prevTs !== undefined && now - prevTs < DEDUPE_FALLBACK_WINDOW_MS) return;
+      this.seenFallbackKeys.set(fallbackKey, now);
+    }
+
+    this.zone.run(() => this.notificationSubject.next(normalized));
+  }
+
+  private pruneDedupeCaches(now: number): void {
+    for (const [key, ts] of this.seenFallbackKeys) {
+      if (now - ts >= DEDUPE_FALLBACK_WINDOW_MS) {
+        this.seenFallbackKeys.delete(key);
+      }
+    }
+    for (const [id, ts] of this.seenIds) {
+      if (now - ts >= DEDUPE_ID_TTL_MS) {
+        this.seenIds.delete(id);
+      }
+    }
+    while (this.seenIds.size > MAX_DEDUPE_CACHE_SIZE) {
+      const oldestKey = this.seenIds.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.seenIds.delete(oldestKey);
+    }
+    while (this.seenFallbackKeys.size > MAX_DEDUPE_CACHE_SIZE) {
+      const oldestKey = this.seenFallbackKeys.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.seenFallbackKeys.delete(oldestKey);
+    }
   }
 
   private buildConnection(hubUrl: string = this.backendFallback.getActiveHubUrl()): HubConnection {
@@ -246,21 +313,7 @@ export class NotificationsRealtime {
   }
 
   private registerHandlers(connection: HubConnection): void {
-    const recentNotifs = new Map<string, number>();
-    const receive = (payload: unknown) => {
-      const normalized = normalizeNotification(payload);
-      const now = Date.now();
-      const key = normalized.id || `${normalized.title}|${normalized.body}`;
-      const lastSeen = recentNotifs.get(key);
-      if (lastSeen && now - lastSeen < 5000) return;
-      recentNotifs.set(key, now);
-      if (recentNotifs.size > 50) {
-        for (const [k, ts] of recentNotifs) {
-          if (now - ts > 10000) recentNotifs.delete(k);
-        }
-      }
-      this.zone.run(() => this.notificationSubject.next(normalized));
-    };
+    const receive = (payload: unknown) => this.handleIncomingNotification(payload);
     connection.on('ReceiveNotification', receive);
     connection.on('NotificationReceived', receive);
     connection.on('NewNotification', receive);
@@ -354,17 +407,26 @@ export class NotificationsRealtime {
     connection.on('MeteoAlertTriggered', (payload: unknown) => emitAssessment('MeteoAlertTriggered', payload));
 
     connection.onreconnecting(() => this.zone.run(() => this.statusSubject.next('reconnecting')));
-    connection.onreconnected(() => {
-      this.zone.run(() => {
-        this.statusSubject.next('connected');
-        for (const mId of this.activeMissionGroups) {
-          this.joinMission(mId);
-        }
-      });
-    });
+    connection.onreconnected(() => this.onHubConnected());
     connection.onclose(() => this.zone.run(() => this.statusSubject.next('disconnected')));
   }
 }
+
+const normalizeGroupId = (rawId: string, prefix: string): string => {
+  const trimmed = rawId.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith(prefix)) {
+    return trimmed.slice(prefix.length);
+  }
+  return trimmed;
+};
+
+const extractRawEntityRef = (payload: unknown): string => {
+  const raw = asRecord(payload);
+  if (!raw) return '';
+  const nested = asRecord(raw['notification']) ?? asRecord(raw['data']) ?? raw;
+  return readFirstString(nested, ['missionId', 'MissionId', 'ticketId', 'TicketId', 'anomalyId', 'AnomalyId']);
+};
 
 const optionalFirstString = (source: Record<string, unknown> | null, keys: readonly string[]): string | undefined =>
   readFirstString(source, keys) || undefined;
@@ -413,7 +475,7 @@ function normalizeMissionLifecycleEvent(
   const actorName = optionalFirstString(source, ['actorName', 'ActorName', 'senderName', 'SenderName']);
   const reason = optionalFirstString(source, ['reason', 'Reason']);
   const message = optionalFirstString(source, ['message', 'Message', 'content', 'Content']);
-  const timestamp = readFirstString(source, ['timestamp', 'Timestamp'], new Date().toISOString());
+  const timestamp = readFirstString(source, ['timestamp', 'Timestamp', 'createdAt', 'CreatedAt']);
 
   let log: MissionCommunicationLog | undefined = undefined;
   const logRecord = asRecord(source?.['log']);
@@ -499,6 +561,6 @@ function normalizeAssessmentRealtimeEvent(
     actorId: optionalFirstString(source, ['actorId', 'ActorId']),
     actorName: optionalFirstString(source, ['actorName', 'ActorName']),
     actorRole: optionalFirstString(source, ['actorRole', 'ActorRole']),
-    timestamp: readFirstString(source, ['timestamp', 'Timestamp'], new Date().toISOString()),
+    timestamp: readFirstString(source, ['timestamp', 'Timestamp', 'createdAt', 'CreatedAt']),
   };
 }

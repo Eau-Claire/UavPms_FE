@@ -147,6 +147,7 @@ const normalizeAnomaly = (value: unknown): TowerAnomaly => {
     cropUrl: optionalText(source, 'cropUrl'),
     detectedAt: readString(source, 'detectedAt'),
     validatedAt: optionalText(source, 'validatedAt'),
+    validatedByName: readFirstString(source, ['validatedByName', 'reviewedByName', 'approvedByName', 'reviewerName']) || undefined,
   };
 };
 

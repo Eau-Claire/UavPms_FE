@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
@@ -25,7 +26,7 @@ const FORMAT_EXTENSIONS: Record<ReportFileFormat, string> = { pdf: 'pdf', excel:
 
 @Component({
   selector: 'app-reports-page',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, Pagination],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink, DatePipe, Pagination],
   templateUrl: './reports-page.html',
   styleUrl: './reports-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

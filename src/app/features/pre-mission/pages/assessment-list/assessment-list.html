@@ -8,9 +8,8 @@
         <strong>Đánh giá tiền nhiệm vụ</strong>
       </nav>
       <h1>Danh sách đánh giá tiền nhiệm vụ</h1>
-      <p>Thẩm định mặt bằng, nhân sự, thiết bị UAV và kỹ thuật trước khi lập nhiệm vụ bay</p>
     </div>
-    @if (canManage()) {
+    @if (canCreate()) {
       <div class="head-actions">
         <a class="app-btn-primary" routerLink="/pre-mission/new">Tạo đánh giá tiền nhiệm vụ</a>
       </div>
@@ -87,10 +86,8 @@
 
   <!-- Inline Error Feedback -->
   @if (error()) {
-    <div class="assessment-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
   }
 
   <!-- Quiet Chrome Data Table Card (Fixed Min-Height = 10 Rows, Zero Layout Shift) -->

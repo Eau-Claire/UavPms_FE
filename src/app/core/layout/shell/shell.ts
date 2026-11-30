@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, ViewEncapsulation } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
@@ -36,9 +36,19 @@ export class Shell {
   constructor() {
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef)).subscribe((event) => this.path.set(event.urlAfterRedirects));
     effect(() => {
-      if (!this.auth.isAuthenticated() && !this.auth.refreshing()) {
-        void this.router.navigate(['/login'], { queryParams: { error: 'session_expired' } });
+      if (this.auth.isAuthenticated() || this.auth.refreshing()) return;
+      if (this.auth.canSilentRefresh?.()) {
+        untracked(() => {
+          this.auth.refresh().subscribe({
+            error: () => {
+              this.auth.logout();
+              void this.router.navigate(['/login'], { queryParams: { error: 'session_expired' } });
+            },
+          });
+        });
+        return;
       }
+      void this.router.navigate(['/login'], { queryParams: { error: 'session_expired' } });
     });
   }
 }

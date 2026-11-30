@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { PreMissionAssessment } from '../../../../models/pre-mission.models';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { PreMissionApi } from '../../data-access/pre-mission-api';
@@ -24,7 +25,7 @@ function makeAssessment(overrides: Partial<PreMissionAssessment> = {}): PreMissi
     status: 'NotReady',
     overallTechnicalHealth: 'Critical',
     siteFeasibilityStatus: 'Passed',
-    validUntil: '2026-12-05T01:00:00Z',
+    validUntil: '2099-12-05T01:00:00Z',
     version: 1,
     findings: JSON.stringify({ inspectorCount: 2, analystCount: 1, technicianCount: 1 }),
     inspectorCount: 2,
@@ -70,9 +71,13 @@ function makeAssessment(overrides: Partial<PreMissionAssessment> = {}): PreMissi
   };
 }
 
-function setupWorkspace(reEvaluateResult?: ReturnType<typeof of> | ReturnType<typeof throwError>) {
+function setupWorkspace(
+  reEvaluateResult?: ReturnType<typeof of> | ReturnType<typeof throwError>,
+  assessmentOverrides: Partial<PreMissionAssessment> = {},
+) {
+  TestBed.resetTestingModule();
   const api = {
-    get: vi.fn(() => of(makeAssessment())),
+    get: vi.fn(() => of(makeAssessment(assessmentOverrides))),
     getRegionTowers: vi.fn(() => of([])),
     reEvaluate: vi.fn(() => reEvaluateResult ?? of(makeAssessment({ status: 'Ready' }))),
     cancel: vi.fn(() => of(makeAssessment({ status: 'Cancelled' }))),
@@ -131,88 +136,133 @@ function setupWorkspace(reEvaluateResult?: ReturnType<typeof of> | ReturnType<ty
 }
 
 describe('AssessmentWorkspace Acceptance (FE-REQ-101)', () => {
-  it('FR-003: removes BIST/FC tab and modal completely from MF01 workspace and links MaintenanceRequired drones to Drone Detail', () => {
+  it('shows readiness warnings in the shared toast without a dismissible banner', () => {
+    const { fixture } = setupWorkspace();
+    expect(TestBed.inject(ToastService).toasts().some((toast) => toast.type === 'warning')).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.ws-banner-stack')).toBeNull();
+  });
+
+  it('uses concise UAV health labels and links to UAV detail', () => {
     const { fixture } = setupWorkspace();
     const el = fixture.nativeElement as HTMLElement;
-
-    expect(el.querySelector('[data-testid="tab-technical"]')).toBeNull();
-    expect(el.querySelector('[data-testid="bist-manual-form"]')).toBeNull();
-    expect(el.querySelector('[data-testid="fc-connect-btn"]')).toBeNull();
-
-    // Chuyển sang tab UAV để kiểm tra nhãn trạng thái & link tới Chi tiết Drone
-    const uavTabBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-uav"]');
-    expect(uavTabBtn).not.toBeNull();
-    uavTabBtn!.click();
+    el.querySelector<HTMLButtonElement>('[data-testid="tab-uav"]')?.click();
     fixture.detectChanges();
 
-    expect(el.textContent).toContain('Đạt chuẩn / Sẵn sàng');
-    expect(el.textContent).toContain('Không đạt / Cần bảo trì');
-    const detailLink = el.querySelector<HTMLAnchorElement>('a[href="/drones/d-maint"]');
-    expect(detailLink).not.toBeNull();
+    expect(el.textContent).toContain('Đạt chuẩn');
+    expect(el.textContent).toContain('Cần bảo trì');
+    expect(el.querySelector('a[href="/drones/d-maint"]')).not.toBeNull();
   });
 
-  it('FR-004, FR-005 & HC-03: shows 3-role headcount summary, UTC+7 timestamps, and zero "N/A"', () => {
-    const { fixture, api } = setupWorkspace();
-    const el = fixture.nativeElement as HTMLElement;
-
-    expect(el.textContent).not.toContain('N/A');
-    // 2026-11-28T01:00:00Z = 28/11/2026 08:00 UTC+7
-    expect(el.textContent).toContain('28/11/2026 08:00');
-
-    const personnelTabBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-personnel"]');
-    expect(personnelTabBtn).not.toBeNull();
-    personnelTabBtn!.click();
-    fixture.detectChanges();
-
-    const headcountEl = el.querySelector('[data-testid="role-headcount-summary"]');
-    expect(headcountEl).not.toBeNull();
-    expect(headcountEl!.textContent).toContain('2');
-    expect(headcountEl!.textContent).toContain('1');
-
-    const inspectorInput = el.querySelector<HTMLInputElement>('#workspaceInspectorCount');
-    const analystInput = el.querySelector<HTMLInputElement>('#workspaceAnalystCount');
-    const technicianInput = el.querySelector<HTMLInputElement>('#workspaceTechnicianCount');
-    expect(inspectorInput).not.toBeNull();
-    expect(analystInput).not.toBeNull();
-    expect(technicianInput).not.toBeNull();
-    expect(el.querySelector('[name="userId"]')).toBeNull();
-
-    inspectorInput!.value = '3';
-    inspectorInput!.dispatchEvent(new Event('input'));
-    analystInput!.value = '2';
-    analystInput!.dispatchEvent(new Event('input'));
-    technicianInput!.value = '1';
-    technicianInput!.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-
-    el.querySelector<HTMLButtonElement>('[data-testid="re-evaluate-btn"]')!.click();
-    fixture.detectChanges();
-    expect(api.reEvaluate).toHaveBeenCalledWith(ID, {
-      inspectorCount: 3,
-      analystCount: 2,
-      technicianCount: 1,
+  it('never shows green for a Healthy candidate with missing FC or an invalid inspection', () => {
+    const [ready] = makeAssessment().uavCandidates;
+    const { fixture } = setupWorkspace(undefined, {
+      uavCandidates: [
+        { ...ready, isEligible: false, reasonCode: 'NO_VALID_TECHNICAL_INSPECTION' },
+        { ...ready, id: 'd-no-fc', code: 'UAV-NO-FC', isEligible: false, reasonCode: 'FLIGHT_CONTROLLER_NOT_PAIRED' },
+      ],
     });
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="tab-uav"]')?.click();
+    fixture.detectChanges();
+    const rows = [...el.querySelectorAll('tbody tr')];
+    expect(rows[0]?.textContent).toContain('Chưa kiểm định');
+    expect(rows[1]?.textContent).toContain('Chưa ghép FC');
+    for (const row of rows) {
+      expect(row.textContent).toContain('Chưa đủ');
+      expect(row.textContent).not.toContain('Đạt chuẩn');
+    }
   });
 
-  it('FR-006: displays accessible role="alert" when re-evaluate fails with 409 DRONE_NOT_READY', () => {
-    const { fixture } = setupWorkspace(
-      throwError(
-        () =>
-          new HttpErrorResponse({
-            status: 409,
-            error: { errorCode: 'DRONE_NOT_READY', message: 'DRONE_NOT_READY: raw-trace' },
-          }),
-      ),
-    );
+  it('opens the assessment edit form without showing the inline headcount summary', () => {
+    const { fixture } = setupWorkspace();
     const el = fixture.nativeElement as HTMLElement;
-    const reEvalBtn = el.querySelector<HTMLButtonElement>('[data-testid="re-evaluate-btn"]');
-    expect(reEvalBtn).not.toBeNull();
-    reEvalBtn!.click();
+    expect(el.textContent).toContain('28/11/2026 08:00');
+    expect(el.textContent).not.toContain('Định mức nhân sự');
+    expect(el.textContent).not.toContain('Giới hạn UAV');
+    const headerEdit = el.querySelector<HTMLAnchorElement>('[data-testid="header-edit-assessment-btn"]');
+    expect(headerEdit?.textContent?.trim()).toBe('Chỉnh sửa');
+    expect(headerEdit?.getAttribute('href')).toBe('/pre-mission/new?editId=' + ID);
+
+    el.querySelector<HTMLButtonElement>('[data-testid="tab-personnel"]')?.click();
     fixture.detectChanges();
 
-    const alertEl = el.querySelector('[role="alert"]');
-    expect(alertEl).not.toBeNull();
-    expect(alertEl!.textContent).not.toContain('raw-trace');
-    expect(el.querySelector<HTMLInputElement>('#workspaceInspectorCount')!.value).toBe('2');
+    expect(el.querySelector('[data-testid="role-headcount-summary"]')).toBeNull();
+    const link = el.querySelector<HTMLAnchorElement>('[data-testid="edit-headcount-btn"]');
+    expect(link?.textContent?.trim()).toBe('Chỉnh sửa');
+    expect(link?.getAttribute('href')).toBe('/pre-mission/new?editId=' + ID);
+  });
+
+  it('reports re-evaluation errors in Vietnamese through the shared toast', () => {
+    const { fixture, api } = setupWorkspace(throwError(() => new HttpErrorResponse({
+      status: 409,
+      error: { errorCode: 'DRONE_NOT_READY', message: 'DRONE_NOT_READY: raw-trace' },
+    })));
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="re-evaluate-btn"]')?.click();
+    fixture.detectChanges();
+
+    expect(api.reEvaluate).toHaveBeenCalledWith(ID);
+    const error = TestBed.inject(ToastService).toasts().find((toast) => toast.type === 'error');
+    expect(error?.message).toContain('chưa Đạt chuẩn');
+    expect(el.querySelector('.app-error-banner')).toBeNull();
+  });
+
+  it('hides the bottom action footer and edit buttons when expired or cancelled', () => {
+    const expired = setupWorkspace(undefined, { status: 'Expired', validUntil: '2020-01-01T00:00:00Z' });
+    const expiredEl = expired.fixture.nativeElement as HTMLElement;
+    expect(expiredEl.querySelector('footer.ws-footer')).toBeNull();
+    expect(expiredEl.querySelector('[data-testid="header-edit-assessment-btn"]')).toBeNull();
+    expect(expiredEl.textContent).not.toContain('Hủy đánh giá');
+    expect(expiredEl.textContent).not.toContain('Đánh giá lại');
+    expect(expiredEl.textContent).not.toContain('Tạo nhiệm vụ bay');
+    expired.fixture.destroy();
+
+    const cancelled = setupWorkspace(undefined, { status: 'Cancelled' });
+    const cancelledEl = cancelled.fixture.nativeElement as HTMLElement;
+    expect(cancelledEl.querySelector('footer.ws-footer')).toBeNull();
+    expect(cancelledEl.querySelector('[data-testid="header-edit-assessment-btn"]')).toBeNull();
+    cancelled.fixture.destroy();
+  });
+
+  it('shows mission hyperlink when completedMissionId is present and fallback text when null', () => {
+    const withMission = setupWorkspace(undefined, {
+      status: 'Completed',
+      completedMissionId: 'mission-99',
+      completedMissionCode: 'MS-2026-099',
+      completedMissionTitle: 'Kiểm tra tuyến 110kV',
+    });
+    const link = (withMission.fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      '[data-testid="completed-mission-link"]',
+    );
+    expect(link?.getAttribute('href')).toBe('/missions/mission-99');
+    expect(link?.textContent?.trim()).toBe('MS-2026-099 · Kiểm tra tuyến 110kV');
+    withMission.fixture.destroy();
+
+    const withoutMission = setupWorkspace(undefined, { completedMissionId: null });
+    const withoutEl = withoutMission.fixture.nativeElement as HTMLElement;
+    expect(withoutEl.querySelector('[data-testid="completed-mission-link"]')).toBeNull();
+    expect(withoutEl.textContent).toContain('Chưa tạo nhiệm vụ');
+    withoutMission.fixture.destroy();
+  });
+
+  it('displays creator full name and role without parenthetical suffixes and falls back cleanly without N/A when omitted', () => {
+    const named = setupWorkspace(undefined, {
+      createdByName: 'Nguyen Nhat An (Manager)',
+      createdByRole: 'Manager',
+    });
+    const namedText = (named.fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(namedText).toContain('Nguyen Nhat An · Quản lý vận hành');
+    expect(namedText).not.toContain('(Manager)');
+    named.fixture.destroy();
+
+    const omitted = setupWorkspace(undefined, {
+      managerId: '00000000-0000-4000-8000-000000000099',
+      createdByName: null,
+      createdByRole: null,
+    });
+    const omittedText = (omitted.fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(omittedText).toContain('Quản lý vận hành');
+    expect(omittedText).not.toContain('N/A');
+    omitted.fixture.destroy();
   });
 });

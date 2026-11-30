@@ -10,7 +10,7 @@ function resolveRegionCoordinates(regionName: string): { lat: number; lng: numbe
   return { lat: 10.7769, lng: 106.7009 };
 }
 
-import { DecimalPipe, Location } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -24,13 +24,12 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
+import { roleLabel } from '../../../../core/auth/roles';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { droneReadinessLabel, resolveDroneReadiness } from '../../../../models/drone-management.models';
 import {
   AssessmentTowerOption,
   PersonnelCandidate,
@@ -47,6 +46,7 @@ import {
   suitabilityLabel,
   technicalEligibilityLabel,
   technicalEligibilityTone,
+  uavInspectionLabel,
   uavReasonLabel,
 } from '../../data-access/candidate-labels';
 import { PreMissionApi, RealtimeWeatherSnapshot, weatherSiteChecks } from '../../data-access/pre-mission-api';
@@ -86,7 +86,7 @@ export interface ParsedPersonnelFindings {
 
 @Component({
   selector: 'app-assessment-workspace',
-  imports: [RouterLink, DecimalPipe, ReactiveFormsModule],
+  imports: [RouterLink, DecimalPipe],
   templateUrl: './assessment-workspace.html',
   styleUrl: './assessment-workspace.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,12 +94,9 @@ export interface ParsedPersonnelFindings {
 export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   private readonly api = inject(PreMissionApi);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly auth = inject(Auth);
-  private readonly location = inject(Location);
   private readonly realtime = inject(NotificationsRealtime);
   private readonly toast = inject(ToastService);
-  private readonly fb = inject(FormBuilder);
   private realtimeSub: Subscription | null = null;
 
   /** Tọa độ thực của các cột thuộc khu vực (từ `GET /towers?regionId=`) để vẽ phạm vi lên bản đồ. */
@@ -115,11 +112,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   );
 
   protected readonly item = signal<PreMissionAssessment | null>(null);
-  protected readonly headcountForm = this.fb.nonNullable.group({
-    inspectorCount: [1, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
-    analystCount: [1, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
-    technicianCount: [1, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
-  });
   protected readonly statusColorClass = statusColorClass;
   protected readonly priorityLabel = priorityLabel;
   protected readonly priorityColorClass = priorityColorClass;
@@ -217,20 +209,11 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   }
 
   protected droneReadinessLabelFor(uav: UavCandidate): string {
-    const readiness = resolveDroneReadiness({
-      readiness: uav.readiness,
-      technicalHealth: uav.technicalHealth,
-    });
-    return droneReadinessLabel(readiness);
+    return uavInspectionLabel(uav.reasonCode, this.isDroneReady(uav), uav.technicalEligibility === 'REQUIRES_INSPECTION');
   }
 
   protected isDroneReady(uav: UavCandidate): boolean {
-    return (
-      resolveDroneReadiness({
-        readiness: uav.readiness,
-        technicalHealth: uav.technicalHealth,
-      }) === 'Ready'
-    );
+    return uav.isEligible && !uav.reasonCode && uav.technicalEligibility !== 'REQUIRES_INSPECTION';
   }
 
   // Bản đồ nội bộ (MapLibre + PMTiles / schematic fallback)
@@ -306,11 +289,21 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected readonly canProceedToMf02 = computed(
     () => this.canManage() && this.isReady() && !this.isExpired() && !this.isCompleted() && !this.isCancelled(),
   );
+  protected readonly canMutateAssessment = computed(
+    () => this.canManage() && !this.isExpired() && !this.isCancelled() && !this.isCompleted(),
+  );
+  protected readonly showActionFooter = computed(() => this.canMutateAssessment() || this.canProceedToMf02());
 
   protected readonly failedConditions = computed(() => {
     const a = this.item();
     if (!a) return [];
-    const list: { pillar: string; reason: string; actionTab: WorkspaceTab; actionLabel: string }[] = [];
+    const list: {
+      pillar: string;
+      reason: string;
+      actionTab: WorkspaceTab;
+      actionLabel: string;
+      actionRoute?: string;
+    }[] = [];
 
     if (a.site.status !== 'PASS') {
       list.push({
@@ -334,24 +327,52 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     if (a.uav.status !== 'PASS') {
       list.push({
         pillar: 'Phương tiện UAV',
-        reason: a.uav.reason || 'Chưa có UAV Đạt chuẩn / Sẵn sàng trong khung giờ này. Vui lòng kiểm định tại Chi tiết UAV.',
+        reason: a.uav.reason || 'Chưa có UAV đạt chuẩn trong khung giờ này.',
         actionTab: 'uav',
         actionLabel: 'Xem danh sách thiết bị bay',
+        actionRoute: '/drones',
       });
     }
     return list;
   });
 
-  protected formatManagerName(managerId?: string | null): string {
-    if (!managerId) return 'Quản lý vận hành';
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(managerId.trim())) {
-      const u = this.auth.user();
-      if (u && (u.id === managerId || u.email === managerId)) {
-        return u.fullName || u.email || 'Quản lý vận hành';
-      }
-      return 'Quản lý vận hành';
+  protected formatCreatorDisplay(a: PreMissionAssessment): string {
+    const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const roleSuffixPattern =
+      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Phi công|Kỹ thuật viên[^)]*)\)/gi;
+    const currentUser = this.auth.user();
+    const matchesCurrentUser = Boolean(
+      currentUser && a.managerId && (currentUser.id === a.managerId || currentUser.email === a.managerId),
+    );
+
+    let name = (a.createdByName ?? '').replace(roleSuffixPattern, '').trim();
+    if (!name || guidPattern.test(name)) {
+      name = matchesCurrentUser
+        ? (currentUser?.fullName || currentUser?.email || '').replace(roleSuffixPattern, '').trim()
+        : '';
     }
-    return managerId;
+    if (!name && a.managerId && !guidPattern.test(a.managerId.trim())) {
+      name = a.managerId.replace(roleSuffixPattern, '').trim();
+    }
+
+    let roleText = 'Quản lý vận hành';
+    if (a.createdByRole?.trim()) {
+      roleText = roleLabel(a.createdByRole);
+    } else if (matchesCurrentUser && currentUser?.role) {
+      roleText = roleLabel(currentUser.role);
+    }
+
+    if (name && name !== roleText) {
+      return `${name} · ${roleText}`;
+    }
+    return roleText;
+  }
+
+  protected completedMissionLabel(a: PreMissionAssessment): string {
+    const code = (a.completedMissionCode ?? '').trim();
+    const title = (a.completedMissionTitle ?? '').trim();
+    if (code && title) return `${code} · ${title}`;
+    return code || title || 'Xem nhiệm vụ';
   }
 
   protected readonly filteredPersonnel = computed(() => {
@@ -484,9 +505,13 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
     effect(() => {
       const err = this.error();
-      if (err && this.item()) {
-        this.toast.error(err);
-      }
+      if (err) untracked(() => this.toast.error(err));
+    });
+
+    effect(() => {
+      if (!this.item() || this.isEvaluating() || this.isExpired() || this.isCancelled() || this.isCompleted() || this.isReady()) return;
+      const count = this.failedConditions().length;
+      if (count) untracked(() => this.toast.warning(`Còn ${count} điều kiện chưa đạt.`));
     });
 
     effect(() => {
@@ -571,16 +596,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   }
 
   private applyAssessment(assessment: PreMissionAssessment): void {
-    const currentHeadcount = this.headcountForm.getRawValue();
     this.item.set(assessment);
-    this.headcountForm.setValue(
-      {
-        inspectorCount: assessment.inspectorCount ?? currentHeadcount.inspectorCount,
-        analystCount: assessment.analystCount ?? currentHeadcount.analystCount,
-        technicianCount: assessment.technicianCount ?? currentHeadcount.technicianCount,
-      },
-      { emitEvent: false },
-    );
   }
 
   protected onPersonnelSearch(event: Event): void {
@@ -593,18 +609,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   protected onCancelReasonInput(event: Event): void {
     this.cancelReason.set((event.target as HTMLTextAreaElement).value);
-  }
-
-  /** Mở trang tạo hồ sơ mới với phạm vi sao chép từ hồ sơ hiện tại (dùng khi hồ sơ hết hạn). */
-  protected goBack(): void {
-    const id = this.item()?.id || this.route.snapshot.paramMap.get('id');
-    if (id) {
-      void this.router.navigate(['/pre-mission/new'], { queryParams: { assessmentId: id } });
-    } else if (window.history.length > 1) {
-      this.location.back();
-    } else {
-      void this.router.navigate(['/pre-mission']);
-    }
   }
 
   private loadRegionTowers(a: PreMissionAssessment): void {
@@ -646,19 +650,12 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected reevaluate(): void {
     const a = this.item();
     if (!a || this.busy() || !this.canManage()) return;
-    if (this.headcountForm.invalid) {
-      this.headcountForm.markAllAsTouched();
-      this.error.set('Số lượng Phi công, Chuyên viên phân tích và Kỹ thuật viên phải là số nguyên từ 1 trở lên.');
-      return;
-    }
-
-    const headcount = this.headcountForm.getRawValue();
     this.busy.set(true);
     this.actionMessage.set('');
     this.error.set('');
     this.isStaleConflict.set(false);
 
-    this.api.reEvaluate(a.id, headcount).subscribe({
+    this.api.reEvaluate(a.id).subscribe({
       next: (updated) => {
         this.applyAssessment(updated);
         this.busy.set(false);

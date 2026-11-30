@@ -8,7 +8,6 @@
         <strong>Quản lý UAV</strong>
       </nav>
       <h1>Quản lý đội bay &amp; Phương tiện UAV</h1>
-      <p>Quản trị danh mục UAV, đo kiểm an toàn kỹ thuật và định danh Flight Controller</p>
     </div>
     <div class="head-actions">
       @if (canEditDrone()) {
@@ -75,10 +74,8 @@
   </section>
 
   @if (error()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="loadDrones()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="loadDrones()">Thử lại</button>
   }
 
   <!-- Quiet Chrome UAV Fleet Table (6 Focused Columns, 1-Line Cells, 0 Icons) -->
@@ -145,8 +142,9 @@
                   </span>
                 </td>
                 <td class="col-center">
-                  <span [class]="statusColorClass(drone.technicalHealth)" [title]="healthLabel(drone.technicalHealth)">
-                    {{ healthLabel(drone.technicalHealth) }}
+                  @let technical = technicalState(drone);
+                  <span [class]="statusColorClass(technical.ready ? 'Healthy' : 'Unknown')" [title]="technical.reason">
+                    {{ technical.label }}
                   </span>
                 </td>
                 <td class="tabular-nums cell-secondary">
@@ -159,15 +157,14 @@
                   }
                 </td>
                 <td class="col-center col-sticky-right">
-                  <button
-                    type="button"
+                  <a
                     class="app-btn-action"
-                    (click)="openHistory(drone)"
+                    [routerLink]="['/drones', drone.id]"
                     title="Chi tiết UAV, Flight Controller & Lịch sử kiểm định"
                     [attr.aria-label]="'Chi tiết ' + drone.code"
                   >
                     Chi tiết
-                  </button>
+                  </a>
                 </td>
               </tr>
             }
@@ -188,42 +185,22 @@
   </section>
 </div>
 
-<!-- ================= MODAL: CREATE / EDIT DRONE (Quiet Chrome, 0 Icons) ================= -->
+<!-- ================= MODAL: CREATE DRONE (Quiet Chrome, 0 Icons) ================= -->
 @if (modalOpen()) {
 <div class="modal-backdrop" tabindex="-1" (click)="closeModal()" (keydown.escape)="closeModal()">
   <div class="modal-dialog drone-qc-modal" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeModal()">
     <div class="modal-header">
-      <h3>{{ editingDrone() ? 'Chỉnh sửa thông tin UAV' : 'Thêm mới phương tiện UAV' }}</h3>
+      <h3>Thêm mới phương tiện UAV</h3>
       <button type="button" class="app-btn-action" (click)="closeModal()">Đóng</button>
     </div>
 
     <div class="modal-body">
-      @if (editingDrone(); as ed) {
-      <div class="modal-sub-actions-bar">
-        @if (canPerformBist()) {
-        <button type="button" class="app-btn-secondary" (click)="closeModal(); openFcModal(ed)">
-          {{ ed.activeFlightController ? 'Cập nhật FC' : 'Ghép nối FC' }}
-        </button>
-        <button type="button" class="app-btn-secondary" (click)="openTechCheck(ed)">
-          Kiểm tra kỹ thuật
-        </button>
-        }
-        <button type="button" class="app-btn-secondary" (click)="openHistory(ed)">
-          Lịch sử kiểm định
-        </button>
-        @if (canManageFleet()) {
-        <button type="button" class="app-btn-danger" (click)="closeModal(); deleteDrone(ed)"
-          [disabled]="ed.operationalStatus === 'InUse'">
-          Xóa UAV
-        </button>
-        }
-      </div>
-      }
       <form [formGroup]="droneForm" (ngSubmit)="saveDrone()">
+        <fieldset class="create-asset-fields" [disabled]="busy() || !!createdDrone()" aria-label="Thông tin tài sản UAV">
         <div class="form-row">
           <div class="form-group">
             <label for="drone-code">Mã UAV (Drone Code) <span class="req">*</span></label>
-            <input id="drone-code" type="text" formControlName="code" placeholder="Ví dụ: UAV-001" [readonly]="!!editingDrone()" />
+            <input id="drone-code" type="text" formControlName="code" placeholder="Ví dụ: UAV-001" />
           </div>
           <div class="form-group">
             <label for="drone-name">Tên định danh UAV <span class="req">*</span></label>
@@ -253,8 +230,18 @@
             <input id="drone-serial" type="text" formControlName="serialNumber" placeholder="Ví dụ: SN-EVN-998822" />
           </div>
           <div class="form-group">
-            <label for="drone-region">Khu vực quản lý (Region ID)</label>
-            <input id="drone-region" type="text" formControlName="assignedRegionId" placeholder="Ví dụ: reg-cpc" />
+            <label for="drone-region">Khu vực quản lý</label>
+            <select id="drone-region" formControlName="assignedRegionId" [attr.disabled]="regionsLoading() ? '' : null">
+              <option value="">Chưa phân vùng</option>
+              @for (region of regions(); track region.id) {
+                <option [value]="region.id">{{ region.name }}</option>
+              }
+            </select>
+            @if (regionsLoading()) {
+              <span class="form-hint" role="status">Đang tải danh sách khu vực...</span>
+            } @else if (regionsError()) {
+              <span class="form-error" role="alert">{{ regionsError() }}</span>
+            }
           </div>
         </div>
 
@@ -284,384 +271,78 @@
               }
             </select>
           </div>
-          <div class="form-group">
-            <label for="drone-technical-health">Sức khỏe kỹ thuật</label>
-            <select id="drone-technical-health" formControlName="technicalHealth">
-              @for (opt of technicalHealths; track opt.value) {
-              <option [value]="opt.value">{{ opt.label }}</option>
-              }
-            </select>
-          </div>
         </div>
+        </fieldset>
+
+        @if (canInspect()) {
+          <label class="create-inspection-toggle">
+            <input type="checkbox" #inspectionToggle [checked]="inspectOnCreate()"
+              [disabled]="busy() || readingSerial() || !!createdDrone()"
+              (change)="setInspectOnCreate(inspectionToggle.checked)" />
+            Kiểm định kỹ thuật &amp; ghép nối FC ngay
+          </label>
+
+          @if (inspectOnCreate()) {
+            <fieldset class="create-check-fields" [formGroup]="fcForm" [attr.disabled]="busy() || readingSerial() ? '' : null">
+              <legend>Flight Controller</legend>
+              <button type="button" class="app-btn-secondary" [disabled]="!serialSupported"
+                (click)="readCreateSerial()">Đọc FC qua Serial</button>
+              <label class="form-group">Mã định danh FC (UID)
+                <input id="create-fc-uid" type="text" formControlName="flightControllerUid" />
+              </label>
+              <div class="form-row">
+                <label class="form-group">Bo mạch <input type="text" formControlName="boardIdentifier" /></label>
+                <label class="form-group">Tên Firmware <input type="text" formControlName="firmwareName" /></label>
+                <label class="form-group">Phiên bản Firmware <input type="text" formControlName="firmwareVersion" /></label>
+              </div>
+            </fieldset>
+            <fieldset class="create-check-fields" [formGroup]="bistForm" [attr.disabled]="busy() || readingSerial() ? '' : null">
+              <legend>Thông số BIST</legend>
+              <div class="form-row">
+                <label class="form-group">Nguồn kiểm định
+                  <select formControlName="sourceType">
+                    <option value="manual">Nhập thủ công</option>
+                    <option value="fc">Đọc từ Flight Controller</option>
+                    <option value="bist">Kiểm định BIST</option>
+                  </select>
+                </label>
+                <label class="form-group">Kết luận kiểm định
+                  <select formControlName="conclusion"><option value="Passed">Đạt</option><option value="Failed">Không đạt</option></select>
+                </label>
+              </div>
+              <div class="form-row">
+                @for (metric of bistNumbers; track metric.field) {
+                  <label class="form-group">{{ metric.label }}
+                    <input [id]="'create-' + metric.field" type="number" step="any" min="0" [formControlName]="metric.field" />
+                  </label>
+                }
+              </div>
+              <div class="form-row">
+                @for (check of bistChecks; track check.field) {
+                  <label class="form-group">{{ check.label }}
+                    <select [formControlName]="check.field">
+                      <option [ngValue]="null">Chưa kiểm tra</option><option [ngValue]="true">Đạt</option><option [ngValue]="false">Không đạt</option>
+                    </select>
+                  </label>
+                }
+              </div>
+              <label class="form-group">Ghi chú kiểm định <input type="text" formControlName="notes" /></label>
+            </fieldset>
+          }
+        }
+
+        @if (createdDrone()) {
+          <p role="status">Đã tạo UAV. Bạn có thể tiếp tục lưu FC và kiểm định cho UAV này.</p>
+        }
+        @if (createError()) {
+          <p class="form-error" role="alert">{{ createError() }}</p>
+          <ng-container [appFeedbackToast]="createError()" />
+        }
 
         <div class="modal-footer">
           <button type="button" class="app-btn-secondary" (click)="closeModal()">Hủy bỏ</button>
-          <button type="submit" class="app-btn-primary" [disabled]="busy()">
+          <button type="submit" class="app-btn-primary" [disabled]="busy() || readingSerial()">
             {{ busy() ? 'Đang lưu...' : 'Lưu thông tin UAV' }}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-}
-
-<!-- ================= MODAL: BASIC TECHNICAL CHECK ================= -->
-@if (techCheckModalOpen()) {
-<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="drone-tech-check-title" tabindex="-1" (click)="$event.target === $event.currentTarget && closeTechCheck()" (keydown.escape)="closeTechCheck()">
-  <div class="modal-dialog modal-lg">
-    <div class="modal-header">
-      <h3 id="drone-tech-check-title">Kiểm Định Kỹ Thuật An Toàn Tiền Bay: {{ targetDroneForCheck()?.code }}</h3>
-      <button type="button" class="close-x" (click)="closeTechCheck()" aria-label="Đóng">×</button>
-    </div>
-
-    <div class="modal-body">
-      <div class="tech-check-intro">
-        Biên bản kiểm tra kỹ thuật an toàn theo quy trình MF01. Mọi hạng mục trọng yếu (Khung vỏ, Cánh quạt, Động cơ,
-        Pin, GPS, FC) nếu <strong>Không đạt</strong> sẽ đánh giá sức khỏe <strong>Lỗi nghiêm trọng</strong> và khóa điều kiện bay của
-        UAV.
-      </div>
-
-      <form [formGroup]="checkForm" (ngSubmit)="submitTechnicalCheck()">
-        <!-- 1. Frame / Body -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">1. Khung vỏ & Kết cấu (Frame / Body)</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="frameBodyPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.frameBodyPassed.value">
-                {{ checkForm.controls.frameBodyPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <input type="text" formControlName="frameBodyNotes"
-            placeholder="Ghi chú tình trạng khung thân, chân đáp..." />
-        </div>
-
-        <!-- 2. Propellers -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">2. Cánh quạt (Propellers)</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="propellersPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.propellersPassed.value">
-                {{ checkForm.controls.propellersPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <input type="text" formControlName="propellersNotes"
-            placeholder="Ghi chú kiểm tra vết rạn, độ dơ cánh quạt..." />
-        </div>
-
-        <!-- 3. Motors -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">3. Động cơ không chổi than (Motors)</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="motorsPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.motorsPassed.value">
-                {{ checkForm.controls.motorsPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <input type="text" formControlName="motorsNotes"
-            placeholder="Ghi chú bạc đạn, tiếng ồn quay tay, cuộn dây..." />
-        </div>
-
-        <!-- 4. Camera / Payload -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">4. Cảm biến / Camera / Gimbal</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="cameraPayloadPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.cameraPayloadPassed.value">
-                {{ checkForm.controls.cameraPayloadPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <input type="text" formControlName="cameraPayloadNotes"
-            placeholder="Ghi chú gimbal cân bằng, hình ảnh nhiệt..." />
-        </div>
-
-        <!-- 5. Battery (Numeric + Checklist) -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">5. Nguồn điện & Pin bay (Battery)</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="batteryPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.batteryPassed.value">
-                {{ checkForm.controls.batteryPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="check-battery-voltage">Điện áp tổng (V)</label>
-              <input id="check-battery-voltage" type="number" formControlName="batteryVoltage" step="0.1" />
-            </div>
-            <div class="form-group">
-              <label for="check-battery-percent">Phần trăm dung lượng (%)</label>
-              <input id="check-battery-percent" type="number" formControlName="batteryPercent" min="0" max="100" />
-            </div>
-            <div class="form-group">
-              <label for="check-battery-cells">Số Cell pin</label>
-              <input id="check-battery-cells" type="number" formControlName="batteryCellCount" min="1" max="14" />
-            </div>
-          </div>
-          <input type="text" formControlName="batteryNotes" placeholder="Ghi chú độ phồng pin, cân bằng cell..." />
-        </div>
-
-        <!-- 6. GPS GNSS -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">6. Định vị vệ tinh (GPS / RTK)</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="gpsPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.gpsPassed.value">
-                {{ checkForm.controls.gpsPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="check-gps-fix">Trạng thái Fix</label>
-              <input id="check-gps-fix" type="text" formControlName="gpsFixStatus" placeholder="3D_FIX / RTK_FIX" />
-            </div>
-            <div class="form-group">
-              <label for="check-gps-sats">Số lượng vệ tinh kết nối</label>
-              <input id="check-gps-sats" type="number" formControlName="gpsSatelliteCount" min="0" max="40" />
-            </div>
-          </div>
-          <input type="text" formControlName="gpsNotes" placeholder="Ghi chú độ trôi vị trí, nhiễu từ trường..." />
-        </div>
-
-        <!-- 7. Communication -->
-        <div class="check-item-card">
-          <div class="check-item-head">
-            <span class="item-title">7. Kênh truyền thông vô tuyến (Communication)</span>
-            <label class="check-toggle">
-              <input type="checkbox" formControlName="communicationPassed" />
-              <span class="toggle-status" [class.pass]="checkForm.controls.communicationPassed.value">
-                {{ checkForm.controls.communicationPassed.value ? 'Đạt' : 'Không đạt' }}
-              </span>
-            </label>
-          </div>
-          <input type="text" formControlName="communicationSignalInfo"
-            placeholder="Cường độ tín hiệu (ví dụ: -55 dBm, 100%)" />
-          <input type="text" formControlName="communicationNotes" placeholder="Ghi chú độ trễ, nhiễu sóng..."
-            style="margin-top: 6px;" />
-        </div>
-
-        <!-- 8. Flight Controller Identification -->
-        <div class="check-item-card fc-check">
-          <div class="check-item-head">
-            <span class="item-title">8. Bo mạch điều khiển bay (Flight Controller MSP)</span>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <button type="button" class="app-btn-secondary" (click)="populateFcFromConnectedSerial()"
-                title="Đọc thông số từ cổng USB/Serial kết nối hiện thời">
-                Nạp từ FC USB
-              </button>
-              <label class="check-toggle">
-                <input type="checkbox" formControlName="flightControllerPassed" />
-                <span class="toggle-status" [class.pass]="checkForm.controls.flightControllerPassed.value">
-                  {{ checkForm.controls.flightControllerPassed.value ? 'Đạt' : 'Không đạt' }}
-                </span>
-              </label>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="check-fc-uid">Flight Controller Hardware UID (MSP_UID)</label>
-              <input id="check-fc-uid" type="text" formControlName="flightControllerUid" placeholder="Ví dụ: BF-F405-A1B2C3D4" />
-            </div>
-            <div class="form-group">
-              <label for="check-fc-board">Bo mạch (Board Identifier)</label>
-              <input id="check-fc-board" type="text" formControlName="flightControllerBoard" placeholder="Ví dụ: MATEKF722" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="check-fc-firmware">Firmware Version</label>
-              <input id="check-fc-firmware" type="text" formControlName="flightControllerFirmware" placeholder="Betaflight 4.5.1" />
-            </div>
-            <div class="form-group">
-              <label for="check-fc-notes">Ghi chú FC</label>
-              <input id="check-fc-notes" type="text" formControlName="flightControllerNotes" placeholder="Trạng thái giao thức MSP..." />
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group" style="margin-top: 14px;">
-          <label for="check-general-notes">Kết luận chung biên bản kiểm định</label>
-          <textarea id="check-general-notes" formControlName="notes" rows="2" placeholder="Ghi chú kết luận của kỹ thuật viên..."></textarea>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="app-btn-secondary" (click)="closeTechCheck()">Hủy bỏ</button>
-          <button type="submit" class="app-btn-primary" [disabled]="busy()">
-            {{ busy() ? 'Đang nộp biên bản...' : 'Nộp biên bản kiểm định' }}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-}
-
-<!-- ================= MODAL: TECHNICAL INSPECTION HISTORY ================= -->
-@if (historyDrone(); as hd) {
-<div class="modal-backdrop" tabindex="-1" (click)="closeHistory()" (keydown.escape)="closeHistory()">
-  <div class="modal-dialog modal-lg drone-qc-modal" role="dialog" aria-modal="true" aria-labelledby="drone-history-title"
-    tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeHistory()">
-    <div class="modal-header">
-      <h3 id="drone-history-title">Chi tiết &amp; Lịch sử kiểm định kỹ thuật: {{ hd.code }}</h3>
-      <button type="button" class="app-btn-action" aria-label="Đóng" (click)="closeHistory()">Đóng</button>
-    </div>
-
-    <div class="modal-body">
-      <!-- Flight Capability & Flight Controller Details (Consolidated into Detail Modal) -->
-      <div class="drone-detail-specs">
-        <div class="spec-item">
-          <span class="spec-label">Năng lực bay</span>
-          <span class="spec-value tabular-nums">
-            {{ hd.flightEnduranceMinutes || 35 }} phút · {{ hd.operationalRangeKm || 15 }} km · Pin {{ hd.batteryLevel }}%
-          </span>
-        </div>
-        <div class="spec-item">
-          <span class="spec-label">Flight Controller</span>
-          @if (hd.activeFlightController; as fc) {
-            <span class="spec-value tabular-nums">
-              {{ fc.flightControllerUid }} · {{ fc.boardIdentifier || 'Betaflight' }} ({{ fc.firmwareVersion || 'v4.5' }})
-            </span>
-          } @else {
-            <span class="spec-value cell-muted">Chưa ghép nối</span>
-          }
-        </div>
-      </div>
-
-      @if (historyLoading()) {
-      <p class="history-state" role="status">Đang tải lịch sử kiểm định...</p>
-      } @else if (historyError()) {
-      <p class="history-state history-error" role="alert">{{ historyError() }}</p>
-      } @else if (!historyItems().length) {
-      <p class="history-state">UAV này chưa có lần kiểm định kỹ thuật nào.</p>
-      } @else {
-      <div class="app-table-scroll">
-        <table class="app-data-table" style="min-width: 680px;">
-          <caption class="sr-only">Các lần kiểm định kỹ thuật gần nhất của {{ hd.code }}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Hoàn thành</th>
-              <th scope="col" class="col-center">Kết quả</th>
-              <th scope="col" class="col-center">Sức khỏe</th>
-              <th scope="col">Kỹ thuật viên</th>
-              <th scope="col">Hiệu lực đến</th>
-              <th scope="col">Ghi chú</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (insp of historyItems(); track insp.id) {
-            <tr>
-              <td class="tabular-nums cell-secondary">{{ formatDateTime(insp.completedAt) }}</td>
-              <td class="col-center"><span [class]="statusColorClass(insp.status)">{{ globalStatusLabel(insp.status) }}</span></td>
-              <td class="col-center"><span [class]="statusColorClass(insp.health)">{{ healthLabel(insp.health) }}</span></td>
-              <td class="cell-secondary">{{ insp.technicianName || 'Hệ thống' }}</td>
-              <td class="tabular-nums cell-secondary">{{ formatDateTime(insp.validUntil, 'Không giới hạn') }}</td>
-              <td class="cell-secondary"><span class="cell-truncate" [title]="insp.notes || ''">{{ insp.notes || 'Không có ghi chú' }}</span></td>
-            </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      }
-    </div>
-
-    <div class="modal-footer">
-      <a class="app-btn-secondary" [routerLink]="['/drones', hd.id]" (click)="closeHistory()">
-        Mở trang chi tiết UAV
-      </a>
-      @if (canPerformBist()) {
-      <button type="button" class="app-btn-secondary" (click)="closeHistory(); openFcModal(hd)"
-        title="Ghép nối hoặc cập nhật Flight Controller">
-        {{ hd.activeFlightController ? 'Cập nhật FC' : 'Ghép nối FC' }}
-      </button>
-      <button type="button" class="app-btn-primary" (click)="closeHistory(); openTechCheck(hd)"
-        title="Kiểm định kỹ thuật an toàn (Checklist)">
-        Kiểm định an toàn
-      </button>
-      }
-      @if (canEditDrone()) {
-      <button type="button" class="app-btn-secondary" (click)="closeHistory(); openEdit(hd)"
-        title="Chỉnh sửa thông số UAV">
-        Chỉnh sửa
-      </button>
-      }
-      @if (canManageFleet()) {
-      <button type="button" class="app-btn-danger" (click)="closeHistory(); deleteDrone(hd)"
-        [disabled]="hd.operationalStatus === 'InUse'" title="Xóa UAV">
-        Xóa UAV
-      </button>
-      }
-    </div>
-  </div>
-</div>
-}
-
-<!-- ================= MODAL: FLIGHT CONTROLLER (FC) BINDING ================= -->
-@if (fcModalOpen()) {
-<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="drone-fc-modal-title" tabindex="-1" (click)="$event.target === $event.currentTarget && !fcBusy() && closeFcModal()" (keydown.escape)="!fcBusy() && closeFcModal()">
-  <div class="modal-dialog">
-    <div class="modal-header">
-      <h3 id="drone-fc-modal-title">Cập nhật Flight Controller cho UAV {{ targetDroneForFc()?.code }}</h3>
-      <button type="button" class="close-x" (click)="closeFcModal()" [disabled]="fcBusy()" aria-label="Đóng">×</button>
-    </div>
-
-    <div class="modal-body">
-      @if (fcError()) {
-      <div class="error-banner" role="alert">
-        {{ fcError() }}
-      </div>
-      }
-
-      <div class="fc-quick-connect-bar">
-        <button type="button" class="app-btn-secondary" (click)="scanFcFromUsb()" [disabled]="fcBusy()">
-          Quét USB MSP (Betaflight)
-        </button>
-        @if (targetDroneForFc()?.activeFlightController) {
-        <button type="button" class="app-btn-danger" (click)="unpairFc()" [disabled]="fcBusy()">
-          Hủy ghép nối FC
-        </button>
-        }
-      </div>
-
-      <form [formGroup]="fcForm" (ngSubmit)="saveFcBinding()">
-        <div class="form-group">
-          <label for="fc-binding-uid">Mã UID phần cứng FC (Hardware UID) <span class="req">*</span></label>
-          <input id="fc-binding-uid" type="text" formControlName="flightControllerUid" placeholder="Ví dụ: 002100373038510b34313936"
-            class="tabular-nums" />
-          <small class="field-hint">Chuỗi định danh độc nhất đọc từ vi điều khiển STM32 qua lệnh MSP_UID.</small>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="fc-binding-board">Tên bo mạch (Board Identifier)</label>
-            <input id="fc-binding-board" type="text" formControlName="boardIdentifier" placeholder="Ví dụ: Betaflight STM32F405" />
-          </div>
-          <div class="form-group">
-            <label for="fc-binding-firmware-name">Phần mềm / Firmware</label>
-            <input id="fc-binding-firmware-name" type="text" formControlName="firmwareName" placeholder="Ví dụ: Betaflight" />
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="fc-binding-firmware-version">Phiên bản Firmware (Version)</label>
-          <input id="fc-binding-firmware-version" type="text" formControlName="firmwareVersion" placeholder="Ví dụ: 4.5.1" />
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="app-btn-secondary" (click)="closeFcModal()" [disabled]="fcBusy()">Hủy</button>
-          <button type="submit" class="app-btn-primary" [disabled]="fcBusy()">
-            {{ fcBusy() ? 'Đang lưu...' : 'Lưu ghép nối FC' }}
           </button>
         </div>
       </form>

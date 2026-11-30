@@ -62,7 +62,7 @@ flowchart LR
    - Kiểm tra BIST, sức khỏe Drone, kết nối đọc thông số FC hoặc nhập thủ công BIST thực hiện tại **Chi tiết Drone** (chỉ `Technician` và `SystemAdmin`).
    - **Pre-Mission (MF01)** chọn Khu vực, Cột điện, các Drone đã đạt chuẩn, Thời tiết và **chỉ chọn SỐ LƯỢNG nhân sự theo từng role** (không kiểm tra kỹ thuật Drone tại Pre-Mission).
 3. **Mission Lifecycle (MF02), Xác nhận 3 Role, Check-in GPS 50m & Telemetry (MF03)**:
-   - MF02 chọn đích danh người tham gia cho đủ 3 role (`Inspector`, `Analyst`, `Technician`); **cả 3 role bấm Xác nhận (`Accept`)**; chỉ **`Inspector`** (hoặc `SystemAdmin`) **Check-in GPS trong bán kính `50m` quanh Cột điện số 1**; phát SignalR realtime ngay khi Check-in.
+   - MF02 chọn đích danh người tham gia cho đủ 3 role (`Inspector`, `Analyst`, `Technician`). Mỗi người xác nhận phần phân công của mình trước hạn. Chỉ `Inspector` được phân công mới Check-in GPS trong bán kính `50m` quanh Cột điện số 1. Hệ thống phát SignalR realtime khi Check-in.
    - Telemetry MF03 đẩy từ phần cứng thật qua BE phát SignalR `/hubs/telemetry` (trung chuyển RAM, **delay ≤ 10s**, **không script giả lập**, **không lưu DB**). Tự trả Drone khi `Completed`/`Cancelled`.
 4. **AI Media Upload (EXIF GPS / Video Live GPS) & Duyệt Khuyết tật**:
    - Cho phép upload ảnh **không cần chọn cột trước** (đọc **EXIF GPS** ảnh, AI xong tự gắn cột gần nhất và cho phép đổi thủ công); video có GPS live, AI phát hiện lỗi tự chụp màn hình (extract frame) gắn cột gần nhất.
@@ -79,6 +79,7 @@ flowchart LR
 - **Màn hình kiểm tra kỹ thuật Drone bên trong Pre-Mission**: Loại bỏ khỏi Pre-Mission (chuyển hoàn toàn sang màn Chi tiết Drone cho `Technician` & `SystemAdmin`).
 - **Lưu lịch sử Telemetry xuống Database (`DroneTelemetry` writes)**: Bỏ hoàn toàn việc ghi telemetry xuống PostgreSQL.
 - **Active Learning (sửa khung nhãn train lại AI)**: Tạm ẩn khỏi giao diện vận hành (backlog nghiên cứu sau).
+- **Luồng 4B — Standalone Test / Duyệt độc lập**: Đã loại khỏi giao diện vận hành. Các URL cũ `/ai-analysis` và `/ai-analysis/upload` chuyển về `/missions`. Chỉ kiểm tra và thẩm định ảnh trong Nhiệm vụ.
 
 ---
 
@@ -89,7 +90,7 @@ flowchart LR
 - **Chính sách dọn & điều chỉnh DB bắt buộc (qua EF Core Migration trên GitHub Actions — cấm chạy tay SQL DROP lên DB)**:
   1. **DROP 4 bảng thừa**: `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`.
   2. **Không lưu Telemetry xuống DB**: Bỏ hoàn toàn lệnh `INSERT`/`UPDATE` telemetry khi bay; có thể **DROP luôn bảng `DroneTelemetry`** (còn **37 bảng nghiệp vụ**) hoặc giữ rỗng không ghi.
-  3. **Sửa ràng buộc Media**: `InspectionMedia.MissionId` thành **nullable** (phục vụ Standalone Test của `Analyst`/`SystemAdmin`); `TowerId` trên `InspectionMedia` & `DetectedAnomalies` **nullable** (upload ảnh không cần chọn cột trước, gắn qua EXIF GPS sau AI hoặc để trống khi trên tuyến/Standalone).
+  3. **Ràng buộc Media**: Ảnh và video mới thuộc một Nhiệm vụ. `TowerId` trên `InspectionMedia` và `DetectedAnomalies` có thể để trống khi tải lên, gắn qua EXIF GPS sau khi AI xử lý hoặc tiếp tục để trống nếu phát hiện nằm giữa hai cột.
 
 ### Danh mục bảng nghiệp vụ sau chuẩn hóa (37–38 bảng)
 
@@ -108,7 +109,7 @@ flowchart LR
 - **5 Role chuẩn**: `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician` (từ `UserRoles` — cấm tự tạo role mới).
 - **`SystemAdmin` toàn quyền tuyệt đối (Superuser 100%)**:
   - **Không** bị giới hạn bởi `UserGeographicScopes` (xem và thao tác trên toàn bộ các vùng địa lý).
-  - Có quyền thực hiện **TẤT CẢ thao tác của mọi role** trong toàn hệ thống (bao gồm cả BIST/FC Drone, Pre-Mission, Mission Accept/Check-in/Bay, Upload/Duyệt AI `Approve`/`Reject`, Giao & Xử lý Bảo trì, `SystemSettings`, User/Multi-Role/Scope, Audit Logs).
+  - Có quyền quản trị toàn hệ thống, gồm BIST/FC Drone, Pre-Mission, điều hành bay, Upload/Duyệt AI, Bảo trì, `SystemSettings`, người dùng và Audit Logs. Các thao tác cá nhân trong Nhiệm vụ áp dụng quyền của từng phân công. Check-in hiện trường áp dụng riêng cho `Inspector` theo BRL-05.
 - **Multi-Role & Geographic Scope cho 4 role còn lại**:
   - Quyền hiệu lực = hợp (union) của các role user đang giữ.
   - Mọi truy vấn dữ liệu (`Towers`, `UAVs`, `PreMissionAssessments`, `Missions`, `DetectedAnomalies`, `MaintenanceTickets`, `Reports`) phải lọc theo `UserGeographicScopes` của user (ngoại trừ `SystemAdmin`).
@@ -117,15 +118,14 @@ flowchart LR
 | Chức năng | SystemAdmin | Manager | Inspector | Analyst | Technician |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Quản lý User, Gán Multi-Role, Khóa vùng địa lý, `SystemSettings`, Audit Logs | ✅ (Toàn hệ thống) | ❌ | ❌ | ❌ | ❌ |
-| Quản lý Region, Tower, UAV, Flight Controller | ✅ (Toàn quyền) | ✅ *(trong vùng)* | Xem *(trong vùng)* | Xem *(trong vùng)* | Xem *(trong vùng)* |
+| Quản lý Region, Tower, UAV, Flight Controller | ✅ (Toàn quyền) | ✅ *(trong vùng)* | Xem *(trong vùng)* | Xem *(trong vùng)* | Xem *(+ Sửa/Chuyển vùng UAV trong vùng — BRL-11)* |
 | **Kiểm tra BIST, Sức khỏe Drone, đọc FC / nhập thủ công BIST (tại Chi tiết Drone)** | **✅** | Xem kết quả *(không thao tác)* | Xem kết quả | ❌ | **✅ (Duy nhất ngoài Admin)** |
 | Tạo / Duyệt Pre-Mission Assessment (MF01 — chọn số lượng nhân sự, không BIST) | ✅ | ✅ *(trong vùng)* | Xem *(trong vùng)* | Xem *(trong vùng)* | Xem *(trong vùng)* |
 | Tạo / Sửa / Hủy / Giao Mission (MF02 — chọn đích danh 3 role) | ✅ | ✅ *(trong vùng)* | Xem *(được giao)* | Xem *(được giao)* | Xem *(được giao)* |
-| **Bấm Xác nhận nhận Mission (`Accept`)** | ✅ | ❌ *(người giao)* | **✅ *(được gán)*** | **✅ *(được gán)*** | **✅ *(được gán)*** |
-| **Check-in hiện trường (GPS bán kính 50m tại Cột điện số 1)** | ✅ | ❌ | **✅ (Duy nhất ngoài Admin)** | ❌ | ❌ |
+| **Bấm Xác nhận nhận Mission (`Accept`)** | ✅ *(phân công của mình, trước hạn)* | ✅ *(phân công của mình, trước hạn)* | ✅ *(phân công của mình, trước hạn)* | ✅ *(phân công của mình, trước hạn)* | ✅ *(phân công của mình, trước hạn)* |
+| **Check-in hiện trường (GPS bán kính 50m tại Cột điện số 1)** | ❌ | ❌ | **✅ (Được phân công trong Nhiệm vụ)** | ❌ | ❌ |
 | Xem Telemetry bay realtime (`/hubs/telemetry`, RAM/SignalR) | ✅ | ✅ *(trong vùng)* | ✅ *(mission được giao)* | Xem *(mission được giao)* | ❌ |
 | Upload Ảnh / Video cho AI (Mission — không bắt buộc chọn cột) | ✅ | ❌ | ✅ *(mission được giao)* | ✅ | ❌ |
-| Upload Ảnh / Video Standalone Test (`MissionId = NULL`) | ✅ | ❌ | ❌ | ✅ | ❌ |
 | **Xem danh sách & chi tiết Defect trong Nhiệm vụ** | **✅** | **✅ *(trong vùng / mission)*** | **✅ *(mission được giao)*** | **✅ *(mission được giao)*** | **✅ *(mission được giao)*** |
 | **Duyệt Defect (`Approve` / `Reject`) & đổi cột thủ công** | **✅** | ❌ | ❌ | **✅ *(duy nhất: Analyst trong mission đó)*** | ❌ |
 | Xem Dashboard & Báo cáo (`Reports` PDF/Excel) | ✅ | ✅ *(trong vùng)* | ❌ | ✅ *(trong vùng)* | Xem danh sách |
@@ -157,19 +157,20 @@ flowchart LR
      - Ngưỡng an toàn Pre-Mission (tốc độ gió tối đa, pin tối thiểu, hiệu lực Pre-Mission ≤ `7` ngày).
      - Thời gian sống phiên / Access Token / Refresh Token (theo chính sách bảo mật).
      - Các mốc thời gian nhắc hạn tự động của Hangfire (trước giờ bay, quá hạn check-in, nhắc duyệt AI khẩn, nhắc hạn bảo trì).
-     - Giới hạn upload (`MaxImageSizeMb = 20`, `MaxVideoSizeMb = 200`) và thời gian tự dọn file test Standalone S3.
+     - Giới hạn upload (`MaxImageSizeMb = 20`, `MaxVideoSizeMb = 200`).
 
 ---
 
 ### Luồng 2 — Chi tiết Drone (BIST/Health/FC) & Pre-Mission Readiness (MF01)
 1. **Quản lý Tài sản (`Regions`, `Towers`, `UAVs`, `DroneFlightControllers`)**:
-   - CRUD khu vực (PostGIS polygon), cột điện (PostGIS point + `sequence`), UAV và liên kết UID Flight Controller.
+   - CRUD khu vực (PostGIS polygon), cột điện (PostGIS point + `sequence`), UAV và liên kết UID Flight Controller. **`[BRL-11 — Quyền sửa & chuyển vùng UAV]`**: *`SystemAdmin` (toàn hệ thống), `Manager` (trong `UserGeographicScopes`) và `Technician` (trong `UserGeographicScopes`) được phép sửa thông tin và gán/chuyển Khu vực quản lý (`AssignedRegionId`) của UAV; giao diện chọn khu vực phải dùng Dropdown danh sách Region thật.*
 2. **Kiểm tra BIST, Sức khỏe Drone & Thông số FC (Tại màn Chi tiết Drone)**:
    - **Vị trí UI**: Nằm trực tiếp trong màn hình **Chi tiết Drone (`Drone Detail`)** — **chỉ `Technician` và `SystemAdmin` được quyền thao tác**.
    - **Thao tác hỗ trợ**:
      - Kết nối trực tiếp qua cổng Serial/FC lấy thông số Flight Controller (Firmware, Sensor, Pin, GPS lock, Motor/ESC) và chạy BIST tự động. **`[BRL-02 — Khóa FC & Không bịa Firmware]`**: *Cấm tự động gỡ FC đang gắn trên Drone khác (kể cả cùng vùng, kể cả `SystemAdmin`) — trả `409 FC_ALREADY_PAIRED`, bắt buộc ngắt kết nối (`DELETE`) ở Drone cũ trước; không tự điền `"Betaflight"` nếu thiếu firmware.*
      - **Cho phép `Technician` và `SystemAdmin` nhập thủ công thông số BIST / kiểm tra sức khỏe Drone** kèm ghi chú kiểm định và lưu vào `DroneTechnicalInspections` / `DroneTechnicalMetrics`. **`[BRL-04 — Báo đỏ thiếu thông số & Bổ sung thủ công]`**: *Khi đọc FC hoặc kiểm tra chỉ gửi một phần số đo hoặc báo mất kết nối (`connected: boolean`), lưu đúng số đo thực tế đã gửi và tuyệt đối không bịa `0%`; nếu thiếu thông số bắt buộc thì báo đỏ chỉ mục còn thiếu (`MaintenanceRequired`) và vẫn mở biểu mẫu cho phép `Technician`/`SystemAdmin` nhập thêm thủ công bổ sung.*
-   - **Kết quả**: Cập nhật trạng thái kỹ thuật của Drone sang **`Đạt chuẩn / Sẵn sàng`** hoặc **`Không đạt / Cần bảo trì`**.
+   - **`[BRL-12 — Bốn điều kiện đủ chuẩn bay & không chỉnh tay sức khỏe]`**: UAV chỉ đủ điều kiện ở Pre-Mission khi đồng thời (1) thuộc đúng vùng hồ sơ (`AssignedRegionId == RegionId`), (2) có trạng thái `Available` và không trùng lịch bay, (3) đang ghép nối Flight Controller, (4) biên bản BIST gần nhất là `Passed` và còn hiệu lực tại giờ bắt đầu bay. Chi tiết UAV chỉ hiện nhãn kỹ thuật **Đạt chuẩn** khi có cả FC đang ghép và biên bản đạt còn hiệu lực. Nếu thiếu, giao diện nêu rõ mục cần bổ sung.
+   - Form Tạo/Sửa UAV không có trường chỉnh tay `technicalHealth`. UAV mới mặc định **Chưa kiểm định**. `Technician` và `SystemAdmin` có thể ghi FC và BIST ngay khi tạo hoặc thực hiện sau. Chi tiết UAV có một lần lưu, ghép FC trước khi ghi biên bản BIST. Thao tác đọc Serial và hủy ghép vẫn riêng theo BRL-02.
 3. **Đánh giá Tiền nhiệm vụ (Pre-Mission Assessment — MF01)**:
    - **Loại bỏ hoàn toàn màn hình & bước kiểm tra kỹ thuật Drone khỏi Pre-Mission** (không bắt `Manager` kiểm tra BIST/FC trong MF01).
    - **Các bước của `Manager` (hoặc `SystemAdmin`) trong MF01**:
@@ -183,14 +184,14 @@ flowchart LR
 
 ### Luồng 3 — Tạo/Giao Mission (MF02), Xác nhận 3 Role, Check-in GPS 50m & Telemetry (MF03)
 1. **Tạo & Giao Mission (MF02 — `Manager` / `SystemAdmin`)**:
-   - Chọn bản `PreMissionAssessment` đạt chuẩn, vẽ/xem cột và tuyến bay trên bản đồ **Local-only GIS** (`MapLibre` + `public/maps/evnspc-south-z12.pmtiles` + schematic local fallback — **0 request ra Google/OSM/ArcGIS/CDN**).
-   - **Chọn đích danh người tham gia** cho đủ **3 role của nhiệm vụ**: **`Inspector`**, **`Analyst`**, **`Technician`** (lưu `MissionAssignments` + `ResourceBookings` khóa Drone & nhân sự chống trùng lịch `409 Conflict`).
-   - Khi Mission chưa bay (`Draft` / `PendingAcceptance` / `Postponed` / `Confirmed`), `PUT /api/v1/missions/{id}` cho cập nhật đầy đủ trường; nếu đang `Confirmed` mà đổi lịch/nhân sự → quay về `PendingAcceptance`.
-2. **Xác nhận nhiệm vụ (`Accept`) — Đủ 3 Role**:
-   - Sau khi giao nhiệm vụ (`PendingAcceptance`), **cả 3 role được gán (`Inspector`, `Analyst`, `Technician`) đều phải bấm Xác nhận (`Accept`)**.
-   - Chỉ khi **tất cả 3 người được gán đều đã `Accept`**, Mission mới tự chuyển sang **`Confirmed`**. Nếu bất kỳ ai từ chối hoặc quá `ConfirmationDeadline` → giữ `PendingAcceptance` và báo ngay cho `Manager` để phân công lại.
+   - Chọn bản `PreMissionAssessment` đạt chuẩn (1 Pre-Mission tạo tối đa 1 Mission kể cả gọi đồng thời — `DEF-005`), vẽ/xem cột và tuyến bay trên bản đồ **Local-only GIS** (`MapLibre` + `public/maps/evnspc-south-z12.pmtiles` + schematic local fallback — **0 request ra Google/OSM/ArcGIS/CDN**).
+   - **Chọn đích danh người tham gia** cho đủ **3 role của nhiệm vụ**: **`Inspector`**, **`Analyst`**, **`Technician`** (lưu `MissionAssignments` + `ResourceBookings` khóa Drone & nhân sự chống trùng lịch `409 Conflict`). **`[BRL-06]`**: *Số người được chọn phải khớp đúng bằng (`==`) ba biến đếm MF01 (`inspectorCount`, `analystCount`, `technicianCount`); mỗi cá nhân chỉ giữ tối đa một role trong cùng Mission; 100% cá nhân được gán đều có `isRequired: true` và phải bấm `Accept` thì Mission mới chuyển `Confirmed`.*
+   - **`[BRL-07 — Cố định nguồn lực, đổi thì Cancel]`**: *Khóa cứng nguồn lực và lịch ngay từ `PendingAcceptance`: cấm `reassign`, thêm/gỡ thành viên, đổi UAV, đổi lịch hoặc hoãn ở mọi trạng thái sau khi giao; muốn thay đổi bắt buộc **`Cancel` nhiệm vụ cũ và tạo nhiệm vụ mới**.*
+2. **Xác nhận nhiệm vụ (`Accept`) — 100% Cá nhân được gán**:
+   - **`[BRL-06]`**: Sau khi giao nhiệm vụ (`PendingAcceptance`), **100% từng cá nhân được gán** (thuộc đủ 3 role `Inspector`, `Analyst`, `Technician`, kể cả khi 1 role có nhiều người) đều phải bấm Xác nhận (`Accept`) thì Mission mới tự chuyển sang **`Confirmed`** (không chỉ đếm đủ 3 role khác nhau).
+   - Mỗi tài khoản chỉ xác nhận phân công của chính mình trước `confirmationDeadline`. Chỉ `Manager` và `SystemAdmin` xem được tiến độ và trạng thái xác nhận của toàn đội.
 3. **Check-in hiện trường GPS 50m tại Cột điện số 1 (Realtime)**:
-   - **Ai được Check-in**: **Chỉ `Inspector` được phân công trong nhiệm vụ (và `SystemAdmin`)** mới thực hiện Check-in *(lưu ý: `Inspector` là người bay hiện trường tại cột số 1; `Analyst` và `Technician` chỉ bấm Xác nhận nhiệm vụ, không bấm Check-in)*.
+   - **`[BRL-05 — Check-in của Inspector được phân công]`**: Chỉ tài khoản **`Inspector` được phân công làm `Inspector` trong chính Nhiệm vụ** mới được Check-in GPS tại điểm bay. `SystemAdmin`, `Manager`, `Analyst` và `Technician` không được Check-in. Tất cả `Inspector` được phân công phải Check-in trong phạm vi `≤ 50m` tại Cột điện số 1 (`sequence = 1`) để Mission chuyển sang **`Ready`**. Khi Mission đã `Ready`, `Inspector` đã Check-in hoặc `SystemAdmin` có thể bấm **`StartMission`** theo `BRL-06`.
    - **Kiểm tra khoảng cách GPS bắt buộc**:
      - Lấy tọa độ GPS hiện tại từ thiết bị của người Check-in và tọa độ GPS của **Cột điện đầu tiên trong nhiệm vụ (`sequence = 1` ở `MissionTargets`)**.
      - Tính khoảng cách Haversine giữa 2 tọa độ: bắt buộc **`distanceMeters <= CheckInRadiusMeters`** (mặc định **`50m`** từ `SystemSettings` — chấp nhận sai số 50m). Nếu vượt quá `50m` hoặc thiết bị không có GPS → từ chối Check-in với thông báo rõ khoảng cách hiện tại so với giới hạn `50m`. *(Khi demo trong hội trường, dùng cột điện có tọa độ đặt tại khu vực hội trường để chạy đúng chuẩn 50m.)*
@@ -202,7 +203,7 @@ flowchart LR
      - Độ trễ (**delay**) đầu–cuối cho phép **≤ `10 giây`**.
      - **KHÔNG dùng script giả lập**.
      - **KHÔNG lưu lịch sử hay ghi xuống Database PostgreSQL ở BE** (chỉ trung chuyển trên RAM/SignalR).
-5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động cập nhật `UAVs` về `Available` và giải phóng `ResourceBookings`.
+5. **Kết thúc / Hủy Mission**: Khi `Inspector`/`SystemAdmin` hoàn thành (`Completed`) hoặc `Manager`/`SystemAdmin` hủy (`Cancelled`) → BE tự động giải phóng `ResourceBookings` và trả `UAVs` về `Available`, **`[BRL-07]`**: *tuyệt đối KHÔNG ghi đè Drone đang ở trạng thái `InMaintenance` hoặc `Retired` về lại `Available`.*
 
 ---
 
@@ -216,19 +217,15 @@ flowchart LR
      - Video quay từ Drone mang thông số GPS live trên luồng/hình. Khi FastAPI AI Worker phát hiện lỗi trên video sẽ **tự động chụp màn hình (trích xuất frame chứa lỗi)** lưu ảnh frame + timestamp/giây + tọa độ GPS tại thời điểm lỗi.
    - FE chỉ upload file, **không có UI chọn mô hình AI (`preferredModel`)**; `Inspector` sau khi nộp nhận thông báo kết quả nộp/phân tích (Thành công / Thất bại).
 2. **Tự động gắn Cột điện gần nhất & Chỉnh sửa thủ công**:
-   - Sau khi AI xử lý xong: nếu ảnh hoặc frame video có tọa độ GPS (từ EXIF hoặc GPS live), hệ thống tự tính khoảng cách tới danh sách cột trong `MissionTargets` và **tự động gắn `TowerId` với cột điện gần nhất**.
-   - Nếu ảnh/video mất GPS hoặc gắn nhầm cột trên thực địa, `Analyst` của nhiệm vụ (hoặc `SystemAdmin`) được phép **chọn/đổi cột điện thủ công** trực tiếp trên thẻ/chi tiết khuyết tật (hoặc giữ nguyên trạng thái `"Chưa gắn cột"` nếu lỗi nằm trên dây giữa hai cột mà vẫn duyệt được bình thường).
+   - **`[BRL-08 — 5 Nhãn lỗi AI & Gắn cột không áp 50m]`**: Model AI hỗ trợ 6 class nhưng nhãn **`insulator` (sứ lành) tuyệt đối KHÔNG tạo defect hay `MaintenanceTicket`**; chỉ 5 nhãn lỗi tạo khuyết tật (`insulator_broken` → `BROKEN_INSULATOR`, `insulator_flashover` → `FLASHOVER`, `bird_nest` → `BIRD_NEST`, `foreign_object` → `FOREIGN_OBJECT`, `broken_strand` → `BROKEN_STRAND`). Sau khi AI xử lý xong: nếu ảnh hoặc frame video có tọa độ GPS hợp lệ (từ EXIF hoặc GPS live), hệ thống tự tính khoảng cách tới danh sách cột trong `MissionTargets` và **tự động gắn `TowerId` với cột điện gần nhất — KHÔNG áp bán kính `50m` của Check-in** *(nếu khoảng cách bằng nhau chọn cột có `sequence` nhỏ hơn)*.
+   - Nếu ảnh/video bị mất GPS hoặc gắn nhầm cột trên thực địa, `Analyst` của nhiệm vụ (hoặc `SystemAdmin`) được phép **chọn/đổi cột điện thủ công** trực tiếp trên thẻ/chi tiết khuyết tật (chỉ để `TowerId = NULL` / `"Chưa gắn cột"` khi thiếu GPS hoặc lỗi nằm trên dây giữa hai cột mà vẫn duyệt được bình thường).
 3. **Xem Kết quả thống nhất vs. Duyệt (`Approve` / `Reject`)**:
-   - **1 nguồn dữ liệu đồng nhất**: Tất cả thành viên có mặt trong nhiệm vụ (`Manager` vùng, `Inspector`, `Analyst`, `Technician` được gán) và `SystemAdmin` đều **xem được đầy đủ danh sách & chi tiết defect trong tab "Kết quả giám định"** của Mission (không trả `403`, dùng chung chuẩn trạng thái, mã cột `towerCode` và tọa độ BBox **`0..100%`**).
+   - **`[BRL-10 — Phạm vi xem & Khóa cứng kết quả thẩm định]`**: `SystemAdmin` xem mọi Mission. `Manager` xem Mission và kết quả AI thuộc `UserGeographicScopes` của mình với quyền chỉ đọc kết quả AI. `Inspector`, `Analyst` và `Technician` chỉ xem Mission được phân công. Mọi vai trò có quyền xem dùng cùng nguồn dữ liệu. Ảnh và khuyết tật ở trạng thái **Đã xác nhận** hoặc **Đã từ chối**, kể cả ảnh 0 lỗi đã xác nhận sạch, chỉ được xem. Không thẩm định lại hoặc sửa nhãn của kết quả đã chốt.
    - **Quyền duyệt**: Chỉ **`Analyst` được phân công trong chính nhiệm vụ đó** (và **`SystemAdmin`**) có quyền bấm **`Approve`** hoặc **`Reject`** kèm lý do (`PUT /api/v1/anomalies/{id}/validate`). Sau khi duyệt là **khóa cứng (immutable)**.
    - **Xóa nhãn `"AI Review"` sau khi duyệt & Diệt triệt để `"N/A"`**:
      - Chưa duyệt: hiển thị trạng thái **`Chờ duyệt`**.
      - Sau khi `Analyst`/`SystemAdmin` đã duyệt: **bỏ toàn bộ chữ `"AI Review"` / `"Chờ AI"` / `"Đang thẩm định AI"`** trên badge, tiêu đề, cột trạng thái; thay bằng kết quả giám định chính thức (**`Đã xác nhận`** / **`Đã loại bỏ`** / **`Đã khắc phục`**).
      - Không hiển thị chữ **`N/A`** vô nghĩa ở thẻ khuyết tật/nhiệm vụ: hiển thị ngày phát hiện (`dd/MM/yyyy HH:mm` `UTC+7`), mã cột (hoặc `"Chưa gắn cột"`), độ tin cậy `%`, mức độ `Khẩn cấp`/`Bình thường`; ẩn hoàn toàn dòng nào không áp dụng.
-
-#### 4B. Luồng Standalone Test Độc lập (`MissionId = NULL`, `TowerId = NULL`)
-- Chỉ dành cho **`Analyst`** và **`SystemAdmin`** để tải ảnh/video test độc lập.
-- Tách biệt 100% khỏi danh sách vận hành (`WHERE MissionId IS NOT NULL`), không sinh `MaintenanceTicket`, không tính vào Dashboard/Reports, không dùng lại checksum chéo với ảnh Mission thật, có Hangfire dọn file S3 quá hạn theo `SystemSettings`.
 
 ---
 
@@ -236,8 +233,7 @@ flowchart LR
 1. **Tự động tạo & Tự động gán Phiếu Bảo trì (`MaintenanceTickets`)**:
    - Ngay khi `Analyst` (hoặc `SystemAdmin`) bấm **`Approve`** một khuyết tật thuộc Mission:
      - BE tự tạo 1 `MaintenanceTicket` riêng (quan hệ 1–1 với khuyết tật, kế thừa mức **`Emergency` | `Normal`**).
-     - Nếu Mission đó **đã có `Technician` được phân công** (`MissionAssignments`): BE **tự động gán luôn phiếu đó cho `Technician` của Mission** và đặt trạng thái ban đầu là **`Assigned` ngay lập tức** (bắn Notification cho `Technician` đó và `Manager`).
-     - Nếu là lỗi chưa có `Technician` trong Mission: tạo phiếu trạng thái **`Open`** và bắn Notification cho `Manager` vào gán thủ công từ `/api/v1/maintenance/tickets/technicians`.
+     - **`[BRL-09 — Tự gán MaintenanceTicket khi nhiều Technician]`**: Nếu Mission có **1 `Technician`** → tự động gán thẳng phiếu cho người đó (`Assigned`); nếu có **nhiều `Technician`** → tự động gán `Assigned` cho **`Technician` đầu tiên được phân công (Lead)** và cho phép `Manager`/`SystemAdmin` đổi người thủ công; vẫn giữ fallback **`Open`** cho dữ liệu cũ/ngoại lệ không có `Technician` trong Mission (bắn Notification cho `Manager` gán từ `/api/v1/maintenance/tickets/technicians`).
 2. **Xử lý Bảo trì hai chiều (`Technician` ↔ `Manager`)**:
    - `Technician` (hoặc `SystemAdmin`) bấm bắt đầu (`InProgress`), ghi vật tư (`MaterialLogs`), tải ảnh minh chứng trước/sau lên S3 (`MaintenanceProofs`), gửi nghiệm thu (`PendingVerification`).
    - `Manager` (hoặc `SystemAdmin`) kiểm tra minh chứng → bấm Đóng phiếu (`Closed`) hoặc Yêu cầu làm lại (`InProgress`). Mọi bước chuyển trạng thái đều bắn Notification hai chiều đúng người phụ trách.
@@ -288,10 +284,9 @@ stateDiagram-v2
     PendingAcceptance --> Postponed: "requestPostpone"
     Postponed --> PendingAcceptance: "reschedule"
     Postponed --> Cancelled: "cancelMission"
-    PendingAcceptance --> Confirmed: "allAccept (cả 3 role Accept)"
+    PendingAcceptance --> Confirmed: "allAccept (100% cá nhân được gán Accept)"
     PendingAcceptance --> Cancelled: "cancelMission"
-    Confirmed --> PendingAcceptance: "reschedule / reassign"
-    Confirmed --> Ready: "checkIn (Inspector tại Cột 1 <= 50m)"
+    Confirmed --> Ready: "checkIn (100% Inspector tại Cột 1 <= 50m)"
     Confirmed --> Cancelled: "cancelMission"
     Ready --> InProgress: "startMission (Pre-Mission còn hạn)"
     Ready --> Cancelled: "emergencyCancel"
@@ -303,7 +298,7 @@ stateDiagram-v2
     Completed --> [*]
     Cancelled --> [*]
 ```
-*(Khi chuyển sang `Completed` hoặc `Cancelled`, hệ thống tự động giải phóng/trả Drone về `Available`.)*
+*(Khi chuyển sang `Completed` hoặc `Cancelled`, hệ thống tự động giải phóng `ResourceBookings` và trả Drone về `Available`, trừ Drone đang `InMaintenance` hoặc `Retired` — `BRL-07`.)*
 
 2. **`MaintenanceTicket` State Machine** *(6 trạng thái: `Open`, `Assigned`, `InProgress`, `PendingVerification`, `Closed`, `Cancelled`)*:
 ```mermaid
@@ -399,7 +394,6 @@ stateDiagram-v2
 | `EmergencyAiReviewOverdueMinutes` | `30` | phút | `NotificationService` (Hangfire) |
 | `MaintenanceRemindNormalHours` | `24` | giờ | `NotificationService` (Hangfire) |
 | `MaintenanceRemindEmergencyHours` | `2` | giờ | `NotificationService` (Hangfire) |
-| `StandaloneMediaRetentionDays` | `7` | ngày | `AIInspectionService` / Hangfire |
 
 ### 8.3. SignalR Hubs & Event Contract (`camelCase`, `[Authorize]`)
 - **`/hubs/notifications`** (`NotificationService` — Ocelot tách HTTP `/negotiate` + WS): mỗi sự kiện nghiệp vụ phát **1 event duy nhất**, `NotificationConnectionRegistry` lọc `Distinct` `connectionId` và dọn group ở `OnDisconnectedAsync`; FE deduplicate theo `notificationId` / `eventId` (dự phòng `type + referenceId + actorId`) trước khi hiện Popup/Toast.
