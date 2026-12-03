@@ -8,7 +8,7 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import { Mission } from '../../../../models/missions.models';
 import { InspectionFilters as Filters } from '../../../../models/monitor.models';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { formatVietnameseDateInput, parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { MissionsApi } from '../../../missions/data-access/missions-api';
 import { GUID_PATTERN } from '../../data-access/monitor-api';
 
@@ -80,13 +80,6 @@ export class InspectionFilters {
     this.form.valueChanges
       .pipe(takeUntilDestroyed(destroyRef))
       .subscribe(() => this.apply());
-  }
-
-  protected onDateInput(field: 'fromDate' | 'toDate', event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const formatted = formatVietnameseDateInput(input.value);
-    if (input.value !== formatted) input.value = formatted;
-    this.form.controls[field].setValue(formatted);
   }
 
   protected apply(): void {

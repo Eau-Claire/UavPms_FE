@@ -3,8 +3,12 @@ import { inject, Injectable } from '@angular/core';
 import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { formatVietnamDateTime } from '../../../shared/utils/date-format.util';
 import { asRecord, readArray, readOptionalNumber } from '../../../shared/utils';
-import { CreateMissionFromAssessmentRequest, CreatedMission } from '../../../models/missions.models';
+import {
+  CreateMissionFromAssessmentRequest,
+  CreatedMission,
+} from '../../../models/missions.models';
 import {
   AssessmentCreateRequest,
   AssessmentFilterOptions,
@@ -15,6 +19,7 @@ import {
   DroneTechnicalInspectionResult,
   PersonnelCandidate,
   PreMissionAssessment,
+  PreMissionWeatherForecast,
   ReadinessCheck,
   RegionOption,
   ResourceReadiness,
@@ -25,24 +30,6 @@ import {
   UavTechnicalEligibility,
 } from '../../../models/pre-mission.models';
 import { RegionDroneOption } from './candidate-labels';
-
-export interface RealtimeWeatherSnapshot {
-  temperature: number;
-  humidity: number;
-  windSpeed: number;
-  windGust: number;
-  windDirection: number;
-  weatherCode: number;
-  weatherDescription: string;
-  isSafeToFly: boolean;
-  warningLevel: 'low' | 'medium' | 'high';
-  time: string;
-  stationName?: string;
-  regionName?: string;
-  referenceTowerCode?: string;
-  latitude?: number;
-  longitude?: number;
-}
 
 /** Một chỉ số trong biên bản kiểm định (`DroneInspectionMetricRequest`). */
 export interface TechnicalInspectionMetricInput {
@@ -82,7 +69,9 @@ export function generateGuid(): string {
   });
 }
 
-export function getWeatherDescription(code: number): string {
+/** Mô tả mã thời tiết WMO; trả `null` khi backend không gửi mã hoặc mã lạ (không bịa mô tả). */
+export function getWeatherDescription(code: number | null | undefined): string | null {
+  if (code == null) return null;
   if (code === 0) return 'Trời quang đãng, nắng tốt';
   if (code === 1 || code === 2) return 'Ít mây, tầm nhìn thoáng';
   if (code === 3) return 'Nhiều mây, mây phân tán';
@@ -91,7 +80,7 @@ export function getWeatherDescription(code: number): string {
   if (code >= 61 && code <= 65) return 'Mưa rào';
   if (code >= 80 && code <= 82) return 'Mưa rào diện rộng';
   if (code >= 95) return 'Dông sét nguy hiểm';
-  return 'Thời tiết ổn định';
+  return null;
 }
 
 /** Số trang tối đa khi tải toàn bộ cột của một khu vực (100 cột/trang theo giới hạn backend). */
@@ -120,7 +109,9 @@ export class PreMissionApi {
   }
 
   get(id: string): Observable<PreMissionAssessment> {
-    return this.http.get<unknown>(`${this.url}/${id}`).pipe(map((response) => normalizeAssessment(unwrapApiData(response))));
+    return this.http
+      .get<unknown>(`${this.url}/${id}`)
+      .pipe(map((response) => normalizeAssessment(unwrapApiData(response))));
   }
 
   create(request: AssessmentCreateRequest): Observable<PreMissionAssessment> {
@@ -140,7 +131,9 @@ export class PreMissionApi {
       droneIds: request.droneIds ? [...request.droneIds] : [],
       maxDronesLimit: request.maxDronesLimit ?? Math.max(1, request.droneIds?.length ?? 1),
     };
-    return this.http.post<unknown>(this.url, payload).pipe(map((response) => normalizeAssessment(unwrapApiData(response))));
+    return this.http
+      .post<unknown>(this.url, payload)
+      .pipe(map((response) => normalizeAssessment(unwrapApiData(response))));
   }
 
   evaluate(id: string): Observable<PreMissionAssessment> {
@@ -162,7 +155,9 @@ export class PreMissionApi {
 
   /** Quản lý xác nhận hồ sơ đạt (`POST /{id}/confirm`), sau đó tải lại hồ sơ. */
   confirm(id: string): Observable<PreMissionAssessment> {
-    return this.http.post<unknown>(`${this.url}/${id}/confirm`, {}).pipe(switchMap(() => this.get(id)));
+    return this.http
+      .post<unknown>(`${this.url}/${id}/confirm`, {})
+      .pipe(switchMap(() => this.get(id)));
   }
 
   cancel(id: string, reason = ''): Observable<PreMissionAssessment> {
@@ -196,7 +191,9 @@ export class PreMissionApi {
   createMission(request: CreateMissionFromAssessmentRequest): Observable<CreatedMission> {
     const payload = {
       ...request,
-      confirmationDeadline: request.confirmationDeadline ? toIsoString(request.confirmationDeadline) : null,
+      confirmationDeadline: request.confirmationDeadline
+        ? toIsoString(request.confirmationDeadline)
+        : null,
       managerInstructions: request.managerInstructions?.trim() || null,
     };
     return this.http
@@ -234,8 +231,12 @@ export class PreMissionApi {
       switchMap((first) => {
         const totalPages = Math.min(first.totalPages, MAX_TOWER_PAGES);
         if (totalPages <= 1) return of(first.items);
-        const rest = Array.from({ length: totalPages - 1 }, (_, index) => this.fetchTowerPage(regionId, index + 2));
-        return forkJoin(rest).pipe(map((pages) => [...first.items, ...pages.flatMap((p) => p.items)]));
+        const rest = Array.from({ length: totalPages - 1 }, (_, index) =>
+          this.fetchTowerPage(regionId, index + 2),
+        );
+        return forkJoin(rest).pipe(
+          map((pages) => [...first.items, ...pages.flatMap((p) => p.items)]),
+        );
       }),
     );
   }
@@ -244,7 +245,10 @@ export class PreMissionApi {
     regionId: string,
     page: number,
   ): Observable<{ items: readonly AssessmentTowerOption[]; totalPages: number }> {
-    const params = new HttpParams().set('page', page).set('pageSize', TOWER_PAGE_SIZE).set('regionId', regionId);
+    const params = new HttpParams()
+      .set('page', page)
+      .set('pageSize', TOWER_PAGE_SIZE)
+      .set('regionId', regionId);
     return this.http.get<unknown>(`${this.baseUrl}/towers`, { params }).pipe(
       map((response) => {
         const data = unwrapApiData(response);
@@ -273,15 +277,25 @@ export class PreMissionApi {
           let reasonCode = optionalStringOf(d['reasonCode'])?.trim().toUpperCase() ?? null;
           if (d['hasActiveFlightController'] === false || controller?.['isActive'] === false) {
             reasonCode = 'FLIGHT_CONTROLLER_NOT_PAIRED';
-          } else if (!reasonCode && d['hasActiveFlightController'] !== true &&
-              !(controller?.['isActive'] === true && stringOf(controller['flightControllerUid']))) {
+          } else if (
+            !reasonCode &&
+            d['hasActiveFlightController'] !== true &&
+            !(controller?.['isActive'] === true && stringOf(controller['flightControllerUid']))
+          ) {
             reasonCode = 'FLIGHT_CONTROLLER_NOT_PAIRED';
           }
-          if (!reasonCode && (stringOf(inspection?.['status']).toUpperCase() !== 'PASSED' ||
-              !inspectionValidUntil || !(Date.parse(inspectionValidUntil) > Date.now()))) {
+          if (
+            !reasonCode &&
+            (stringOf(inspection?.['status']).toUpperCase() !== 'PASSED' ||
+              !inspectionValidUntil ||
+              !(Date.parse(inspectionValidUntil) > Date.now()))
+          ) {
             reasonCode = 'NO_VALID_TECHNICAL_INSPECTION';
           }
-          if (!reasonCode && (operationalStatus.toUpperCase() !== 'AVAILABLE' || d['isAvailable'] === false)) {
+          if (
+            !reasonCode &&
+            (operationalStatus.toUpperCase() !== 'AVAILABLE' || d['isAvailable'] === false)
+          ) {
             reasonCode = 'DRONE_NOT_AVAILABLE';
           }
           const readiness = reasonCode ? 'MaintenanceRequired' : 'Ready';
@@ -303,60 +317,19 @@ export class PreMissionApi {
       }),
     );
   }
-
-  /** Khí tượng thời gian thực từ API Open-Meteo phân giải cao theo đúng tọa độ GPS của cột/khu vực được phân công. */
-  getRealtimeWeather(
-    lat: number,
-    lng: number,
-    regionName?: string,
-    towerCode?: string,
-  ): Observable<RealtimeWeatherSnapshot> {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=ms&timezone=Asia%2FBangkok`;
-    return this.http.get<unknown>(url).pipe(
-      map((res) => {
-        const current = objectOf(objectOf(res)['current']);
-        const windSpeed = Number(current['wind_speed_10m'] ?? 0);
-        const windGust = Number(current['wind_gusts_10m'] ?? 0);
-        const weatherCode = Number(current['weather_code'] ?? 0);
-        const isSafeToFly = windSpeed <= 10.0 && weatherCode < 80;
-        const warningLevel: 'low' | 'medium' | 'high' =
-          windSpeed > 12 || weatherCode >= 80 ? 'high' : windSpeed > 8 || weatherCode >= 51 ? 'medium' : 'low';
-
-        const stationLabel = regionName
-          ? `Trạm quan trắc ${regionName}`
-          : `Trạm quan trắc lưới điện (${lat.toFixed(4)}°B, ${lng.toFixed(4)}°Đ)`;
-
-        return {
-          temperature: Number(current['temperature_2m'] ?? 0),
-          humidity: Number(current['relative_humidity_2m'] ?? 0),
-          windSpeed,
-          windGust,
-          windDirection: Number(current['wind_direction_10m'] ?? 0),
-          weatherCode,
-          weatherDescription: getWeatherDescription(weatherCode),
-          isSafeToFly,
-          warningLevel,
-          time: stringOf(current['time']),
-          stationName: stationLabel,
-          regionName: regionName || 'Khu vực quản lý lưới điện',
-          referenceTowerCode: towerCode,
-          latitude: lat,
-          longitude: lng,
-        };
-      }),
-    );
-  }
 }
 
 const objectOf = (value: unknown): Record<string, unknown> => asRecord(value) ?? {};
 
 const arrayOf = readArray;
 
-const itemsOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : readArray(asRecord(value)?.['items']));
+const itemsOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : readArray(asRecord(value)?.['items']);
 
 const stringOf = (value: unknown, fallback = '') => (value == null ? fallback : String(value));
 
-const optionalStringOf = (value: unknown): string | null => (value == null || value === '' ? null : String(value));
+const optionalStringOf = (value: unknown): string | null =>
+  value == null || value === '' ? null : String(value);
 
 const optionalNumberOf = (value: unknown): number | null => readOptionalNumber({ value }, 'value');
 
@@ -365,16 +338,176 @@ function toIsoString(value: string): string {
   return Number.isNaN(d.getTime()) ? value : d.toISOString();
 }
 
-/** Thông tin khí tượng (tham khảo) hiển thị ở tab Mặt bằng. Không thay thế kết quả đánh giá của backend. */
-export const weatherSiteChecks = (weather: RealtimeWeatherSnapshot): readonly SiteCheckItem[] => [
-  {
-    code: 'METEO_WIND',
-    name: `Quan trắc khí tượng bề mặt - ${weather.regionName || 'Khu vực kiểm tra'}`,
-    status: weather.isSafeToFly ? 'PASS' : weather.warningLevel === 'high' ? 'FAIL' : 'WARNING',
-    details: `${weather.stationName || 'Trạm quan trắc tự động'}${weather.referenceTowerCode ? ` [Cột đối chiếu: ${weather.referenceTowerCode}]` : ''} (${weather.latitude ? weather.latitude.toFixed(4) : '--'}°B, ${weather.longitude ? weather.longitude.toFixed(4) : '--'}°Đ). Sức gió ${weather.windSpeed.toFixed(1)} m/s (gió giật ${weather.windGust.toFixed(1)} m/s), nhiệt độ ${weather.temperature.toFixed(1)}°C, độ ẩm ${weather.humidity}%, ${weather.weatherDescription}. Ngưỡng an toàn bay EVN: gió <= 10 m/s, không mưa dông.`,
-    severity: weather.warningLevel,
-  },
-];
+const WEATHER_NUMERIC_KEYS = [
+  'windSpeedMs', 'windSpeed', 'windGustMs', 'windGust', 'temperatureC', 'temperature',
+  'humidityPercent', 'humidity', 'precipitationMm', 'weatherCode', 'windDirectionDeg', 'windDirection',
+  'peakWindMetersPerSecond', 'limitMetersPerSecond',
+] as const;
+
+const WEATHER_OTHER_KEYS = [
+  'isSafe', 'isSafeToFly', 'isMeteoSafe', 'status', 'reason', 'forecastTimeUtc', 'windowStartUtc',
+] as const;
+
+/**
+ * Đọc dự báo thời tiết BE trả về (kể cả `findings.weather` v2.1). Thiếu số liệu -> `null`, không ép về 0.
+ * Fail-Closed: không đủ dữ liệu để kết luận thì `isSafe = null`.
+ */
+export function normalizeWeather(
+  raw: unknown,
+  findingsObj: Record<string, unknown> = {},
+  fallbackEvaluatedAt: string | null = null,
+  towers: readonly AssessmentTower[] = [],
+): PreMissionWeatherForecast | null {
+  const x = objectOf(raw);
+  const fromFindings = objectOf(findingsObj['weather'] ?? findingsObj['weatherForecast']);
+  const source = Object.keys(x).length > 0 ? x : fromFindings;
+  const hasRealField =
+    WEATHER_NUMERIC_KEYS.some((key) => source[key] != null) || WEATHER_OTHER_KEYS.some((key) => source[key] != null);
+  if (!hasRealField) return null;
+
+  const windSpeedMs = optionalNumberOf(source['peakWindMetersPerSecond'] ?? source['windSpeedMs'] ?? source['windSpeed']);
+  const maxWindSpeedMs = optionalNumberOf(
+    source['limitMetersPerSecond'] ?? source['maxWindSpeedMs'] ?? source['windSpeedThresholdMs'],
+  );
+  const reason = optionalStringOf(source['reason']);
+  const rawStatus = stringOf(source['status']).toUpperCase();
+  const explicitSafe = [source['isSafe'], source['isSafeToFly'], source['isMeteoSafe']].find(
+    (value) => typeof value === 'boolean',
+  );
+
+  let isSafe: boolean | null = null;
+  let status = 'UNAVAILABLE';
+  if (typeof explicitSafe === 'boolean') {
+    isSafe = explicitSafe;
+    status = explicitSafe ? 'PASS' : 'FAIL';
+  } else if (rawStatus === 'PASS' || rawStatus === 'FAIL') {
+    isSafe = rawStatus === 'PASS';
+    status = rawStatus;
+  } else if (reason) {
+    // BE báo lỗi lấy dự báo: không được coi là an toàn.
+    isSafe = false;
+    status = 'FAIL';
+  } else if (windSpeedMs !== null && maxWindSpeedMs !== null) {
+    isSafe = windSpeedMs <= maxWindSpeedMs;
+    status = isSafe ? 'PASS' : 'FAIL';
+  }
+
+  const weatherCode = optionalNumberOf(source['weatherCode']);
+  const warning = stringOf(source['warningLevel']).toLowerCase();
+  let warningLevel: 'low' | 'medium' | 'high' | null = null;
+  if (warning === 'low' || warning === 'medium' || warning === 'high') {
+    warningLevel = warning;
+  } else if (isSafe === false) {
+    warningLevel = 'high';
+  } else if (isSafe === true) {
+    warningLevel = 'low';
+  }
+
+  const towerId = optionalStringOf(source['towerId']);
+  const towerCodeFromList = towerId ? towers.find((tower) => tower.towerId === towerId)?.towerCode : null;
+  return {
+    status,
+    isSafe,
+    reason,
+    source: optionalStringOf(source['source']),
+    forecastForStart: optionalStringOf(source['forecastForStart'] ?? source['windowStartUtc']),
+    forecastForEnd: optionalStringOf(source['forecastForEnd'] ?? source['windowEndUtc']),
+    // Không lấy forecastTimeUtc làm giờ đánh giá: đó là thời điểm tương lai của đỉnh gió.
+    evaluatedAt: optionalStringOf(source['evaluatedAt']) ?? fallbackEvaluatedAt ?? null,
+    forecastTimeUtc: optionalStringOf(source['forecastTimeUtc']),
+    towerId,
+    windSpeedMs,
+    windGustMs: optionalNumberOf(source['windGustMs'] ?? source['windGust']),
+    maxWindSpeedMs,
+    windDirectionDeg: optionalNumberOf(source['windDirectionDeg'] ?? source['windDirection']),
+    temperatureC: optionalNumberOf(source['temperatureC'] ?? source['temperature']),
+    humidityPercent: optionalNumberOf(source['humidityPercent'] ?? source['humidity']),
+    precipitationMm: optionalNumberOf(source['precipitationMm']),
+    weatherCode,
+    weatherDescription: optionalStringOf(source['weatherDescription']) ?? getWeatherDescription(weatherCode),
+    warningLevel,
+    referenceTowerCode: optionalStringOf(source['referenceTowerCode']) ?? towerCodeFromList ?? null,
+    latitude: optionalNumberOf(source['latitude']),
+    longitude: optionalNumberOf(source['longitude']),
+  };
+}
+
+const formatMetric = (label: string, value: number | null, unit: string): string | null =>
+  value === null ? null : `${label} ${value}${unit}`;
+
+/** Ghép các chỉ số thật BE trả về; chỉ số thiếu thì bỏ qua. */
+function describeWeatherMetrics(weather: PreMissionWeatherForecast): string {
+  let windText: string | null = null;
+  if (weather.windSpeedMs !== null && weather.maxWindSpeedMs !== null) {
+    windText = `Gió đỉnh ${weather.windSpeedMs} m/s (ngưỡng ≤ ${weather.maxWindSpeedMs} m/s)`;
+  } else if (weather.windSpeedMs !== null) {
+    windText = `Gió đỉnh ${weather.windSpeedMs} m/s`;
+  } else if (weather.maxWindSpeedMs !== null) {
+    windText = `Ngưỡng gió ≤ ${weather.maxWindSpeedMs} m/s`;
+  }
+  const peakTime = weather.forecastTimeUtc
+    ? `đỉnh lúc ${formatVietnamDateTime(weather.forecastTimeUtc, weather.forecastTimeUtc)}`
+    : null;
+  const parts = [
+    windText,
+    peakTime,
+    weather.source ? `nguồn ${weather.source}` : null,
+    formatMetric('Gió giật', weather.windGustMs, ' m/s'),
+    formatMetric('Nhiệt độ', weather.temperatureC, '°C'),
+    formatMetric('Độ ẩm', weather.humidityPercent, '%'),
+    formatMetric('Lượng mưa', weather.precipitationMm, ' mm'),
+    weather.weatherDescription,
+  ];
+  return parts.filter((part): part is string => !!part).join(', ');
+}
+
+/** Bảng kiểm tra tab Mặt bằng & Khí tượng, dựng hoàn toàn từ dữ liệu BE (Fail-Closed khi thiếu thời tiết). */
+export function buildSiteChecks(assessment: PreMissionAssessment): readonly SiteCheckItem[] {
+  const siteIsPass = assessment.site.status.toUpperCase() === 'PASS';
+  const geometryCheck: SiteCheckItem = {
+    code: 'SITE_GEOMETRY',
+    name: 'Mặt bằng & Hành lang tuyến cột',
+    status: siteIsPass ? 'PASS' : 'FAIL',
+    details: assessment.site.reason || '—',
+    severity: siteIsPass ? 'low' : 'high',
+  };
+
+  const weather = assessment.weather ?? null;
+  const meteoName = 'Dự báo thời tiết khung giờ bay';
+  if (weather === null || weather.isSafe === null) {
+    return [
+      geometryCheck,
+      {
+        code: 'METEO_FORECAST',
+        name: meteoName,
+        status: 'FAIL',
+        severity: 'high',
+        details:
+          'Máy chủ chưa trả dữ liệu dự báo thời tiết cho khung giờ bay — không thể xác nhận an toàn bay (Fail-Closed).',
+      },
+    ];
+  }
+
+  const metrics = describeWeatherMetrics(weather);
+  if (weather.isSafe === false) {
+    const failDetails = [weather.reason, metrics].filter((part) => !!part).join('. ');
+    return [
+      geometryCheck,
+      { code: 'METEO_FORECAST', name: meteoName, status: 'FAIL', severity: 'high', details: failDetails || '—' },
+    ];
+  }
+
+  return [
+    geometryCheck,
+    {
+      code: 'METEO_FORECAST',
+      name: meteoName,
+      status: 'PASS',
+      severity: weather.warningLevel ?? 'low',
+      details: metrics || '—',
+    },
+  ];
+}
 
 /** Chuẩn hóa vai trò ứng viên từ backend (`Inspector`, `Analyst`, `Technician`, `MaintenanceTechnician`...). */
 export function normalizeOperationalRole(role: string): string {
@@ -403,7 +536,9 @@ const normalizePersonnel = (value: unknown): PersonnelCandidate => {
 };
 
 const normalizeSuitability = (value: unknown): string | null => {
-  const s = stringOf(value).replace(/[\s_-]/g, '').toUpperCase();
+  const s = stringOf(value)
+    .replace(/[\s_-]/g, '')
+    .toUpperCase();
   if (!s) return null;
   if (s === 'SUITABLEWITHSPLIT') return 'SUITABLE_WITH_SPLIT';
   return s;
@@ -420,17 +555,26 @@ const TECHNICAL_REASON: Readonly<Record<string, UavTechnicalEligibility>> = {
  * Kết quả kỹ thuật của một ứng viên UAV. Backend lưu `TechnicalEligibilityStatus` nhưng DTO chỉ trả `reasonCode`
  * (lý do đầu tiên theo thứ tự ưu tiên), nên khi UAV không khả dụng hoặc trùng lịch thì kết quả kỹ thuật bị che.
  */
-function technicalEligibilityOf(d: Record<string, unknown>, reasonCode: string | null): UavTechnicalEligibility {
+function technicalEligibilityOf(
+  d: Record<string, unknown>,
+  reasonCode: string | null,
+): UavTechnicalEligibility {
   const code = reasonCode ?? '';
   if (TECHNICAL_REASON[code]) return TECHNICAL_REASON[code];
-  const explicit = stringOf(d['technicalEligibilityStatus']).replace(/[\s_-]/g, '').toUpperCase();
+  const explicit = stringOf(d['technicalEligibilityStatus'])
+    .replace(/[\s_-]/g, '')
+    .toUpperCase();
   if (explicit === 'ELIGIBLE') return 'ELIGIBLE';
   if (explicit === 'REQUIRESINSPECTION') return 'REQUIRES_INSPECTION';
   if (typeof d['isTechnicallyReady'] === 'boolean' && d['isTechnicallyReady']) return 'ELIGIBLE';
 
   if (explicit === 'INELIGIBLE') return 'CRITICAL';
   // Kết quả tổng hợp của backend đã bao gồm kiểm tra lịch và kỹ thuật.
-  if (d['isEligible'] === true || (code === 'SCOPE_EXCEEDS_CAPABILITY' && d['technicalInspectionId'])) return 'ELIGIBLE';
+  if (
+    d['isEligible'] === true ||
+    (code === 'SCOPE_EXCEEDS_CAPABILITY' && d['technicalInspectionId'])
+  )
+    return 'ELIGIBLE';
   if (stringOf(d['technicalHealth']).toUpperCase() === 'CRITICAL') return 'CRITICAL';
   if (!d['technicalInspectionId']) return 'REQUIRES_INSPECTION';
   return 'UNKNOWN';
@@ -447,8 +591,12 @@ const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => 
   const inspection = asRecord(d['lastTechnicalInspection'] ?? d['latestInspection']);
   const validUntil = optionalStringOf(inspection?.['validUntil']);
   const start = plannedStart ? Date.parse(plannedStart) : Date.now();
-  if (inspection && (stringOf(inspection['status']).toUpperCase() !== 'PASSED' ||
-      !validUntil || !(Date.parse(validUntil) > start))) {
+  if (
+    inspection &&
+    (stringOf(inspection['status']).toUpperCase() !== 'PASSED' ||
+      !validUntil ||
+      !(Date.parse(validUntil) > start))
+  ) {
     rawReasonCode = 'NO_VALID_TECHNICAL_INSPECTION';
   }
   if (d['hasActiveFlightController'] === false || controller?.['isActive'] === false) {
@@ -458,11 +606,18 @@ const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => 
 
   const operationalStatus = stringOf(d['operationalStatus'], 'Unknown');
   const status = operationalStatus.toUpperCase();
-  const isAvailable = d['isAvailable'] !== false && backendReasonCode !== 'DRONE_NOT_AVAILABLE' && backendReasonCode !== 'SCHEDULE_CONFLICT' &&
+  const isAvailable =
+    d['isAvailable'] !== false &&
+    backendReasonCode !== 'DRONE_NOT_AVAILABLE' &&
+    backendReasonCode !== 'SCHEDULE_CONFLICT' &&
     (status === 'AVAILABLE' || (status === 'UNKNOWN' && d['isAvailable'] === true));
   const techElig = technicalEligibilityOf(d, rawReasonCode);
-  const isCritical = rawHealth.toUpperCase() === 'CRITICAL' || techElig === 'CRITICAL' || rawReasonCode === 'TECHNICAL_HEALTH_CRITICAL';
-  const isEligible = rawEligible && !rawReasonCode && !isCritical && isAvailable && techElig === 'ELIGIBLE';
+  const isCritical =
+    rawHealth.toUpperCase() === 'CRITICAL' ||
+    techElig === 'CRITICAL' ||
+    rawReasonCode === 'TECHNICAL_HEALTH_CRITICAL';
+  const isEligible =
+    rawEligible && !rawReasonCode && !isCritical && isAvailable && techElig === 'ELIGIBLE';
 
   return {
     isAvailable,
@@ -522,7 +677,9 @@ const checkOf = (value: unknown): ReadinessCheck => {
 
 /** Chuẩn hóa trạng thái hồ sơ theo State Machine doc (Evaluating, Ready, NotReady, Completed, Cancelled, Expired). */
 export function normalizeAssessmentStatus(value: unknown): string {
-  const s = stringOf(value).replace(/[\s_-]/g, '').toUpperCase();
+  const s = stringOf(value)
+    .replace(/[\s_-]/g, '')
+    .toUpperCase();
   switch (s) {
     case 'READY':
       return 'Ready';
@@ -552,10 +709,12 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
   const plannedStart = optionalStringOf(x['plannedStart']) ?? undefined;
   // Danh sách chính thức có thể rỗng sau khi backend loại drone ở lần đánh giá lại.
   const droneCandidates = x['droneCandidates'] ?? x['uavCandidates'];
-  const uavCandidates = arrayOf(droneCandidates).map((drone) => normalizeDrone(drone, plannedStart)).filter((drone) => {
-    // DTO cũ chưa trả vùng của từng drone. Backend đã giới hạn danh sách theo vùng hồ sơ.
-    return drone.id && (!drone.regionId || drone.regionId === regionId);
-  });
+  const uavCandidates = arrayOf(droneCandidates)
+    .map((drone) => normalizeDrone(drone, plannedStart))
+    .filter((drone) => {
+      // DTO cũ chưa trả vùng của từng drone. Backend đã giới hạn danh sách theo vùng hồ sơ.
+      return drone.id && (!drone.regionId || drone.regionId === regionId);
+    });
   const eligibleDrones = uavCandidates.filter((d) => d.isEligible);
   let uavCheck = checkOf(x['uav']);
   let techCheck = checkOf(x['technical']);
@@ -595,9 +754,21 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
       findingsObj = {};
     }
   }
-  const inspectorCount = optionalNumberOf(x['inspectorCount'] ?? findingsObj['inspectorCount'] ?? findingsObj['requiredInspectors']) ?? undefined;
-  const analystCount = optionalNumberOf(x['analystCount'] ?? findingsObj['analystCount'] ?? findingsObj['requiredAnalysts']) ?? undefined;
-  const technicianCount = optionalNumberOf(x['technicianCount'] ?? findingsObj['technicianCount'] ?? findingsObj['requiredTechnicians']) ?? undefined;
+  const inspectorCount =
+    optionalNumberOf(
+      x['inspectorCount'] ?? findingsObj['inspectorCount'] ?? findingsObj['requiredInspectors'],
+    ) ?? undefined;
+  const analystCount =
+    optionalNumberOf(
+      x['analystCount'] ?? findingsObj['analystCount'] ?? findingsObj['requiredAnalysts'],
+    ) ?? undefined;
+  const technicianCount =
+    optionalNumberOf(
+      x['technicianCount'] ?? findingsObj['technicianCount'] ?? findingsObj['requiredTechnicians'],
+    ) ?? undefined;
+
+  const siteCheck = checkOf(x['site']);
+  const towers = arrayOf(x['towers']).map(normalizeTower).sort((a, b) => a.sequence - b.sequence);
 
   return {
     id: stringOf(x['id']),
@@ -616,23 +787,36 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
     inspectorCount,
     analystCount,
     technicianCount,
-    maxDronesLimit: optionalNumberOf(x['maxDronesLimit'] ?? findingsObj['maxDronesLimit']) ?? undefined,
+    maxDronesLimit:
+      optionalNumberOf(x['maxDronesLimit'] ?? findingsObj['maxDronesLimit']) ?? undefined,
     selectedDroneIds: arrayOf(x['droneIds'] ?? findingsObj['droneIds']).filter(
       (id): id is string => typeof id === 'string' && isValidGuid(id),
     ),
     evaluationPolicyVersion: optionalStringOf(x['evaluationPolicyVersion']),
     completedMissionId: optionalStringOf(x['completedMissionId'] ?? x['consumedByMissionId']),
     completedMissionCode: optionalStringOf(x['completedMissionCode'] ?? x['consumedByMissionCode']),
-    completedMissionTitle: optionalStringOf(x['completedMissionTitle'] ?? x['consumedByMissionTitle']),
-    createdByName: optionalStringOf(x['createdByName'] ?? x['createdByFullName'] ?? x['managerName']),
+    completedMissionTitle: optionalStringOf(
+      x['completedMissionTitle'] ?? x['consumedByMissionTitle'],
+    ),
+    createdByName: optionalStringOf(
+      x['createdByName'] ?? x['createdByFullName'] ?? x['managerName'],
+    ),
     createdByRole: optionalStringOf(x['createdByRole'] ?? x['managerRole']),
-    towers: arrayOf(x['towers']).map(normalizeTower).sort((a, b) => a.sequence - b.sequence),
+    towers: arrayOf(x['towers'])
+      .map(normalizeTower)
+      .sort((a, b) => a.sequence - b.sequence),
     personnelCandidates: arrayOf(x['personnelCandidates']).map(normalizePersonnel),
     uavCandidates,
-    site: checkOf(x['site']),
+    site: siteCheck,
     personnel: checkOf(x['personnel']),
     uav: uavCheck,
     technical: techCheck,
+    weather: normalizeWeather(
+      x['weather'] ?? x['weatherForecast'] ?? x['meteo'],
+      findingsObj,
+      siteCheck.evaluatedAt ?? null,
+      towers,
+    ),
     createdAt: stringOf(x['createdAt']),
     updatedAt: optionalStringOf(x['updatedAt']),
   };
@@ -646,13 +830,16 @@ const normalizeResourceReadiness = (value: unknown, assessmentId: string): Resou
   const uavCandidates = arrayOf(droneCandidates)
     .map((drone) => normalizeDrone(drone, plannedStart))
     .filter((drone) => drone.id && (!regionId || !drone.regionId || drone.regionId === regionId));
-  const hasEligibleUav = !Array.isArray(droneCandidates) || uavCandidates.some((drone) => drone.isEligible);
+  const hasEligibleUav =
+    !Array.isArray(droneCandidates) || uavCandidates.some((drone) => drone.isEligible);
   return {
     assessmentId: stringOf(x['assessmentId'] ?? x['id'], assessmentId),
     status: normalizeAssessmentStatus(x['status']),
     siteFeasibilityStatus: stringOf(x['siteFeasibilityStatus']),
     overallTechnicalHealth: stringOf(x['overallTechnicalHealth']),
-    isReady: hasEligibleUav && (x['isReady'] === true || normalizeAssessmentStatus(x['status']).toUpperCase() === 'READY'),
+    isReady:
+      hasEligibleUav &&
+      (x['isReady'] === true || normalizeAssessmentStatus(x['status']).toUpperCase() === 'READY'),
     personnelCandidates: arrayOf(x['personnelCandidates']).map(normalizePersonnel),
     uavCandidates,
     evaluatedAt: stringOf(x['evaluatedAt'] ?? x['updatedAt']),
@@ -665,7 +852,10 @@ const healthOf = (value: unknown): SubsystemHealth['status'] => {
 };
 
 /** Chuẩn hóa `DroneTechnicalInspectionDto` (hoặc `DroneTechnicalInspectionSummaryDto`). */
-export const normalizeInspectionResult = (value: unknown, droneId: string): DroneTechnicalInspectionResult => {
+export const normalizeInspectionResult = (
+  value: unknown,
+  droneId: string,
+): DroneTechnicalInspectionResult => {
   const x = objectOf(value);
   const metrics: TechnicalMetric[] = arrayOf(x['metrics']).map((item) => {
     const m = objectOf(item);
@@ -694,12 +884,18 @@ export const normalizeInspectionResult = (value: unknown, droneId: string): Dron
     const items = metrics.filter((m) => m.subsystem === name);
     const failed = items.filter((m) => m.passed === false);
     const criticalFail = failed.some((m) => (m.severity || '').toUpperCase() === 'CRITICAL');
-    const status: SubsystemHealth['status'] = criticalFail ? 'CRITICAL' : failed.length ? 'WARNING' : 'HEALTHY';
+    const status: SubsystemHealth['status'] = criticalFail
+      ? 'CRITICAL'
+      : failed.length
+        ? 'WARNING'
+        : 'HEALTHY';
     return {
       id: name,
       name,
       status,
-      description: failed.length ? `${failed.length}/${items.length} chỉ số không đạt` : `${items.length} chỉ số đạt`,
+      description: failed.length
+        ? `${failed.length}/${items.length} chỉ số không đạt`
+        : `${items.length} chỉ số đạt`,
     };
   });
 
@@ -847,8 +1043,7 @@ const normalizePage = (
   const totalKnown =
     explicitTotalCount !== null || explicitTotalPages !== null || items.length < resolvedPageSize;
 
-  const totalCount =
-    explicitTotalCount ?? (resolvedPage - 1) * resolvedPageSize + items.length;
+  const totalCount = explicitTotalCount ?? (resolvedPage - 1) * resolvedPageSize + items.length;
 
   const computedTotalPages = totalKnown
     ? Math.max(1, Math.ceil(totalCount / Math.max(1, resolvedPageSize)))

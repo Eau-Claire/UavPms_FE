@@ -3,7 +3,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { catchError, finalize, map, Observable, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { unwrapApiData } from '../../models/api.models';
-import { AuthSession, AuthTokens, AuthUser, LoginResult, OtpResult, UserRole } from '../../models/auth.models';
+import { AuthSession, AuthTokens, AuthUser, LoginResult, LogoutReason, OtpResult, OtpTiming, UserRole } from '../../models/auth.models';
 import { TrustedDeviceService } from './trusted-device.service';
 
 const SILENT_REFRESH_LEAD_MS = 60_000;
@@ -19,10 +19,12 @@ export class Auth {
   private readonly sessionKey = 'uavpms.session';
   private readonly sessionState = signal<AuthSession | null>(this.readSession());
   private readonly refreshingState = signal(false);
+  private readonly lastLogoutReasonState = signal<LogoutReason | null>(null);
   private sessionExpiryTimer: ReturnType<typeof setTimeout> | null = null;
   private inFlightRefresh$: Observable<AuthTokens> | null = null;
   readonly session = this.sessionState.asReadonly();
   readonly refreshing = this.refreshingState.asReadonly();
+  readonly lastLogoutReason = this.lastLogoutReasonState.asReadonly();
   readonly user = computed(() => this.sessionState()?.user ?? null);
   readonly isAuthenticated = computed(() => {
     const accessToken = this.sessionState()?.tokens.accessToken;
@@ -46,7 +48,7 @@ export class Auth {
         try {
           const data = JSON.parse(event.newValue) as { type?: string; userId?: string };
           if ((data.type === 'suspended' || data.type === 'inactive') && data.userId && data.userId === this.user()?.id) {
-            this.logout();
+            this.logout('account_status');
             window.location.href = `/login?error=${data.type === 'suspended' ? 'account_suspended' : 'account_inactive'}`;
           }
         } catch {
@@ -127,7 +129,7 @@ export class Auth {
         }
 
         const emailTarget = this.normalizeEmail(String(nested['email'] ?? normalizedCredentials.username));
-        return of({ otpRequired: true, email: emailTarget } as LoginResult);
+        return of({ otpRequired: true, email: emailTarget, ...this.readOtpTiming(nested, payload) } as LoginResult);
       }),
       tap((result) => {
         if (!result.otpRequired) this.setSession(result.session);
@@ -137,11 +139,56 @@ export class Auth {
 
   sendOtp(request: { email: string; purpose: string }) {
     const purpose = this.normalizeOtpPurpose(request.purpose);
-    return this.http.post(`${environment.apiBaseUrl}/auth/otp/send`, {
+    return this.http.post<unknown>(`${environment.apiBaseUrl}/auth/otp/send`, {
       ...request,
       purpose,
       email: this.normalizeEmail(request.email),
-    });
+    }).pipe(
+      map((response): OtpTiming => {
+        const payload = response && typeof response === 'object' ? unwrapApiData<Record<string, unknown>>(response) : {};
+        return this.readOtpTiming(payload ?? {});
+      }),
+    );
+  }
+
+  /**
+   * Đọc thời hạn OTP / thời gian chờ gửi lại từ phản hồi BE. Thử lần lượt các tên field BE có thể dùng,
+   * và chỉ trả về field nào có giá trị hợp lệ (> 0) để UI biết khi nào BE chưa cung cấp.
+   */
+  private readOtpTiming(...sources: Record<string, unknown>[]): OtpTiming {
+    const readNumber = (key: string): number | null => {
+      for (const source of sources) {
+        const value = Number(source[key]);
+        if (source[key] != null && Number.isFinite(value) && value > 0) return value;
+      }
+      return null;
+    };
+    const readText = (key: string): string => {
+      for (const source of sources) {
+        if (typeof source[key] === 'string' && source[key]) return source[key] as string;
+      }
+      return '';
+    };
+
+    let expiresIn = readNumber('otpExpiresInSeconds') ?? readNumber('expiresInSeconds');
+    if (expiresIn === null) {
+      const minutes = readNumber('otpExpiryMinutes');
+      if (minutes !== null) expiresIn = minutes * 60;
+    }
+    if (expiresIn === null) {
+      const expiresAt = Date.parse(readText('otpExpiresAt') || readText('expiresAt'));
+      const secondsLeft = Math.round((expiresAt - Date.now()) / 1000);
+      if (Number.isFinite(secondsLeft) && secondsLeft > 0) expiresIn = secondsLeft;
+    }
+    const cooldown = readNumber('resendCooldownSeconds') ?? readNumber('cooldownSeconds');
+    const deviceTrustDays =
+      readNumber('deviceTrustDays') ?? readNumber('trustedDeviceDays') ?? readNumber('deviceTrustDurationDays');
+
+    return {
+      ...(expiresIn !== null ? { otpExpiresInSeconds: Math.round(expiresIn) } : {}),
+      ...(cooldown !== null ? { resendCooldownSeconds: Math.round(cooldown) } : {}),
+      ...(deviceTrustDays !== null ? { deviceTrustDays: Math.round(deviceTrustDays) } : {}),
+    };
   }
   verifyOtp(request: { email: string; otp: string; purpose: string; trustDevice?: boolean; deviceId?: string }): Observable<OtpResult> {
     const deviceId = request.deviceId || this.trustedDevice.getDeviceId();
@@ -220,7 +267,7 @@ export class Auth {
     }
     const refreshToken = this.sessionState()?.tokens.refreshToken;
     if (!refreshToken) {
-      this.logout();
+      this.logout('expired');
       return throwError(() => new Error('Missing refresh token.'));
     }
 
@@ -234,7 +281,7 @@ export class Auth {
           if (current) this.setSession({ ...current, tokens });
         }),
         catchError((err: unknown) => {
-          this.logout();
+          this.logout('expired');
           return throwError(() => err);
         }),
         finalize(() => {
@@ -247,7 +294,8 @@ export class Auth {
     return request$;
   }
 
-  logout(): void {
+  logout(reason: LogoutReason = 'manual'): void {
+    this.lastLogoutReasonState.set(reason);
     if (this.sessionExpiryTimer) clearTimeout(this.sessionExpiryTimer);
     this.sessionExpiryTimer = null;
     this.inFlightRefresh$ = null;
@@ -261,6 +309,7 @@ export class Auth {
   }
 
   private setSession(session: AuthSession): void {
+    this.lastLogoutReasonState.set(null);
     localStorage.setItem(this.sessionKey, JSON.stringify(session));
     this.sessionState.set(session);
     this.scheduleSessionExpiry(session.tokens.accessToken);

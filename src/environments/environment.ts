@@ -4,4 +4,10 @@ export const environment = {
   notificationsHubUrl: '/hubs/notifications',
   fallbackNotificationsHubUrl: '/hubs-fallback/notifications',
   dashboardPollIntervalMs: 30_000,
+  mqttTelemetry: {
+    brokerUrl: '',
+    topic: '',
+    username: '',
+    password: '',
+  },
 };

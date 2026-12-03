@@ -30,6 +30,16 @@
         Tải Excel
       </button>
 
+      <button
+        type="button"
+        class="app-btn-secondary"
+        [disabled]="!selectedReportId() || isDeleting()"
+        (click)="openDeleteConfirm()"
+        [title]="selectedReportId() ? 'Xóa báo cáo đã chọn' : 'Chọn một báo cáo trong danh sách để xóa'"
+      >
+        Xóa
+      </button>
+
       <button type="button" class="app-btn-primary" (click)="openCreateModal()">
         Lập báo cáo mới
       </button>
@@ -54,16 +64,6 @@
         <option value="">Tất cả khu vực</option>
         @for (region of regions(); track region.id) {
           <option [value]="region.id">{{ region.name }}</option>
-        }
-      </select>
-    </label>
-
-    <label class="filter-field" for="report-type">
-      <span class="filter-label">Loại</span>
-      <select id="report-type" [value]="selectedType()" (change)="onTypeEvent($event)">
-        <option value="all">Tất cả loại báo cáo</option>
-        @for (type of reportTypes; track type) {
-          <option [value]="type">{{ typeLabels[type] }}</option>
         }
       </select>
     </label>
@@ -102,17 +102,15 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 32%" />
+          <col style="width: 38%" />
+          <col style="width: 22%" />
           <col style="width: 16%" />
-          <col style="width: 18%" />
-          <col style="width: 13%" />
-          <col style="width: 11%" />
+          <col style="width: 14%" />
           <col style="width: 10%" />
         </colgroup>
         <thead>
           <tr>
             <th>Tiêu đề báo cáo</th>
-            <th>Phân loại</th>
             <th>Khu vực</th>
             <th>Ngày lập</th>
             <th>Người lập</th>
@@ -124,7 +122,6 @@
             @for (row of skeletonRows; track row) {
               <tr aria-hidden="true">
                 <td><span class="app-skeleton-bar w-52"></span></td>
-                <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-28"></span></td>
                 <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-20"></span></td>
@@ -133,7 +130,7 @@
             }
           } @else if (!reports().length) {
             <tr>
-              <td colspan="6" class="app-empty-cell">
+              <td colspan="5" class="app-empty-cell">
                 Không tìm thấy báo cáo nào phù hợp điều kiện lọc.
               </td>
             </tr>
@@ -154,11 +151,6 @@
                     [title]="item.title + ' · ' + item.code + ' · ' + item.defectCount + ' khuyết tật'"
                   >
                     {{ item.title }}
-                  </span>
-                </td>
-                <td>
-                  <span class="cell-secondary cell-truncate" [title]="item.typeName">
-                    {{ item.typeName }}
                   </span>
                 </td>
                 <td>
@@ -196,6 +188,34 @@
       />
     </footer>
   </section>
+
+  @if (isDeleteConfirmOpen()) {
+    <div class="report-modal-backdrop" tabindex="-1" (keydown.escape)="closeDeleteConfirm()">
+      <div
+        class="report-modal-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-report-title"
+        tabindex="-1"
+        (keydown.escape)="closeDeleteConfirm()"
+      >
+        <header class="report-modal-header">
+          <h3 id="delete-report-title">Xóa báo cáo</h3>
+        </header>
+        <div class="report-modal-body">
+          <p>Bạn có chắc muốn xóa báo cáo "{{ selectedReportTitle() }}"? Thao tác này không thể hoàn tác.</p>
+        </div>
+        <footer class="report-modal-footer">
+          <button type="button" class="app-btn-secondary" (click)="closeDeleteConfirm()" [disabled]="isDeleting()">
+            Hủy
+          </button>
+          <button type="button" class="app-btn-primary" (click)="confirmDelete()" [disabled]="isDeleting()">
+            {{ isDeleting() ? 'Đang xóa...' : 'Xóa báo cáo' }}
+          </button>
+        </footer>
+      </div>
+    </div>
+  }
 
   <!-- Create Report Centered Modal (Quiet Chrome, 0 Icons, No Mock Template Preview) -->
   @if (isCreateModalOpen()) {
@@ -238,49 +258,24 @@
 
           <div class="report-grid-2">
             <div class="report-field">
-              <label for="new-type">Loại báo cáo</label>
-              <select id="new-type" [value]="selectedFormType()" (change)="onFormTypeEvent($event)">
-                @for (type of reportTypes; track type) {
-                  <option [value]="type">{{ typeLabels[type] || type }}</option>
-                }
-              </select>
-            </div>
-
-            <div class="report-field">
-              <label for="new-region">Khu vực</label>
-              <select id="new-region" formControlName="regionId">
-                <option value="">Không giới hạn khu vực</option>
-                @for (region of regions(); track region.id) {
-                  <option [value]="region.id">{{ region.name }}</option>
-                }
-              </select>
-            </div>
-
-            <div class="report-field">
               <label for="new-date-from">Từ ngày</label>
-              <input
-                id="new-date-from"
-                type="text"
-                inputmode="numeric"
-                maxlength="10"
-                placeholder="dd/MM/yyyy"
-                [value]="createForm.controls.dateFrom.value"
-                (input)="onCreateDateEvent('dateFrom', $event)"
-              />
+              <input id="new-date-from" type="date" formControlName="dateFrom" />
             </div>
 
             <div class="report-field">
               <label for="new-date-to">Đến ngày</label>
-              <input
-                id="new-date-to"
-                type="text"
-                inputmode="numeric"
-                maxlength="10"
-                placeholder="dd/MM/yyyy"
-                [value]="createForm.controls.dateTo.value"
-                (input)="onCreateDateEvent('dateTo', $event)"
-              />
+              <input id="new-date-to" type="date" formControlName="dateTo" />
             </div>
+          </div>
+
+          <div class="report-field">
+            <label for="new-region">Khu vực</label>
+            <select id="new-region" formControlName="regionId">
+              <option value="">Không giới hạn khu vực</option>
+              @for (region of regions(); track region.id) {
+                <option [value]="region.id">{{ region.name }}</option>
+              }
+            </select>
           </div>
 
           <div class="report-field">

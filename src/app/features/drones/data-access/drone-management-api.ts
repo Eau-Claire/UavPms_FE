@@ -36,7 +36,7 @@ function timestampOf(iso?: string | null): number {
 }
 
 export interface UavInspectionWithMetrics extends UavInspectionRecord {
-  readonly metrics?: readonly { readonly metricCode: string; readonly numericValue: number | null; readonly boolValue: boolean | null }[];
+  readonly metrics?: readonly { readonly metricCode: string; readonly numericValue: number | null; readonly boolValue: boolean | null; readonly passed?: boolean | null }[];
 }
 
 function normalizeInspectionRecord(raw: unknown, fallbackDroneId: string): UavInspectionWithMetrics | null {
@@ -63,7 +63,8 @@ function normalizeInspectionRecord(raw: unknown, fallbackDroneId: string): UavIn
     if (!metric || !code) continue;
     const numericValue = readOptionalNumber(metric, 'numericValue');
     const boolValue = typeof metric['boolValue'] === 'boolean' ? metric['boolValue'] : null;
-    readings.push({ metricCode: code, numericValue, boolValue });
+    const passed = typeof metric['passed'] === 'boolean' ? metric['passed'] : null;
+    readings.push({ metricCode: code, numericValue, boolValue, passed });
     if (metric['isRequired'] !== true && metric['critical'] !== true) continue;
     if (numericValue !== null || boolValue !== null) continue;
     if (readOptionalString(metric, 'valueText') || metric['passed'] === true) continue;

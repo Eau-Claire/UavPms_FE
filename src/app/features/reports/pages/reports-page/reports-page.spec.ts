@@ -50,6 +50,7 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     listReports: ReturnType<typeof vi.fn>;
     getRegions: ReturnType<typeof vi.fn>;
     createReport: ReturnType<typeof vi.fn>;
+    deleteReport: ReturnType<typeof vi.fn>;
     downloadReportFile: ReturnType<typeof vi.fn>;
     getStatistics: ReturnType<typeof vi.fn>;
   };
@@ -91,6 +92,7 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
       listReports: vi.fn().mockReturnValue(of(buildListResult())),
       getRegions: vi.fn().mockReturnValue(of([{ id: 'reg-1', name: 'Khu vực Mẫu 1' }])),
       createReport: vi.fn().mockReturnValue(of(SAMPLE_REPORTS[0])),
+      deleteReport: vi.fn().mockReturnValue(of(null)),
       downloadReportFile: vi.fn().mockReturnValue(
         of({ blob: new Blob(['pdf-content']), fileName: 'BC-2026-001.pdf' }),
       ),
@@ -157,22 +159,19 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     expect(firstRow.getAttribute('aria-selected')).toBe('false');
   });
 
-  it('applies type/status filters and resets them cleanly', () => {
+  it('applies status filter and resets them cleanly', () => {
     setup();
 
     const host = fixture.nativeElement as HTMLElement;
-    const typeSelect = host.querySelector<HTMLSelectElement>('#report-type')!;
     const statusSelect = host.querySelector<HTMLSelectElement>('#report-status')!;
 
-    typeSelect.value = 'ThermalInspection';
-    typeSelect.dispatchEvent(new Event('change'));
+    expect(host.querySelector('#report-type')).toBeNull();
     statusSelect.value = 'approved';
     statusSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
     expect(api.listReports).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        type: 'ThermalInspection',
         status: 'approved',
         page: 1,
       }),
@@ -183,7 +182,6 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     resetBtn.click();
     fixture.detectChanges();
 
-    expect(typeSelect.value).toBe('all');
     expect(statusSelect.value).toBe('all');
     expect(resetBtn.disabled).toBe(true);
   });
@@ -247,7 +245,7 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     expect(queryButtonByText('Tải Excel').disabled).toBe(false);
   });
 
-  it('rejects impossible calendar dates (31/02/2026) and inverted date ranges on create', () => {
+  it('rejects inverted date ranges and sends a valid create request', () => {
     setup();
 
     queryButtonByText('Lập báo cáo mới').click();
@@ -268,24 +266,14 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     expect(toast.error).toHaveBeenCalledWith('Vui lòng nhập tiêu đề báo cáo.');
     expect(host.querySelector('small[role="alert"]')?.textContent).toContain('Tiêu đề bắt buộc');
 
-    // 2. Impossible calendar date (31/02/2026) rejected
+    // 2. Native date input blocks impossible dates (31/02) by itself, so only ordering is validated here.
     titleInput.value = '  Báo cáo tuần 48  ';
     titleInput.dispatchEvent(new Event('input'));
-    fromInput.value = '31/02/2026';
-    fromInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-
-    form.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
-    expect(api.createReport).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(
-      'Định dạng ngày không hợp lệ. Vui lòng nhập theo dạng dd/MM/yyyy.',
-    );
 
     // 3. dateFrom > dateTo rejected
-    fromInput.value = '20/11/2026';
+    fromInput.value = '2026-11-20';
     fromInput.dispatchEvent(new Event('input'));
-    toInput.value = '10/11/2026';
+    toInput.value = '2026-11-10';
     toInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
@@ -296,9 +284,9 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
 
     // 4. Valid date range succeeds with trimmed title, ISO boundaries, closes modal, and refreshes list
     const listCallsBeforeCreate = api.listReports.mock.calls.length;
-    fromInput.value = '01/11/2026';
+    fromInput.value = '2026-11-01';
     fromInput.dispatchEvent(new Event('input'));
-    toInput.value = '15/11/2026';
+    toInput.value = '2026-11-15';
     toInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
@@ -308,7 +296,7 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     expect(api.createReport).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Báo cáo tuần 48',
-        type: 'DefectReport',
+        type: 'defect',
         dateFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
         dateTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
       }),
@@ -316,5 +304,84 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     expect(api.listReports.mock.calls.length).toBe(listCallsBeforeCreate + 1);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(toast.success).toHaveBeenCalledWith('Đã tạo báo cáo thành công.');
+  });
+
+  it('does not render the report type dropdowns or the Phân loại column', () => {
+    setup();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).not.toContain('Phân loại');
+    queryButtonByText('Lập báo cáo mới').click();
+    fixture.detectChanges();
+    expect(host.querySelector('#new-type')).toBeNull();
+    expect(host.querySelector('#new-date-from')?.getAttribute('type')).toBe('date');
+    expect(host.querySelector('#new-date-to')?.getAttribute('type')).toBe('date');
+  });
+
+  it('shows the real BE validation errors when creating a report fails with 400', () => {
+    api.createReport.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: { errors: { Title: ['Tiêu đề quá ngắn'] }, detail: 'Dữ liệu không hợp lệ' },
+          }),
+      ),
+    );
+    setup();
+    queryButtonByText('Lập báo cáo mới').click();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const titleInput = host.querySelector<HTMLInputElement>('#new-title')!;
+    titleInput.value = 'Báo cáo';
+    titleInput.dispatchEvent(new Event('input'));
+    host.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    expect(toast.error).toHaveBeenCalledWith('Title: Tiêu đề quá ngắn | Dữ liệu không hợp lệ');
+  });
+
+  it('keeps Xóa disabled until a row is selected, then confirms and deletes it', () => {
+    setup();
+    const host = fixture.nativeElement as HTMLElement;
+    const deleteBtn = queryButtonByText('Xóa');
+    expect(deleteBtn.disabled).toBe(true);
+
+    host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
+    expect(deleteBtn.disabled).toBe(false);
+
+    deleteBtn.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(api.deleteReport).not.toHaveBeenCalled();
+
+    host.querySelector<HTMLElement>('.report-modal-backdrop')?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    const listCallsBefore = api.listReports.mock.calls.length;
+    queryButtonByText('Xóa báo cáo').click();
+    fixture.detectChanges();
+
+    expect(api.deleteReport).toHaveBeenCalledWith('rp-001');
+    expect(toast.success).toHaveBeenCalledWith('Đã xóa báo cáo.');
+    expect(api.listReports.mock.calls.length).toBe(listCallsBefore + 1);
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('shows the real BE error when deleting fails', () => {
+    api.deleteReport.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'Báo cáo đã được duyệt.' } })),
+    );
+    setup();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
+    queryButtonByText('Xóa').click();
+    fixture.detectChanges();
+    queryButtonByText('Xóa báo cáo').click();
+    fixture.detectChanges();
+
+    expect(toast.error).toHaveBeenCalledWith('Báo cáo đã được duyệt.');
   });
 });

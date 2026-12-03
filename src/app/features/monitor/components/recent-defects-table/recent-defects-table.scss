@@ -5,7 +5,7 @@
   flex: 1 1 auto;
   min-height: 0;
   box-sizing: border-box;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .table-scroll {

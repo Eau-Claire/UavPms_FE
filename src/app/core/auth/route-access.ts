@@ -12,7 +12,7 @@ export const ROUTE_ROLES = {
   /** `/ai-review`, `/ai-review/:id`: anomaly review (`AnomaliesController`). */
   aiReview: ['Admin', 'Manager', 'Analyst'],
   /** `/reports`: báo cáo theo phạm vi được cấp quyền. */
-  reports: ['Admin', 'Manager', 'Analyst'],
+  reports: ['Admin', 'Manager'],
   /** `/maintenance`, `/maintenance/:id`. */
   maintenance: ['Admin', 'Manager', 'Technician', 'MaintenanceTechnician'],
   /** `/gis`: `GET /gis/infrastructure` allows every role. */

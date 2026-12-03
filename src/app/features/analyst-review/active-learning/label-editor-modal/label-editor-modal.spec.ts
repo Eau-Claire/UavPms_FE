@@ -18,7 +18,6 @@ const sampleAnomaly: AnomalyItem = {
   categoryName: 'Sứ vỡ / rạn nứt',
   categoryCode: 'insulator_broken',
   boundingBox: { x: 15, y: 20, width: 25, height: 30, isNormalized: true },
-  confidenceScore: 88,
   validationStatus: 'Pending',
   analystNotes: '',
   aiSource: 'yolov8m-v3',

@@ -58,12 +58,9 @@
     <label class="filter-field">
       <span class="filter-label">Ngày dự kiến</span>
       <input
-        type="text"
-        inputmode="numeric"
-        maxlength="10"
+        type="date"
         class="filter-date-input"
-        placeholder="dd/MM/yyyy"
-        aria-label="Lọc theo ngày dự kiến (dd/MM/yyyy)"
+        aria-label="Lọc theo ngày dự kiến"
         [value]="dateInput()"
         (input)="onDateEvent($event)"
       />

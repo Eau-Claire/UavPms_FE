@@ -83,6 +83,12 @@ export class Login implements OnInit {
           if (result.otpRequired) {
             void this.router.navigate(['/otp'], {
               queryParams: { email: result.email, purpose: 'Login' },
+              // Thời hạn OTP và thiết bị tin cậy đi qua router state, không đưa lên URL.
+              state: {
+                otpExpiresInSeconds: result.otpExpiresInSeconds,
+                resendCooldownSeconds: result.resendCooldownSeconds,
+                deviceTrustDays: result.deviceTrustDays,
+              },
             });
             return;
           }
@@ -156,9 +162,14 @@ export class Login implements OnInit {
         finalize(() => this.sendingOtp.set(false)),
       )
       .subscribe({
-        next: () => {
+        next: (timing) => {
           void this.router.navigate(['/otp'], {
             queryParams: { email, purpose: 'VerifyEmail' },
+            state: {
+              otpExpiresInSeconds: timing.otpExpiresInSeconds,
+              resendCooldownSeconds: timing.resendCooldownSeconds,
+              deviceTrustDays: timing.deviceTrustDays,
+            },
           });
         },
         error: () => {

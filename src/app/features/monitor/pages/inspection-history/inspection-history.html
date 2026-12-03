@@ -45,12 +45,9 @@
     <label class="filter-field">
       <span class="filter-label">Từ ngày</span>
       <input
-        type="text"
-        inputmode="numeric"
-        maxlength="10"
+        type="date"
         class="filter-date-input"
-        placeholder="dd/MM/yyyy"
-        aria-label="Từ ngày (dd/MM/yyyy)"
+        aria-label="Từ ngày"
         [value]="fromDateInput()"
         (input)="onFromDateEvent($event)"
       />
@@ -59,12 +56,9 @@
     <label class="filter-field">
       <span class="filter-label">Đến ngày</span>
       <input
-        type="text"
-        inputmode="numeric"
-        maxlength="10"
+        type="date"
         class="filter-date-input"
-        placeholder="dd/MM/yyyy"
-        aria-label="Đến ngày (dd/MM/yyyy)"
+        aria-label="Đến ngày"
         [value]="toDateInput()"
         (input)="onToDateEvent($event)"
       />

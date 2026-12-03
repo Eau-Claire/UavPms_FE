@@ -14,6 +14,10 @@ export const maintenancePriorityTone = (priority: string): Tone => {
   return 'neutral';
 };
 
+/** Bỏ hậu tố vai trò như "(Technician)" khỏi tên hiển thị, giữ nguyên tên thật. */
+export const cleanPersonName = (name: string | null | undefined): string =>
+  (name ?? '').replace(/\s*\((?:Technician|MaintenanceTechnician|Kỹ thuật viên)\)/gi, '').trim();
+
 export const isClosedStatus = (status: string): boolean => status === 'Closed' || status === 'Resolved';
 
 const roleOf = (role: UserRole | string | null | undefined): string => (role ?? '').toLowerCase();

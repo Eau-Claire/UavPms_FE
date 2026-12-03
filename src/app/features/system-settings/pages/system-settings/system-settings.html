@@ -50,6 +50,14 @@
   <section class="app-table-card">
     <div class="app-table-scroll">
       <table class="app-data-table" style="min-width: 900px;">
+        <colgroup>
+          <col style="width: 25%" />
+          <col style="width: 13%" />
+          <col style="width: 15%" />
+          <col style="width: 8%" />
+          <col style="width: 26%" />
+          <col style="width: 13%" />
+        </colgroup>
         <thead>
           <tr>
             <th>Mã tham số</th>
@@ -74,23 +82,19 @@
           } @else {
             @for (item of filteredSettings(); track item.key) {
               <tr>
-                <td class="cell-primary tabular-nums">{{ item.key }}</td>
+                <td class="cell-primary tabular-nums col-setting-key">{{ item.key }}</td>
                 <td class="cell-secondary">{{ item.groupLabel }}</td>
-                <td class="tabular-nums">
+                <td class="tabular-nums col-setting-nowrap">
                   @if (editingItem()?.key === item.key) {
-                    <div class="inline-edit-wrap">
-                      <input
-                        type="text"
-                        class="inline-edit-input"
-                        [attr.aria-label]="'Giá trị tham số ' + item.key"
-                        [value]="editValue()"
-                        (input)="onEditInput($event)"
-                        (keydown.enter)="saveEdit()"
-                        (keydown.escape)="cancelEdit()"
-                      />
-                      <button type="button" class="app-btn-action" (click)="saveEdit()" [disabled]="savingKey() === item.key">Lưu</button>
-                      <button type="button" class="app-btn-action" (click)="cancelEdit()">Hủy</button>
-                    </div>
+                    <input
+                      type="text"
+                      class="inline-edit-input"
+                      [attr.aria-label]="'Giá trị tham số ' + item.key"
+                      [value]="editValue()"
+                      (input)="onEditInput($event)"
+                      (keydown.enter)="saveEdit()"
+                      (keydown.escape)="cancelEdit()"
+                    />
                   } @else if (item.value !== '') {
                     <strong class="cell-primary">{{ item.value }}</strong>
                     @if (item.unit) {
@@ -100,12 +104,15 @@
                     <span class="cell-muted">—</span>
                   }
                 </td>
-                <td class="cell-secondary">{{ item.dataType || '—' }}</td>
-                <td class="cell-secondary">{{ item.description || '—' }}</td>
-                <td class="col-center col-sticky-right">
+                <td class="cell-secondary col-setting-nowrap">{{ item.dataType || '—' }}</td>
+                <td class="cell-secondary col-setting-desc">{{ item.description || '—' }}</td>
+                <td class="col-center col-sticky-right col-setting-nowrap">
                   @if (canEdit()) {
                     @if (editingItem()?.key === item.key) {
-                      <span class="cell-muted">Đang sửa...</span>
+                      <div class="inline-edit-actions">
+                        <button type="button" class="app-btn-action" (click)="saveEdit()" [disabled]="savingKey() === item.key">Lưu</button>
+                        <button type="button" class="app-btn-action" (click)="cancelEdit()">Hủy</button>
+                      </div>
                     } @else {
                       <button type="button" class="app-btn-action" (click)="startEdit(item)">Chỉnh sửa</button>
                     }

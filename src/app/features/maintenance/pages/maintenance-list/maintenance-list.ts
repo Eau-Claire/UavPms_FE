@@ -20,8 +20,9 @@ import {
   statusColorClass,
   statusLabel,
 } from '../../../../shared/status/status';
+import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
-import { isClosedStatus, isMaintenanceManager } from '../../data-access/maintenance-labels';
+import { cleanPersonName, isClosedStatus, isMaintenanceManager } from '../../data-access/maintenance-labels';
 
 const EMPTY_PAGE: MaintenanceTicketPage = { items: [], totalCount: 0, pageIndex: 0, pageSize: 10 };
 const CACHE_TTL_MS = 60_000;
@@ -42,6 +43,7 @@ export class MaintenanceList implements OnDestroy {
   private readonly api = inject(MaintenanceApi);
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly realtime = inject(NotificationsRealtime);
 
   private activeLoadSub: Subscription | null = null;
   private readonly pageCache = new Map<string, CachedMaintenancePage>();
@@ -66,11 +68,12 @@ export class MaintenanceList implements OnDestroy {
   protected readonly priorityFilter = signal<TicketPriority | ''>('');
   protected readonly sortBy = signal<'priority_desc' | 'priority_asc' | 'date_desc' | 'date_asc'>('priority_desc');
 
+  // Khóa viết thường để EMERGENCY / Emergency / emergency đều xếp cùng một mức.
   private static readonly PRIORITY_WEIGHT: Record<string, number> = {
-    Emergency: 4,
-    High: 3,
-    Medium: 2,
-    Low: 1,
+    emergency: 4,
+    high: 3,
+    medium: 2,
+    low: 1,
   };
 
   protected readonly hasFilters = computed(() =>
@@ -94,8 +97,8 @@ export class MaintenanceList implements OnDestroy {
     const sort = this.sortBy();
     return [...list].sort((a, b) => {
       if (sort === 'priority_desc' || sort === 'priority_asc') {
-        const weightA = MaintenanceList.PRIORITY_WEIGHT[a.priority] ?? 0;
-        const weightB = MaintenanceList.PRIORITY_WEIGHT[b.priority] ?? 0;
+        const weightA = MaintenanceList.PRIORITY_WEIGHT[(a.priority ?? '').toLowerCase()] ?? 0;
+        const weightB = MaintenanceList.PRIORITY_WEIGHT[(b.priority ?? '').toLowerCase()] ?? 0;
         const diff = sort === 'priority_desc' ? weightB - weightA : weightA - weightB;
         if (diff !== 0) return diff;
         const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
@@ -124,10 +127,19 @@ export class MaintenanceList implements OnDestroy {
     }
 
     this.load(0);
+
+    this.realtime.connect();
+    this.realtime.joinMaintenanceList();
+    this.realtime.maintenanceEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh());
+    this.realtime.notifications$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((notification) => {
+      const referenceType = (notification.referenceType ?? '').toLowerCase();
+      if (referenceType.includes('maintenance') || referenceType.includes('ticket')) this.refresh();
+    });
   }
 
   ngOnDestroy(): void {
     this.activeLoadSub?.unsubscribe();
+    this.realtime.leaveMaintenanceList();
   }
 
   private getCacheKey(targetIndex: number): string {
@@ -250,7 +262,7 @@ export class MaintenanceList implements OnDestroy {
   protected technicianName(ticket: MaintenanceTicket): string {
     if (!ticket.technicianId) return '';
     const raw = ticket.technician?.fullName || this.technicianNames().get(ticket.technicianId) || 'Đã giao';
-    return raw.replace(/\s*\((?:Technician|MaintenanceTechnician|Kỹ thuật viên)\)/gi, '').trim();
+    return cleanPersonName(raw);
   }
 
   protected readonly statusLabel = statusLabel;

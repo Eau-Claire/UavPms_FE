@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DataState } from '../../../../shared/components/data-state/data-state';
@@ -15,7 +15,7 @@ export const ANALYST_PENDING_PREVIEW = 5;
 /** "Việc của tôi" for Analyst: AI detections waiting for review and recent system defects. */
 @Component({
   selector: 'app-analyst-home',
-  imports: [DatePipe, DecimalPipe, RouterLink, DataState, FieldHomeHeader, RecentDefectsTable, FieldAcceptancePanel],
+  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader, RecentDefectsTable, FieldAcceptancePanel],
   templateUrl: './analyst-home.html',
   styleUrl: './analyst-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,7 +40,16 @@ export class AnalystHome {
   });
 
   protected readonly pendingTotal = computed(() => this.pending.value()?.totalCount ?? 0);
-  protected readonly pendingItems = computed(() => (this.pending.value()?.items ?? []).slice(0, ANALYST_PENDING_PREVIEW));
+  // Chờ duyệt: khẩn cấp trước, rồi mức nghiêm trọng cao hơn, rồi phát hiện gần nhất.
+  protected readonly pendingItems = computed(() =>
+    [...(this.pending.value()?.items ?? [])]
+      .sort((a, b) => {
+        if (a.isEmergency !== b.isEmergency) return a.isEmergency ? -1 : 1;
+        if (a.severity !== b.severity) return (b.severity ?? 0) - (a.severity ?? 0);
+        return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+      })
+      .slice(0, ANALYST_PENDING_PREVIEW),
+  );
 
   protected changeDefectsPage(page: number): void {
     this.defectsPage.set(page);

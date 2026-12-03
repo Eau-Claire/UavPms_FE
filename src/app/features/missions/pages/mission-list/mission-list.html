@@ -71,9 +71,9 @@
     <label class="filter-field">
       <span class="filter-label">Sắp xếp</span>
       <select aria-label="Sắp xếp danh sách" [value]="sortOption()" (change)="onSortEvent($event)">
+        <option value="priority_desc">Ưu tiên cao nhất</option>
         <option value="createdAt_desc">Mới nhất</option>
         <option value="createdAt_asc">Cũ nhất</option>
-        <option value="priority_desc">Ưu tiên cao nhất</option>
         <option value="priority_asc">Ưu tiên thấp nhất</option>
       </select>
     </label>

@@ -93,9 +93,6 @@ export const canPostponeWholeMission = (role: RoleInput): boolean => isManagerRo
 /** Statuses from which `POST /missions/{id}/start` is accepted. */
 const STARTABLE_STATUSES = ['Ready', 'Assigned', 'Preparing', 'Confirmed'];
 
-/** `Mission:StartToleranceMinutes`: a mission may start at most 2 hours before its planned start. */
-export const START_TOLERANCE_MINUTES = 120;
-
 /** Active required members (isRequired defaults to true) that have not accepted yet. */
 export const pendingRequiredMembers = (mission: Mission | null | undefined): readonly MissionAssignment[] =>
   (mission?.team ?? []).filter(
@@ -107,16 +104,21 @@ export const pendingRequiredMembers = (mission: Mission | null | undefined): rea
       a.responseStatus !== 'ACCEPTED',
   );
 
-/** Earliest moment the mission may start (`plannedStart - 2h`), or `null` when there is no planned start. */
+/**
+ * Earliest moment the mission may start (`plannedStart - startToleranceMinutes`). Trả `null` khi chưa có giờ bay
+ * hoặc BE chưa gửi `startToleranceMinutes`: lúc đó FE không chặn, BE kiểm tra theo SystemSettings khi bấm Bắt đầu.
+ */
 export const earliestStartAt = (mission: Mission | null | undefined): Date | null => {
+  const tolerance = mission?.startToleranceMinutes;
+  if (tolerance == null || tolerance <= 0) return null;
   const raw = mission?.plannedStart ?? mission?.scheduledStartAt;
   if (!raw) return null;
   const start = new Date(raw);
-  return Number.isNaN(start.getTime()) ? null : new Date(start.getTime() - START_TOLERANCE_MINUTES * 60_000);
+  return Number.isNaN(start.getTime()) ? null : new Date(start.getTime() - tolerance * 60_000);
 };
 
 /**
- * Why "Bắt đầu bay" is not available yet (Vietnamese), or `null` when the client-side checks pass. Mirrors the
+ * Why "Bắt đầu nhiệm vụ" is not available yet (Vietnamese), or `null` when the client-side checks pass. Mirrors the
  * backend checks that the client can see: state, required acceptances (`REQUIRED_ACCEPTANCE_PENDING`), start window
  * (`MISSION_START_TOO_EARLY`) and a UAV on the mission (`DRONE_ASSIGNMENT_REQUIRED`). UAV availability and health
  * are only known to the backend and are reported when the start request fails.
@@ -124,7 +126,7 @@ export const earliestStartAt = (mission: Mission | null | undefined): Date | nul
 export const missionStartBlocker = (mission: Mission | null | undefined, now: number): string | null => {
   if (!mission) return 'Chưa tải được nhiệm vụ.';
   if (!STARTABLE_STATUSES.includes(normalizeMissionStatus(mission.status))) {
-    return 'Chỉ bắt đầu bay khi nhiệm vụ ở trạng thái Đã phân công / Chuẩn bị / Sẵn sàng.';
+    return 'Chỉ bắt đầu nhiệm vụ khi nhiệm vụ ở trạng thái Đã phân công / Chuẩn bị / Sẵn sàng.';
   }
   const pending = pendingRequiredMembers(mission);
   if (pending.length || (!mission.team?.length && mission.allConfirmed === false)) {
@@ -137,7 +139,7 @@ export const missionStartBlocker = (mission: Mission | null | undefined, now: nu
   if (earliest && now < earliest.getTime()) {
     const pad = (n: number) => String(n).padStart(2, '0');
     const at = `${pad(earliest.getHours())}:${pad(earliest.getMinutes())} ${pad(earliest.getDate())}/${pad(earliest.getMonth() + 1)}`;
-    return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất 2 giờ trước giờ bay dự kiến).`;
+    return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất ${mission.startToleranceMinutes} phút trước giờ bay dự kiến).`;
   }
   return null;
 };
@@ -290,7 +292,14 @@ export const maintenanceStatusTone = (status: string | null | undefined): 'pendi
   return 'inprogress';
 };
 
-export const DEFAULT_CHECKIN_RADIUS_METERS = 50;
+/**
+ * Bán kính check-in do BE trả trong Mission DTO. `null` khi BE chưa gửi: FE không tự chặn theo số cứng,
+ * gửi thẳng GPS lên để BE kiểm tra theo SystemSettings và hiện đúng lỗi BE trả về.
+ */
+export const checkInRadiusOf = (mission: Mission | null | undefined): number | null => {
+  const radius = mission?.checkInRadiusMeters;
+  return radius != null && radius > 0 ? radius : null;
+};
 
 /** Trả tọa độ hợp lệ của Cột điện số 1 (sequence = 1) để kiểm tra khoảng cách check-in BRL-05. */
 export function findTowerOneForCheckIn(

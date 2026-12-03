@@ -2,11 +2,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ArrowLeftOutline, CheckCircleOutline, SafetyCertificateOutline, ToolOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
 import { buildTimeline } from '../../components/ticket-timeline/ticket-timeline';
+import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MaintenanceApi } from '../../data-access/maintenance-api';
 import { MaintenanceDetail } from './maintenance-detail';
 
@@ -23,7 +24,7 @@ const ticket = (overrides: Partial<MaintenanceTicket> = {}): MaintenanceTicket =
   createdAt: '2026-10-31T00:00:00Z',
   tower: { id: 'tw1', towerCode: 'T-01' },
   towerId: 'tw1',
-  anomaly: { id: 'a1', validationStatus: 'Confirmed', confidenceScore: 87, missionId: 'ms1', categoryName: 'Nứt sứ', isEmergencyClass: false, imageUrl: 'https://img/a1.jpg' },
+  anomaly: { id: 'a1', validationStatus: 'Confirmed', missionId: 'ms1', categoryName: 'Nứt sứ', isEmergencyClass: false, imageUrl: 'https://img/a1.jpg' },
   proofs: [],
   materials: [],
   ...overrides,
@@ -37,6 +38,19 @@ interface DetailHarness {
 describe('MaintenanceDetail', () => {
   let fixture: ComponentFixture<MaintenanceDetail>;
   let api: Record<'get' | 'technicians' | 'assign' | 'updateStatus' | 'close' | 'uploadProof', ReturnType<typeof vi.fn>>;
+  const maintenanceEvents$ = new Subject<{ ticketId: string; missionId?: string }>();
+  const notifications$ = new Subject<{ referenceType?: string; referenceId?: string; title: string; body: string }>();
+  const realtime = {
+    connect: vi.fn(),
+    joinMaintenance: vi.fn(),
+    leaveMaintenance: vi.fn(),
+    joinMission: vi.fn(),
+    leaveMission: vi.fn(),
+    maintenanceEvents$: maintenanceEvents$.asObservable(),
+    notifications$: notifications$.asObservable(),
+    status$: new Subject().asObservable(),
+    disconnect: vi.fn(),
+  };
 
   const setup = async (role: string, data: MaintenanceTicket, userId = 'u1') => {
     api.get.mockReturnValue(of(data));
@@ -47,6 +61,7 @@ describe('MaintenanceDetail', () => {
         provideNzIcons([ArrowLeftOutline, CheckCircleOutline, SafetyCertificateOutline, ToolOutline]),
         { provide: MaintenanceApi, useValue: api },
         { provide: Auth, useValue: { user: () => ({ id: userId, role }) } },
+        { provide: NotificationsRealtime, useValue: realtime },
       ],
     });
     fixture = TestBed.createComponent(MaintenanceDetail);
@@ -107,9 +122,11 @@ describe('MaintenanceDetail', () => {
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 
-  it('hides "Gửi nghiệm thu" until proof exists and shows proof upload while in progress', async () => {
+  it('hides "Gửi nghiệm thu" until proof exists, shows guidance note in actions, and shows proof upload while in progress', async () => {
     await setup('MaintenanceTechnician', ticket({ technicianId: 'u1', status: 'InProgress' }));
     expect(button('Gửi nghiệm thu')).toBeUndefined();
+    const actionsSection = element().querySelector('section[aria-labelledby="md-actions-title"]');
+    expect(actionsSection?.textContent).toContain('Vui lòng tải lên ít nhất 1 ảnh minh chứng sau sửa chữa để mở nút Gửi nghiệm thu.');
     expect(element().querySelector('app-proof-upload')).not.toBeNull();
     expect(element().querySelector('app-material-form')).toBeNull();
   });
@@ -175,6 +192,39 @@ describe('MaintenanceDetail', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(text()).toContain('Không tìm thấy phiếu bảo trì');
+  });
+
+  it('joins the ticket and mission groups, reloads on matching realtime events without F5, and leaves both on destroy', async () => {
+    await setup('Manager', ticket());
+    expect(realtime.joinMaintenance).toHaveBeenCalledWith('t1');
+    expect(realtime.joinMission).toHaveBeenCalledWith('ms1');
+    expect(api.get).toHaveBeenCalledTimes(1);
+
+    maintenanceEvents$.next({ ticketId: 'other' });
+    expect(api.get).toHaveBeenCalledTimes(1);
+    maintenanceEvents$.next({ ticketId: 'T1' });
+    expect(api.get).toHaveBeenCalledTimes(2);
+    maintenanceEvents$.next({ ticketId: '', missionId: 'ms1' });
+    expect(api.get).toHaveBeenCalledTimes(3);
+
+    notifications$.next({ referenceType: 'MaintenanceTicket', referenceId: 't1', title: 'Phiếu', body: 'Cập nhật' });
+    expect(api.get).toHaveBeenCalledTimes(4);
+    notifications$.next({ referenceType: 'Mission', referenceId: 't1', title: 'Nhiệm vụ', body: 'Cập nhật' });
+    expect(api.get).toHaveBeenCalledTimes(4);
+
+    fixture.destroy();
+    expect(realtime.leaveMaintenance).toHaveBeenCalledWith('t1');
+    expect(realtime.leaveMission).toHaveBeenCalledWith('ms1');
+  });
+
+  it('blocks evidence upload and submit until repair has started (Open/Assigned), allows them when InProgress', async () => {
+    await setup('Technician', ticket({ technicianId: 'u1', status: 'Assigned', proofs: [proof] }));
+    expect(button('Gửi nghiệm thu')).toBeUndefined();
+    expect(element().querySelector('app-proof-upload')).toBeNull();
+    TestBed.resetTestingModule();
+    await setup('Technician', ticket({ technicianId: 'u1', status: 'InProgress', proofs: [proof] }));
+    expect(button('Gửi nghiệm thu')).toBeDefined();
+    expect(element().querySelector('app-proof-upload')).not.toBeNull();
   });
 });
 

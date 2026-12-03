@@ -107,6 +107,8 @@ export class MaintenanceApi {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('technicianNotes', technicianNotes.trim());
+    // BE phân loại minh chứng sau sửa chữa bằng proofType = 'After' (AfterRepair).
+    form.append('proofType', 'After');
     return this.http.post<unknown>(`${this.url}/${id}/proof`, form).pipe(
       map((response) => normalizeProof(unwrapApiData(response))),
     );
@@ -157,6 +159,26 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['not assigned to this ticket', 'Bạn không được giao phiếu bảo trì này.'],
 ];
 
+/** Ghép `message` / `detail` / `errors` (object `{ field: string[] }` hoặc mảng) của BE thành một câu. */
+const readBackendErrorDetail = (body: Record<string, unknown> | null): string => {
+  if (!body) return '';
+  const parts: string[] = [];
+  const errors = body['errors'];
+  if (Array.isArray(errors)) {
+    for (const entry of errors) if (typeof entry === 'string' && entry.trim()) parts.push(entry.trim());
+  } else if (errors && typeof errors === 'object') {
+    for (const [field, messages] of Object.entries(errors as Record<string, unknown>)) {
+      const list = Array.isArray(messages) ? messages.filter((m): m is string => typeof m === 'string') : [];
+      if (list.length) parts.push(`${field}: ${list.join(', ')}`);
+    }
+  }
+  for (const key of ['message', 'detail'] as const) {
+    const value = body[key];
+    if (typeof value === 'string' && value.trim()) parts.push(value.trim());
+  }
+  return parts.join(' | ');
+};
+
 export const maintenanceErrorMessage = (error: unknown, fallback: string): string => {
   const source = asRecord(error);
   const status = readOptionalNumber(source, 'status');
@@ -166,6 +188,9 @@ export const maintenanceErrorMessage = (error: unknown, fallback: string): strin
   const haystack = `${code} ${message}`.toLowerCase();
   const known = ERROR_MESSAGES.find(([needle]) => haystack.includes(needle.toLowerCase()));
   if (known) return known[1];
+  // Lỗi cụ thể từ BE nhưng chưa có bản dịch: hiện nguyên văn để QA truy được nguyên nhân thật.
+  const backendDetail = readBackendErrorDetail(body);
+  if (backendDetail) return backendDetail;
   if (status === 0) return 'Không thể kết nối đến máy chủ.';
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
@@ -230,12 +255,9 @@ const normalizeAnomaly = (value: unknown): MaintenanceAnomalyRef | undefined => 
   const source = asRecord(value);
   const id = optionalId(source, 'id');
   if (!id) return undefined;
-  const rawConfidence = readOptionalNumber(source, 'confidenceScore');
-  const confidenceScore = rawConfidence === null ? null : rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence;
   return {
     id,
     validationStatus: readString(source, 'validationStatus'),
-    confidenceScore,
     mediaId: optionalId(source, 'mediaId'),
     missionId: optionalId(source, 'missionId'),
     categoryCode: optionalText(source, 'categoryCode'),

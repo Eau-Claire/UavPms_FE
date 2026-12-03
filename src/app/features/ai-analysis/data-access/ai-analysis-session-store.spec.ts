@@ -68,7 +68,6 @@ describe('AiAnalysisSessionStore', () => {
     const highConfDetection: AiDetection = {
       id: 'det-1',
       title: 'Bát cách điện vỡ',
-      confidence: 82,
       categoryCode: 'BROKEN_INSULATOR',
       description: 'Phát hiện nứt vỡ bát cách điện',
       mediaType: 'image',
@@ -88,7 +87,6 @@ describe('AiAnalysisSessionStore', () => {
       ...highConfDetection,
       id: 'det-2',
       title: 'Ăn mòn nhẹ',
-      confidence: 35,
       categoryCode: 'CORROSION',
       isEmergency: false,
     };
@@ -244,7 +242,6 @@ describe('AiAnalysisSessionStore', () => {
         id: 'd-own',
         title: 'Tổ chim trên xà cột',
         categoryCode: 'BIRD_NEST',
-        confidence: 88,
         boundingBox: { x: 12, y: 18, width: 24, height: 30 },
       }),
     );

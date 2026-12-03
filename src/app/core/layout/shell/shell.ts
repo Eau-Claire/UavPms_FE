@@ -37,11 +37,13 @@ export class Shell {
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef)).subscribe((event) => this.path.set(event.urlAfterRedirects));
     effect(() => {
       if (this.auth.isAuthenticated() || this.auth.refreshing()) return;
+      const logoutReason = this.auth.lastLogoutReason?.();
+      if (logoutReason === 'manual' || logoutReason === 'account_status') return;
       if (this.auth.canSilentRefresh?.()) {
         untracked(() => {
           this.auth.refresh().subscribe({
             error: () => {
-              this.auth.logout();
+              this.auth.logout('expired');
               void this.router.navigate(['/login'], { queryParams: { error: 'session_expired' } });
             },
           });

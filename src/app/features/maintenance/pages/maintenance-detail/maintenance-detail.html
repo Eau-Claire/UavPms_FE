@@ -96,7 +96,6 @@
             />
             <dl class="md-meta md-meta-compact">
               <div><dt>Loại khuyết tật</dt><dd>{{ anomaly.categoryName || anomaly.categoryCode || 'Không xác định' }}</dd></div>
-              <div><dt>Độ tin cậy AI</dt><dd>{{ anomaly.confidenceScore !== null ? (anomaly.confidenceScore | number: '1.0-1') + '%' : '—' }}</dd></div>
               <div><dt>Xác nhận lúc</dt><dd>{{ anomaly.validatedAt ? (anomaly.validatedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
               @if (cleanNote(anomaly.analystNotes); as note) {
                 <div class="md-meta-wide"><dt>Ghi chú của chuyên viên phân tích</dt><dd class="md-description">{{ note }}</dd></div>
@@ -150,6 +149,8 @@
           <p class="md-note">Phiếu đã được nghiệm thu và đóng.</p>
         } @else if (isCancelled()) {
           <p class="md-note">Phiếu đã bị hủy.</p>
+        } @else if (data.status === 'InProgress' && canAddEvidence() && !hasProof()) {
+          <p class="md-note">Vui lòng tải lên ít nhất 1 ảnh minh chứng sau sửa chữa để mở nút Gửi nghiệm thu.</p>
         } @else if (!hasActions() && !canAddEvidence()) {
           <p class="md-note">
             @if (isTechnician() && !isAssignedTechnician()) {

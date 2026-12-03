@@ -37,7 +37,6 @@
                     @if (item.isEmergency) {
                       <span class="badge tone-danger">Khẩn cấp</span>
                     }
-                    <span class="badge tone-info">Độ tin cậy {{ item.confidenceScore | number: '1.0-0' }}%</span>
                   </p>
                   <p class="item-meta">
                     <span>Cột: {{ item.towerCode || 'Chưa gán cột' }}</span>

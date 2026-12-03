@@ -19,7 +19,9 @@ import { isMaintenanceManager } from '../../../maintenance/data-access/maintenan
 import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
+import { AnomalyTowerAssignmentPanel } from '../../components/anomaly-tower-assignment/anomaly-tower-assignment';
 import { AnomalyHistoryService } from '../../data-access/anomaly-history.service';
 import {
   AnalysisRunInfo,
@@ -49,7 +51,7 @@ interface ReviewNavigationState {
 
 @Component({
   selector: 'app-detection-review',
-  imports: [DatePipe, RouterLink, FormsModule],
+  imports: [DatePipe, RouterLink, FormsModule, AnomalyTowerAssignmentPanel],
   templateUrl: './detection-review.html',
   styleUrl: './detection-review.scss',
   encapsulation: ViewEncapsulation.None,
@@ -314,13 +316,24 @@ export class DetectionReview {
     this.showBoundingBox.update((v) => !v);
   }
 
+  /** Loại bỏ tiền tố lý do tiếng Anh cũ khỏi ghi chú thẩm định lưu trước đó để hiển thị gọn cho người dùng. */
+  protected displayAnalystNotes(raw: string | null | undefined): string {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return '';
+    const cleaned = trimmed
+      .replace(/^\[(False Positive|Wrong Class|Poor Image Quality|Duplicate|Insufficient Evidence|Other)\]\s*/i, '')
+      .trim();
+    return cleaned || 'Bác bỏ nhận diện AI.';
+  }
+
   protected onTowerAssigned(result: AnomalyTowerAssignment): void {
     this.detection.update((current) =>
       current ? { ...current, towerId: result.towerId, towerCode: result.towerCode || current.towerCode } : null,
     );
     this.towerRequired.set(false);
     this.feedbackType.set('success');
-    this.feedbackMessage.set(`Đã gán cột ${result.towerCode} cho bất thường. Bạn có thể chấp nhận ngay bây giờ.`);
+    const at = formatVietnamDateTime(new Date().toISOString());
+    this.feedbackMessage.set(`Đã gán cột ${result.towerCode} thành công lúc ${at}. Bạn có thể xác nhận ngay bây giờ.`);
   }
 
   // --- APPROVE FLOW (CHẤP NHẬN) ---
@@ -363,12 +376,14 @@ export class DetectionReview {
           );
           this.towerRequired.set(false);
 
+          const at = formatVietnamDateTime(new Date().toISOString());
+          const itemLabel = item.categoryName || 'khuyết tật';
           const next = this.nextPendingId();
           if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-            this.toast.success('Đã xác nhận phát hiện thành công.');
+            this.toast.success(`Đã xác nhận khuyết tật "${itemLabel}" thành công lúc ${at}.`);
             this.navigateToNext(next);
           } else {
-            this.toast.success('Đã xác nhận phát hiện và hoàn tất hàng đợi thẩm định.');
+            this.toast.success(`Đã xác nhận khuyết tật "${itemLabel}" thành công lúc ${at} và hoàn tất hàng đợi thẩm định.`);
             this.goBack();
           }
         },
@@ -411,9 +426,8 @@ export class DetectionReview {
     const item = this.detection();
     if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
-    const reason = this.selectedRejectReason();
     const detail = this.rejectDetailNotes().trim();
-    const fullNotes = detail ? `[${reason}] ${detail}` : `[${reason}] Bác bỏ nhận diện AI.`;
+    const fullNotes = detail || 'Bác bỏ nhận diện AI.';
 
     this.actionBusy.set(true);
     this.feedbackMessage.set('');
@@ -437,15 +451,17 @@ export class DetectionReview {
             current ? { ...current, validationStatus: 'Rejected', analystNotes: fullNotes } : null,
           );
 
+          const at = formatVietnamDateTime(new Date().toISOString());
+          const itemLabel = item.categoryName || 'khuyết tật';
           const next = this.nextPendingId();
           const validNext =
             next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000' ? next : null;
 
           if (validNext) {
-            this.toast.warning('Đã từ chối phát hiện.');
+            this.toast.warning(`Đã từ chối phát hiện "${itemLabel}" lúc ${at}.`);
             this.navigateToNext(validNext);
           } else {
-            this.toast.warning('Đã từ chối phát hiện và hoàn tất hàng đợi thẩm định.');
+            this.toast.warning(`Đã từ chối phát hiện "${itemLabel}" lúc ${at} và hoàn tất hàng đợi thẩm định.`);
             this.goBack();
           }
         },
@@ -541,12 +557,5 @@ export class DetectionReview {
     if (item.supersededById) return statusLabel('Superseded');
     if (!item.validationStatus || item.validationStatus === 'Unknown') return 'Thiếu dữ liệu';
     return statusLabel(item.validationStatus);
-  }
-
-  protected confidenceClass(score: number | null): string {
-    if (score === null) return 'conf-low';
-    if (score >= 90) return 'conf-high';
-    if (score >= 75) return 'conf-med';
-    return 'conf-low';
   }
 }

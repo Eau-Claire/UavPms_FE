@@ -29,7 +29,6 @@ export interface AiDetection {
   readonly id: string;
   readonly mediaId?: string;
   readonly title: string;
-  readonly confidence: number | null;
   readonly categoryCode: string;
   readonly description: string;
   readonly mediaType: 'image' | 'video';
@@ -57,7 +56,6 @@ export interface VideoTimelineMarker {
   readonly timestampLabel: string;
   readonly percent: number;
   readonly title: string;
-  readonly confidence: number | null;
   readonly isEmergency: boolean;
 }
 
@@ -177,12 +175,6 @@ const formatTime = (seconds: number): string => {
   const minutes = Math.floor(total / 60);
   const remaining = total % 60;
   return `${minutes.toString().padStart(2, '0')}:${remaining.toString().padStart(2, '0')}`;
-};
-
-const normalizeConfidencePercent = (raw: number): number => {
-  if (raw <= 0) return 0;
-  if (raw <= 1) return Math.round(raw * 100);
-  return Math.min(100, Math.round(raw));
 };
 
 const hasDetectionSignal = (rec: Record<string, unknown>): boolean =>
@@ -362,8 +354,6 @@ export function captureVideoFrameAtTime(videoUrl: string, seconds: number): Prom
 
 export const normalizeDetectionItem = (item: unknown, _index: number, userMediaUrl?: string): AiDetection => {
   const source = asRecord(item);
-  const rawConfidence = pick(source, 'confidence', 'score', 'confidenceScore', 'conf');
-  const parsedConfidence = parseFiniteNumber(rawConfidence);
   const timestampSec = parseTimestampSeconds(pick(source, 'timestampSeconds', 'timestamp', 'timeOffset', 'videoTimestamp'));
   const rawMediaType = readFirstString(source, ['mediaType', 'kind', 'type']).toLowerCase();
   const mediaType: 'image' | 'video' = rawMediaType.includes('video') ? 'video' : 'image';
@@ -379,7 +369,6 @@ export const normalizeDetectionItem = (item: unknown, _index: number, userMediaU
     id: readFirstString(source, ['id', 'detectionId', 'trackId', 'anomalyId']),
     mediaId: readFirstString(source, ['mediaId', 'uavMediaId']) || undefined,
     title: readFirstString(source, ['title', 'defectType', 'categoryName', 'className', 'label', 'name']),
-    confidence: parsedConfidence !== null ? normalizeConfidencePercent(parsedConfidence) : null,
     categoryCode: readFirstString(source, ['categoryCode', 'code', 'alertType']),
     description: readFirstString(source, ['description', 'categoryDescription']),
     mediaType,

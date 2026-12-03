@@ -131,6 +131,34 @@ describe('DroneManagement Component', () => {
     expect(stats.critical).toBe(1);
   });
 
+  /** Điền các field bắt buộc của form tạo UAV (form mở ra là trống). */
+  const fillRequiredCreateFields = (root: HTMLElement): void => {
+    const values: Record<string, string> = {
+      'drone-code': 'UAV-TEST-01',
+      'drone-name': 'UAV kiểm thử',
+      'drone-model': 'Model kiểm thử',
+      'drone-endurance': '30',
+      'drone-range': '10',
+    };
+    for (const [id, value] of Object.entries(values)) {
+      const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+  };
+
+  it('opens the create form empty without sample data', () => {
+    harness.openCreate();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const dialogText = root.querySelector('.modal-dialog')?.textContent ?? '';
+    expect(dialogText).not.toContain('Zenmuse H20T');
+    for (const id of ['drone-code', 'drone-name', 'drone-model', 'drone-endurance', 'drone-range']) {
+      expect(root.querySelector<HTMLInputElement>(`#${id}`)?.value).toBe('');
+    }
+    expect(root.querySelector<HTMLInputElement>('#drone-model')?.value).not.toBe('Matrice 350 RTK');
+  });
+
   it('creates an unchecked UAV without a manual health field or a BIST request', () => {
     for (const role of ['Manager', 'Technician', 'SystemAdmin']) {
       apiMock.createDrone.mockClear();
@@ -138,6 +166,7 @@ describe('DroneManagement Component', () => {
       harness.openCreate();
       fixture.detectChanges();
       const root = fixture.nativeElement as HTMLElement;
+      fillRequiredCreateFields(root);
       expect(root.querySelector('.modal-dialog [formControlName="technicalHealth"]')).toBeNull();
       const toggle = root.querySelector<HTMLInputElement>('.create-inspection-toggle input');
       expect(toggle?.checked ?? null).toBe(role === 'Manager' ? null : false);
@@ -162,6 +191,7 @@ describe('DroneManagement Component', () => {
     harness.openCreate();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
+    fillRequiredCreateFields(root);
     root.querySelector<HTMLInputElement>('.create-inspection-toggle input')!.click();
     fixture.detectChanges();
     for (const [id, value] of [['create-fc-uid', 'SYN-FC-NEW'], ['create-batteryPercent', '85']]) {
@@ -241,6 +271,7 @@ describe('DroneManagement Component', () => {
     ]);
     expect((fixture.nativeElement as HTMLElement).querySelector('input#drone-region')).toBeNull();
 
+    fillRequiredCreateFields(fixture.nativeElement as HTMLElement);
     regionSelect!.value = 'reg-spc';
     regionSelect!.dispatchEvent(new Event('change'));
     regionSelect!.closest('form')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();

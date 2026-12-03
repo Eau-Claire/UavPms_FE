@@ -66,7 +66,7 @@
       <button type="button" [class.active]="activeTab() === 'overview'" [attr.aria-current]="activeTab() === 'overview' ? 'page' : null" (click)="setTab('overview')">
         Tổng quan
       </button>
-      @if (canUpload()) {
+      @if (showUploadTabs()) {
         <button type="button" [class.active]="activeTab() === 'upload'" [attr.aria-current]="activeTab() === 'upload' ? 'page' : null" (click)="setTab('upload')">
           Tải dữ liệu
           @if (mediaQueue().length) {
@@ -75,8 +75,8 @@
         </button>
         <button type="button" [class.active]="activeTab() === 'processing'" [attr.aria-current]="activeTab() === 'processing' ? 'page' : null" (click)="setTab('processing')">
           Xử lý dữ liệu
-          @if (mediaQueue().length) {
-            <span class="tab-count-bubble tabular-nums">{{ mediaQueue().length }}</span>
+          @if (processingQueue().length) {
+            <span class="tab-count-bubble tabular-nums">{{ processingQueue().length }}</span>
           }
         </button>
       }
@@ -210,7 +210,7 @@
                             type="button"
                             class="btn-member-accept"
                             [disabled]="actionBusy()"
-                            (click)="acceptMemberAssignment(member)">
+                            (click)="askConfirm('accept', member)">
                             Xác nhận nhận nhiệm vụ
                           </button>
                         </div>
@@ -235,7 +235,7 @@
                     type="button"
                     class="app-btn-primary"
                     [disabled]="actionBusy()"
-                    (click)="checkInFlight()">
+                    (click)="askConfirm('checkIn')">
                     Check-in tại điểm bay
                   </button>
                 }
@@ -248,8 +248,8 @@
                       class="app-btn-primary"
                       [disabled]="actionBusy() || !!startBlocker()"
                       [attr.aria-describedby]="startBlocker() ? 'start-blocker-reason' : null"
-                      (click)="startFlight()">
-                      Bắt đầu bay
+                      (click)="askConfirm('start')">
+                      Bắt đầu nhiệm vụ
                     </button>
                     @if (startBlocker(); as reason) {
                       <p id="start-blocker-reason" class="start-blocker-reason" role="status">
@@ -263,8 +263,8 @@
                       type="button"
                       class="app-btn-primary"
                       [disabled]="actionBusy()"
-                      (click)="completeFlight()">
-                      Hoàn tất chuyến bay
+                      (click)="askConfirm('complete')">
+                      Hoàn thành nhiệm vụ
                     </button>
                   }
                 }
@@ -276,7 +276,7 @@
                       type="button"
                       class="app-btn-primary"
                       [disabled]="actionBusy()"
-                      (click)="confirmDraftAndNotify()">
+                      (click)="askConfirm('confirmDraft')">
                       Xác nhận &amp; Gửi tiếp nhận
                     </button>
                   } @else if (mission.status === 'PendingAcceptance') {
@@ -302,7 +302,7 @@
                       type="button"
                       class="app-btn-primary"
                       [disabled]="actionBusy()"
-                      (click)="resumeMission()">
+                      (click)="askConfirm('resume')">
                       Khôi phục bay
                     </button>
                   } @else if (canCancelOrAdjustMission(mission.status)) {
@@ -332,7 +332,7 @@
                       Hủy nhiệm vụ
                     </button>
                   }
-                } @else if (canUpload() && (mission.status === 'InProgress' || mission.status === 'Completed')) {
+                } @else if (canUploadMediaNow()) {
                   <button type="button" class="app-btn-primary" (click)="setTab('upload')">
                     Tải dữ liệu bay
                   </button>
@@ -344,6 +344,12 @@
 
         @if (isDeadlineOverdue() && isManager()) {
           <ng-container [appFeedbackToast]="'Quá hạn xác nhận tiếp nhận nhiệm vụ.'" toastTone="warning" />
+        }
+        @if (isInProgressOverdue() && (isManager() || canOperateFlight())) {
+          <ng-container
+            [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng vào Hoàn thành nhiệm vụ hoặc Hủy nhiệm vụ.'"
+            toastTone="warning"
+          />
         }
         @if (mission.status === 'Suspended') {
           <ng-container [appFeedbackToast]="mission.suspendedReason || 'Nhiệm vụ đang tạm đình chỉ.'" toastTone="warning" />
@@ -413,6 +419,14 @@
             <strong>{{ mission.regionName || 'Khu vực chưa xác định' }}</strong>
           </div>
           <div class="map-controls-row">
+            <span
+              class="telemetry-status-pill"
+              [class.connected]="telemetryService.status() === 'connected'"
+              [class.connecting]="telemetryService.status() === 'connecting'"
+              [class.error]="telemetryService.status() === 'error'"
+            >
+              {{ telemetryStatusLabel() }}
+            </span>
             <small>{{ targetsWithCoordinates().length }}/{{ mission.targets.length }} vị trí có tọa độ</small>
           </div>
         </header>
@@ -420,6 +434,42 @@
         @if (!targetsWithCoordinates().length) {
           <div class="mission-map-empty">Chưa có tọa độ hợp lệ cho các tài sản trong nhiệm vụ.</div>
         }
+        @let liveTelemetry = telemetryService.telemetry();
+        <div class="mission-telemetry-bar-wrap" aria-live="polite">
+          @if (telemetryService.errorMessage(); as mqttErr) {
+            <div class="telemetry-error-banner" role="alert">{{ mqttErr }}</div>
+          }
+          <dl class="mission-telemetry-bar">
+            <div>
+              <dt>Vĩ độ (Lat)</dt>
+              <dd>{{ liveTelemetry?.lat !== null && liveTelemetry?.lat !== undefined ? (liveTelemetry!.lat | number:'1.6-6') : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Kinh độ (Lng)</dt>
+              <dd>{{ liveTelemetry?.lng !== null && liveTelemetry?.lng !== undefined ? (liveTelemetry!.lng | number:'1.6-6') : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Độ cao</dt>
+              <dd>{{ liveTelemetry?.alt !== null && liveTelemetry?.alt !== undefined ? liveTelemetry!.alt + ' m' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Pin</dt>
+              <dd>{{ liveTelemetry?.battery !== null && liveTelemetry?.battery !== undefined ? liveTelemetry!.battery + '%' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Tốc độ</dt>
+              <dd>{{ liveTelemetry?.speed !== null && liveTelemetry?.speed !== undefined ? liveTelemetry!.speed + ' m/s' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Hướng</dt>
+              <dd>{{ liveTelemetry?.heading !== null && liveTelemetry?.heading !== undefined ? liveTelemetry!.heading + '°' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Thời gian</dt>
+              <dd>{{ liveTelemetry?.timestamp || '—' }}</dd>
+            </div>
+          </dl>
+        </div>
       </section>
 
       <aside class="mission-camera-panel">
@@ -440,7 +490,7 @@
     } @else {
       <section class="mission-ai-workbench">
         <!-- TAB 2: UPLOAD MEDIA (Inspector Technical Operation) -->
-        @if (activeTab() === 'upload' && canUpload()) {
+        @if (activeTab() === 'upload' && showUploadTabs()) {
           <section class="asset-upload-view mission-tab-upload" aria-label="Tải dữ liệu bay">
             <!-- UPLOAD PREVIEW / DROPZONE -->
             <section class="upload-card" [class.upload-disabled]="isLinearUploadBlocked()" aria-label="Tải media" (dragover)="!isLinearUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isLinearUploadBlocked() && onMediaDragLeave($event)" (drop)="!isLinearUploadBlocked() && onMediaDrop($event)">
@@ -516,8 +566,8 @@
                 <!-- EMPTY DROPZONE -->
                 <div class="drop-zone mission-drop-zone" [class.disabled]="isLinearUploadBlocked()" [class.drag-active]="dragActive()" (dragover)="!isLinearUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isLinearUploadBlocked() && onMediaDragLeave($event)" (drop)="!isLinearUploadBlocked() && onMediaDrop($event)">
                   <div class="upload-icon"></div>
-                  <h2>{{ isLinearUploadBlocked() ? 'Chức năng nạp dữ liệu tạm thời bị khóa' : 'Kéo thả tệp Hình ảnh / Video UAV vào đây' }}</h2>
-                  <p>{{ isLinearUploadBlocked() ? 'Chờ hoàn tất xác nhận nhiệm vụ và chuyến bay để kích hoạt cổng nạp dữ liệu' : 'Hỗ trợ định dạng: PNG, JPG, WEBP, MP4, AVI, MOV, WEBM (Tối đa 2GB/tệp)' }}</p>
+                  <h2>{{ isLinearUploadBlocked() ? 'Chức năng nạp dữ liệu chỉ mở khi nhiệm vụ đang thực hiện' : 'Kéo thả tệp Hình ảnh / Video UAV vào đây' }}</h2>
+                  <p>{{ isLinearUploadBlocked() ? 'Bấm Bắt đầu nhiệm vụ ở tab Tổng quan để mở cổng nạp dữ liệu' : 'Hỗ trợ định dạng: PNG, JPG, WEBP, MP4, AVI, MOV, WEBM (Tối đa 2GB/tệp)' }}</p>
                   <label class="choose-file" [class.disabled]="isLinearUploadBlocked()">
                     <input type="file" [disabled]="isLinearUploadBlocked()" multiple accept=".png,.jpg,.jpeg,.webp,.tif,.tiff,.mp4,.avi,.mov,.webm,image/*,video/*" (change)="chooseMedia($event)" />
                     <span>{{ isLinearUploadBlocked() ? 'Chưa thể chọn tệp' : 'Chọn tệp từ máy tính' }}</span>
@@ -533,7 +583,7 @@
               <header><h2>Danh sách tệp chuẩn bị gửi xử lý</h2><span>{{ mediaQueue().length }} Tệp</span></header>
               <div class="queue-table" role="table" aria-label="Danh sách tệp">
                 <div class="queue-row queue-head" role="row">
-                  <span role="columnheader">Tên file</span><span role="columnheader">Kích thước</span><span role="columnheader">Độ phân giải</span><span role="columnheader">Trạng thái</span><span role="columnheader">Loại</span>
+                  <span role="columnheader">Tên file</span><span role="columnheader">Tọa độ GPS</span><span role="columnheader">Kích thước</span><span role="columnheader">Độ phân giải</span><span role="columnheader">Trạng thái</span><span role="columnheader">Loại</span>
                 </div>
                 @for (media of mediaQueue(); track media.id) {
                   <div class="queue-row" role="row" tabindex="0" (keydown.enter)="selectMedia(media.id)" (click)="selectMedia(media.id)" [class.selected]="selectedMedia()?.id === media.id">
@@ -541,28 +591,29 @@
                       <i [class]="'file-dot ' + (media.progress >= 100 ? 'done' : media.progress > 0 ? 'uploading' : 'pending')"></i>
                       <span class="file-name-text">{{ middleEllipsis(media.name, 32) }}</span>
                     </span>
+                    <div role="cell" class="media-tower-cell">
+                      @if (media.kind === 'video') {
+                        <small class="gps-match-hint">Video hành lang</small>
+                      } @else if (media.gpsLat !== null && media.gpsLat !== undefined && media.gpsLng !== null && media.gpsLng !== undefined) {
+                        <span class="font-mono gps-coords-text">{{ media.gpsLat | number: '1.4-5' }}, {{ media.gpsLng | number: '1.4-5' }}</span>
+                        <small class="gps-match-hint is-auto">BE sẽ tự gắn cột theo GPS khi phân tích</small>
+                      } @else {
+                        <small class="gps-match-hint is-warn">Không có GPS — gắn cột thủ công ở màn thẩm định nếu cần</small>
+                      }
+                    </div>
                     <span role="cell">{{ media.size }}</span>
                     <span role="cell" class="font-mono">{{ media.resolution }}</span>
                     <span role="cell" [class]="'upload-status ' + (media.progress >= 100 ? 'done' : media.progress > 0 ? 'uploading' : 'pending')"><i></i>{{ media.status }}</span>
                     <span role="cell" class="font-bold uppercase font-mono">{{ media.kind }}</span>
                   </div>
                 } @empty {
-                  <div class="queue-row" role="row"><span role="cell" class="file-name">Chưa chọn file nào</span><span role="cell">-</span><span role="cell">-</span><span role="cell">-</span><span role="cell">-</span></div>
+                  <div class="queue-row" role="row"><span role="cell" class="file-name">Chưa chọn file nào</span><span role="cell">-</span><span role="cell">-</span><span role="cell">-</span><span role="cell">-</span><span role="cell">-</span></div>
                 }
               </div>
             </section>
 
             <footer class="upload-footer mission-upload-footer">
               <strong>{{ mediaQueue().length }} file đã sẵn sàng</strong>
-              <label class="upload-tower-select">
-                <span>Gắn với cột</span>
-                <select [value]="uploadTowerId()" (change)="uploadTowerId.set($any($event.target).value)" [disabled]="uploadBusy()">
-                  <option value="">Không gắn cột (video hành lang)</option>
-                  @for (target of mission.targets; track target.towerId) {
-                    <option [value]="target.towerId">{{ target.sequence }}. {{ target.towerCode }}</option>
-                  }
-                </select>
-              </label>
               <div>
                 <button type="button" class="ghost-action" (click)="clearMediaQueue()">Xóa tất cả</button>
                 <button type="button" class="primary-action" [disabled]="uploadBusy() || !mediaQueue().length || isLinearUploadBlocked()" (click)="uploadSelectedMedia()">
@@ -572,7 +623,7 @@
           </section>
 
         <!-- TAB 3: DATA PROCESSING -->
-        } @else if (activeTab() === 'processing' && canUpload()) {
+        } @else if (activeTab() === 'processing' && showUploadTabs()) {
           <div class="mission-ai-card mission-processing-panel">
             <div class="processing-hero-pipeline">
               <div class="proc-header">
@@ -593,6 +644,10 @@
                     <button type="button" class="btn-ai-worker-trigger" (click)="resetAndReupload()">
                       Xóa &amp; Tải lại ảnh mới
                     </button>
+                  } @else if (isAiProcessingComplete()) {
+                    <button type="button" class="ghost-action" (click)="resetAndReupload()">
+                      Tải thêm ảnh mới
+                    </button>
                   }
                 </div>
               </div>
@@ -609,7 +664,12 @@
                       <span class="step-icon done" aria-hidden="true">✓</span>
                       <span class="sr-only">Đã hoàn thành:</span>
                     } @else if (step.state === 'active') {
-                      <span class="step-icon spinner" aria-hidden="true"></span>
+                      <span class="step-icon spinner" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                          <circle class="spinner-track" cx="12" cy="12" r="9" stroke-width="2.5"></circle>
+                          <circle class="spinner-arc" cx="12" cy="12" r="9" stroke-width="2.5" stroke-linecap="round"></circle>
+                        </svg>
+                      </span>
                       <span class="sr-only">Đang xử lý:</span>
                     } @else if (step.state === 'error') {
                       <span class="step-icon error" aria-hidden="true">✕</span>
@@ -623,9 +683,9 @@
               </div>
             </div>
 
-            @if (mediaQueue().length) {
+            @if (processingQueue().length) {
               <section class="mission-processing-media" aria-label="Media đang xử lý">
-                @for (media of mediaQueue(); track media.id) {
+                @for (media of processingQueue(); track media.id) {
                   <article class="mission-processing-card">
                     <div class="mission-processing-thumb" aria-hidden="true">
                       @if (media.kind === 'video') {
@@ -660,6 +720,8 @@
                   <span>Đang tải kết quả thẩm định…</span>
                 } @else if (detectionsLoadError()) {
                   <span role="alert">{{ detectionsLoadError() }}</span>
+                } @else if (isAiProcessingComplete() && detections().length === 0) {
+                  <span><strong>0 kết quả</strong> của nhiệm vụ (AI không phát hiện khuyết tật ở lượt tải này)</span>
                 } @else {
                   <span><strong>{{ detections().length }} kết quả</strong> của nhiệm vụ</span>
                 }
@@ -795,19 +857,17 @@
                     <table class="app-data-table">
                       <colgroup>
                         <col style="width: 10%" />
-                        <col style="width: 28%" />
-                        <col style="width: 16%" />
-                        <col style="width: 10%" />
+                        <col style="width: 34%" />
+                        <col style="width: 18%" />
                         <col style="width: 14%" />
                         <col style="width: 12%" />
-                        <col style="width: 10%" />
+                        <col style="width: 12%" />
                       </colgroup>
                       <thead>
                         <tr>
                           <th scope="col" class="col-center">Ảnh</th>
                           <th scope="col">Loại khuyết tật</th>
                           <th scope="col">Cột điện</th>
-                          <th scope="col" class="col-center">Tin cậy</th>
                           <th scope="col" class="col-center">Trạng thái</th>
                           <th scope="col">Thời gian</th>
                           <th scope="col" class="col-center col-sticky-right">Thao tác</th>
@@ -874,11 +934,6 @@
                                   <span class="text-red-700">Chưa gắn cột</span>
                                 }
                               </td>
-                              <td class="col-center tabular-nums">
-                                <span [class]="detectionConfidenceClass(item.confidence)">
-                                  {{ item.confidence !== null ? item.confidence + '%' : '—' }}
-                                </span>
-                              </td>
                               <td class="col-center">
                                 <span [class]="detectionStatusTextClass(item.status)">
                                   {{ detectionStatusLabel(item.status) }}
@@ -919,7 +974,7 @@
                 <div class="review-grid-stage" [attr.aria-busy]="detectionsLoading()">
                   @if (detectionsLoading()) {
                     <div class="detections-grid">
-                      @for (item of [1,2,3,4,5,6]; track item) {
+                      @for (item of [1,2,3,4,5,6,7,8]; track item) {
                         <div class="detection-card loading-card" aria-hidden="true">
                           <div class="card-media skeleton-media"></div>
                           <div class="card-body">
@@ -954,23 +1009,26 @@
                             (click)="jumpToDetection(item)"
                           >
                             @if (item.cropImageUrl || item.imageUrl) {
-                              <img
-                                [src]="item.cropImageUrl || item.imageUrl"
-                                [alt]="item.title"
-                                loading="lazy"
-                                decoding="async"
-                                (error)="handleDefectImageError($event)"
-                              />
-                              @if (item.boundingBox; as box) {
-                                <div
-                                  class="card-bbox-overlay"
-                                  [style.left.%]="box.x"
-                                  [style.top.%]="box.y"
-                                  [style.width.%]="box.width"
-                                  [style.height.%]="box.height"
-                                  aria-hidden="true"
-                                ></div>
-                              }
+                              <span class="card-media-frame">
+                                <img
+                                  [src]="item.cropImageUrl || item.imageUrl"
+                                  [alt]="item.title"
+                                  loading="lazy"
+                                  decoding="async"
+                                  (load)="onDetectionCardImageLoad(item.id, $event)"
+                                  (error)="handleDefectImageError($event)"
+                                />
+                                @if (detectionCardBoxStyle(item); as box) {
+                                  <span
+                                    class="card-bbox-overlay"
+                                    [style.left]="box.left"
+                                    [style.top]="box.top"
+                                    [style.width]="box.width"
+                                    [style.height]="box.height"
+                                    aria-hidden="true"
+                                  ></span>
+                                }
+                              </span>
                               @if (isVideoDetection(item)) {
                                 <span class="card-video-pill font-mono">{{ item.timestampLabel }}</span>
                               }
@@ -982,9 +1040,6 @@
                           <div class="card-body">
                             <div class="card-status-row">
                               <span [class]="detectionStatusTextClass(item.status)">{{ detectionStatusLabel(item.status) }}</span>
-                              <span class="tabular-nums" [class]="detectionConfidenceClass(item.confidence)">
-                                {{ item.confidence !== null ? item.confidence + '%' : '—' }}
-                              </span>
                             </div>
 
                             <h2 class="card-title" [title]="item.title || 'Thiếu dữ liệu'">{{ item.title || 'Thiếu dữ liệu' }}</h2>
@@ -1072,7 +1127,7 @@
                             [style.width.%]="box.width"
                             [style.height.%]="box.height"
                           >
-                            <span>{{ selected.title }}{{ selected.confidence !== null ? ' (' + selected.confidence + '%)' : '' }}</span>
+                            <span>{{ selected.title }}</span>
                           </div>
                         }
                       </div>
@@ -1119,7 +1174,7 @@
                               @if (hoveredMarker()?.id === marker.id) {
                                 <div class="marker-hover-card">
                                   <strong>{{ marker.title }}</strong>
-                                  <span>{{ marker.confidence !== null ? marker.confidence + '%' : '—' }} · {{ marker.timestampLabel }}</span>
+                                  <span>{{ marker.timestampLabel }}</span>
                                 </div>
                               }
                             </div>
@@ -1143,7 +1198,6 @@
                               >
                                 <span class="frame-thumb-box">
                                   <img [src]="frame.cropImageUrl || frame.imageUrl" [alt]="frame.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event)" />
-                                  <b>{{ frame.confidence !== null ? frame.confidence + '%' : '—' }}</b>
                                 </span>
                                 <strong>{{ frame.title }}</strong>
                                 <small class="font-mono">{{ frame.timestampLabel }}</small>
@@ -1212,7 +1266,6 @@
                   <section class="review-form" aria-label="Thông tin khuyết tật">
                     <div class="field-wide"><span>Loại khuyết tật</span><p class="defect-type-value">{{ selected.title }}</p></div>
                     <div class="field-wide"><span>Mô tả phát hiện</span><p>{{ selected.description }}</p></div>
-                    <div class="confidence-field"><span>Độ tin cậy</span><div><i><b [style.width.%]="selected.confidence ?? 0"></b></i><strong>{{ selected.confidence !== null ? selected.confidence + '%' : '—' }}</strong></div></div>
                     <div><span>Vị trí cột</span><p class="font-bold">{{ selected.tower || '—' }}</p></div>
                     <div><span>Tọa độ GPS</span><p class="font-mono">{{ selected.gps }}</p></div>
                     <div><span>Thời điểm phát hiện</span><p class="font-mono tabular-nums">{{ formatDetectedAt(selected.detectedAt) }}</p></div>
@@ -1234,8 +1287,8 @@
                   @if (canReview()) {
                     <div class="review-actions">
                       @if (!isDetectionFinalized(selected.status)) {
-                        <button type="button" class="app-btn-danger" [disabled]="reviewBusy()" (click)="reviewDetection('Rejected')">Từ chối</button>
-                        <button type="button" class="app-btn-primary" [disabled]="reviewBusy()" (click)="reviewDetection('Approved')">Xác nhận</button>
+                        <button type="button" class="app-btn-danger" [disabled]="reviewBusy()" (click)="askConfirm('rejectDetection')">Từ chối</button>
+                        <button type="button" class="app-btn-primary" [disabled]="reviewBusy()" (click)="askConfirm('approveDetection')">Xác nhận</button>
                       }
                       @if (canCreateMaintenance(selected) && ticketForDetection(selected.id); as existingTicket) {
                           @if (canOpenMaintenance()) {
@@ -1713,5 +1766,15 @@
         </div>
       </div>
     }
+  }
+  @if (confirmCopy(); as copy) {
+    <app-tower-confirm-dialog
+      [title]="copy.title"
+      [message]="copy.message"
+      [confirmLabel]="copy.confirmLabel"
+      [tone]="copy.tone"
+      (confirmed)="runConfirm()"
+      (closed)="cancelConfirm()"
+    />
   }
 </div>

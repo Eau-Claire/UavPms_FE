@@ -427,6 +427,17 @@ describe('MissionDetail AI upload pipeline guard', () => {
     const activeMission: Mission = {
       ...mission([]),
       status: 'InProgress',
+      targets: [
+        {
+          id: 'target-1',
+          towerId: 'tower-1',
+          towerCode: 'HP-001',
+          sequence: 1,
+          inspectionStatus: 'Pending',
+          latitude: 10.7769,
+          longitude: 106.7009,
+        },
+      ],
     };
     const aiAnalysisStatus$ = new Subject<AiAnalysisStatusChangedEvent>();
 
@@ -577,7 +588,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })),
       [{
         id: 'media-new', missionId: 'mission-1', mediaId: 'media-new', categoryCode: 'NORMAL',
-        title: 'Bình thường - Không phát hiện khuyết tật', confidence: 98, status: 'Pending',
+        title: 'Bình thường - Không phát hiện khuyết tật', status: 'Pending',
       }],
       () => of(new Map([['media-new', mediaStatus], ['media-old', 'pendingreview']])),
     );
@@ -607,7 +618,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     const readStatus = () => serverStatus;
     const staleNormal: MissionBackendDetection = {
       id: 'media-new', missionId: 'mission-1', mediaId: 'media-new', categoryCode: 'NORMAL',
-      title: 'Bình thường - Không phát hiện khuyết tật', confidence: 98, status: 'Pending',
+      title: 'Bình thường - Không phát hiện khuyết tật', status: 'Pending',
     };
     let rows = [staleNormal];
     const readDetections = vi.fn(() => of(rows));
@@ -621,7 +632,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(host.textContent).toContain('0 kết quả');
     const previousReads = readDetections.mock.calls.length;
 
-    rows = [{ ...staleNormal, id: 'detection-new', categoryCode: 'WIRE_BREAK', title: 'Đứt sợi dây dẫn', confidence: 85 }];
+    rows = [{ ...staleNormal, id: 'detection-new', categoryCode: 'WIRE_BREAK', title: 'Đứt sợi dây dẫn' }];
     serverStatus.next(new Map([['media-new', 'pendingreview']]));
     serverStatus.complete();
     fixture.detectChanges();
@@ -656,7 +667,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
   it('ignores historical detections and waits for AI status for the actual uploaded media', () => {
     const historicalDetection = {
       id: 'historical', missionId: 'mission-1', mediaId: 'media-old',
-      title: 'Kết quả từ lần tải trước', confidence: 90, status: 'Confirmed',
+      title: 'Kết quả từ lần tải trước', status: 'Confirmed',
     };
     const { aiAnalysisStatus$ } = setupUploadTest(
       () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })),
@@ -708,6 +719,240 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(fixture.nativeElement.querySelectorAll('.proc-pipeline-flow .step.error').length).toBe(0);
     expect((fixture.nativeElement as HTMLElement).textContent ?? '').not.toContain('Xóa & Tải lại ảnh mới');
   });
+
+  it('sends uploaded images with extracted GPS coordinates and no FE towerId so BE assigns towers', async () => {
+    if (!URL.createObjectURL) {
+      Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:mock'), writable: true, configurable: true });
+    } else {
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+    }
+    if (!URL.revokeObjectURL) {
+      Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), writable: true, configurable: true });
+    }
+
+    const uploadMediaSpy = vi.fn(() => of(new HttpResponse({ status: 200, body: { accepted: true, duplicate: false, mediaId: 'm1' } })));
+    const activeMission: Mission = {
+      ...mission([]),
+      status: 'InProgress',
+      targets: [
+        {
+          id: 'target-near',
+          towerId: 'tower-near',
+          towerCode: 'COT-NEAR',
+          sequence: 1,
+          inspectionStatus: 'Pending',
+          latitude: 10.7769,
+          longitude: 106.7009,
+        },
+      ],
+    };
+
+    TestBed.configureTestingModule({
+      imports: [MissionDetail],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: 'mission-1' }),
+              queryParamMap: convertToParamMap({ tab: 'upload' }),
+            },
+          },
+        },
+        {
+          provide: Auth,
+          useValue: { user: signal({ id: 'manager-1', email: 'm@evn.vn', fullName: 'Mgr', role: 'Manager', mustChangePassword: false }) },
+        },
+        { provide: UsersApi, useValue: { getAll: () => of([]), getAssignable: () => of([]) } },
+        {
+          provide: NotificationsRealtime,
+          useValue: {
+            status$: new Subject(),
+            aiAnalysisStatus$: new Subject(),
+            missionEvents$: new Subject(),
+            notifications$: new Subject(),
+            connect: vi.fn(),
+            joinMission: vi.fn(),
+            leaveMission: vi.fn(),
+          },
+        },
+        {
+          provide: MissionsApi,
+          useValue: {
+            get: () => of(activeMission),
+            getAssignmentsOverview: () =>
+              of({ missionId: 'mission-1', totalRequiredCount: 0, confirmedCount: 0, allConfirmed: false, assignments: [] }),
+            getMissionDetections: () => of([]),
+            getMissionMediaReviewStatuses: () => of(new Map()),
+            getMissionMaintenanceTasks: () => of([]),
+            getMissionActivities: () => of([]),
+            uploadMedia: uploadMediaSpy,
+          },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(MissionDetail);
+    fixture.detectChanges();
+
+    // Case 1: Image without EXIF GPS has no tower dropdown and uploads directly without towerId.
+    const noGpsFile = new File(['plain-bytes'], 'no-gps.jpg', { type: 'image/jpeg' });
+    const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(fileInput, 'files', { value: [noGpsFile], configurable: true });
+    fileInput.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('select.media-tower-select')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Không có GPS');
+
+    const submitBtn = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
+      (btn) => (btn.textContent ?? '').includes('Bắt đầu gửi phân tích'),
+    )!;
+    submitBtn.click();
+    fixture.detectChanges();
+
+    expect(uploadMediaSpy).toHaveBeenCalledTimes(1);
+    const firstCallMeta = (uploadMediaSpy.mock.calls as readonly (readonly unknown[])[])[0]?.[2] as Record<string, unknown>;
+    expect(firstCallMeta['towerId']).toBeUndefined();
+    expect(firstCallMeta['latitude']).toBeUndefined();
+    expect(firstCallMeta['longitude']).toBeUndefined();
+
+    // Return to upload tab (already reset cleanly) and test Case 2: Image with JPEG EXIF GPS.
+    const uploadTab = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
+      (btn) => (btn.textContent ?? '').includes('Tải dữ liệu'),
+    )!;
+    uploadTab.click();
+    fixture.detectChanges();
+
+    const jpegBytes = new Uint8Array(256);
+    const view = new DataView(jpegBytes.buffer);
+    view.setUint16(0, 0xffd8, false);
+    view.setUint16(2, 0xffe1, false);
+    jpegBytes.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], 6);
+    const tiff = 12;
+    view.setUint16(tiff, 0x4949, false);
+    view.setUint16(tiff + 2, 42, true);
+    view.setUint32(tiff + 4, 8, true);
+    view.setUint16(tiff + 8, 2, true); // IFD0 count = 2
+    const exifIfdRel = 38;
+    const gpsIfdRel = 56;
+    view.setUint16(tiff + 10, 0x8769, true); view.setUint16(tiff + 12, 4, true); view.setUint32(tiff + 14, 1, true); view.setUint32(tiff + 18, exifIfdRel, true);
+    view.setUint16(tiff + 22, 0x8825, true); view.setUint16(tiff + 24, 4, true); view.setUint32(tiff + 26, 1, true); view.setUint32(tiff + 30, gpsIfdRel, true);
+    view.setUint16(tiff + exifIfdRel, 1, true);
+    const dateRel = gpsIfdRel + 54;
+    view.setUint16(tiff + exifIfdRel + 2, 0x9003, true); view.setUint16(tiff + exifIfdRel + 4, 2, true); view.setUint32(tiff + exifIfdRel + 6, 20, true); view.setUint32(tiff + exifIfdRel + 10, dateRel, true);
+    const dt = '2026:06:15 10:30:45';
+    for (let i = 0; i < dt.length; i++) jpegBytes[tiff + dateRel + i] = dt.charCodeAt(i);
+    view.setUint16(tiff + gpsIfdRel, 4, true);
+    const latRel = dateRel + 24;
+    const lngRel = latRel + 24;
+    view.setUint16(tiff + gpsIfdRel + 2, 0x0001, true); view.setUint16(tiff + gpsIfdRel + 4, 2, true); view.setUint32(tiff + gpsIfdRel + 6, 2, true); jpegBytes[tiff + gpsIfdRel + 10] = 78;
+    view.setUint16(tiff + gpsIfdRel + 14, 0x0002, true); view.setUint16(tiff + gpsIfdRel + 16, 5, true); view.setUint32(tiff + gpsIfdRel + 18, 3, true); view.setUint32(tiff + gpsIfdRel + 22, latRel, true);
+    view.setUint16(tiff + gpsIfdRel + 26, 0x0003, true); view.setUint16(tiff + gpsIfdRel + 28, 2, true); view.setUint32(tiff + gpsIfdRel + 30, 2, true); jpegBytes[tiff + gpsIfdRel + 34] = 69;
+    view.setUint16(tiff + gpsIfdRel + 38, 0x0004, true); view.setUint16(tiff + gpsIfdRel + 40, 5, true); view.setUint32(tiff + gpsIfdRel + 42, 3, true); view.setUint32(tiff + gpsIfdRel + 46, lngRel, true);
+    view.setUint32(tiff + latRel, 10, true); view.setUint32(tiff + latRel + 4, 1, true);
+    view.setUint32(tiff + latRel + 8, 46, true); view.setUint32(tiff + latRel + 12, 1, true);
+    view.setUint32(tiff + latRel + 16, 3684, true); view.setUint32(tiff + latRel + 20, 100, true);
+    view.setUint32(tiff + lngRel, 106, true); view.setUint32(tiff + lngRel + 4, 1, true);
+    view.setUint32(tiff + lngRel + 8, 42, true); view.setUint32(tiff + lngRel + 12, 1, true);
+    view.setUint32(tiff + lngRel + 16, 324, true); view.setUint32(tiff + lngRel + 20, 100, true);
+    const endOffset = tiff + lngRel + 24;
+    view.setUint16(endOffset, 0xffd9, false);
+    view.setUint16(4, endOffset - 4, false);
+
+    const exifFile = new File([jpegBytes.slice(0, endOffset + 2)], 'uav-gps.jpg', { type: 'image/jpeg' });
+    const fileInput2 = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(fileInput2, 'files', { value: [exifFile], configurable: true });
+    fileInput2.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const uploadText = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(uploadText).toContain('10.7769, 106.7009');
+    expect(uploadText).toContain('BE sẽ tự gắn cột theo GPS khi phân tích');
+
+    const submitBtn2 = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
+      (btn) => (btn.textContent ?? '').includes('Bắt đầu gửi phân tích'),
+    )!;
+    submitBtn2.click();
+    fixture.detectChanges();
+
+    expect(uploadMediaSpy).toHaveBeenCalledTimes(2);
+    const secondCallMeta = (uploadMediaSpy.mock.calls as readonly (readonly unknown[])[])[1]?.[2] as Record<string, unknown>;
+    expect(secondCallMeta['towerId']).toBeUndefined();
+    expect(secondCallMeta['capturedAt']).toBe('2026-06-15T10:30:45.000Z');
+    expect(secondCallMeta['latitude']).toBeCloseTo(10.7769, 4);
+    expect(secondCallMeta['longitude']).toBeCloseTo(106.7009, 4);
+  });
+
+  it('resets upload tab after completion, omits quick-tower footer, renders SVG spinner, and surfaces NORMAL detection', async () => {
+    const normalRow: MissionBackendDetection = {
+      id: 'det-normal-1',
+      missionId: 'mission-1',
+      mediaId: 'media-normal',
+      categoryCode: 'NORMAL',
+      title: 'Bình thường - Không phát hiện khuyết tật',
+      status: 'Pending',
+    };
+    let workerCompleted = false;
+    const readStatuses = () =>
+      of(new Map([['media-normal', workerCompleted ? 'pendingreview' : 'pending']]));
+
+    const { aiAnalysisStatus$ } = setupUploadTest(
+      () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-normal' } })),
+      [normalRow],
+      readStatuses,
+    );
+    const host = fixture.nativeElement as HTMLElement;
+
+    // Đang xử lý: spinner dùng SVG mượt ở bước active
+    expect(host.querySelector('.proc-pipeline-flow .step.active .step-icon.spinner svg')).not.toBeNull();
+    expect(host.querySelectorAll('.mission-processing-media article')).toHaveLength(1);
+
+    // Tab Tải dữ liệu đã reset trống hàng đợi và bỏ cụm Áp dụng nhanh
+    const uploadTab = Array.from(host.querySelectorAll('button')).find((btn) => btn.textContent?.includes('Tải dữ liệu'));
+    expect(uploadTab).toBeTruthy();
+    uploadTab!.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('0 file đã sẵn sàng');
+    expect(host.textContent).not.toContain('Áp dụng nhanh cho ảnh chưa gắn cột');
+    expect(host.querySelector('#quick-tower-select')).toBeNull();
+
+    // Quay lại tab Xử lý dữ liệu và nhận Completed qua SignalR ngay cả khi status cũ từng là pending
+    const processingTab = Array.from(host.querySelectorAll('button')).find((btn) => btn.textContent?.includes('Xử lý dữ liệu'));
+    processingTab!.click();
+    fixture.detectChanges();
+
+    workerCompleted = true;
+    aiAnalysisStatus$.next({
+      requestId: '',
+      batchId: '',
+      missionId: 'mission-1',
+      mediaId: 'media-normal',
+      mediaType: 'Image',
+      status: 'Completed',
+      savedDetections: 0,
+      createdAlerts: 0,
+      errorCode: '',
+      errorMessage: '',
+      createdAt: '',
+      completedAt: '',
+    });
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(true);
+    expect(host.textContent).toContain('1 kết quả');
+    expect(Array.from(host.querySelectorAll('button')).some((btn) => btn.textContent?.includes('Tải thêm ảnh mới'))).toBe(true);
+
+    const resultsBtn = Array.from(host.querySelectorAll('button')).find((btn) => btn.textContent?.includes('Xem kết quả thẩm định'));
+    expect(resultsBtn?.disabled).toBe(false);
+    resultsBtn!.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('AI chưa ghi nhận khuyết tật');
+  });
 });
 
 describe('MissionDetail results review, CSS crop & 5-role sync', () => {
@@ -722,7 +967,6 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     id: 'det-1',
     missionId: 'mission-1',
     title: 'Tổ chim trên xà cột',
-    confidence: 88,
     categoryCode: 'BIRD_NEST',
     status: 'Pending',
     boundingBox: { x: 40, y: 30, width: 20, height: 20 },
@@ -863,6 +1107,68 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(TestBed.inject(ToastService).toasts().some((toast) => toast.type === 'success')).toBe(false);
   });
 
+  it('hides the upload and processing tabs and the upload shortcut once the mission is Completed', () => {
+    const host = overview('Manager', { status: 'Completed' });
+    const labels = Array.from(host.querySelectorAll('button')).map((button) => button.textContent ?? '');
+    expect(labels.some((text) => text.includes('Xử lý dữ liệu'))).toBe(false);
+    expect(labels.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(false);
+    expect(host.textContent).not.toContain('Tải dữ liệu bay');
+  });
+
+  it('hides upload and processing tabs before starting mission (Ready) and shows them during InProgress', () => {
+    const readyHost = setupResultsFixture('Manager', [], [], { status: 'Ready' }, 'upload');
+    const readyButtons = Array.from(readyHost.querySelectorAll('button')).map((button) => button.textContent ?? '');
+    expect(readyButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(false);
+    expect(readyButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(false);
+    expect(readyHost.textContent).not.toContain('Tải dữ liệu bay');
+    expect(readyHost.querySelector('.mission-drop-zone')).toBeNull();
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    const activeHost = overview('Manager', { status: 'InProgress' });
+    const activeButtons = Array.from(activeHost.querySelectorAll('button')).map((button) => button.textContent ?? '');
+    expect(activeButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(true);
+    expect(activeButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(true);
+  });
+
+  it('asks for confirmation before completing the mission and does not close on backdrop click', () => {
+    const host = overview('Manager', { status: 'InProgress' });
+    expect(buttonWithLabel(host, 'Hoàn tất chuyến bay')).toBeUndefined();
+    buttonWithLabel(host, 'Hoàn thành nhiệm vụ')!.click();
+    fixture.detectChanges();
+
+    const dialog = host.querySelector('app-tower-confirm-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('không thể tải thêm ảnh/video');
+
+    (dialog?.querySelector('dialog') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-tower-confirm-dialog')).not.toBeNull();
+
+    (dialog?.querySelector('footer button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-tower-confirm-dialog')).toBeNull();
+  });
+
+  it('warns Manager when BE flags the InProgress mission as overdue', () => {
+    overview('Manager', { status: 'InProgress', plannedEnd: '2020-01-01T00:00:00Z', isOverdue: true });
+    const messages = TestBed.inject(ToastService).toasts().map((toast) => toast.message);
+    expect(messages.some((message) => message.includes('quá giờ kết thúc dự kiến'))).toBe(true);
+  });
+
+  it('warns Manager using the BE inProgressOverdueHours threshold', () => {
+    overview('Manager', { status: 'InProgress', plannedEnd: '2020-01-01T00:00:00Z', inProgressOverdueHours: 3 });
+    const messages = TestBed.inject(ToastService).toasts().map((toast) => toast.message);
+    expect(messages.some((message) => message.includes('quá giờ kết thúc dự kiến'))).toBe(true);
+  });
+
+  it('does not invent an overdue threshold when BE returns none', () => {
+    overview('Manager', { status: 'InProgress', plannedEnd: '2020-01-01T00:00:00Z' });
+    const messages = TestBed.inject(ToastService).toasts().map((toast) => toast.message);
+    expect(messages.some((message) => message.includes('quá giờ kết thúc dự kiến'))).toBe(false);
+  });
+
   it('(a) computes CSS crop zoom style from boundingBox and returns null when missing or empty', () => {
     const cropStyle = computeDefectCropStyle({ x: 40, y: 30, width: 20, height: 20 });
     expect(cropStyle).toBeTruthy();
@@ -874,16 +1180,16 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
 
   it('(b) hides Lập phiếu bảo trì for Pending/Rejected/clean images and opens read-only drawer on click for Inspector/Technician', () => {
     expect(
-      canCreateMaintenanceForDetection({ status: 'Pending', title: 'Sứ vỡ', confidence: 88, boundingBox: { x: 10, y: 10, width: 20, height: 20 } }),
+      canCreateMaintenanceForDetection({ status: 'Pending', title: 'Sứ vỡ' }),
     ).toBe(false);
     expect(
-      canCreateMaintenanceForDetection({ status: 'Rejected', title: 'Sứ vỡ', confidence: 88, boundingBox: { x: 10, y: 10, width: 20, height: 20 } }),
+      canCreateMaintenanceForDetection({ status: 'Rejected', title: 'Sứ vỡ' }),
     ).toBe(false);
     expect(
-      canCreateMaintenanceForDetection({ status: 'Approved', title: 'Không phát hiện khuyết tật', confidence: 0 }),
+      canCreateMaintenanceForDetection({ status: 'Approved', title: 'Không phát hiện khuyết tật' }),
     ).toBe(false);
     expect(
-      canCreateMaintenanceForDetection({ status: 'Approved', title: 'Sứ vỡ', confidence: 88, boundingBox: { x: 10, y: 10, width: 20, height: 20 } }),
+      canCreateMaintenanceForDetection({ status: 'Approved', title: 'Sứ vỡ' }),
     ).toBe(true);
 
     const inspectorHost = setupResultsFixture('Inspector', [makeBackendDetection({ status: 'Pending' })]);
@@ -994,9 +1300,35 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const headers = Array.from(host.querySelectorAll('.mission-tab-results table.app-data-table thead th')).map((th) =>
       th.textContent?.trim(),
     );
-    expect(headers).toEqual(['Ảnh', 'Loại khuyết tật', 'Cột điện', 'Tin cậy', 'Trạng thái', 'Thời gian', 'Thao tác']);
+    expect(headers).toEqual(['Ảnh', 'Loại khuyết tật', 'Cột điện', 'Trạng thái', 'Thời gian', 'Thao tác']);
     expect(host.querySelectorAll('.mission-tab-results table.app-data-table tbody tr.review-table-row').length).toBe(3);
     expect(host.querySelector('.mission-tab-results .app-pagination-footer app-pagination')).toBeTruthy();
+  });
+
+  it('wraps card image inside .card-media-frame and converts pixel boundingBox using natural dimensions', () => {
+    const host = setupResultsFixture('Analyst', [
+      makeBackendDetection({
+        id: 'det-pixel',
+        boundingBox: { x: 1024, y: 768, width: 512, height: 384 },
+      }),
+    ]);
+
+    expect(host.querySelector('.card-bbox-overlay')).toBeNull();
+    const frame = host.querySelector('.card-media-frame');
+    const img = frame?.querySelector('img') as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+
+    Object.defineProperty(img!, 'naturalWidth', { configurable: true, value: 2048 });
+    Object.defineProperty(img!, 'naturalHeight', { configurable: true, value: 1536 });
+    img!.dispatchEvent(new Event('load'));
+    fixture.detectChanges();
+
+    const overlay = frame?.querySelector('.card-bbox-overlay') as HTMLElement | null;
+    expect(overlay).not.toBeNull();
+    expect(overlay!.style.left).toBe('50%');
+    expect(overlay!.style.top).toBe('50%');
+    expect(overlay!.style.width).toBe('25%');
+    expect(overlay!.style.height).toBe('25%');
   });
 });
 
@@ -1248,7 +1580,7 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
     expect(toast.toasts().some((t) => t.type === 'error' && t.message === 'Vui lòng bật định vị GPS để check-in tại điểm bay.')).toBe(true);
   });
 
-  it('blocks check-in when Inspector is > 50m away from Tower 1 and allows when <= 50m', async () => {
+  it('blocks check-in beyond the BE checkInRadiusMeters (50m) and allows within it', async () => {
     // ~111m North of 10.7769
     let currentCoords = { latitude: 10.7779, longitude: 106.7009 };
     Object.defineProperty(navigator, 'geolocation', {
@@ -1261,6 +1593,7 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
 
     const { component, checkIn, toast } = setupPage('Inspector', {
       status: 'Confirmed',
+      checkInRadiusMeters: 50,
       targets: [{ id: 't1', towerId: 'tw-1', towerCode: 'C1', sequence: 1, inspectionStatus: 'Pending', latitude: 10.7769, longitude: 106.7009 }],
     });
 
@@ -1274,6 +1607,22 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
     await component.checkInFlight();
     expect(checkIn).toHaveBeenCalledWith('mission-1', { latitude: 10.777, longitude: 106.7009 });
     expect(toast.toasts().some((t) => t.type === 'success' && t.message === 'Check-in thành công.')).toBe(true);
+  });
+
+  it('sends GPS straight to BE when the mission has no checkInRadiusMeters', async () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      value: {
+        getCurrentPosition: (ok: PositionCallback) =>
+          ok({ coords: { latitude: 10.7779, longitude: 106.7009, accuracy: 5 } as GeolocationCoordinates, timestamp: Date.now() } as GeolocationPosition),
+      },
+      configurable: true,
+    });
+    const { component, checkIn } = setupPage('Inspector', {
+      status: 'Confirmed',
+      targets: [{ id: 't1', towerId: 'tw-1', towerCode: 'C1', sequence: 1, inspectionStatus: 'Pending', latitude: 10.7769, longitude: 106.7009 }],
+    });
+    await component.checkInFlight();
+    expect(checkIn).toHaveBeenCalledWith('mission-1', { latitude: 10.7779, longitude: 106.7009 });
   });
 
   it('reminds all unconfirmed members across 3 roles in PendingAcceptance and Inspectors awaiting check-in in Confirmed', () => {

@@ -445,7 +445,7 @@ export class UserManagement {
           if (newStatus === 'Locked' || newStatus === 'Inactive') {
             this.auth.broadcastUserSuspended(user.id, newStatus === 'Locked' ? 'suspended' : 'inactive');
             if (user.id === this.auth.user()?.id) {
-              this.auth.logout();
+              this.auth.logout('account_status');
               void this.router.navigate(['/login'], {
                 queryParams: { error: newStatus === 'Locked' ? 'account_suspended' : 'account_inactive' },
               });
@@ -480,7 +480,7 @@ export class UserManagement {
         if (status === 'Locked' || status === 'Inactive') {
           this.auth.broadcastUserSuspended(user.id, status === 'Locked' ? 'suspended' : 'inactive');
           if (user.id === this.auth.user()?.id) {
-            this.auth.logout();
+            this.auth.logout('account_status');
             void this.router.navigate(['/login'], {
               queryParams: { error: status === 'Locked' ? 'account_suspended' : 'account_inactive' },
             });

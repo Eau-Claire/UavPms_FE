@@ -145,19 +145,17 @@
         <table class="app-data-table">
           <colgroup>
             <col style="width: 10%" />
-            <col style="width: 28%" />
-            <col style="width: 16%" />
-            <col style="width: 10%" />
+            <col style="width: 34%" />
+            <col style="width: 18%" />
             <col style="width: 14%" />
             <col style="width: 12%" />
-            <col style="width: 10%" />
+            <col style="width: 12%" />
           </colgroup>
           <thead>
             <tr>
               <th scope="col" class="col-center">Ảnh</th>
               <th scope="col">Loại khuyết tật</th>
               <th scope="col">Cột điện</th>
-              <th scope="col" class="col-center">Tin cậy</th>
               <th scope="col" class="col-center">Trạng thái</th>
               <th scope="col">Thời gian</th>
               <th scope="col" class="col-center col-sticky-right">Thao tác</th>
@@ -216,11 +214,6 @@
                     } @else {
                       <span class="text-red-700">Chưa gắn cột</span>
                     }
-                  </td>
-                  <td class="col-center tabular-nums">
-                    <span [class]="confidenceColorClass(item.confidenceScore)">
-                      {{ item.confidenceScore !== null ? item.confidenceScore + '%' : '—' }}
-                    </span>
                   </td>
                   <td class="col-center">
                     <span [class]="itemStatusColorClass(item)">
@@ -313,24 +306,27 @@
             <article class="detection-card" [class.is-superseded]="!!item.supersededById">
               <div class="card-media">
                 @if (item.mediaUrl) {
-                  <img
-                    [src]="item.mediaUrl"
-                    [alt]="item.categoryName"
-                    loading="lazy"
-                    decoding="async"
-                    fetchpriority="low"
-                    (error)="handleImageError($event)"
-                  />
-                  @if (cardBoxStyle(item); as box) {
-                    <div
-                      class="card-bbox-overlay"
-                      [style.left]="box.left"
-                      [style.top]="box.top"
-                      [style.width]="box.width"
-                      [style.height]="box.height"
-                      aria-hidden="true"
-                    ></div>
-                  }
+                  <div class="card-media-frame">
+                    <img
+                      [src]="item.mediaUrl"
+                      [alt]="item.categoryName"
+                      loading="lazy"
+                      decoding="async"
+                      fetchpriority="low"
+                      (load)="onCardImageLoad(item.id, $event)"
+                      (error)="handleImageError($event)"
+                    />
+                    @if (cardBoxStyle(item); as box) {
+                      <div
+                        class="card-bbox-overlay"
+                        [style.left]="box.left"
+                        [style.top]="box.top"
+                        [style.width]="box.width"
+                        [style.height]="box.height"
+                        aria-hidden="true"
+                      ></div>
+                    }
+                  </div>
                 } @else {
                   <div class="card-no-media">Không có ảnh</div>
                 }
@@ -347,9 +343,6 @@
                       {{ ls === 'FullyReviewed' ? 'Đã gắn nhãn' : 'Nháp' }}
                     </span>
                   }
-                  <span class="tabular-nums" [class]="confidenceColorClass(item.confidenceScore)">
-                    {{ item.confidenceScore !== null ? item.confidenceScore + '%' : '—' }}
-                  </span>
                 </div>
 
                 <h2 class="card-title" [title]="item.categoryName || 'Thiếu dữ liệu'">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>

@@ -117,7 +117,6 @@ export class AiAnalysisSessionStore {
           timestampLabel: d.timestampLabel,
           percent: pct,
           title: d.title,
-          confidence: d.confidence,
           isEmergency: d.isEmergency,
         };
       });

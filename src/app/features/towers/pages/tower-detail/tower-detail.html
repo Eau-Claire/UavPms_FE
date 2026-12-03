@@ -24,6 +24,14 @@
         <a class="app-btn-secondary" routerLink="/gis">Bản đồ GIS</a>
         <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
       }
+      @if (tower() && canManage()) {
+        <button type="button" class="app-btn-primary" (click)="openEdit()">
+          Chỉnh sửa
+        </button>
+        <button type="button" class="app-btn-danger" (click)="askDelete()">
+          Xóa cột điện
+        </button>
+      }
     </div>
   </header>
 
@@ -139,11 +147,8 @@
         <span class="filter-label">Từ ngày</span>
         <input
           id="history-from"
-          type="text"
-          inputmode="numeric"
-          maxlength="10"
+          type="date"
           class="tower-date-input"
-          placeholder="dd/MM/yyyy"
           [value]="fromDateInput()"
           (input)="onFromDateEvent($event)"
           [attr.aria-invalid]="dateRangeInvalid()"
@@ -154,11 +159,8 @@
         <span class="filter-label">Đến ngày</span>
         <input
           id="history-to"
-          type="text"
-          inputmode="numeric"
-          maxlength="10"
+          type="date"
           class="tower-date-input"
-          placeholder="dd/MM/yyyy"
           [value]="toDateInput()"
           (input)="onToDateEvent($event)"
           [attr.aria-invalid]="dateRangeInvalid()"
@@ -189,19 +191,17 @@
           <table class="app-data-table">
             <caption class="sr-only">Bất thường của cột {{ data.tower.towerCode }}</caption>
             <colgroup>
-              <col style="width: 9%" />
-              <col style="width: 30%" />
-              <col style="width: 11%" />
+              <col style="width: 10%" />
+              <col style="width: 38%" />
               <col style="width: 14%" />
-              <col style="width: 13%" />
               <col style="width: 14%" />
-              <col style="width: 9%" />
+              <col style="width: 16%" />
+              <col style="width: 8%" />
             </colgroup>
             <thead>
               <tr>
                 <th scope="col" class="col-center">Ảnh</th>
                 <th scope="col">Loại bất thường</th>
-                <th scope="col" class="col-center">Độ tin cậy</th>
                 <th scope="col" class="col-center">Trạng thái</th>
                 <th scope="col">Người duyệt</th>
                 <th scope="col">Phát hiện lúc</th>
@@ -238,9 +238,6 @@
                       <span class="cell-primary cell-truncate" [title]="anomaly.categoryName || anomaly.categoryCode || 'Không xác định'">
                         {{ anomaly.categoryName || anomaly.categoryCode || 'Không xác định' }}
                       </span>
-                    </td>
-                    <td class="col-center tabular-nums cell-secondary">
-                      {{ (anomaly.confidenceScore <= 1 ? anomaly.confidenceScore * 100 : anomaly.confidenceScore) | number: '1.0-1' }}%
                     </td>
                     <td class="col-center">
                       <span [class]="statusColorClass(anomaly.validationStatus)">
@@ -363,5 +360,29 @@
         }
       </section>
     }
+  }
+
+  @if (formOpen() && tower(); as t) {
+    <app-tower-form-dialog
+      [tower]="t"
+      [regions]="regions()"
+      [busy]="saving()"
+      [errorMessage]="formError()"
+      (submitted)="save($event)"
+      (requestDelete)="closeForm(); askDelete()"
+      (closed)="closeForm()"
+    />
+  }
+
+  @if (deleteConfirmOpen() && tower(); as t) {
+    <app-tower-confirm-dialog
+      title="Xóa cột điện"
+      [message]="'Xóa mềm (ngừng hoạt động) cột điện ' + t.towerCode + '? Cột điện sẽ không còn xuất hiện trong danh sách chọn nhiệm vụ mới nhưng lịch sử kiểm tra và bảo trì vẫn được giữ lại.'"
+      confirmLabel="Xóa cột điện"
+      [busy]="deleteBusy()"
+      [errorMessage]="deleteError()"
+      (confirmed)="confirmDelete()"
+      (closed)="deleteConfirmOpen.set(false)"
+    />
   }
 </div>

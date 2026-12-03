@@ -1,7 +1,16 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import {
+  AimOutline,
+  EnvironmentOutline,
+  LoadingOutline,
+  SearchOutline,
+  WarningOutline,
+} from '@ant-design/icons-angular/icons';
+import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { Observable, Subject, of } from 'rxjs';
+import { vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
 import { AnomalyApi, AnomalyItem, normalizeAnomalyItem } from '../../data-access/anomaly-api';
@@ -14,12 +23,20 @@ describe('DetectionReview', () => {
       imports: [DetectionReview],
       providers: [
         provideRouter([]),
+        provideNzIcons([AimOutline, EnvironmentOutline, LoadingOutline, SearchOutline, WarningOutline]),
         { provide: ActivatedRoute, useValue: { paramMap: of(paramMap), snapshot: { queryParamMap: convertToParamMap({}) } } },
         { provide: Auth, useValue: { user: signal({ role }) } },
         { provide: ActiveLearningGateway, useValue: { enabled: true, statusFor: () => null } },
         {
           provide: AnomalyApi,
-          useValue: { getAnomalyById: () => response, listPending: () => of({ items: [] }) },
+          useValue: {
+            getAnomalyById: () => response,
+            listPending: () => of({ items: [] }),
+            validate: () => of(undefined),
+            getTowerSuggestions: () => of({ source: 'Anomaly', items: [] }),
+            searchTowers: () => of([]),
+            assignTower: () => of({ anomalyId: 'anomaly-1', towerId: 'tower-1', towerCode: 'COT-01' }),
+          },
         },
       ],
     });
@@ -69,5 +86,65 @@ describe('DetectionReview', () => {
     } finally {
       history.replaceState(previousState, '');
     }
+  });
+
+  it('strips legacy English bracket prefixes from displayed analystNotes', () => {
+    const legacy = normalizeAnomalyItem({
+      id: 'anomaly-1',
+      categoryName: 'Bát cách điện vỡ',
+      missionCode: 'mission-1',
+      validationStatus: 'Rejected',
+      analystNotes: '[False Positive] Bác bỏ nhận diện AI.',
+    });
+    const host = setup(of(legacy), 'Analyst').nativeElement as HTMLElement;
+    const notesText = host.querySelector('.notes-body-text')?.textContent?.trim();
+    expect(notesText).toBe('Bác bỏ nhận diện AI.');
+    expect(notesText).not.toContain('[False Positive]');
+  });
+
+  it('sends clean default Vietnamese reject note without [False Positive] prefix', () => {
+    const fixture = setup(of(item('Pending')), 'Analyst');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const validateSpy = vi.spyOn(TestBed.inject(AnomalyApi), 'validate').mockReturnValue(of(undefined));
+    const component = fixture.componentInstance as unknown as {
+      openRejectModal(): void;
+      confirmReject(): void;
+    };
+
+    component.openRejectModal();
+    fixture.detectChanges();
+    component.confirmReject();
+
+    expect(validateSpy).toHaveBeenCalledWith('anomaly-1', {
+      status: 'Rejected',
+      analystNotes: 'Bác bỏ nhận diện AI.',
+    });
+  });
+
+  it('sends custom reject detail verbatim without bracket prefixes', () => {
+    const fixture = setup(of(item('Pending')), 'Analyst');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const validateSpy = vi.spyOn(TestBed.inject(AnomalyApi), 'validate').mockReturnValue(of(undefined));
+    const component = fixture.componentInstance as unknown as {
+      openRejectModal(): void;
+      rejectDetailNotes: { set(v: string): void };
+      confirmReject(): void;
+    };
+
+    component.openRejectModal();
+    component.rejectDetailNotes.set('Bóng đổ từ xà cột.');
+    component.confirmReject();
+
+    expect(validateSpy).toHaveBeenCalledWith('anomaly-1', {
+      status: 'Rejected',
+      analystNotes: 'Bóng đổ từ xà cột.',
+    });
+  });
+
+  it('renders manual tower assignment panel for Pending anomaly without a tower so analyst can update it', () => {
+    const host = setup(of(item('Pending')), 'Analyst').nativeElement as HTMLElement;
+    const panel = host.querySelector('app-anomaly-tower-assignment');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('Chưa gắn cột điện');
   });
 });

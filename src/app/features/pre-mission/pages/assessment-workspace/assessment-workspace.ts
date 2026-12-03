@@ -1,15 +1,3 @@
-
-function resolveRegionCoordinates(regionName: string): { lat: number; lng: number } {
-  const norm = (regionName || '').toLowerCase();
-  if (norm.includes('an phú') || norm.includes('thủ đức')) return { lat: 10.8015, lng: 106.7455 };
-  if (norm.includes('bình thạnh') || norm.includes('phường 25')) return { lat: 10.8012, lng: 106.7148 };
-  if (norm.includes('linh trung')) return { lat: 10.8642, lng: 106.7765 };
-  if (norm.includes('quận 1') || norm.includes('bến nghé')) return { lat: 10.7812, lng: 106.7005 };
-  if (norm.includes('gò vấp')) return { lat: 10.8385, lng: 106.6657 };
-  if (norm.includes('tân bình')) return { lat: 10.7981, lng: 106.6543 };
-  return { lat: 10.7769, lng: 106.7009 };
-}
-
 import { DecimalPipe } from '@angular/common';
 import {
   AfterViewInit,
@@ -24,7 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
@@ -49,7 +37,7 @@ import {
   uavInspectionLabel,
   uavReasonLabel,
 } from '../../data-access/candidate-labels';
-import { PreMissionApi, RealtimeWeatherSnapshot, weatherSiteChecks } from '../../data-access/pre-mission-api';
+import { buildSiteChecks, PreMissionApi } from '../../data-access/pre-mission-api';
 import { describeHttpError, isStaleDataError } from '../../../../shared/errors/business-error-messages';
 import {
   canManagePreMission,
@@ -94,6 +82,7 @@ export interface ParsedPersonnelFindings {
 export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   private readonly api = inject(PreMissionApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly auth = inject(Auth);
   private readonly realtime = inject(NotificationsRealtime);
   private readonly toast = inject(ToastService);
@@ -165,7 +154,8 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   protected findingsSummaryList(f: ParsedPersonnelFindings, role: string): readonly { text: string; ok: boolean }[] {
     if (!f.isJson) {
-      return [{ text: f.rawText || 'Đạt tiêu chuẩn sẵn sàng vận hành', ok: true }];
+      if (!f.rawText) return [];
+      return [{ text: f.rawText, ok: true }];
     }
     const items: { text: string; ok: boolean }[] = [];
     if (f.hasInspectorRole || role === 'INSPECTOR') {
@@ -191,12 +181,15 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected readonly selectedRoleFilter = signal<'ALL' | 'INSPECTOR' | 'ANALYST' | 'TECHNICIAN'>('ALL');
   protected readonly onlyAvailableFilter = signal<boolean>(false);
 
-  // Khí tượng (tham khảo, không thay đổi kết quả đánh giá của backend)
-  protected readonly realtimeWeather = signal<RealtimeWeatherSnapshot | null>(null);
-  protected readonly loadingWeather = signal(false);
+  // Khí tượng: chỉ đọc từ hồ sơ BE (POST tạo / GET chi tiết / POST re-evaluate), thiếu dữ liệu thì Fail-Closed.
+  protected readonly weather = computed(() => this.item()?.weather ?? null);
+  protected readonly isWeatherSafe = computed(() => {
+    const w = this.weather();
+    return w !== null && w.isSafe === true && w.status.toUpperCase() !== 'FAIL';
+  });
   protected readonly siteChecks = computed<readonly SiteCheckItem[]>(() => {
-    const w = this.realtimeWeather();
-    return w ? weatherSiteChecks(w) : [];
+    const a = this.item();
+    return a ? buildSiteChecks(a) : [];
   });
 
   protected formatDateTime(iso?: string | null, fallback = 'Chưa cập nhật'): string {
@@ -229,6 +222,25 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected readonly isEvaluating = computed(() => this.status() === 'EVALUATING');
   protected readonly isCancelled = computed(() => this.status() === 'CANCELLED');
   protected readonly isCompleted = computed(() => this.status() === 'COMPLETED' || !!this.item()?.completedMissionId);
+  protected readonly isSiteAndWeatherPass = computed(() => {
+    const siteStatus = (this.item()?.site.status ?? '').toUpperCase();
+    return (siteStatus === 'PASS' || siteStatus === 'FEASIBLE') && this.isWeatherSafe();
+  });
+  protected readonly weatherVerdictLabel = computed(() => {
+    if (this.isWeatherSafe()) return 'Đủ điều kiện an toàn bay';
+    return 'Không an toàn bay';
+  });
+  /** Kết luận tab Mặt bằng & Khí tượng: ưu tiên lý do thật từ BE, không bịa câu an toàn. */
+  protected readonly siteConclusion = computed(() => {
+    const a = this.item();
+    if (!a) return '';
+    if (a.site.reason) return a.site.reason;
+    if (this.isSiteAndWeatherPass()) return 'Đạt điều kiện mặt bằng và thời tiết.';
+    if (a.site.status.toUpperCase() === 'PASS') return 'Mặt bằng hình học đạt; thời tiết chưa được xác nhận từ máy chủ.';
+    return 'Chưa có kết luận từ máy chủ.';
+  });
+  /** BE báo Ready nhưng thiếu/không đạt thời tiết thì FE vẫn coi là chưa sẵn sàng. */
+  protected readonly isEffectiveReady = computed(() => this.isReady() && this.isWeatherSafe());
   protected readonly isExpired = computed(() => {
     const a = this.item();
     if (!a) return false;
@@ -243,7 +255,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
       reqInspectors: Math.max(1, current?.inspectorCount ?? 1),
       reqAnalysts: Math.max(1, current?.analystCount ?? 1),
       reqTechnicians: Math.max(1, current?.technicianCount ?? 1),
-      maxDronesLimit: 1,
+      maxDronesLimit: Math.max(1, current?.maxDronesLimit ?? 1),
     };
   });
 
@@ -286,7 +298,13 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   /** Chỉ hồ sơ READY, còn hiệu lực và chưa dùng mới được tạo nhiệm vụ (`POST /{id}/create-mission`). */
   protected readonly canProceedToMf02 = computed(
-    () => this.canManage() && this.isReady() && !this.isExpired() && !this.isCompleted() && !this.isCancelled(),
+    () =>
+      this.canManage() &&
+      this.isReady() &&
+      this.isWeatherSafe() &&
+      !this.isExpired() &&
+      !this.isCompleted() &&
+      !this.isCancelled(),
   );
   protected readonly canMutateAssessment = computed(
     () => this.canManage() && !this.isExpired() && !this.isCancelled() && !this.isCompleted(),
@@ -310,6 +328,16 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
         reason: a.site.reason || 'Mặt bằng hành lang chưa đạt điều kiện an toàn.',
         actionTab: 'site',
         actionLabel: 'Xem chi tiết mặt bằng',
+      });
+    }
+    if (!this.isWeatherSafe()) {
+      list.push({
+        pillar: 'Khí tượng',
+        reason:
+          this.weather()?.reason ||
+          'Chưa có dữ liệu dự báo thời tiết đạt chuẩn từ máy chủ cho khung giờ bay (Fail-Closed).',
+        actionTab: 'site',
+        actionLabel: 'Xem chi tiết khí tượng',
       });
     }
     if (a.personnel.status !== 'PASS') {
@@ -501,7 +529,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
     effect(() => {
       const item = this.item();
-      if (!item || this.busy() || this.isEvaluating() || this.isExpired() || this.isCancelled() || this.isCompleted() || this.isReady()) return;
+      if (!item || this.busy() || this.isEvaluating() || this.isExpired() || this.isCancelled() || this.isCompleted() || this.isEffectiveReady()) return;
       if (this.toast.isTagSuppressed(toastActionKey('assessment-reeval', item.id))) return;
       const count = this.failedConditions().length;
       if (count) untracked(() => this.toast.warning(`Còn ${count} điều kiện chưa đạt.`));
@@ -574,6 +602,15 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.busy.set(true);
     this.isStaleConflict.set(false);
     this.error.set('');
+    // Vừa tạo hồ sơ: dùng ngay kết quả của POST /pre-mission-assessments, không gọi lại thừa.
+    const justCreated = this.router.currentNavigation()?.extras.state?.['assessment'] as PreMissionAssessment | undefined;
+    if (justCreated && justCreated.id === id) {
+      this.applyAssessment(justCreated);
+      this.realtime.joinAssessment(justCreated.id);
+      this.loadRegionTowers(justCreated);
+      this.busy.set(false);
+      return;
+    }
     this.api.get(id).subscribe({
       next: (res) => {
         this.applyAssessment(res);
@@ -607,36 +644,11 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   private loadRegionTowers(a: PreMissionAssessment): void {
     if (!a.regionId) return;
     this.api.getRegionTowers(a.regionId).subscribe({
-      next: (towers) => {
-        this.regionTowers.set(towers);
-        this.loadWeather();
+      next: (towers) => this.regionTowers.set(towers),
+      error: (err: unknown) => {
+        this.regionTowers.set([]);
+        this.toast.warning(describeHttpError(err, 'Không tải được danh sách cột của khu vực để vẽ bản đồ.'));
       },
-      error: () => this.regionTowers.set([]),
-    });
-  }
-
-  private loadWeather(): void {
-    const a = this.item();
-    const regionName = a?.regionName || 'Khu vực quản lý lưới điện';
-    const first = this.scopeTowers().find((t) => t.latitude != null && t.longitude != null);
-
-    let lat = first?.latitude ?? null;
-    let lng = first?.longitude ?? null;
-    const towerCode = first?.towerCode;
-
-    if (lat == null || lng == null) {
-      const coords = resolveRegionCoordinates(regionName);
-      lat = coords.lat;
-      lng = coords.lng;
-    }
-
-    this.loadingWeather.set(true);
-    this.api.getRealtimeWeather(lat, lng, regionName, towerCode).subscribe({
-      next: (weather) => {
-        this.realtimeWeather.set(weather);
-        this.loadingWeather.set(false);
-      },
-      error: () => this.loadingWeather.set(false),
     });
   }
 

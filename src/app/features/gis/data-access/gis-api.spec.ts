@@ -61,7 +61,7 @@ describe('GisApi', () => {
       } });
       expect(result).toEqual({
         towers: [{ id: 't1', towerCode: 'NPC_HP_01_001', regionId: 'r1', poleType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542 }],
-        anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', confidenceScore: 0.91, imageUrl: undefined, detectedAt: '2026-10-01T00:00:00Z' }],
+        anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', imageUrl: undefined, detectedAt: '2026-10-01T00:00:00Z' }],
         alerts: [{ id: 'al1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', latitude: 20.86, longitude: 106.68, status: 'Active', priority: 'Critical', title: 'Cháy', triggeredAt: '2026-10-01T00:00:00Z' }],
       });
     });

@@ -313,8 +313,10 @@ export class MissionsApi {
     form.append('file', file, file.name);
     if (meta?.towerId) form.append('towerId', meta.towerId);
     form.append('capturedAt', meta?.capturedAt || new Date().toISOString());
-    if (meta?.latitude != null) form.append('latitude', String(meta.latitude));
-    if (meta?.longitude != null) form.append('longitude', String(meta.longitude));
+    if (meta?.latitude != null && meta?.longitude != null) {
+      form.append('latitude', String(meta.latitude));
+      form.append('longitude', String(meta.longitude));
+    }
     return this.http.post<unknown>(`${this.url}/${id}/media`, form, { observe: 'events', reportProgress: true }).pipe(
       map((event) => event.type === HttpEventType.Response ? event.clone({ body: normalizeMediaUploadReceipt(event.body) }) : event),
     );
@@ -507,6 +509,10 @@ export const normalizeMission = (source: unknown): Mission => {
     priorityDefects: readArray(r?.['priorityDefects']).map(String),
     emergencyReason: readOptionalString(r, 'emergencyReason'),
     isImmediate: readBoolean(r, 'isImmediate'),
+    checkInRadiusMeters: readOptionalNumber(r, 'checkInRadiusMeters'),
+    startToleranceMinutes: readOptionalNumber(r, 'startToleranceMinutes'),
+    inProgressOverdueHours: readOptionalNumber(r, 'inProgressOverdueHours'),
+    isOverdue: typeof r?.['isOverdue'] === 'boolean' ? r['isOverdue'] : null,
     team,
     confirmedCount,
     totalRequiredCount,
@@ -563,7 +569,6 @@ export function normalizeBackendDetection(raw: unknown): MissionBackendDetection
     tower: optionalText(r, 'tower'),
     gps: optionalText(r, 'gps'),
     title: readString(r, 'title'),
-    confidence: readOptionalNumber(r, 'confidence'),
     categoryCode: optionalText(r, 'categoryCode'),
     severityWeight: optionalNum(r, 'severityWeight'),
     isEmergency: readBoolean(r, 'isEmergency'),

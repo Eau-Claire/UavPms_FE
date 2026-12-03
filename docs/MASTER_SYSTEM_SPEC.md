@@ -169,7 +169,7 @@ flowchart LR
    - **Thao tác hỗ trợ**:
      - Kết nối trực tiếp qua cổng Serial/FC lấy thông số Flight Controller (Firmware, Sensor, Pin, GPS lock, Motor/ESC) và chạy BIST tự động. **`[BRL-02 — Khóa FC & Không bịa Firmware]`**: *Cấm tự động gỡ FC đang gắn trên Drone khác (kể cả cùng vùng, kể cả `SystemAdmin`) — trả `409 FC_ALREADY_PAIRED`, bắt buộc ngắt kết nối (`DELETE`) ở Drone cũ trước; không tự điền `"Betaflight"` nếu thiếu firmware.*
      - **Cho phép `Technician` và `SystemAdmin` nhập thủ công thông số BIST / kiểm tra sức khỏe Drone** kèm ghi chú kiểm định và lưu vào `DroneTechnicalInspections` / `DroneTechnicalMetrics`. **`[BRL-04 — Báo đỏ thiếu thông số & Bổ sung thủ công]`**: *Khi đọc FC hoặc kiểm tra chỉ gửi một phần số đo hoặc báo mất kết nối (`connected: boolean`), lưu đúng số đo thực tế đã gửi và tuyệt đối không bịa `0%`; nếu thiếu thông số bắt buộc thì báo đỏ chỉ mục còn thiếu (`MaintenanceRequired`) và vẫn mở biểu mẫu cho phép `Technician`/`SystemAdmin` nhập thêm thủ công bổ sung.*
-   - **`[BRL-12 — Bốn điều kiện đủ chuẩn bay & không chỉnh tay sức khỏe]`**: UAV chỉ đủ điều kiện ở Pre-Mission khi đồng thời (1) thuộc đúng vùng hồ sơ (`AssignedRegionId == RegionId`), (2) có trạng thái `Available` và không trùng lịch bay, (3) đang ghép nối Flight Controller, (4) biên bản BIST gần nhất là `Passed` và còn hiệu lực tại giờ bắt đầu bay. Chi tiết UAV chỉ hiện nhãn kỹ thuật **Đạt chuẩn** khi có cả FC đang ghép và biên bản đạt còn hiệu lực. Nếu thiếu, giao diện nêu rõ mục cần bổ sung.
+   - **`[BRL-12 — Bốn điều kiện đủ chuẩn bay & không chỉnh tay sức khỏe]`**: UAV chỉ đủ điều kiện ở Pre-Mission khi đồng thời (1) thuộc đúng vùng hồ sơ (`AssignedRegionId == RegionId`), (2) có trạng thái `Available` và không trùng lịch bay, (3) đang ghép nối Flight Controller, (4) biên bản BIST gần nhất là `Passed` và còn hiệu lực tại giờ bắt đầu bay. Chi tiết UAV chỉ hiện nhãn kỹ thuật **Đạt chuẩn** khi có cả FC đang ghép và biên bản đạt còn hiệu lực. Nếu thiếu, giao diện nêu rõ mục cần bổ sung. **Ràng buộc 8 hạng mục BIST**: Pin `>= 50%`, Điện áp `>= 21V`, GNSS `>= 10` vệ tinh, RF `>= 70%` và 4 mục cơ khí/tải trọng (Khung thân, Cánh quạt, Động cơ, Camera/Gimbal) đều `Đạt`. Có bất kỳ mục nào `Không đạt` hoặc dưới ngưỡng thì kết luận biên bản **bắt buộc là `Failed`** (UAV hiện `Cần bảo trì`, không bao giờ `Đạt chuẩn`); BE kiểm lại `metrics[]` phía server và không tin `conclusion = Passed` do client gửi.
    - Form Tạo/Sửa UAV không có trường chỉnh tay `technicalHealth`. UAV mới mặc định **Chưa kiểm định**. `Technician` và `SystemAdmin` có thể ghi FC và BIST ngay khi tạo hoặc thực hiện sau. Chi tiết UAV có một lần lưu, ghép FC trước khi ghi biên bản BIST. Thao tác đọc Serial và hủy ghép vẫn riêng theo BRL-02.
 3. **Đánh giá Tiền nhiệm vụ (Pre-Mission Assessment — MF01)**:
    - **Loại bỏ hoàn toàn màn hình & bước kiểm tra kỹ thuật Drone khỏi Pre-Mission** (không bắt `Manager` kiểm tra BIST/FC trong MF01).
@@ -210,6 +210,7 @@ flowchart LR
 ### Luồng 4 — Upload Ảnh (EXIF GPS) / Video Live GPS, AI Phân tích & Duyệt Khuyết tật
 #### 4A. Luồng Vận hành Chính thức (`MissionId != NULL`)
 1. **Upload Ảnh / Video (`Inspector`, `Analyst` được gán, hoặc `SystemAdmin`)**:
+   - **Điều kiện trạng thái**: Chỉ cho phép tải lên ảnh/video khi `Mission.Status == InProgress` (FE ẩn tab Tải dữ liệu & Xử lý dữ liệu trước khi bấm Bắt đầu và sau khi `Completed`/`Cancelled`; BE chặn upload ngoài `InProgress` với `409 INVALID_MISSION_STATE` / `MISSION_CANCELLED`).
    - **Upload Ảnh** (≤ 20 MB; `image/jpeg`, `image/png`, `image/webp`):
      - **Không bắt buộc chọn cột điện lúc upload** (`TowerId` có thể để trống).
      - Backend / AI Worker đọc **metadata EXIF GPS** (`GPSLatitude`, `GPSLongitude`) của file ảnh gốc trước khi xử lý.
@@ -233,7 +234,7 @@ flowchart LR
 1. **Tự động tạo & Tự động gán Phiếu Bảo trì (`MaintenanceTickets`)**:
    - Ngay khi `Analyst` (hoặc `SystemAdmin`) bấm **`Approve`** một khuyết tật thuộc Mission:
      - BE tự tạo 1 `MaintenanceTicket` riêng (quan hệ 1–1 với khuyết tật, kế thừa mức **`Emergency` | `Normal`**).
-     - **`[BRL-09 — Tự gán MaintenanceTicket khi nhiều Technician]`**: Nếu Mission có **1 `Technician`** → tự động gán thẳng phiếu cho người đó (`Assigned`); nếu có **nhiều `Technician`** → tự động gán `Assigned` cho **`Technician` đầu tiên được phân công (Lead)** và cho phép `Manager`/`SystemAdmin` đổi người thủ công; vẫn giữ fallback **`Open`** cho dữ liệu cũ/ngoại lệ không có `Technician` trong Mission (bắn Notification cho `Manager` gán từ `/api/v1/maintenance/tickets/technicians`).
+     - **`[BRL-09 — Phiếu Bảo trì luôn khởi tạo Open, phân công thủ công]`**: Khi `Approve` khuyết tật, hệ thống tạo `MaintenanceTicket` ở trạng thái **`Open`** (`technicianId = null`), **không tự động gán** cho `Technician` của Mission. `Manager`/`SystemAdmin` chọn `Technician` từ `/api/v1/maintenance/tickets/technicians` để giao phiếu (`Assigned`) và có thể đổi người/đổi hạn xử lý khi phiếu chưa bắt đầu sửa chữa. Mỗi lần tạo phiếu bắn Notification cho `Manager` để phân công.
 2. **Xử lý Bảo trì hai chiều (`Technician` ↔ `Manager`)**:
    - `Technician` (hoặc `SystemAdmin`) bấm bắt đầu (`InProgress`), ghi vật tư (`MaterialLogs`), tải ảnh minh chứng trước/sau lên S3 (`MaintenanceProofs`), gửi nghiệm thu (`PendingVerification`).
    - `Manager` (hoặc `SystemAdmin`) kiểm tra minh chứng → bấm Đóng phiếu (`Closed`) hoặc Yêu cầu làm lại (`InProgress`). Mọi bước chuyển trạng thái đều bắn Notification hai chiều đúng người phụ trách.
@@ -258,7 +259,7 @@ flowchart LR
 5. **Quy tắc Sắp xếp Danh sách Toàn Hệ thống (Default List Ordering)**:
    - **Mọi danh sách** (Missions, Pre-Mission Assessments, Drones, Towers, Defect/Detection Results, Maintenance Tickets, Notifications, Reports, Audit Logs) trên cả Backend (API mặc định khi không truyền `sort`) lẫn Frontend **luôn mặc định sắp xếp item MỚI NHẤT, GẦN NHẤT lên đầu (`CreatedAt` / `UpdatedAt` / `DetectedAt` DESC)**.
 6. **Báo cáo & Audit Logs**:
-   - Báo cáo (`Reports`, `ReportMissions`) xuất PDF/Excel theo vùng (`SystemAdmin` toàn hệ thống), Audit Logs xem toàn hệ thống bởi `SystemAdmin`.
+   - Báo cáo (`Reports`, `ReportMissions`) **chỉ `SystemAdmin` và `Manager` sử dụng** (`Analyst`, `Inspector`, `Technician` không thấy menu và nhận `403`), chỉ có **1 loại báo cáo mặc định `defect`** (BE chỉ nhận `type = 'defect'` chữ thường). Luồng gọn: **Tạo / Xem / Tải PDF & Excel / Xóa** (không có bước gửi duyệt/phê duyệt). Xuất PDF/Excel theo vùng (`SystemAdmin` toàn hệ thống). Audit Logs xem toàn hệ thống bởi `SystemAdmin`.
 
 ### 5.6. Quy tắc Trigger Nhắc hạn & Quá hạn Tự động (Hangfire Jobs)
 
@@ -269,6 +270,7 @@ Toàn bộ trigger chạy định kỳ bằng **Hangfire (PostgreSQL)**, ngưỡ
 | **Quá hạn xác nhận Mission** | Quá `ConfirmationDeadline` (`PendingAcceptance`) | Thành viên chưa `Accept` (`Inspector`/`Analyst`/`Technician`) + `Manager` | SignalR + DB |
 | **Hết hạn Pre-Mission** | Quá hạn hiệu lực (trần ≤ 7 ngày) | `Manager`, `Inspector` | SignalR + DB |
 | **Nhắc trước giờ bay** | Trước `ScheduledStart` **`30 phút`** | `Inspector` (được giao), `Manager` | SignalR + DB |
+| **Mức 1 — Quá giờ thực hiện nhiệm vụ** | `InProgress` quá `ScheduledEnd` + **`2 giờ`** (`Mission:InProgressOverdueHours`) | `Inspector` trong nhiệm vụ, `Manager` tạo nhiệm vụ, `SystemAdmin` — vào đóng (`Completed`) hoặc hủy (`Cancelled`) | SignalR + DB + Email *(có cờ chống gửi trùng)* |
 | **Quá hạn Check-in hiện trường** | Sau `ScheduledStart` **`15 phút`** chưa check-in | `Inspector`, `Manager` | SignalR + Email |
 | **Nhắc duyệt AI Khẩn cấp** | Khuyết tật `Emergency` chờ duyệt quá **`30 phút`** | `Analyst` của Mission / đúng vùng | SignalR + Email |
 | **Nhắc hạn Phiếu Bảo trì** | Trước `DueDate` **`24 giờ`** (`Normal`) / **`2 giờ`** (`Emergency`) và khi **quá hạn** | `Technician` được gán + `Manager` | SignalR + Email *(nếu Emergency/Quá hạn)* |
@@ -303,8 +305,7 @@ stateDiagram-v2
 2. **`MaintenanceTicket` State Machine** *(6 trạng thái: `Open`, `Assigned`, `InProgress`, `PendingVerification`, `Closed`, `Cancelled`)*:
 ```mermaid
 stateDiagram-v2
-    [*] --> Open: "Approve (không có sẵn Technician)"
-    [*] --> Assigned: "Approve Mission (tự gán Technician của Mission)"
+    [*] --> Open: "Approve (BRL-09: luôn khởi tạo Open, Manager gán thủ công)"
     Open --> Assigned: "assignTechnician (Manager gán)"
     Open --> Cancelled: "cancelTicket"
     Assigned --> InProgress: "startMaintenance"
@@ -320,9 +321,10 @@ stateDiagram-v2
    - **Múi giờ & Ngôn ngữ**: BE/PostgreSQL lưu **100% `UTC`** (`Z`); FE hiển thị **100% tiếng Việt theo `UTC+7` (`dd/MM/yyyy HH:mm`)** qua `src/app/shared/utils/`.
    - **Media Upload**: Ảnh ≤ `20 MB` (`image/jpeg`, `image/png`, `image/webp`); Video ≤ `200 MB` (`video/mp4`). Lưu ảnh/video/frame gốc lên S3; tọa độ BBox lưu JSON chuẩn `0..100%` để FE render overlay.
    - **Ảnh 0 lỗi & AI lỗi/timeout**: Ảnh 0 lỗi vẫn đẩy hàng đợi cho `Analyst` xác nhận sạch (không sinh phiếu bảo trì); AI lỗi/timeout chuyển `Failed` + cho phép bấm `Retry`.
-   - **Soft Delete & Resource Lock**: Dùng `IsDeleted = true`; chặn xóa/khóa `UAV`, `Tower`, `User` đang gắn Mission chưa kết thúc.
+   - **Soft Delete & Resource Lock**: Dùng `IsDeleted = true`; chặn xóa mềm / vô hiệu hóa (`409 Conflict`) đối với `UAV`, `Tower`, `Region`, `User` đang gắn Mission chưa kết thúc (`Completed`/`Cancelled`).
    - **Chặn trùng lịch (`ResourceBookings`)**: Chặn cứng **`409 Conflict`** nếu trùng giờ sử dụng cùng 1 `UAV` hoặc cùng 1 nhân sự (`Inspector`/`Analyst`/`Technician`) với Mission khác chưa kết thúc.
    - **Hiệu lực `PreMissionAssessment`**: Trần hiệu lực **≤ 7 ngày**, kiểm tra hiệu lực ở cả thời điểm tạo Mission lẫn thời điểm bấm `startMission`.
+   - **UX/UI Quiet Chrome & Đồng bộ bản đồ luồng Mission**: Bảng danh sách tài sản/nhiệm vụ chỉ giữ 1 thao tác **`Chi tiết`** tại cột *Thao tác*; mọi hành động **Chỉnh sửa** và **Xóa mềm / Ngừng hoạt động** đặt trong màn hình Chi tiết (như `tower-detail`, `drone-detail`). Xuyên suốt các bản đồ từ Pre-Mission tới Chi tiết/Đóng Mission (trừ tab `/gis` riêng), màu pin cột thống nhất **Đầu (`#1d4f91`) / Giữa (`#0284c7`) / Cuối (`#0f766e`)** và giữ kết nối telemetry tự động (không đặt nút `Ngắt MQTT`).
 
 ---
 
@@ -387,11 +389,13 @@ stateDiagram-v2
 | `PreMissionMinBatteryPct` | `30` | % (`20..100`) | `OperationsService` |
 | `MaxImageSizeMb` | `20` | MB (`<= 20`) | `AIInspectionService` |
 | `MaxVideoSizeMb` | `200` | MB (`<= 200`) | `AIInspectionService` |
-| `AccessTokenExpiryMinutes` | `15` | phút | `IdentityService` |
-| `RefreshTokenExpiryDays` | `7` | ngày | `IdentityService` |
+| `Auth:AccessTokenExpiryMinutes` *(alias `AccessTokenExpiryMinutes`)* | `15` | phút | `IdentityService` |
+| `Auth:RefreshTokenExpiryDays` *(alias `RefreshTokenExpiryDays`)* | `7` | ngày | `IdentityService` |
+| `Auth:DeviceTrustDays` | `30` | ngày (`> 0`) | `IdentityService` |
 | `RemindBeforeFlightMinutes` | `30` | phút | `NotificationService` (Hangfire) |
 | `CheckInOverdueMinutes` | `15` | phút | `NotificationService` (Hangfire) |
 | `EmergencyAiReviewOverdueMinutes` | `30` | phút | `NotificationService` (Hangfire) |
+| `Mission:InProgressOverdueHours` | `2` | giờ (`> 0`) | `NotificationService` (Hangfire) |
 | `MaintenanceRemindNormalHours` | `24` | giờ | `NotificationService` (Hangfire) |
 | `MaintenanceRemindEmergencyHours` | `2` | giờ | `NotificationService` (Hangfire) |
 

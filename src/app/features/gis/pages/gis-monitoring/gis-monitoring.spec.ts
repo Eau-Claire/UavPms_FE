@@ -401,7 +401,6 @@ describe('GisMonitoring tower selection', () => {
       latitude: 10.77,
       longitude: 106.70,
       status: 'Pending',
-      confidenceScore: 85,
     };
 
     const sampleResolvedAnomaly: GisAnomalyFeature = {
@@ -414,7 +413,6 @@ describe('GisMonitoring tower selection', () => {
       latitude: 10.78,
       longitude: 106.71,
       status: 'Resolved',
-      confidenceScore: 80,
     };
 
     const sampleRejectedAnomaly: GisAnomalyFeature = {
@@ -427,7 +425,6 @@ describe('GisMonitoring tower selection', () => {
       latitude: 10.79,
       longitude: 106.72,
       status: 'Rejected',
-      confidenceScore: 40,
     };
 
     it('filters out resolved and rejected anomalies by default', () => {

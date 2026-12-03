@@ -4,7 +4,7 @@
 :host {
   display: block;
   width: 100%;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   box-sizing: border-box;
 }
 

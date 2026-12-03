@@ -42,7 +42,7 @@ describe('Sidebar', () => {
   it('gives analysts the unified ai-review link without alert badges', () => {
     const { fixture, links } = setup('Analyst');
     expect(links().map((l) => l.href)).toEqual([
-      '/dashboard', '/ai-review', '/missions', '/gis', '/towers', '/reports',
+      '/dashboard', '/ai-review', '/missions', '/gis', '/towers',
     ]);
     expect((fixture.nativeElement as HTMLElement).querySelector('.app-nav-badge-danger')).toBeNull();
   });

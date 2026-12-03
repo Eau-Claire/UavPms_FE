@@ -359,7 +359,7 @@
                         [style.width.%]="box.width"
                         [style.height.%]="box.height"
                       >
-                        <span class="box-tag">{{ det.title || 'Thiếu dữ liệu' }}{{ det.confidence !== null ? ' (' + det.confidence + '%)' : '' }}</span>
+                        <span class="box-tag">{{ det.title || 'Thiếu dữ liệu' }}</span>
                       </div>
                     }
                   }
@@ -418,7 +418,7 @@
                         @if (videoHoveredMarker()?.id === marker.id) {
                           <div class="marker-popover" role="tooltip">
                             <strong>{{ marker.title }}</strong>
-                            <span class="tabular-nums">Độ tin cậy: {{ marker.confidence !== null ? marker.confidence + '%' : '—' }} · {{ marker.timestampLabel || '—' }}</span>
+                            <span class="tabular-nums">{{ marker.timestampLabel || '—' }}</span>
                           </div>
                         }
                       </div>
@@ -454,7 +454,6 @@
                               [style.height.%]="box.height"
                             ></div>
                           }
-                          <span class="frame-conf-badge tabular-nums">{{ det.confidence !== null ? det.confidence + '%' : '—' }}</span>
                           <span class="frame-timestamp-badge tabular-nums">{{ det.timestampLabel || '—' }}</span>
                         </div>
 
@@ -511,7 +510,7 @@
                               [attr.aria-label]="det.title"
                             >
                               <span class="bbox-label-tag">
-                                {{ det.title || 'Thiếu dữ liệu' }}{{ det.confidence !== null ? ' (' + det.confidence + '%)' : '' }}
+                                {{ det.title || 'Thiếu dữ liệu' }}
                               </span>
                             </div>
                           }
@@ -540,7 +539,6 @@
                         <img [src]="det.cropImageUrl || det.imageUrl" [alt]="det.title" class="strip-thumb" loading="lazy" decoding="async" />
                         <div class="strip-info">
                           <strong>{{ det.title || 'Thiếu dữ liệu' }}</strong>
-                          <span class="tabular-nums">Độ tin cậy: <b>{{ det.confidence !== null ? det.confidence + '%' : '—' }}</b></span>
                         </div>
                       </div>
                     }
@@ -586,16 +584,6 @@
                   <div class="meta-row">
                     <span class="meta-label">Mã danh mục</span>
                     <span class="meta-val tabular-nums">{{ selected.categoryCode || '—' }}</span>
-                  </div>
-
-                  <div class="meta-row">
-                    <span class="meta-label">Độ tin cậy</span>
-                    <div class="confidence-val-group">
-                      <div class="conf-meter-bar">
-                        <div class="conf-meter-fill" [style.width.%]="selected.confidence ?? 0"></div>
-                      </div>
-                      <strong class="tabular-nums">{{ selected.confidence !== null ? selected.confidence + '%' : '—' }}</strong>
-                    </div>
                   </div>
 
                   <div class="meta-row">

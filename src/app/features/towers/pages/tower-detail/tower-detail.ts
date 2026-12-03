@@ -1,19 +1,25 @@
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { catchError, map, of, Subject, switchMap, tap } from 'rxjs';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, finalize, map, of, Subject, switchMap, tap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { AnomalyValidationStatus, TowerAnomaly, TowerHistory, TowerHistoryFilters, TowerHistoryStats } from '../../../../models/assets.models';
+import { ToastService } from '../../../../core/toast/toast.service';
+import { AnomalyValidationStatus, RegionLookup, TowerAnomaly, TowerHistory, TowerHistoryFilters, TowerHistoryStats, TowerUpsertRequest } from '../../../../models/assets.models';
 import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
+import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
+import { RegionsApi } from '../../data-access/regions-api';
 import {
   ANOMALY_STATUSES,
   anomalyStatusLabel,
+  canManageInfrastructure,
   canOpenMaintenance,
   canReviewAnomalies,
   ticketPriorityLabel,
@@ -30,14 +36,17 @@ interface HistoryRequest {
 
 @Component({
   selector: 'app-tower-detail',
-  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination],
+  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination, TowerFormDialog, ConfirmDialog],
   templateUrl: './tower-detail.html',
   styleUrl: './tower-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TowerDetail {
   private readonly api = inject(TowersApi);
+  private readonly regionsApi = inject(RegionsApi, { optional: true });
   private readonly auth = inject(Auth);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly anomalyHistory = inject(AnomalyHistoryService);
@@ -55,8 +64,17 @@ export class TowerDetail {
   protected readonly ticketPriorityLabel = ticketPriorityLabel;
   protected readonly statusColorClass = statusColorClass;
   protected readonly priorityColorClass = priorityColorClass;
+  protected readonly canManage = computed(() => canManageInfrastructure(this.auth.user()?.role));
   protected readonly canReview = computed(() => canReviewAnomalies(this.auth.user()?.role));
   protected readonly canOpenTicket = computed(() => canOpenMaintenance(this.auth.user()?.role));
+
+  protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly formOpen = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly formError = signal('');
+  protected readonly deleteConfirmOpen = signal(false);
+  protected readonly deleteBusy = signal(false);
+  protected readonly deleteError = signal('');
 
   protected anomalyReviewerName(anomaly: TowerAnomaly): string {
     if (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview') {
@@ -134,7 +152,6 @@ export class TowerDetail {
           missionId: it.missionCode ?? '',
           categoryCode: it.categoryCode ?? undefined,
           categoryName: it.categoryName,
-          confidenceScore: it.confidenceScore ?? 0,
           validationStatus: it.validationStatus,
           aiSource: it.aiSource,
           imageUrl: it.mediaUrl,
@@ -274,11 +291,11 @@ export class TowerDetail {
 
   protected onFromDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.fromDateInput.set(formatted);
-    if (target && target.value !== formatted) target.value = formatted;
-    const iso = parseVietnameseDateToIso(formatted);
-    if (!formatted || iso) {
+    // <input type="date"> trả về yyyy-MM-dd hoặc chuỗi rỗng khi người dùng xóa ngày.
+    const value = target?.value ?? '';
+    this.fromDateInput.set(value);
+    const iso = parseVietnameseDateToIso(value);
+    if (!value || iso) {
       this.filters.controls.from.setValue(iso, { emitEvent: false });
       this.applyFilters();
     }
@@ -286,11 +303,11 @@ export class TowerDetail {
 
   protected onToDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.toDateInput.set(formatted);
-    if (target && target.value !== formatted) target.value = formatted;
-    const iso = parseVietnameseDateToIso(formatted);
-    if (!formatted || iso) {
+    // <input type="date"> trả về yyyy-MM-dd hoặc chuỗi rỗng khi người dùng xóa ngày.
+    const value = target?.value ?? '';
+    this.toDateInput.set(value);
+    const iso = parseVietnameseDateToIso(value);
+    if (!value || iso) {
       this.filters.controls.to.setValue(iso, { emitEvent: false });
       this.applyFilters();
     }
@@ -354,21 +371,68 @@ export class TowerDetail {
     this.maintenancePage.set(page);
     this.load();
   }
-}
 
-function formatVietnameseDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
+  protected openEdit(): void {
+    const current = this.tower();
+    if (!current || !this.canManage()) return;
+    if (!this.regions().length) {
+      if (current.regionId) {
+        this.regions.set([{ id: current.regionId, name: current.regionName || current.regionId }]);
+      }
+      this.regionsApi?.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (list) => {
+          if (list.length) this.regions.set(list);
+        },
+        error: () => undefined,
+      });
+    }
+    this.formError.set('');
+    this.formOpen.set(true);
+  }
 
-function parseVietnameseDateToIso(display: string): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(display.trim());
-  if (!match) return '';
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${year}-${match[2]}-${match[1]}`;
+  protected closeForm(): void {
+    this.formOpen.set(false);
+  }
+
+  protected save(request: TowerUpsertRequest): void {
+    const current = this.tower();
+    if (!current || !this.canManage()) return;
+    this.saving.set(true);
+    this.formError.set('');
+    this.api
+      .update(current.id, request)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: () => {
+          this.formOpen.set(false);
+          this.toast.success('Đã cập nhật cột điện thành công.');
+          this.load();
+        },
+        error: (error: unknown) => this.formError.set(apiErrorMessage(error, 'Không thể cập nhật cột điện.')),
+      });
+  }
+
+  protected askDelete(): void {
+    if (!this.tower() || !this.canManage()) return;
+    this.deleteError.set('');
+    this.deleteConfirmOpen.set(true);
+  }
+
+  protected confirmDelete(): void {
+    const current = this.tower();
+    if (!current || !this.canManage()) return;
+    this.deleteBusy.set(true);
+    this.deleteError.set('');
+    this.api
+      .delete(current.id)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.deleteConfirmOpen.set(false);
+          this.toast.success('Đã ngừng hoạt động cột điện thành công.');
+          void this.router.navigate(this.from() === 'gis' ? ['/gis'] : ['/towers']);
+        },
+        error: (error: unknown) => this.deleteError.set(apiErrorMessage(error, 'Không thể xóa cột điện.')),
+      });
+  }
 }

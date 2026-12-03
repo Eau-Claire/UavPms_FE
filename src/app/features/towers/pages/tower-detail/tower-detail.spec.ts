@@ -1,16 +1,18 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { AppstoreOutline, ArrowLeftOutline, AuditOutline, EnvironmentOutline, FilterOutline, ReloadOutline, SearchOutline } from '@ant-design/icons-angular/icons';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { TowerHistory } from '../../../../models/assets.models';
+import { RegionsApi } from '../../data-access/regions-api';
 import { TowersApi } from '../../data-access/towers-api';
 import { TowerDetail } from './tower-detail';
 
 const history = (anomalyPage = 1, maintenancePage = 1): TowerHistory => ({
   tower: { id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', latitude: 20.8, longitude: 106.6 },
-  anomalies: [{ id: 'a1', mediaId: 'm1', missionId: 'ms1', categoryName: 'Nứt sứ', confidenceScore: 0.91, validationStatus: 'Pending', aiSource: 'yolo', detectedAt: '2026-10-02T00:00:00Z' }],
+  anomalies: [{ id: 'a1', mediaId: 'm1', missionId: 'ms1', categoryName: 'Nứt sứ', validationStatus: 'Pending', aiSource: 'yolo', detectedAt: '2026-10-02T00:00:00Z' }],
   maintenanceHistory: [],
   stats: { totalAnomalies: 4, pendingAnomalies: 1, confirmedAnomalies: 2, openAnomalies: 3, totalTickets: 5, openTickets: 1, inProgressTickets: 1, activeTickets: 2 },
   anomaliesPagination: { page: anomalyPage, pageSize: 20, totalItems: 41, totalPages: 3 },
@@ -27,16 +29,19 @@ interface DetailHarness {
 
 describe('TowerDetail', () => {
   let fixture: ComponentFixture<TowerDetail>;
-  let api: { history: ReturnType<typeof vi.fn> };
+  let api: { history: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+  let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> };
 
-  const setup = async () => {
+  const setup = async (role = 'Analyst') => {
     TestBed.configureTestingModule({
       imports: [TowerDetail],
       providers: [
         provideRouter([]),
         provideNzIcons([AppstoreOutline, ArrowLeftOutline, AuditOutline, EnvironmentOutline, FilterOutline, ReloadOutline, SearchOutline]),
         { provide: TowersApi, useValue: api },
-        { provide: Auth, useValue: { user: () => ({ id: 'u1', role: 'Analyst' }) } },
+        { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r1', name: 'Hải Phòng' }]) } },
+        { provide: ToastService, useValue: toast },
+        { provide: Auth, useValue: { user: () => ({ id: 'u1', role }) } },
       ],
     });
     fixture = TestBed.createComponent(TowerDetail);
@@ -47,7 +52,12 @@ describe('TowerDetail', () => {
   };
 
   beforeEach(() => {
-    api = { history: vi.fn().mockReturnValue(of(history())) };
+    toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+    api = {
+      history: vi.fn().mockReturnValue(of(history())),
+      update: vi.fn().mockReturnValue(of(history().tower)),
+      delete: vi.fn().mockReturnValue(of(undefined)),
+    };
   });
 
   it('loads GET /towers/{id}/history for the route id and shows live counts', async () => {
@@ -160,8 +170,8 @@ describe('TowerDetail', () => {
     expect(el.textContent).toContain('Trần Minh Anh');
 
     const rows = Array.from(el.querySelectorAll('tbody tr'));
-    const pendingReviewerCell = rows[1].querySelectorAll('td')[4].textContent?.trim();
-    const confirmedReviewerCell = rows[0].querySelectorAll('td')[4].textContent?.trim();
+    const pendingReviewerCell = rows[1].querySelectorAll('td')[3].textContent?.trim();
+    const confirmedReviewerCell = rows[0].querySelectorAll('td')[3].textContent?.trim();
     expect(pendingReviewerCell).toBe('—');
     expect(confirmedReviewerCell).toBe('Trần Minh Anh');
   });
@@ -205,5 +215,32 @@ describe('TowerDetail', () => {
 
     const detailLink = el.querySelector<HTMLAnchorElement>('#tower-panel-maintenance a.app-btn-action[href="/maintenance/tk-1"]');
     expect(detailLink?.textContent?.trim()).toBe('Chi tiết');
+  });
+
+  it('shows Chỉnh sửa and Xóa cột điện only for Manager/SystemAdmin and soft-deletes on confirm', async () => {
+    await setup('Analyst');
+    const analystHead = (fixture.nativeElement as HTMLElement).querySelector('.head-actions');
+    expect(analystHead?.textContent).not.toContain('Chỉnh sửa');
+    expect(analystHead?.textContent).not.toContain('Xóa cột điện');
+
+    TestBed.resetTestingModule();
+    await setup('Manager');
+    const navSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const host = fixture.nativeElement as HTMLElement;
+    const headButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('.head-actions button'));
+    expect(headButtons.map((b) => b.textContent?.trim())).toEqual(['Chỉnh sửa', 'Xóa cột điện']);
+
+    const deleteBtn = headButtons.find((b) => b.textContent?.trim() === 'Xóa cột điện')!;
+    deleteBtn.click();
+    fixture.detectChanges();
+
+    const confirmBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('app-tower-confirm-dialog button'))
+      .find((b) => b.textContent?.trim() === 'Xóa cột điện')!;
+    confirmBtn.click();
+    fixture.detectChanges();
+
+    expect(api.delete).toHaveBeenCalledWith('t1');
+    expect(toast.success).toHaveBeenCalledWith('Đã ngừng hoạt động cột điện thành công.');
+    expect(navSpy).toHaveBeenCalledWith(['/towers']);
   });
 });

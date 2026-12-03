@@ -43,7 +43,6 @@ describe('StandaloneUpload', () => {
   const makeDetection = (): AiDetection => ({
     id: 'det-1',
     title: 'Bát cách điện nứt',
-    confidence: 45,
     categoryCode: 'INSULATOR_CRACK',
     description: 'Phát hiện vết nứt bề mặt bát sứ.',
     mediaType: 'image',
