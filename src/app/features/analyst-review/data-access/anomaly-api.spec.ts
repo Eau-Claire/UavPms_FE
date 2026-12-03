@@ -39,7 +39,7 @@ describe('AnomalyApi', () => {
       },
     });
 
-    expect(page?.items[0]).toMatchObject({ towerId: null, confidenceScore: 92, aiSource: 'RF-DETR', executionLocation: null, supersededById: null });
+    expect(page?.items[0]).toMatchObject({ towerId: null, aiSource: 'RF-DETR', executionLocation: null, supersededById: null });
     expect(page?.items[1]).toMatchObject({ towerCode: 'NPC_01', executionLocation: 'Edge', supersededById: 'c1' });
 
     const grouping = groupSuperseded(page?.items ?? []);
@@ -100,7 +100,6 @@ describe('AnomalyApi', () => {
     expect(page?.items.length).toBe(1);
     expect(page?.items[0].id).toBe('ins-1');
     expect(page?.items[0].categoryName).toBe('Rỉ sét');
-    expect(page?.items[0].confidenceScore).toBe(88);
     expect(page?.items[0].validationStatus).toBe('');
   });
 

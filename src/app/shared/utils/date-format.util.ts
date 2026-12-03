@@ -7,6 +7,8 @@ interface CalendarDateParts {
 }
 
 const VIETNAMESE_DATE_PATTERN = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+// `<input type="date">` luôn trả về yyyy-MM-dd.
+const NATIVE_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_DATE_DIGITS = 8;
 const DAY_DIGITS_END = 2;
 const MONTH_DIGITS_END = 4;
@@ -30,12 +32,24 @@ function padTwoDigits(value: number): string {
  * Đối chiếu ngược năm/tháng/ngày UTC để chặn JS tự cuộn ngày (vd: 31/02 -> 03/03).
  */
 function parseVietnameseDateParts(input: string): CalendarDateParts | null {
-  const match = VIETNAMESE_DATE_PATTERN.exec(input.trim());
-  if (!match) return null;
+  const trimmed = input.trim();
+  const vietnameseMatch = VIETNAMESE_DATE_PATTERN.exec(trimmed);
+  const nativeMatch = NATIVE_DATE_PATTERN.exec(trimmed);
 
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
+  let day: number;
+  let month: number;
+  let year: number;
+  if (vietnameseMatch) {
+    day = Number(vietnameseMatch[1]);
+    month = Number(vietnameseMatch[2]);
+    year = Number(vietnameseMatch[3]);
+  } else if (nativeMatch) {
+    year = Number(nativeMatch[1]);
+    month = Number(nativeMatch[2]);
+    day = Number(nativeMatch[3]);
+  } else {
+    return null;
+  }
   if (month < MIN_MONTH || month > MAX_MONTH || day < MIN_DAY) return null;
 
   const probe = new Date(Date.UTC(year, month - 1, day));
@@ -66,7 +80,7 @@ export function formatVietnameseDateInput(raw: string): string {
 }
 
 /**
- * Chuyển chuỗi ngày `dd/MM/yyyy` thành ISO-8601 UTC kết thúc bằng `Z`.
+ * Chuyển chuỗi ngày `dd/MM/yyyy` hoặc `yyyy-MM-dd` (từ `<input type="date">`) thành ISO-8601 UTC kết thúc bằng `Z`.
  * Dùng `'start'` cho `dateFrom` (00:00:00.000Z) và `'end'` cho `dateTo` (23:59:59.999Z).
  */
 export function parseDateInputToIso(input: string | null | undefined, boundary: DateBoundary = 'start'): string | null {

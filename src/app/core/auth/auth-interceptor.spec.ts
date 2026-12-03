@@ -2,7 +2,8 @@ import '@angular/compiler';
 import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { provideRouter, Router } from '@angular/router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { Auth } from './auth';
 import { authInterceptor } from './auth-interceptor';
@@ -37,6 +38,7 @@ describe('authInterceptor', () => {
     TestBed.configureTestingModule({
       providers: [
         Auth,
+        provideRouter([]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
@@ -133,5 +135,24 @@ describe('authInterceptor', () => {
     expect(capturedError).toBeTruthy();
     expect((capturedError as HttpErrorResponse | null)?.status).toBe(409);
     expect(TestBed.inject(Auth).session()?.tokens.accessToken).toBe('fresh-access-token');
+  });
+
+  it('ignores stale 401 responses after manual logout without redirecting to session_expired', () => {
+    const auth = TestBed.inject(Auth);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    let capturedStatus = 0;
+    client.get(`${environment.apiBaseUrl}/monitor/summary`).subscribe({
+      error: (err: HttpErrorResponse) => (capturedStatus = err.status),
+    });
+    const req = http.expectOne(`${environment.apiBaseUrl}/monitor/summary`);
+
+    auth.logout('manual');
+    req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    http.expectNone(`${environment.apiBaseUrl}/auth/refresh-token`);
+    expect(capturedStatus).toBe(401);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 });

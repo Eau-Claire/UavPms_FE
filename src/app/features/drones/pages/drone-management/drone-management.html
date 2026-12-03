@@ -216,6 +216,7 @@
           <div class="form-group">
             <label for="drone-category">Phân loại (Category)</label>
             <select id="drone-category" formControlName="category">
+              <option value="">Chọn phân loại...</option>
               <option value="Quadcopter">Quadcopter (4 cánh)</option>
               <option value="Hexacopter">Hexacopter (6 cánh)</option>
               <option value="Octocopter">Octocopter (8 cánh)</option>
@@ -307,7 +308,12 @@
                   </select>
                 </label>
                 <label class="form-group">Kết luận kiểm định
-                  <select formControlName="conclusion"><option value="Passed">Đạt</option><option value="Failed">Không đạt</option></select>
+                  <select formControlName="conclusion"><option value="Passed" [disabled]="bistFailures().length > 0">Đạt</option><option value="Failed">Không đạt</option></select>
+                  @if (bistFailures().length > 0) {
+                    <small class="field-hint" role="status">
+                      Kết luận tự đặt là Không đạt vì có hạng mục không đạt: {{ bistFailures().join(', ') }}.
+                    </small>
+                  }
                 </label>
               </div>
               <div class="form-row">

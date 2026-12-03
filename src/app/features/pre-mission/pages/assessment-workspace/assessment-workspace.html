@@ -45,8 +45,8 @@
       </button>
       <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'site'" [class.active]="activeTab() === 'site'" (click)="setTab('site')">
         <span>Mặt bằng &amp; Khí tượng</span>
-        <span class="tab-status" [class.is-pass]="a.site.status === 'PASS' || a.site.status === 'FEASIBLE'" [class.is-fail]="!(a.site.status === 'PASS' || a.site.status === 'FEASIBLE')">
-          {{ a.site.status === 'PASS' || a.site.status === 'FEASIBLE' ? 'Đạt' : 'Chưa đạt' }}
+        <span class="tab-status" [class.is-pass]="isSiteAndWeatherPass()" [class.is-fail]="!isSiteAndWeatherPass()">
+          {{ isSiteAndWeatherPass() ? 'Đạt' : 'Chưa đạt' }}
         </span>
       </button>
       <button type="button" role="tab" data-testid="tab-personnel" [attr.aria-selected]="activeTab() === 'personnel'" [class.active]="activeTab() === 'personnel'" (click)="setTab('personnel')">
@@ -138,13 +138,13 @@
     @if (activeTab() === 'site') {
       <section class="ws-card">
         <div class="ws-card-body">
-          @if (realtimeWeather(); as w) {
+          @if (weather(); as w) {
             <div class="ws-weather-box">
               <div class="ws-weather-head">
                 <div>
-                  <strong>{{ w.stationName || 'Trạm quan trắc khí tượng bề mặt' }}</strong>
+                  <strong>Dự báo thời tiết khung giờ bay</strong>
                   <div class="ws-sub-line">
-                    Khu vực: {{ w.regionName }}
+                    Khu vực: {{ a.regionName || '—' }}
                     @if (w.referenceTowerCode) { · Cột đối chiếu: {{ w.referenceTowerCode }} }
                     @if (w.latitude !== null && w.longitude !== null) {
                       · <span class="tabular-nums">{{ w.latitude | number:'1.4-4' }}°B, {{ w.longitude | number:'1.4-4' }}°Đ</span>
@@ -152,40 +152,65 @@
                   </div>
                 </div>
                 <div class="ws-weather-status">
-                  <span class="ws-sub-line tabular-nums">Quan trắc lúc {{ formatDateTime(w.time) }}</span>
-                  <span [class]="w.isSafeToFly ? 'text-emerald-600 font-medium' : (w.warningLevel === 'high' ? 'text-rose-600 font-medium' : 'text-amber-700 font-medium')">
-                    {{ w.isSafeToFly ? 'Đủ điều kiện an toàn bay' : (w.warningLevel === 'high' ? 'Không an toàn bay' : 'Cảnh báo gió mạnh') }}
+                  <span class="ws-sub-line tabular-nums">Đánh giá lúc {{ formatDateTime(w.evaluatedAt ?? a.site.evaluatedAt, '—') }}</span>
+                  <span [class]="isWeatherSafe() ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
+                    {{ weatherVerdictLabel() }}
                   </span>
                 </div>
               </div>
 
               <div class="ws-weather-metrics">
                 <div class="ws-metric">
-                  <span class="meta-label">Tốc độ gió 10m</span>
-                  <strong class="metric-val tabular-nums" [class.text-rose-600]="w.windSpeed > 10">{{ w.windSpeed.toFixed(1) }} m/s</strong>
-                  <span class="ws-sub-line">Ngưỡng an toàn: &le; 10.0 m/s</span>
+                  <span class="meta-label">Tốc độ gió đỉnh</span>
+                  <strong
+                    class="metric-val tabular-nums"
+                    [class.text-rose-600]="w.windSpeedMs !== null && w.maxWindSpeedMs !== null && w.windSpeedMs > w.maxWindSpeedMs"
+                  >{{ w.windSpeedMs !== null ? (w.windSpeedMs | number:'1.0-2') + ' m/s' : '—' }}</strong>
+                  <span class="ws-sub-line">
+                    {{ w.maxWindSpeedMs !== null ? 'Ngưỡng an toàn: ≤ ' + (w.maxWindSpeedMs | number:'1.0-2') + ' m/s' : 'Ngưỡng gió: Chưa cấu hình từ máy chủ' }}
+                  </span>
                 </div>
                 <div class="ws-metric">
-                  <span class="meta-label">Gió giật</span>
-                  <strong class="metric-val tabular-nums" [class.text-rose-600]="w.windGust > 12">{{ w.windGust.toFixed(1) }} m/s</strong>
-                  <span class="ws-sub-line tabular-nums">Hướng gió: {{ w.windDirection }}°</span>
+                  <span class="meta-label">Khung giờ dự báo</span>
+                  <strong class="metric-val tabular-nums">{{ formatDateTime(w.forecastForStart, '—') }} – {{ formatDateTime(w.forecastForEnd, '—') }}</strong>
+                  <span class="ws-sub-line tabular-nums">Đỉnh gió lúc: {{ formatDateTime(w.forecastTimeUtc, '—') }}</span>
                 </div>
-                <div class="ws-metric">
-                  <span class="meta-label">Nhiệt độ môi trường</span>
-                  <strong class="metric-val tabular-nums">{{ w.temperature.toFixed(1) }} °C</strong>
-                  <span class="ws-sub-line tabular-nums">Độ ẩm: {{ w.humidity }}%</span>
-                </div>
-                <div class="ws-metric">
-                  <span class="meta-label">Hiện trạng thời tiết</span>
-                  <strong class="metric-val">{{ w.weatherDescription }}</strong>
-                  <span class="ws-sub-line">Dữ liệu khí tượng Open-Meteo</span>
-                </div>
+                @if (w.windGustMs !== null || w.windDirectionDeg !== null) {
+                  <div class="ws-metric">
+                    <span class="meta-label">Gió giật</span>
+                    <strong class="metric-val tabular-nums">{{ w.windGustMs !== null ? (w.windGustMs | number:'1.0-2') + ' m/s' : '—' }}</strong>
+                    <span class="ws-sub-line tabular-nums">Hướng gió: {{ w.windDirectionDeg !== null ? w.windDirectionDeg + '°' : '—' }}</span>
+                  </div>
+                }
+                @if (w.temperatureC !== null || w.humidityPercent !== null) {
+                  <div class="ws-metric">
+                    <span class="meta-label">Nhiệt độ môi trường</span>
+                    <strong class="metric-val tabular-nums">{{ w.temperatureC !== null ? (w.temperatureC | number:'1.0-1') + ' °C' : '—' }}</strong>
+                    <span class="ws-sub-line tabular-nums">Độ ẩm: {{ w.humidityPercent !== null ? w.humidityPercent + '%' : '—' }}</span>
+                  </div>
+                }
+                @if (w.weatherDescription) {
+                  <div class="ws-metric">
+                    <span class="meta-label">Hiện trạng thời tiết</span>
+                    <strong class="metric-val">{{ w.weatherDescription }}</strong>
+                  </div>
+                }
               </div>
+              @if (w.reason) {
+                <p class="ws-sub-line text-rose-600" role="alert">{{ w.reason }}</p>
+              }
+            </div>
+          }
+          @if (!weather() || weather()?.isSafe === null) {
+            <div class="ws-weather-box" role="alert" data-testid="weather-missing-warning">
+              <strong class="text-rose-600">
+                Chưa có dữ liệu dự báo thời tiết từ máy chủ cho khung giờ bay — Hệ thống áp dụng Fail-Closed, không xác nhận an toàn bay.
+              </strong>
             </div>
           }
 
           <div class="ws-conclusion-row">
-            <div><span class="meta-label">Kết luận hệ thống:</span> {{ a.site.reason || 'Mặt bằng và hành lang lưới điện đáp ứng tiêu chuẩn an toàn bay UAV.' }}</div>
+            <div><span class="meta-label">Kết luận hệ thống:</span> {{ siteConclusion() }}</div>
             <div class="tabular-nums"><span class="meta-label">Thời điểm đánh giá:</span> {{ formatDateTimeWithSeconds(a.site.evaluatedAt) }}</div>
           </div>
 
@@ -416,6 +441,9 @@
             <button type="button" class="app-btn-secondary" data-testid="re-evaluate-btn" [disabled]="busy()" (click)="reevaluate()">
               {{ busy() ? 'Đang đánh giá...' : 'Đánh giá lại' }}
             </button>
+          }
+          @if (canManage() && isReady() && !isWeatherSafe() && !isExpired() && !isCancelled() && !isCompleted()) {
+            <span class="ws-sub-line" data-testid="weather-block-note">Chưa thể tạo nhiệm vụ bay vì thiếu dữ liệu thời tiết đạt chuẩn từ máy chủ.</span>
           }
           @if (canProceedToMf02()) {
             <a class="app-btn-primary" [routerLink]="['/missions/new']" [queryParams]="{ assessmentId: a.id }">

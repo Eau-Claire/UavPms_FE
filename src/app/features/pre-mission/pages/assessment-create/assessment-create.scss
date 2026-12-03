@@ -1,7 +1,7 @@
 :host {
   display: block;
   width: 100%;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .assessment-workspace-grid {
@@ -475,7 +475,7 @@
   .evn-tower-pin {
     width: 24px;
     height: 24px;
-    background: #1d4f91;
+    background: #0284c7;
     border: 2px solid #ffffff;
     border-radius: 50%;
     color: #ffffff;
@@ -486,6 +486,14 @@
     justify-content: center;
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
     cursor: pointer;
+
+    &.is-start {
+      background: #1d4f91;
+    }
+
+    &.is-end {
+      background: #0f766e;
+    }
 
     .pin-number {
       line-height: 1;

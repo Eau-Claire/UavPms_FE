@@ -105,6 +105,13 @@ const CANONICAL_SETTING_META: Readonly<Record<string, CanonicalSettingMeta>> = {
     category: 'AI',
     description: 'Mốc nhắc duyệt khuyết tật khẩn cấp quá hạn',
   },
+  inprogressoverduehours: {
+    group: 'Hangfire',
+    unit: 'giờ',
+    dataType: 'Int',
+    category: 'Mission',
+    description: 'Thời gian quá giờ kết thúc dự kiến (InProgress) để gửi cảnh báo Mức 1 nhắc đóng hoặc hủy nhiệm vụ',
+  },
   maintenanceremindnormalhours: {
     group: 'Hangfire',
     unit: 'giờ',
@@ -160,6 +167,7 @@ const POSITIVE_DURATION_KEYS = new Set([
   'remindbeforeflightminutes',
   'checkinoverdueminutes',
   'emergencyaireviewoverdueminutes',
+  'inprogressoverduehours',
   'maintenanceremindnormalhours',
   'maintenanceremindemergencyhours',
   'standalonemediaretentiondays',

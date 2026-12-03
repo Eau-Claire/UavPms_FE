@@ -167,10 +167,10 @@
                 >
                   <span class="le-box-tag" [style.background-color]="meta.color">
                     {{ meta.shortLabel }}
-                    @if (box.confidence !== null) {
-                      · {{ box.confidence }}%
-                    } @else {
+                    @if (box.source === 'manual') {
                       · Thủ công
+                    } @else {
+                      · AI
                     }
                   </span>
 
@@ -264,10 +264,10 @@
                       }
                     </select>
                     <div class="le-box-row-meta tabular-nums">
-                      @if (box.confidence !== null) {
-                        <span>AI · {{ box.confidence }}%</span>
-                      } @else {
+                      @if (box.source === 'manual') {
                         <span>Vẽ thủ công</span>
+                      } @else {
+                        <span>AI</span>
                       }
                       <span>·</span>
                       <span>{{ (box.width * 100).toFixed(0) }}% × {{ (box.height * 100).toFixed(0) }}%</span>

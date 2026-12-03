@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../../../environments/environment';
 import { Auth } from '../../../../core/auth/auth';
 import { BetaflightSerialService } from '../../../../core/services/betaflight-serial.service';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { FlightControllerMetadata } from '../../../../models/flight-controller.models';
 import { DroneDetail } from './drone-detail';
 
@@ -83,7 +84,7 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     http.verify();
   });
 
-  it('nạp lại tám số đo và giữ nhãn chưa ghép FC dù biên bản còn hạn', () => {
+  it('nạp lại tám số đo; có mục Không đạt thì hiện Cần bảo trì, không bao giờ Đạt chuẩn', () => {
     const { root, http } = setup(undefined, {
       id: 'syn-inspection', status: 'Passed', validUntil: '2099-01-01T00:00:00Z',
       sourceType: 'bist', conclusion: 'Passed', notes: 'Biên bản mẫu',
@@ -106,8 +107,8 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     }
     expect(root.querySelector<HTMLTextAreaElement>('#bistNotes')?.value).toBe('Biên bản mẫu');
     expect(root.querySelector<HTMLSelectElement>('#bistSource')?.value).toBe('bist');
-    expect(root.querySelector<HTMLSelectElement>('#bistConclusion')?.value).toBe('Passed');
-    expect(root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).toContain('Chưa ghép FC');
+    expect(root.querySelector<HTMLSelectElement>('#bistConclusion')?.value).toBe('Failed');
+    expect(root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).toContain('Cần bảo trì');
     expect(root.textContent).not.toContain('Đạt chuẩn');
     http.verify();
   });
@@ -163,5 +164,40 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     expect(root.querySelector<HTMLInputElement>('#bistBattery')?.value).toBe('86');
     http.verify();
   });
+
+  it('BRL-12: chọn Camera / Gimbal Không đạt thì tự đặt Failed, gửi Failed và badge là Cần bảo trì', () => {
+    const { fixture, root, http } = setup({ id: 'fc-1', flightControllerUid: 'SYN-FC', isActive: true });
+    enter(root, '#bistBattery', '86');
+    enter(root, '#bistVoltage', '24');
+    enter(root, '#bistGps', '12');
+    enter(root, '#bistRf', '75');
+    for (const id of ['framePassed', 'propellersPassed', 'motorsPassed']) {
+      const select = root.querySelector<HTMLSelectElement>(`#${id}`)!;
+      select.value = select.options[1].value;
+      select.dispatchEvent(new Event('change'));
+    }
+    const camera = root.querySelector<HTMLSelectElement>('#cameraPassed')!;
+    const failOption = Array.from(camera.options).find((option) => option.textContent?.trim() === 'Không đạt')!;
+    camera.value = failOption.value;
+    camera.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const conclusion = root.querySelector<HTMLSelectElement>('#bistConclusion')!;
+    expect(conclusion.value).toBe('Failed');
+    expect(conclusion.querySelector<HTMLOptionElement>('option[value="Passed"]')?.disabled).toBe(true);
+    expect(root.textContent).toContain('Camera / Gimbal');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
+    const request = http.expectOne({ method: 'POST', url: inspectionsUrl });
+    expect(request.request.body.conclusion).toBe('Failed');
+    request.flush({
+      id: 'syn-inspection', status: 'Failed', conclusion: 'Failed', validUntil: '2099-01-01T00:00:00Z',
+      metrics: [{ metricCode: 'CAMERA_PAYLOAD_OK', boolValue: false, passed: false }],
+    });
+    fixture.detectChanges();
+    const badge = root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent ?? '';
+    expect(badge).toContain('Cần bảo trì');
+    expect(badge).not.toContain('Đạt chuẩn');
+    http.verify();
+  });
 });
-import { ToastService } from '../../../../core/toast/toast.service';

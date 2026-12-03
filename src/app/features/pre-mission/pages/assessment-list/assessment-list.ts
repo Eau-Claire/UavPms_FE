@@ -1,3 +1,4 @@
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -120,7 +121,8 @@ export class AssessmentList implements OnDestroy {
       list = list.filter((item) => item.plannedStart.startsWith(date));
     }
 
-    return list;
+    // Luôn xếp phiếu tạo gần nhất lên đầu.
+    return [...list].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
   });
 
   protected readonly itemToCancel = signal<PreMissionAssessment | null>(null);
@@ -368,12 +370,8 @@ export class AssessmentList implements OnDestroy {
 
   protected onDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const raw = target?.value ?? '';
-    const formatted = formatVietnameseDateInput(raw);
-    this.dateInput.set(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
+    // <input type="date"> đã trả về yyyy-MM-dd hoặc chuỗi rỗng, không cần định dạng lại.
+    this.dateInput.set(target?.value ?? '');
   }
 
   protected onCancelReasonEvent(event: Event): void {
@@ -551,23 +549,4 @@ export class AssessmentList implements OnDestroy {
 
 function readonlyRange(count: number): readonly number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
-}
-
-/** Auto-formats numeric input into `dd/MM/yyyy` without native browser date icon/locale bugs. */
-function formatVietnameseDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
-
-/** Converts valid `dd/MM/yyyy` to `yyyy-MM-dd` for filtering ISO timestamps. */
-function parseVietnameseDateToIso(display: string): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(display.trim());
-  if (!match) return '';
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${year}-${match[2]}-${match[1]}`;
 }

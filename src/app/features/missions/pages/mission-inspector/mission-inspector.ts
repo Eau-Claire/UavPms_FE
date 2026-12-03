@@ -1,4 +1,6 @@
 import { DatePipe } from '@angular/common';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
+import { MISSION_CONFIRMATIONS, MissionConfirmKey } from '../../data-access/mission-confirmations';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -34,7 +36,7 @@ import { isAnalystRole, isInspectorRole, isTechnicianRole, roleLabel } from '../
 import { priorityColorClass, statusColorClass, statusLabel as sharedStatusLabel } from '../../../../shared/status/status';
 import {
   AcceptanceState,
-  DEFAULT_CHECKIN_RADIUS_METERS,
+  checkInRadiusOf,
   acceptanceState,
   acquireCurrentGpsPosition,
   activitySenderKind,
@@ -57,7 +59,7 @@ type InspectorFocus = 'flight' | 'analysis' | 'maintenance' | 'other';
 
 @Component({
   selector: 'app-mission-inspector',
-  imports: [DatePipe, RouterLink, FeedbackToast],
+  imports: [DatePipe, RouterLink, FeedbackToast, ConfirmDialog],
   templateUrl: './mission-inspector.html',
   styleUrl: './mission-inspector.scss',
   encapsulation: ViewEncapsulation.None,
@@ -230,8 +232,22 @@ export class MissionInspector {
           if (event.message && event.actorId !== this.currentUser()?.id) {
             this.actionMessage.set(`[TIN NHẮN] ${event.actorName || 'Thành viên'}: ${event.message}`);
           }
+        } else if (
+          event.type === 'CONFIRMED' ||
+          event.type === 'CHECKED_IN' ||
+          event.type === 'STARTED' ||
+          event.type === 'COMPLETED'
+        ) {
+          // Đủ vai trò xác nhận → Confirmed (hiện nút Check-in); check-in / bắt đầu / hoàn thành → đổi trạng thái.
+          this.reloadMission(m.id);
         }
       });
+
+    // BE có thể chỉ đẩy ReceiveNotification cho nhiệm vụ này mà không có sự kiện vòng đời riêng.
+    this.realtime.notifications$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((notification) => {
+      const m = this.mission();
+      if (m && notification.referenceId && notification.referenceId === m.id) this.reloadMission(m.id);
+    });
 
     this.api
       .get(id)
@@ -268,6 +284,28 @@ export class MissionInspector {
     return false;
   }
 
+  /** Thao tác đang chờ xác nhận trong hộp thoại (không đóng khi bấm nền mờ). */
+  protected readonly pendingConfirm = signal<Extract<MissionConfirmKey, 'accept' | 'checkIn'> | null>(null);
+  protected readonly confirmCopy = computed(() => {
+    const key = this.pendingConfirm();
+    return key ? MISSION_CONFIRMATIONS[key] : null;
+  });
+
+  protected askConfirm(key: Extract<MissionConfirmKey, 'accept' | 'checkIn'>): void {
+    this.pendingConfirm.set(key);
+  }
+
+  protected cancelConfirm(): void {
+    this.pendingConfirm.set(null);
+  }
+
+  protected runConfirm(): void {
+    const key = this.pendingConfirm();
+    this.pendingConfirm.set(null);
+    if (key === 'accept') this.confirmMission();
+    if (key === 'checkIn') void this.checkInAtSite();
+  }
+
   protected confirmMission(): void {
     const m = this.mission();
     const assign = this.myAssignment();
@@ -301,6 +339,11 @@ export class MissionInspector {
   private reloadAfterConflict(missionId: string, err: unknown): void {
     const { status } = readBackendError(err);
     if (status !== 409 && status !== 403) return;
+    this.reloadMission(missionId);
+  }
+
+  /** Lấy lại nhiệm vụ từ máy chủ để trạng thái / nút bấm luôn khớp với dữ liệu thật. */
+  private reloadMission(missionId: string): void {
     this.api
       .get(missionId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -342,10 +385,12 @@ export class MissionInspector {
       towerOne.latitude,
       towerOne.longitude,
     );
-    if (distance > DEFAULT_CHECKIN_RADIUS_METERS) {
+    // Chỉ pre-check khi BE đã trả bán kính; nếu không, để BE kiểm tra theo SystemSettings.
+    const checkInRadius = checkInRadiusOf(m);
+    if (checkInRadius !== null && distance > checkInRadius) {
       this.actionBusy.set(false);
-      const meters = Math.max(Math.round(distance), DEFAULT_CHECKIN_RADIUS_METERS + 1);
-      this.toast.error(`Cách Cột 1 khoảng ${meters}m, vượt giới hạn ${DEFAULT_CHECKIN_RADIUS_METERS}m.`);
+      const meters = Math.max(Math.round(distance), checkInRadius + 1);
+      this.toast.error(`Cách Cột 1 khoảng ${meters}m, vượt giới hạn ${checkInRadius}m.`);
       return;
     }
 
@@ -490,6 +535,10 @@ export class MissionInspector {
       wrapper.style.cursor = 'pointer';
       const pin = document.createElement('div');
       pin.className = 'tower-pin';
+      const isStart = index === 0;
+      const isEnd = targets.length > 1 && index === targets.length - 1;
+      if (isStart) pin.classList.add('is-start');
+      else if (isEnd) pin.classList.add('is-end');
       const badge = document.createElement('span');
       badge.className = 'pin-badge';
       badge.textContent = String(sequence);

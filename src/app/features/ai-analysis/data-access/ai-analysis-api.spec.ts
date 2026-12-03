@@ -127,7 +127,6 @@ describe('AiAnalysisApi', () => {
         id: 'det-flat',
         title: 'Tổ chim trên xà cột',
         categoryCode: 'BIRD_NEST',
-        confidence: 91,
         boundingBox: { x: 10, y: 20, width: 30, height: 40 },
       }),
     );
@@ -137,7 +136,6 @@ describe('AiAnalysisApi', () => {
         mediaId: 'media-1',
         title: 'Sứ cách điện vỡ',
         categoryCode: 'BROKEN_INSULATOR',
-        confidence: 84,
         boundingBox: { x: 15, y: 25, width: 20, height: 30 },
       }),
     );

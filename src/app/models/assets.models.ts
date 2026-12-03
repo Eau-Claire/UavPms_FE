@@ -74,7 +74,6 @@ export interface TowerAnomaly extends BaseAuditableEntity {
   readonly missionId: string;
   readonly categoryCode?: string;
   readonly categoryName?: string;
-  readonly confidenceScore: number;
   readonly validationStatus: string;
   readonly aiSource: string;
   readonly imageUrl?: string;
@@ -147,6 +146,7 @@ export interface TowerHistory {
 export interface RegionLookup {
   readonly id: string;
   readonly name: string;
+  readonly code?: string;
 }
 
 export interface GeoJsonPolygon {

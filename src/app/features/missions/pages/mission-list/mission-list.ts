@@ -70,9 +70,9 @@ export class MissionList implements OnDestroy {
   protected readonly search = signal('');
   protected readonly status = signal('');
   protected readonly priority = signal<string>('');
-  protected readonly sortBy = signal<string>('createdAt');
+  protected readonly sortBy = signal<string>('priority');
   protected readonly sortDescending = signal<boolean>(true);
-  protected readonly sortOption = signal<string>('createdAt_desc');
+  protected readonly sortOption = signal<string>('priority_desc');
   protected readonly scope = signal<MissionListScope>(isManagerRole(this.auth.user()?.role) ? 'all' : 'my');
   protected readonly response = signal<MissionPage>({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 });
 
@@ -90,7 +90,7 @@ export class MissionList implements OnDestroy {
       this.search().trim() ||
         this.status() ||
         this.priority() ||
-        this.sortOption() !== 'createdAt_desc',
+        this.sortOption() !== 'priority_desc',
     ),
   );
 
@@ -194,21 +194,7 @@ export class MissionList implements OnDestroy {
             return matchesStatus && matchesPriority && matchesSearch;
           });
 
-          if (this.sortBy() === 'priority') {
-            const priorityWeight: Record<string, number> = { EMERGENCY: 3, HIGH: 2, NORMAL: 1 };
-            items.sort((a, b) => {
-              const pA = priorityWeight[(a.priority || 'NORMAL').toUpperCase()] || 1;
-              const pB = priorityWeight[(b.priority || 'NORMAL').toUpperCase()] || 1;
-              if (pA !== pB) return this.sortDescending() ? pB - pA : pA - pB;
-              return (b.createdAt || '').localeCompare(a.createdAt || '');
-            });
-          } else {
-            items.sort((a, b) =>
-              this.sortDescending()
-                ? (b.createdAt || '').localeCompare(a.createdAt || '')
-                : (a.createdAt || '').localeCompare(b.createdAt || ''),
-            );
-          }
+          this.sortMissions(items);
 
           const totalPages = Math.max(1, Math.ceil(items.length / filters.pageSize));
           const resolvedPage = Math.min(targetPage, totalPages);
@@ -235,7 +221,9 @@ export class MissionList implements OnDestroy {
     }
 
     this.activeLoadSub = this.api.list(filters).subscribe({
-      next: (res) => {
+      next: (page) => {
+        // Giữ thứ tự ưu tiên + mới nhất ổn định ngay cả khi BE trả về chưa đúng thứ tự.
+        const res: MissionPage = { ...page, items: this.sortMissions([...page.items]) };
         this.pageCache.set(cacheKey, { data: res, cachedAt: Date.now() });
         this.page.set(res.page);
         this.response.set(res);
@@ -248,6 +236,24 @@ export class MissionList implements OnDestroy {
         this.error.set(this.errorMessage(error));
       },
     });
+  }
+
+  /** Ưu tiên: EMERGENCY (3) > HIGH (2) > NORMAL (1); cùng mức thì nhiệm vụ tạo gần nhất đứng trước. */
+  private sortMissions(items: Mission[]): Mission[] {
+    if (this.sortBy() === 'priority') {
+      const priorityWeight: Record<string, number> = { EMERGENCY: 3, HIGH: 2, NORMAL: 1 };
+      return items.sort((a, b) => {
+        const weightA = priorityWeight[(a.priority || 'NORMAL').toUpperCase()] || 1;
+        const weightB = priorityWeight[(b.priority || 'NORMAL').toUpperCase()] || 1;
+        if (weightA !== weightB) return this.sortDescending() ? weightB - weightA : weightA - weightB;
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+    }
+    return items.sort((a, b) =>
+      this.sortDescending()
+        ? (b.createdAt || '').localeCompare(a.createdAt || '')
+        : (a.createdAt || '').localeCompare(b.createdAt || ''),
+    );
   }
 
   protected onSearchEvent(event: Event): void {
@@ -275,7 +281,7 @@ export class MissionList implements OnDestroy {
 
   protected onSortEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
-    const value = target?.value ?? 'createdAt_desc';
+    const value = target?.value ?? 'priority_desc';
     this.sortOption.set(value);
     switch (value) {
       case 'createdAt_asc':
@@ -291,6 +297,7 @@ export class MissionList implements OnDestroy {
         this.sortDescending.set(false);
         break;
       default:
+        // 'createdAt_desc' (Mới nhất)
         this.sortBy.set('createdAt');
         this.sortDescending.set(true);
         break;
@@ -306,8 +313,8 @@ export class MissionList implements OnDestroy {
     this.search.set('');
     this.status.set('');
     this.priority.set('');
-    this.sortOption.set('createdAt_desc');
-    this.sortBy.set('createdAt');
+    this.sortOption.set('priority_desc');
+    this.sortBy.set('priority');
     this.sortDescending.set(true);
     this.load(1);
   }
@@ -368,5 +375,8 @@ function liveStatus(event: { type: string; status?: string | null }, current: Mi
   if (event.status) return normalizeMissionStatus(event.status);
   if (event.type === 'SUSPENDED') return 'Suspended';
   if (event.type === 'CANCELLED') return 'Cancelled';
+  if (event.type === 'CHECKED_IN') return 'Ready';
+  if (event.type === 'STARTED') return 'InProgress';
+  if (event.type === 'COMPLETED') return 'Completed';
   return current;
 }

@@ -84,7 +84,7 @@ export class Header {
       }
     });
   }
-  protected logout(): void { this.notifications.disconnect(); this.auth.logout(); void this.router.navigate(['/login']); }
+  protected logout(): void { this.notifications.disconnect(); this.auth.logout('manual'); void this.router.navigate(['/login']); }
   protected toggleNotifications(): void {
     const nextOpen = !this.notificationOpen();
     this.notificationOpen.set(nextOpen);

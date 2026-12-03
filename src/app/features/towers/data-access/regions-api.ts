@@ -47,8 +47,10 @@ export class RegionsApi {
 
 const normalizeRegion = (value: unknown): RegionLookup => {
   const source = asRecord(value);
+  const code = readFirstString(source, ['code', 'regionCode']);
   return {
     id: readString(source, 'id'),
     name: readFirstString(source, ['regionName', 'name']),
+    code: code || undefined,
   };
 };

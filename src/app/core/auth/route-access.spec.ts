@@ -29,8 +29,8 @@ describe('canAccess', () => {
     expect(canAccess('Analyst', ROUTE_ROLES.maintenance)).toBe(false);
   });
 
-  it('limits Reports to SystemAdmin, Manager and Analyst', () => {
-    for (const role of ['SystemAdmin', 'Manager', 'Analyst']) expect(canAccess(role, ROUTE_ROLES.reports)).toBe(true);
-    for (const role of ['Inspector', 'Technician', 'MaintenanceTechnician']) expect(canAccess(role, ROUTE_ROLES.reports)).toBe(false);
+  it('limits Reports to SystemAdmin and Manager', () => {
+    for (const role of ['SystemAdmin', 'Manager']) expect(canAccess(role, ROUTE_ROLES.reports)).toBe(true);
+    for (const role of ['Analyst', 'Inspector', 'Technician', 'MaintenanceTechnician']) expect(canAccess(role, ROUTE_ROLES.reports)).toBe(false);
   });
 });

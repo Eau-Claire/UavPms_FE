@@ -162,7 +162,7 @@
                 class="app-btn-danger"
                 data-testid="fc-unpair-btn"
                 [disabled]="fcBusy() || submittingBist()"
-                (click)="unpairFlightController()"
+                (click)="askUnpair()"
               >
                 Hủy ghép nối FC
               </button>
@@ -248,9 +248,14 @@
                 <label for="bistConclusion">Kết luận kiểm định</label>
                 <select id="bistConclusion" formControlName="conclusion">
                   <option value="" disabled>Chọn kết luận</option>
-                  <option value="Passed">Đạt</option>
+                  <option value="Passed" [disabled]="bistFailures().length > 0">Đạt</option>
                   <option value="Failed">Không đạt</option>
                 </select>
+                @if (bistFailures().length > 0) {
+                  <small class="field-hint" role="status">
+                    Kết luận tự đặt là Không đạt vì có hạng mục không đạt: {{ bistFailures().join(', ') }}.
+                  </small>
+                }
               </div>
             </div>
 
@@ -481,4 +486,14 @@
       </div>
     </div>
   }
+}
+
+@if (unpairConfirmOpen()) {
+  <app-tower-confirm-dialog
+    title="Hủy ghép nối FC"
+    message="Hủy ghép nối Flight Controller với UAV này? UAV sẽ chưa được ghép FC cho đến khi ghép lại."
+    confirmLabel="Hủy ghép nối"
+    (confirmed)="confirmUnpair()"
+    (closed)="cancelUnpair()"
+  />
 }

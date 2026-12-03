@@ -54,7 +54,6 @@ export const PRIMARY_LINKS: Record<RoleFamily, readonly NavLinkItem[]> = {
     { path: '/missions', icon: 'appstore', label: 'Nhiệm vụ của tôi' },
     { path: '/gis', icon: 'environment', label: 'Bản đồ GIS' },
     { path: '/towers', icon: 'thunderbolt', label: 'Cột điện' },
-    { path: '/reports', icon: 'file-text', label: 'Báo cáo' },
   ],
   technician: [
     { path: '/dashboard', icon: 'dashboard', label: 'Trang chủ' },

@@ -74,7 +74,7 @@ describe('Header', () => {
     const logo = brand?.querySelector<HTMLImageElement>('img');
 
     expect(brand?.getAttribute('aria-label')).toBe('Trang chủ Giám sát Lưới điện UAV');
-    expect(logo?.getAttribute('src')).toContain('/images/uav-pms-header-logo.jpg');
+    expect(logo?.getAttribute('src')).toContain('/images/uav-pms-logo.webp');
     expect(logo?.getAttribute('alt')).toBe('Biểu trưng UAV-PMS');
     expect(logo?.width).toBe(40);
     expect(logo?.height).toBe(40);

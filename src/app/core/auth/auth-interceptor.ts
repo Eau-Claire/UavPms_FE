@@ -24,13 +24,17 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   return next(request).pipe(
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401 && !isPublicAuthRequest && (sentToken || auth.canSilentRefresh?.())) {
+        const reason = auth.lastLogoutReason?.();
+        if (reason === 'manual' || reason === 'account_status') {
+          return throwError(() => error);
+        }
         const latestToken = auth.session()?.tokens.accessToken;
         if (latestToken && sentToken && latestToken !== sentToken && !auth.refreshing()) {
           return next(req.clone({ setHeaders: { Authorization: `Bearer ${latestToken}` } }));
         }
         return auth.refresh().pipe(
           catchError((refreshError) => {
-            auth.logout();
+            auth.logout('expired');
             void router.navigate(['/login'], { queryParams: { error: 'session_expired' } });
             return throwError(() => refreshError);
           }),

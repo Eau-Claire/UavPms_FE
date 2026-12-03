@@ -476,7 +476,7 @@
   .tower-pin {
     display: inline-flex;
     align-items: center;
-    background: #1d4f91;
+    background: #0284c7;
     color: #ffffff;
     border: 2px solid #ffffff;
     border-radius: 14px;
@@ -487,8 +487,24 @@
     overflow: hidden;
 
     .pin-badge {
-      background: #0f2952;
+      background: #0369a1;
       padding: 2px 6px;
+    }
+
+    &.is-start {
+      background: #1d4f91;
+
+      .pin-badge {
+        background: #0f2952;
+      }
+    }
+
+    &.is-end {
+      background: #0f766e;
+
+      .pin-badge {
+        background: #115e59;
+      }
     }
 
     .pin-code {

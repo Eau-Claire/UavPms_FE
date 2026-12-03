@@ -92,9 +92,9 @@ describe('backendFallbackInterceptor', () => {
   });
 
   it('leaves external non-backend URLs untouched', () => {
-    http.get('https://api.open-meteo.com/v1/forecast').subscribe();
+    http.get('https://external.example.invalid/v1/health').subscribe();
 
-    const req = controller.expectOne('https://api.open-meteo.com/v1/forecast');
+    const req = controller.expectOne('https://external.example.invalid/v1/health');
     req.flush({});
     expect(fallback.isUsingFallback()).toBe(false);
   });

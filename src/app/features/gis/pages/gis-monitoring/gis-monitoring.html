@@ -248,10 +248,6 @@
                 <strong class="text-danger">Cấp {{ severityLabel(selected.data.severity) }}/5</strong>
               </div>
               <div class="info-row">
-                <span>Độ tin cậy AI</span>
-                <strong class="tabular-nums">{{ confidencePercent(selected.data.confidenceScore) }}%</strong>
-              </div>
-              <div class="info-row">
                 <span>Trạng thái</span>
                 <strong [class.text-success]="isAnomalyClosed(selected.data)" [class.text-danger]="!isAnomalyClosed(selected.data)">
                   {{ anomalyStatusLabel(effectiveAnomalyStatus(selected.data)) }}

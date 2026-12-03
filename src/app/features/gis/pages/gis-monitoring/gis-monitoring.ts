@@ -968,7 +968,6 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
 
   protected toAnomalyItem(feature: GisAnomalyFeature): AnomalyItem {
     const effectiveStatus = this.effectiveAnomalyStatus(feature);
-    const score = feature.confidenceScore > 1 ? feature.confidenceScore : Math.round(feature.confidenceScore * 100);
     return {
       id: feature.anomalyId || feature.id,
       mediaUrl: feature.imageUrl || '/images/defect-preview-frame.png',
@@ -978,7 +977,6 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       missionName: feature.towerCode ? `Khảo sát vị trí ${feature.towerCode}` : 'Kiểm tra lưới điện',
       categoryName: feature.category,
       categoryCode: null,
-      confidenceScore: Number.isFinite(score) ? score : 80,
       validationStatus: (effectiveStatus as AnomalyValidationStatus) || 'Pending',
       analystNotes: '',
       aiSource: 'Cloud (Server)',
@@ -1035,10 +1033,6 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   /** GIS severity = category severity weight × 5 (0–5). */
   protected severityLabel(severity: number): string {
     return (Math.round(severity * 10) / 10).toString();
-  }
-
-  protected confidencePercent(score: number): number {
-    return Math.round(score <= 1 ? score * 100 : score);
   }
 
   protected anomalyStatusLabel(status: string): string {

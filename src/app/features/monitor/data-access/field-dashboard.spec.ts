@@ -69,18 +69,19 @@ const ticket = (id: string, status: string, extra: Partial<MaintenanceTicket> = 
 describe('groupTechnicianTickets', () => {
   const now = Date.parse('2026-10-31T12:00:00Z');
 
-  it('groups by status and puts overdue tickets first', () => {
+  it('groups by status and sorts by highest priority then newest', () => {
     const groups = groupTechnicianTickets(
       [
-        ticket('a', 'Open', { dueDate: '2026-11-10T00:00:00Z' }),
-        ticket('b', 'Open', { dueDate: '2026-10-30T00:00:00Z' }),
+        ticket('a', 'Open', { dueDate: '2026-11-10T00:00:00Z', createdAt: '2026-10-20T00:00:00Z' }),
+        ticket('b', 'Open', { dueDate: '2026-10-30T00:00:00Z', createdAt: '2026-10-10T00:00:00Z' }),
+        ticket('h', 'Open', { priority: 'HIGH', createdAt: '2026-10-01T00:00:00Z' }),
         ticket('c', 'InProgress', { priority: 'Emergency' }),
         ticket('d', 'PendingVerification', { dueDate: '2026-10-01T00:00:00Z' }),
         ticket('e', 'Closed'),
       ],
       now,
     );
-    expect(groups.Open.map((t) => t.id)).toEqual(['b', 'a']);
+    expect(groups.Open.map((t) => t.id)).toEqual(['h', 'a', 'b']);
     expect(groups.InProgress.map((t) => t.id)).toEqual(['c']);
     expect(groups.PendingVerification.map((t) => t.id)).toEqual(['d']);
     expect(groups.overdueCount).toBe(1);

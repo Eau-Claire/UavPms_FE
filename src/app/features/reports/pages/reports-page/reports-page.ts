@@ -9,15 +9,13 @@ import { finalize, Subscription } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { statusColorClass } from '../../../../shared/status/status';
-import { formatVietnameseDateInput, parseDateInputToIso } from '../../../../shared/utils';
+import { parseDateInputToIso } from '../../../../shared/utils';
 import {
   RegionOption,
-  REPORT_TYPE_LABELS,
   ReportCreateRequest,
   ReportFileFormat,
   ReportItem,
   ReportStatistics,
-  ReportType,
 } from '../../../../models/reports.models';
 import { ReportsApi } from '../../data-access/reports-api';
 
@@ -36,14 +34,6 @@ export class ReportsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
-
-  protected readonly typeLabels = REPORT_TYPE_LABELS;
-  protected readonly reportTypes: readonly ReportType[] = [
-    'DefectReport',
-    'PeriodicInspection',
-    'CorridorOverview',
-    'ThermalInspection',
-  ];
 
   // State signals
   private activeLoadSub: Subscription | null = null;
@@ -72,12 +62,16 @@ export class ReportsPage implements OnInit {
     }
   }
   protected readonly isSubmitting = signal(false);
+  protected readonly isDeleting = signal(false);
+  protected readonly isDeleteConfirmOpen = signal(false);
+  protected readonly selectedReportTitle = computed(
+    () => this.reports().find((r) => r.id === this.selectedReportId())?.title ?? '',
+  );
   protected readonly toastMessage = signal<string | null>(null);
   protected readonly toastType = signal<'success' | 'error' | 'info'>('success');
 
   // Filter signals
   protected readonly searchQuery = signal('');
-  protected readonly selectedType = signal('all');
   protected readonly selectedStatus = signal('all');
   protected readonly selectedRegionId = signal('');
   protected readonly currentPage = signal(1);
@@ -95,11 +89,9 @@ export class ReportsPage implements OnInit {
 
   // Create modal
   protected readonly isCreateModalOpen = signal(false);
-  protected readonly selectedFormType = signal<ReportType>('DefectReport');
 
   protected readonly createForm = this.fb.nonNullable.group({
     title: ['', [Validators.required, Validators.maxLength(255)]],
-    type: ['DefectReport' as ReportType, [Validators.required]],
     regionId: [''],
     dateFrom: [''],
     dateTo: [''],
@@ -112,7 +104,6 @@ export class ReportsPage implements OnInit {
     Boolean(
       this.searchQuery().trim() ||
         this.selectedRegionId() ||
-        this.selectedType() !== 'all' ||
         this.selectedStatus() !== 'all',
     ),
   );
@@ -131,7 +122,6 @@ export class ReportsPage implements OnInit {
   private getCacheKey(targetPage: number): string {
     return [
       this.searchQuery().trim().toLowerCase(),
-      this.selectedType(),
       this.selectedStatus(),
       this.selectedRegionId(),
       targetPage,
@@ -161,7 +151,6 @@ export class ReportsPage implements OnInit {
     this.activeLoadSub = this.reportsApi
       .listReports({
         search: this.searchQuery().trim(),
-        type: this.selectedType(),
         status: this.selectedStatus(),
         regionId: this.selectedRegionId() || undefined,
         page: targetPage,
@@ -223,11 +212,6 @@ export class ReportsPage implements OnInit {
     this.onRegionChange(target?.value ?? '');
   }
 
-  protected onTypeEvent(event: Event): void {
-    const target = event.target as HTMLSelectElement | null;
-    this.onTypeChange(target?.value ?? 'all');
-  }
-
   protected onStatusEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     this.onStatusChange(target?.value ?? 'all');
@@ -237,7 +221,6 @@ export class ReportsPage implements OnInit {
     clearTimeout(this.searchDebounceTimer);
     this.searchQuery.set('');
     this.selectedRegionId.set('');
-    this.selectedType.set('all');
     this.selectedStatus.set('all');
     this.loadReports(1);
   }
@@ -256,11 +239,6 @@ export class ReportsPage implements OnInit {
     this.searchDebounceTimer = setTimeout(() => {
       this.loadReports(1);
     }, 300);
-  }
-
-  protected onTypeChange(type: string): void {
-    this.selectedType.set(type);
-    this.loadReports(1);
   }
 
   protected onStatusChange(status: string): void {
@@ -323,9 +301,7 @@ export class ReportsPage implements OnInit {
   }
 
   protected openCreateModal(): void {
-    this.selectedFormType.set('DefectReport');
     this.createForm.reset({
-      type: 'DefectReport',
       regionId: this.selectedRegionId(),
       title: '',
       dateFrom: '',
@@ -333,22 +309,6 @@ export class ReportsPage implements OnInit {
       description: '',
     });
     this.isCreateModalOpen.set(true);
-  }
-
-  protected onFormTypeEvent(event: Event): void {
-    const target = event.target as HTMLSelectElement | null;
-    const type = (target?.value ?? 'DefectReport') as ReportType;
-    this.selectedFormType.set(type);
-    this.createForm.controls.type.setValue(type);
-  }
-
-  protected onCreateDateEvent(controlName: 'dateFrom' | 'dateTo', event: Event): void {
-    const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.createForm.controls[controlName].setValue(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
   }
 
   protected closeCreateModal(): void {
@@ -369,7 +329,7 @@ export class ReportsPage implements OnInit {
     const fromIso = parseDateInputToIso(value.dateFrom, 'start');
     const toIso = parseDateInputToIso(value.dateTo, 'end');
     if ((value.dateFrom.trim() && !fromIso) || (value.dateTo.trim() && !toIso)) {
-      this.showToast('Định dạng ngày không hợp lệ. Vui lòng nhập theo dạng dd/MM/yyyy.', 'error');
+      this.showToast('Định dạng ngày không hợp lệ. Vui lòng chọn lại ngày.', 'error');
       return;
     }
     if (fromIso && toIso && fromIso > toIso) {
@@ -379,7 +339,8 @@ export class ReportsPage implements OnInit {
 
     const request: ReportCreateRequest = {
       title: value.title.trim(),
-      type: value.type,
+      // BE chỉ nhận type chữ thường 'defect' (api_spec mục 11.4), không nhận 'DefectReport'.
+      type: 'defect',
       regionId: value.regionId || undefined,
       dateFrom: fromIso ?? undefined,
       dateTo: toIso ?? undefined,
@@ -401,11 +362,71 @@ export class ReportsPage implements OnInit {
           this.loadReports(1, { forceRefresh: true });
         },
         error: (err: unknown) => {
-          const body = err instanceof HttpErrorResponse && err.error && typeof err.error === 'object' ? (err.error as Record<string, unknown>) : {};
-          const message = typeof body['message'] === 'string' ? body['message'] : '';
-          this.showToast(message || 'Có lỗi xảy ra khi tạo báo cáo. Vui lòng thử lại.', 'error');
+          this.showToast(this.describeBackendError(err, 'Có lỗi xảy ra khi tạo báo cáo. Vui lòng thử lại.'), 'error');
         },
       });
+  }
+
+  protected openDeleteConfirm(): void {
+    if (this.selectedReportId()) this.isDeleteConfirmOpen.set(true);
+  }
+
+  // Không đóng khi bấm backdrop: chỉ nút Hủy / Esc mới đóng, tránh mất ngữ cảnh khi đang xóa.
+  protected closeDeleteConfirm(): void {
+    if (!this.isDeleting()) this.isDeleteConfirmOpen.set(false);
+  }
+
+  protected confirmDelete(): void {
+    const id = this.selectedReportId();
+    if (!id) return;
+
+    this.isDeleting.set(true);
+    this.reportsApi
+      .deleteReport(id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.isDeleting.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.isDeleteConfirmOpen.set(false);
+          this.selectedReportId.set(null);
+          this.showToast('Đã xóa báo cáo.', 'success');
+          this.pageCache.clear();
+          this.loadReports(this.currentPage(), { forceRefresh: true });
+        },
+        error: (err: unknown) => {
+          this.isDeleteConfirmOpen.set(false);
+          this.showToast(this.describeBackendError(err, 'Không thể xóa báo cáo. Vui lòng thử lại.'), 'error');
+        },
+      });
+  }
+
+  /**
+   * Đọc lỗi thật từ BE: ASP.NET ValidationProblemDetails (`errors` dạng object hoặc mảng), `message`, `detail`.
+   * Chỉ dùng `fallback` khi BE không trả nội dung nào đọc được.
+   */
+  private describeBackendError(err: unknown, fallback: string): string {
+    if (!(err instanceof HttpErrorResponse) || !err.error || typeof err.error !== 'object') return fallback;
+    const body = err.error as Record<string, unknown>;
+    const parts: string[] = [];
+
+    const errors = body['errors'];
+    if (Array.isArray(errors)) {
+      for (const entry of errors) {
+        if (typeof entry === 'string') parts.push(entry);
+      }
+    } else if (errors && typeof errors === 'object') {
+      for (const [field, messages] of Object.entries(errors as Record<string, unknown>)) {
+        const list = Array.isArray(messages) ? messages.filter((m): m is string => typeof m === 'string') : [];
+        if (list.length) parts.push(`${field}: ${list.join(', ')}`);
+      }
+    }
+
+    if (typeof body['message'] === 'string' && body['message']) parts.push(body['message']);
+    if (typeof body['detail'] === 'string' && body['detail']) parts.push(body['detail']);
+
+    return parts.length ? parts.join(' | ') : fallback;
   }
 
   protected statusTone(status: string): string {

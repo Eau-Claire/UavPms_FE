@@ -1,7 +1,7 @@
-<form class="mt-form" [formGroup]="form" aria-labelledby="assign-title" (ngSubmit)="submit()">
-  <h3 id="assign-title" class="mt-form-title">{{ isReassign() ? 'Đổi kỹ thuật viên' : 'Giao kỹ thuật viên' }}</h3>
+<form class="mt-form" [formGroup]="form" aria-labelledby="assign-title" (ngSubmit)="$event.preventDefault()">
+  <h3 id="assign-title" class="mt-form-title">{{ isReassign() ? 'Kỹ thuật viên & hạn xử lý' : 'Giao kỹ thuật viên' }}</h3>
 
-  @if (error()) {
+  @if (error() && !pendingChange()) {
     <p class="mt-form-error" role="alert">{{ error() }}</p>
   }
 
@@ -17,6 +17,8 @@
       id="assign-technician"
       formControlName="technicianId"
       required
+      [attr.disabled]="busy() ? '' : null"
+      (change)="onTechnicianChange()"
       [attr.aria-busy]="loadingTechnicians()"
       [attr.aria-invalid]="form.controls.technicianId.invalid && form.controls.technicianId.touched"
       [attr.aria-describedby]="form.controls.technicianId.invalid && form.controls.technicianId.touched ? 'assign-technician-error' : null"
@@ -35,15 +37,13 @@
   </div>
 
   <div class="mt-field">
-    <label for="assign-due-date">Hạn xử lý (dd/MM/yyyy)</label>
+    <label for="assign-due-date">Hạn xử lý</label>
     <input
       id="assign-due-date"
-      type="text"
-      inputmode="numeric"
-      maxlength="10"
-      placeholder="dd/MM/yyyy"
+      type="date"
+      [min]="minDate"
       formControlName="dueDate"
-      (input)="onDueDateInput($event)"
+      (change)="onDueDateChange()"
       aria-describedby="assign-due-hint"
       [attr.aria-invalid]="form.controls.dueDate.invalid && (form.controls.dueDate.touched || form.controls.dueDate.dirty)"
     />
@@ -51,19 +51,27 @@
       @if (ticket().dueDate) {
         Hạn hiện tại: {{ ticket().dueDate | date: 'dd/MM/yyyy' }}. Để trống để giữ nguyên.
       } @else {
-        Không bắt buộc. Nhập dạng ngày/tháng/năm.
+        Không bắt buộc. Chọn ngày từ lịch.
       }
     </span>
     @if (form.controls.dueDate.hasError('invalidDate') && (form.controls.dueDate.touched || form.controls.dueDate.dirty)) {
-      <span class="mt-field-error" role="alert">Ngày không hợp lệ (nhập theo định dạng dd/MM/yyyy).</span>
+      <span class="mt-field-error" role="alert">Ngày không hợp lệ.</span>
     } @else if (form.controls.dueDate.hasError('past')) {
       <span class="mt-field-error" role="alert">Hạn xử lý không được ở trong quá khứ.</span>
     }
   </div>
 
-  <div class="mt-form-actions">
-    <button type="submit" class="button primary" [disabled]="busy() || loadingTechnicians()">
-      {{ busy() ? 'Đang giao...' : isReassign() ? 'Đổi kỹ thuật viên' : 'Giao phiếu' }}
-    </button>
-  </div>
 </form>
+
+@if (pendingChange(); as change) {
+  <app-tower-confirm-dialog
+    [title]="change.title"
+    [message]="change.message"
+    confirmLabel="Xác nhận"
+    tone="primary"
+    [busy]="busy()"
+    [errorMessage]="error()"
+    (confirmed)="confirmChange()"
+    (closed)="cancelChange()"
+  />
+}

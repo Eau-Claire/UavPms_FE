@@ -314,7 +314,7 @@ export class ActiveLearningGateway {
         width: norm.width,
         height: norm.height,
         source: 'ai',
-        confidence: det.confidenceScore,
+        confidence: null,
       });
     }
 

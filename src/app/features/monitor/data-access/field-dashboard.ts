@@ -56,6 +56,16 @@ const byDateAsc = <T>(pick: (item: T) => string | null | undefined) => (a: T, b:
   return ta - tb;
 };
 
+const MISSION_PRIORITY_WEIGHT: Record<string, number> = { emergency: 3, urgent: 3, high: 2, normal: 1, medium: 1, low: 0 };
+
+/** Ưu tiên cao nhất trước (Emergency > High > Normal/Medium > Low); cùng mức thì tạo gần nhất trước. */
+const byPriorityThenNewest = (a: Mission, b: Mission): number => {
+  const weightA = MISSION_PRIORITY_WEIGHT[(a.priority ?? 'normal').toLowerCase()] ?? 1;
+  const weightB = MISSION_PRIORITY_WEIGHT[(b.priority ?? 'normal').toLowerCase()] ?? 1;
+  if (weightA !== weightB) return weightB - weightA;
+  return (time(b.createdAt) || 0) - (time(a.createdAt) || 0);
+};
+
 const plannedStartOf = (m: Mission): string | null => m.plannedStart ?? m.scheduledStartAt ?? null;
 const completedAtOf = (m: Mission): string | null => m.actualCompleted ?? m.plannedEnd ?? m.updatedAt ?? m.createdAt ?? null;
 
@@ -75,7 +85,7 @@ export const missionsAwaitingMyConfirmation = (
   missions.filter((mission) => normalizeMissionStatus(mission.status) === 'PendingAcceptance' &&
     !(time(mission.confirmationDeadline) <= now) &&
     myAssignments(mission, userId).some((member) => member.responseStatus === 'PENDING'))
-    .sort(byDateAsc((mission) => mission.confirmationDeadline ?? plannedStartOf(mission)));
+    .sort(byPriorityThenNewest);
 
 export const groupInspectorMissions = (
   missions: readonly Mission[], userId: string | null | undefined, now = Date.now(),
@@ -115,7 +125,7 @@ export const groupInspectorMissions = (
   const sortedCompleted = completed.sort(byDateAsc(completedAtOf)).reverse();
   return {
     awaiting,
-    checkIn: checkIn.sort(byDateAsc(plannedStartOf)),
+    checkIn: checkIn.sort(byPriorityThenNewest),
     upcoming: upcoming.sort(byDateAsc(plannedStartOf)),
     flying: flying.sort(byDateAsc((m) => m.actualStart ?? plannedStartOf(m))),
     paused: paused.sort(byDateAsc(plannedStartOf)),
@@ -139,7 +149,7 @@ export interface TechnicianTicketGroups {
   readonly overdueCount: number;
 }
 
-const PRIORITY_RANK: Record<string, number> = { Emergency: 0, High: 1, Medium: 2, Low: 3 };
+const PRIORITY_RANK: Record<string, number> = { emergency: 0, high: 1, medium: 2, low: 3 };
 
 /** A ticket still waiting on the technician (Open / InProgress) whose due date has passed. */
 export const isTicketOverdue = (ticket: MaintenanceTicket, now: number): boolean => {
@@ -151,11 +161,10 @@ export const isTicketOverdue = (ticket: MaintenanceTicket, now: number): boolean
 export const groupTechnicianTickets = (tickets: readonly MaintenanceTicket[], now: number): TechnicianTicketGroups => {
   const sortTickets = (list: MaintenanceTicket[]): MaintenanceTicket[] =>
     list.sort((a, b) => {
-      const overdue = Number(isTicketOverdue(b, now)) - Number(isTicketOverdue(a, now));
-      if (overdue) return overdue;
-      const priority = (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9);
+      // Ưu tiên cao nhất trước, cùng mức thì phiếu tạo gần nhất trước (không phân biệt hoa/thường).
+      const priority = (PRIORITY_RANK[(a.priority ?? '').toLowerCase()] ?? 9) - (PRIORITY_RANK[(b.priority ?? '').toLowerCase()] ?? 9);
       if (priority) return priority;
-      return byDateAsc<MaintenanceTicket>((t) => t.dueDate ?? t.createdAt)(a, b);
+      return (time(b.createdAt) || 0) - (time(a.createdAt) || 0);
     });
 
   return {

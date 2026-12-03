@@ -82,7 +82,7 @@
                 [attr.aria-label]="item.categoryName + ' bounding box'"
               >
                 <div class="bbox-tag">
-                  <span>{{ item.categoryName || 'Thiếu dữ liệu' }}{{ item.confidenceScore !== null ? ' (' + item.confidenceScore + '%)' : '' }}</span>
+                  <span>{{ item.categoryName || 'Thiếu dữ liệu' }}</span>
                 </div>
               </div>
             }
@@ -103,8 +103,6 @@
             <h2 class="defect-title">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
 
             <div class="defect-meta-inline">
-              <span class="tabular-nums text-slate-700 font-medium">Độ tin cậy: {{ item.confidenceScore !== null ? item.confidenceScore + '%' : '—' }}</span>
-              <span class="meta-sep" aria-hidden="true">·</span>
               <span [class]="statusClass(item)">{{ statusText(item) }}</span>
               @if (isEmergencyItem(item)) {
                 <span class="meta-sep" aria-hidden="true">·</span>
@@ -164,7 +162,7 @@
               <span>
                 Kết quả Cloud này thay thế {{ supersededItems().length }} kết quả Edge:
                 @for (old of supersededItems(); track old.id) {
-                  <a [routerLink]="['/ai-review', old.id]">{{ old.categoryName || 'Thiếu dữ liệu' }}{{ old.confidenceScore !== null ? ' (' + old.confidenceScore + '%)' : '' }}</a>@if (!$last) {, }
+                  <a [routerLink]="['/ai-review', old.id]">{{ old.categoryName || 'Thiếu dữ liệu' }}</a>@if (!$last) {, }
                 }
               </span>
             </div>
@@ -173,13 +171,22 @@
           @if (item.analystNotes) {
             <div class="existing-notes-box">
               <div class="notes-header-label">Ghi chú thẩm định:</div>
-              <div class="notes-body-text">{{ item.analystNotes }}</div>
+              <div class="notes-body-text">{{ displayAnalystNotes(item.analystNotes) }}</div>
             </div>
           }
         </div>
 
         <!-- FORM QUYẾT ĐỊNH THẨM ĐỊNH -->
         @if (canReview() && isReviewable()) {
+          <app-anomaly-tower-assignment
+            [anomalyId]="item.id"
+            [towerId]="item.towerId ?? null"
+            [towerCode]="item.towerCode ?? null"
+            [disabled]="actionBusy()"
+            [highlight]="towerRequired()"
+            (assigned)="onTowerAssigned($event)"
+          />
+
           <section class="review-actions-panel" aria-label="Thao tác phê duyệt">
             <div class="decision-header-row">
               <span class="info-section-title">Quyết định của chuyên viên thẩm định</span>

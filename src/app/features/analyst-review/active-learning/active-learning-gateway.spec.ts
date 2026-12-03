@@ -19,7 +19,6 @@ const sampleAnomaly = (overrides: Partial<AnomalyItem> = {}): AnomalyItem => ({
   categoryName: 'Sứ vỡ',
   categoryCode: 'insulator_broken',
   boundingBox: { x: 10, y: 20, width: 30, height: 40, isNormalized: true },
-  confidenceScore: 92,
   validationStatus: 'Pending',
   analystNotes: '',
   aiSource: 'yolov8s-v2',

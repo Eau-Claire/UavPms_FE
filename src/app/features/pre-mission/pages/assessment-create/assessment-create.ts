@@ -418,7 +418,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           this.toast.suppressTag(toastActionKey(toastAction, created.id));
           this.toast.action(toastAction, created.id);
           this.targetSelection.clear();
-          void this.router.navigate(['/pre-mission', created.id]);
+          void this.router.navigate(['/pre-mission', created.id], { state: { assessment: created } });
         },
         error: (err: unknown) =>
           this.showSubmitError(
@@ -631,7 +631,9 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       const coords = towerCoords.get(tower.id);
       if (!coords) continue;
       const seq = selectedSet.has(tower.id) ? selectedIds.indexOf(tower.id) + 1 : null;
-      const element = this.createTowerMarkerElement(tower, seq);
+      const isStart = seq === 1;
+      const isEnd = seq !== null && selectedIds.length > 1 && seq === selectedIds.length;
+      const element = this.createTowerMarkerElement(tower, seq, isStart, isEnd);
       const marker = new Marker({ element }).setLngLat(coords).addTo(this.map);
       this.markers.push(marker);
     }
@@ -665,7 +667,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     }
   }
 
-  private createTowerMarkerElement(tower: AssessmentTowerOption, seq: number | null): HTMLButtonElement {
+  private createTowerMarkerElement(
+    tower: AssessmentTowerOption,
+    seq: number | null,
+    isStart = false,
+    isEnd = false,
+  ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     const meta = tower.poleType ? ` · ${tower.poleType}` : '';
@@ -678,6 +685,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       btn.className = 'tower-pin-wrapper';
       const pin = document.createElement('span');
       pin.className = 'evn-tower-pin';
+      if (isStart) pin.classList.add('is-start');
+      else if (isEnd) pin.classList.add('is-end');
       const numberSpan = document.createElement('span');
       numberSpan.className = 'pin-number';
       numberSpan.textContent = String(seq);

@@ -34,7 +34,6 @@ export interface MaintenanceAnomalyRef {
   readonly id: string;
   readonly validationStatus: string;
   /** 0..100 when provided by BE. */
-  readonly confidenceScore: number | null;
   readonly mediaId?: string;
   readonly missionId?: string;
   readonly categoryCode?: string;

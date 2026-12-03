@@ -131,7 +131,6 @@ export interface MissionBackendDetection extends BaseAuditableEntity {
   readonly missionId: string;
   readonly mediaId?: string;
   readonly title: string;
-  readonly confidence: number | null;
   readonly categoryCode?: string;
   readonly severityWeight?: number;
   readonly isEmergency?: boolean;
@@ -279,6 +278,11 @@ export interface Mission extends BaseAuditableEntity {
   readonly allConfirmed?: boolean;
   readonly pendingRoles?: readonly string[];
   readonly requiresReassignment?: boolean;
+  // Ngưỡng động từ SystemSettings, chỉ có khi BE trả về; thiếu thì FE không tự bịa giá trị.
+  readonly checkInRadiusMeters?: number | null;
+  readonly startToleranceMinutes?: number | null;
+  readonly inProgressOverdueHours?: number | null;
+  readonly isOverdue?: boolean | null;
 }
 
 export interface MissionPage {

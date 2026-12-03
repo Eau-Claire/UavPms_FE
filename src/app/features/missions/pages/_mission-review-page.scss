@@ -3,7 +3,7 @@
   overflow: auto;
   background: #f8fafc;
   color: #0b1c30;
-  font-family: Inter, sans-serif;
+  font-family: var(--font-sans);
 }
 .asset-page-v2.review-mode { overflow: hidden; }
 .asset-page-v2 * { box-sizing: border-box; }

@@ -825,12 +825,15 @@ export class MissionCreate implements OnDestroy {
 
     validTargets.forEach((t, idx) => {
       const sequence = t.sequence || idx + 1;
+      const isStart = idx === 0;
+      const isEnd = validTargets.length > 1 && idx === validTargets.length - 1;
+      const pinBg = isStart ? '#1d4f91' : isEnd ? '#0f766e' : '#0284c7';
       const pin = document.createElement('div');
       pin.className = 'edit-map-pin-wrap';
       pin.title = `${sequence}. ${t.towerCode}`;
       pin.textContent = String(sequence);
       pin.style.cssText =
-        'width:24px;height:24px;border-radius:50%;background:#1d4f91;color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(15,23,42,.3);';
+        `width:24px;height:24px;border-radius:50%;background:${pinBg};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(15,23,42,.3);`;
 
       this.editMapMarkers.push(new Marker({ element: pin }).setLngLat(coords[idx]).addTo(map));
     });

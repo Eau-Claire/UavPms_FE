@@ -1,4 +1,5 @@
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -27,7 +28,7 @@ import {
 } from '../../../../shared/utils';
 import { DroneManagementApi, UavInspectionWithMetrics } from '../../data-access/drone-management-api';
 import {
-  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, flightControllerForm,
+  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, watchBistFailures, flightControllerForm,
   flightControllerPayload, inspectionForm, inspectionPayload, isSameActiveController,
 } from '../../data-access/drone-technical-check';
 
@@ -61,7 +62,7 @@ function sortHistoryDesc(records: readonly UavInspectionRecord[]): readonly UavI
 
 @Component({
   selector: 'app-drone-detail',
-  imports: [FeedbackToast, ReactiveFormsModule, RouterLink],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink, ConfirmDialog],
   templateUrl: './drone-detail.html',
   styleUrl: './drone-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -131,6 +132,7 @@ export class DroneDetail {
   });
   protected readonly fcForm = flightControllerForm(this.fb);
   protected readonly bistForm = inspectionForm(this.fb);
+  protected readonly bistFailures = watchBistFailures(this.bistForm, this.destroyRef);
 
   protected readonly editForm = this.fb.nonNullable.group({
     name: ['', Validators.required],
@@ -270,7 +272,13 @@ export class DroneDetail {
   protected deleteDrone(): void {
     const current = this.drone();
     if (!current || !this.canDeleteDrone()) return;
-    if (!confirm(`Bạn có chắc muốn xóa UAV ${current.code} (${current.name})?`)) return;
+    if (
+      !confirm(
+        `Xóa mềm (ngừng hoạt động) UAV ${current.code} (${current.name})? UAV sẽ không còn xuất hiện trong danh sách chọn nhiệm vụ mới nhưng lịch sử kiểm tra và bảo trì vẫn được giữ lại.`,
+      )
+    ) {
+      return;
+    }
 
     this.actionBusy.set(true);
     this.actionError.set('');
@@ -383,6 +391,21 @@ export class DroneDetail {
       this.reportedMissingMetrics.set(inspectionPayload(this.bistForm)?.missingMetricCodes ?? null);
       this.fcBusy.set(false);
     }
+  }
+
+  protected readonly unpairConfirmOpen = signal(false);
+
+  protected askUnpair(): void {
+    this.unpairConfirmOpen.set(true);
+  }
+
+  protected cancelUnpair(): void {
+    this.unpairConfirmOpen.set(false);
+  }
+
+  protected confirmUnpair(): void {
+    this.unpairConfirmOpen.set(false);
+    this.unpairFlightController();
   }
 
   protected unpairFlightController(): void {

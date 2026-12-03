@@ -13,6 +13,7 @@ import { InspectionFilters as Filters, InspectionRecord } from '../../../../mode
 type InspectionPage = PageResult<InspectionRecord>;
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { MissionsApi } from '../../../missions/data-access/missions-api';
 import { MissionOption, resolveMissionInput } from '../../components/inspection-filters/inspection-filters';
 import { MonitorApi } from '../../data-access/monitor-api';
@@ -214,26 +215,16 @@ export class InspectionHistory implements OnDestroy {
 
   protected onFromDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.fromDateInput.set(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
-    if (!formatted || formatted.length === 10) {
-      this.load(1);
-    }
+    // <input type="date"> chỉ phát giá trị yyyy-MM-dd đầy đủ hoặc chuỗi rỗng, nên tải lại ngay.
+    this.fromDateInput.set(target?.value ?? '');
+    this.load(1);
   }
 
   protected onToDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.toDateInput.set(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
-    if (!formatted || formatted.length === 10) {
-      this.load(1);
-    }
+    // <input type="date"> chỉ phát giá trị yyyy-MM-dd đầy đủ hoặc chuỗi rỗng, nên tải lại ngay.
+    this.toDateInput.set(target?.value ?? '');
+    this.load(1);
   }
 
   protected resetFilters(): void {
@@ -297,21 +288,4 @@ export class InspectionHistory implements OnDestroy {
 
 function readonlyRange(count: number): readonly number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
-}
-
-function formatVietnameseDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
-
-function parseVietnameseDateToIso(display: string): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(display.trim());
-  if (!match) return '';
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${year}-${match[2]}-${match[1]}`;
 }

@@ -32,7 +32,6 @@ export interface AnomalyItem {
   readonly categoryName: string;
   readonly categoryCode: string | null;
   readonly boundingBox?: AnomalyBoundingBox;
-  readonly confidenceScore: number | null; // 0..100 when provided by BE
   readonly validationStatus: AnomalyValidationStatus;
   readonly analystNotes: string;
   /** Derived source: model name of the run, its execution location, or "Manual". */
@@ -116,12 +115,12 @@ export interface AnalysisRunInfo {
 }
 
 export const REJECT_REASONS = [
-  { value: 'False Positive', label: 'Dương tính giả (False Positive) - Không có sự cố' },
-  { value: 'Wrong Class', label: 'Sai phân loại (Wrong Class) - AI nhận diện nhầm loại lỗi' },
-  { value: 'Poor Image Quality', label: 'Chất lượng ảnh kém (Poor Quality) - Mờ/Nhiễu/Thiếu sáng' },
-  { value: 'Duplicate', label: 'Trùng lặp (Duplicate) - Đã được ghi nhận ở góc chụp khác' },
-  { value: 'Insufficient Evidence', label: 'Chưa đủ chứng cứ (Insufficient Evidence)' },
-  { value: 'Other', label: 'Lý do khác (Other)' },
+  { value: 'False Positive', label: 'Dương tính giả - Không có sự cố' },
+  { value: 'Wrong Class', label: 'Sai phân loại - AI nhận diện nhầm loại lỗi' },
+  { value: 'Poor Image Quality', label: 'Chất lượng ảnh kém - Mờ / nhiễu / thiếu sáng' },
+  { value: 'Duplicate', label: 'Trùng lặp - Đã được ghi nhận ở góc chụp khác' },
+  { value: 'Insufficient Evidence', label: 'Chưa đủ chứng cứ' },
+  { value: 'Other', label: 'Lý do khác' },
 ] as const;
 
 export const EXECUTION_LOCATION_LABELS: Record<AnomalyExecutionLocation, string> = {
@@ -405,10 +404,6 @@ export const normalizeConfirmedInspectionsPage = (
     const missionTitle = stringValue(pick(r, 'missionTitle', 'missionCode', 'missionName'));
     const defectType = stringValue(pick(r, 'defectType', 'categoryName', 'name'));
     const detectedAt = stringValue(pick(r, 'detectedAt', 'createdAt', 'timestamp'));
-    const rawConf = pick(r, 'confidenceScore', 'confidence');
-    const parsedConf = rawConf !== undefined ? numberValue(rawConf) : null;
-    const confidenceScore =
-      parsedConf === null ? null : parsedConf > 1 ? Math.round(parsedConf) : Math.round(parsedConf * 100);
     const rawSeverity = Number(pick(r, 'severity', 'severityWeight'));
 
     return {
@@ -421,7 +416,6 @@ export const normalizeConfirmedInspectionsPage = (
       categoryName: defectType,
       categoryCode: optionalString(pick(r, 'categoryCode')),
       boundingBox: undefined,
-      confidenceScore,
       validationStatus: toValidationStatus(pick(r, 'validationStatus')),
       analystNotes: humanReviewNote(stringValue(pick(r, 'analystNotes'))),
       aiSource: stringValue(pick(r, 'aiSource', 'aiModelName')),
@@ -531,13 +525,6 @@ const toValidationStatus = (value: unknown): AnomalyValidationStatus => {
 
 export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
   const source = record(item);
-  const rawConfidenceVal = pick(source, 'confidenceScore', 'confidence');
-  let confidenceScore: number | null = null;
-  if (rawConfidenceVal !== undefined && Number.isFinite(Number(rawConfidenceVal))) {
-    const rawConfidence = Number(rawConfidenceVal);
-    confidenceScore = rawConfidence > 1 ? Math.round(rawConfidence) : Math.round(rawConfidence * 100);
-  }
-
   const rawUrl = stringValue(pick(source, 'mediaUrl', 'imageUrl', 'fileUrl'));
   const mediaUrl = !rawUrl || /^(https?:|blob:|data:|\/)/.test(rawUrl) ? rawUrl : `/${rawUrl}`;
 
@@ -559,7 +546,6 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
     categoryName: stringValue(pick(source, 'categoryName', 'title')),
     categoryCode: optionalString(source['categoryCode']),
     boundingBox: parseBoundingBox(pick(source, 'boundingBox', 'rawBoundingBox')),
-    confidenceScore,
     validationStatus: toValidationStatus(source['validationStatus']),
     analystNotes: humanReviewNote(stringValue(source['analystNotes'])),
     aiSource,

@@ -10,16 +10,19 @@
     </div>
     @if (canManage()) {
       <div class="head-actions">
+        <button type="button" class="app-btn-secondary" (click)="downloadImportTemplate()">
+          Tải file mẫu
+        </button>
         <label
           class="app-btn-secondary"
-          title="Tệp Excel (.xlsx). Cột: mã khu vực, mã cột, vĩ độ, kinh độ, loại cột, địa chỉ."
+          title="Tệp Excel (.xlsx) hoặc CSV (.csv). Cột: khu vực, mã cột, vĩ độ, kinh độ, loại cột, địa chỉ."
         >
-          <span>{{ importing() ? 'Đang nhập...' : 'Nhập Excel' }}</span>
+          <span>{{ importParsing() ? 'Đang đọc...' : importing() ? 'Đang nhập...' : 'Nhập Excel' }}</span>
           <input
             type="file"
             class="sr-only"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            [disabled]="importing()"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            [disabled]="importing() || importParsing()"
             (change)="importFile($event)"
           />
         </label>
@@ -184,5 +187,128 @@
       (confirmed)="confirmDelete()"
       (closed)="deleting.set(null)"
     />
+  }
+
+  @if (importPreviewOpen()) {
+    <div class="import-preview-backdrop">
+      <div
+        class="import-preview-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tower-import-preview-title"
+        tabindex="-1"
+      >
+        <header class="import-preview-head">
+          <div>
+            <h2 id="tower-import-preview-title">Xem trước danh sách nhập cột điện</h2>
+            <p class="import-preview-file">{{ importFileName() }}</p>
+          </div>
+          <button
+            type="button"
+            class="import-preview-close"
+            aria-label="Đóng"
+            [disabled]="importing()"
+            (click)="closeImportPreview()"
+          >
+            ×
+          </button>
+        </header>
+
+        <div class="import-preview-summary">
+          <div class="import-summary-stats">
+            <span>Tổng <strong class="tabular-nums">{{ importPreviewRows().length }}</strong> dòng</span>
+            <span class="summary-sep" aria-hidden="true">·</span>
+            <span class="stat-valid">Hợp lệ <strong class="tabular-nums">{{ importValidRows().length }}</strong></span>
+            <span class="summary-sep" aria-hidden="true">·</span>
+            <span [class.stat-invalid]="importInvalidCount() > 0">Lỗi <strong class="tabular-nums">{{ importInvalidCount() }}</strong></span>
+          </div>
+          @if (importInvalidCount() > 0) {
+            <button
+              type="button"
+              class="app-btn-secondary"
+              [disabled]="importing()"
+              (click)="removeAllInvalidImportRows()"
+            >
+              Xóa tất cả dòng lỗi
+            </button>
+          }
+        </div>
+
+        <div class="import-preview-table-wrap">
+          <table class="app-data-table import-preview-table">
+            <thead>
+              <tr>
+                <th class="col-center">Dòng</th>
+                <th>Khu vực</th>
+                <th>Mã cột</th>
+                <th>Tọa độ</th>
+                <th>Loại cột</th>
+                <th>Địa chỉ</th>
+                <th>Trạng thái</th>
+                <th class="col-center">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of importPreviewRows(); track row.rowNumber) {
+                <tr [class.is-invalid-row]="!row.isValid">
+                  <td class="col-center tabular-nums">{{ row.rowNumber }}</td>
+                  <td>{{ row.resolvedRegionName || row.rawRegion || '—' }}</td>
+                  <td class="tabular-nums">{{ row.towerCode || '—' }}</td>
+                  <td class="tabular-nums">
+                    @if (row.latitude !== null && row.longitude !== null) {
+                      {{ row.latitude | number: '1.5-6' }}, {{ row.longitude | number: '1.5-6' }}
+                    } @else {
+                      {{ row.rawLatitude || '—' }}, {{ row.rawLongitude || '—' }}
+                    }
+                  </td>
+                  <td>{{ row.poleType || '—' }}</td>
+                  <td>{{ row.address || '—' }}</td>
+                  <td>
+                    @if (row.isValid) {
+                      <span class="import-status-valid">Hợp lệ</span>
+                    } @else {
+                      <span class="import-status-error">{{ row.errors.join('; ') }}</span>
+                    }
+                  </td>
+                  <td class="col-center">
+                    <button
+                      type="button"
+                      class="app-btn-action"
+                      [disabled]="importing()"
+                      (click)="removeImportRow(row.rowNumber)"
+                    >
+                      Xóa
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="app-empty-cell">Không còn dòng dữ liệu nào trong danh sách xem trước.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="import-preview-footer">
+          <button
+            type="button"
+            class="app-btn-secondary"
+            [disabled]="importing()"
+            (click)="closeImportPreview()"
+          >
+            Hủy (Không lưu)
+          </button>
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="importing() || !importValidRows().length"
+            (click)="confirmImport()"
+          >
+            {{ importing() ? 'Đang lưu...' : 'Lưu ' + importValidRows().length + ' cột hợp lệ' }}
+          </button>
+        </footer>
+      </div>
+    </div>
   }
 </div>

@@ -110,7 +110,12 @@ export interface SelectablePreMissionDrone {
 }
 
 /** `ELIGIBLE`: có biên bản còn hạn tại giờ bay; `REQUIRES_INSPECTION`: chưa có/đã hết hạn; `UNKNOWN`: không xác định. */
-export type UavTechnicalEligibility = 'ELIGIBLE' | 'REQUIRES_INSPECTION' | 'CRITICAL' | 'DEGRADED' | 'UNKNOWN';
+export type UavTechnicalEligibility =
+  | 'ELIGIBLE'
+  | 'REQUIRES_INSPECTION'
+  | 'CRITICAL'
+  | 'DEGRADED'
+  | 'UNKNOWN';
 
 /** Cột trong phạm vi hồ sơ (`PreMissionAssessmentTowerDto`). */
 export interface AssessmentTower {
@@ -157,6 +162,36 @@ export interface DroneTechnicalInspectionResult {
   readonly metrics: readonly TechnicalMetric[];
 }
 
+/**
+ * Dự báo thời tiết cho khung giờ bay do backend trả về. Mọi chỉ số thiếu đều là `null`
+ * (không ép về 0) để UI hiển thị "—" và áp dụng Fail-Closed.
+ */
+export interface PreMissionWeatherForecast {
+  readonly status: 'PASS' | 'FAIL' | 'UNAVAILABLE' | string;
+  readonly isSafe: boolean | null;
+  readonly reason?: string | null;
+  readonly source?: string | null;
+  readonly forecastForStart?: string | null;
+  readonly forecastForEnd?: string | null;
+  readonly evaluatedAt?: string | null;
+  /** Thời điểm gió đạt đỉnh trong khung bay (không phải lúc hệ thống đánh giá). */
+  readonly forecastTimeUtc?: string | null;
+  readonly towerId?: string | null;
+  readonly windSpeedMs: number | null;
+  readonly windGustMs: number | null;
+  readonly maxWindSpeedMs: number | null;
+  readonly windDirectionDeg: number | null;
+  readonly temperatureC: number | null;
+  readonly humidityPercent: number | null;
+  readonly precipitationMm: number | null;
+  readonly weatherCode: number | null;
+  readonly weatherDescription: string | null;
+  readonly warningLevel: 'low' | 'medium' | 'high' | null;
+  readonly referenceTowerCode?: string | null;
+  readonly latitude: number | null;
+  readonly longitude: number | null;
+}
+
 /** Hồ sơ đánh giá tiền khả thi (`PreMissionAssessmentDto`). */
 export interface PreMissionAssessment extends BaseAuditableEntity {
   readonly id: string;
@@ -191,6 +226,8 @@ export interface PreMissionAssessment extends BaseAuditableEntity {
   readonly personnel: ReadinessCheck;
   readonly uav: ReadinessCheck;
   readonly technical: ReadinessCheck;
+  /** Dự báo thời tiết từ backend; `null` khi backend chưa trả (Fail-Closed). */
+  readonly weather?: PreMissionWeatherForecast | null;
   readonly createdAt: string;
   readonly updatedAt?: string | null;
   readonly createdBy?: string | null;

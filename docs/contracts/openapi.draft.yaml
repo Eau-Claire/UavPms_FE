@@ -4,9 +4,35 @@ info:
   version: 3.0.0-draft
   description: Contract kỳ vọng để đồng bộ BRL-06 và BRL-07 với backend.
 paths:
+  /api/v1/pre-mission-assessments:
+    post:
+      summary: Tạo hồ sơ đánh giá tiền nhiệm vụ (MF01) và trả ngay dự báo thời tiết
+      description: >-
+        Response phải chứa `weather` (PreMissionWeatherForecast) cho khung giờ bay [plannedStart, plannedEnd].
+        FE chuyển response này qua router state sang trang chi tiết để hiển thị ngay, không gọi lại thừa.
+        Fail-Closed: thiếu `weather` hoặc `weather.isSafe == null` thì FE coi thời tiết CHƯA ĐẠT.
+      responses:
+        '201':
+          description: Hồ sơ vừa tạo, gồm `weather`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreMissionAssessmentDetail'
+  /api/v1/pre-mission-assessments/{id}/re-evaluate:
+    post:
+      summary: Đánh giá lại hồ sơ và lấy dự báo thời tiết mới theo khung giờ bay
+      parameters:
+        - $ref: '#/components/parameters/AssessmentId'
+      responses:
+        '200':
+          description: Hồ sơ sau khi đánh giá lại, gồm `weather` mới.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreMissionAssessmentDetail'
   /api/v1/pre-mission-assessments/{id}:
     get:
-      summary: Lấy chi tiết hồ sơ đánh giá tiền nhiệm vụ (MF01)
+      summary: Lấy chi tiết hồ sơ đánh giá tiền nhiệm vụ (MF01), gồm dự báo thời tiết đã lưu
       parameters:
         - $ref: '#/components/parameters/AssessmentId'
       responses:
@@ -277,6 +303,30 @@ paths:
           description: Chỉ SystemAdmin được phép truy cập.
         '404':
           description: User hoặc thiết bị không tồn tại.
+  /api/v1/towers/import:
+    post:
+      summary: Nhập danh sách cột điện từ Excel (.xlsx) hoặc CSV (.csv) theo chuẩn 6 cột A..F
+      description: >-
+        Dòng 1 là tiêu đề (bỏ qua khi import), đọc dữ liệu từ dòng 2 với thứ tự 6 cột cố định:
+        A (`RegionKey`: `Regions.Code` không phân biệt hoa thường hoặc `RegionId` GUID),
+        B (`TowerCode`), C (`Latitude`), D (`Longitude`), E (`PoleType`), F (`Address`).
+        Bỏ qua các dòng thiếu Region hợp lệ, thiếu `TowerCode`, thiếu `Latitude`/`Longitude` hoặc trùng `TowerCode`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Kết quả import (`importedCount`, `skippedCount`).
+        '400':
+          description: File rỗng, sai định dạng `.xlsx`/`.csv`, hoặc lỗi dữ liệu đầu vào.
   /api/v1/towers/{id}/history:
     get:
       summary: Lấy lịch sử bất thường và phiếu bảo trì của cột điện
@@ -410,6 +460,58 @@ components:
           nullable: true
         isCurrentDevice:
           type: boolean
+    PreMissionWeatherForecast:
+      type: object
+      description: >-
+        Dự báo thời tiết cho khung giờ bay. Ngưỡng gió lấy từ SystemSettings `PreMissionMaxWindSpeedMs`
+        (FE không hardcode). Mọi chỉ số số là nullable; thiếu thì trả null, KHÔNG trả 0.
+        Fail-Closed: `isSafe` null/thiếu => FE không xác nhận an toàn bay và khóa nút Tạo nhiệm vụ bay.
+      required: [status, isSafe]
+      properties:
+        status:
+          type: string
+          description: PASS | FAIL | UNAVAILABLE
+        isSafe:
+          type: boolean
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+          description: Nguồn dữ liệu khí tượng do máy chủ chọn (FE chỉ hiển thị).
+        forecastForStart:
+          type: string
+          format: date-time
+          nullable: true
+        forecastForEnd:
+          type: string
+          format: date-time
+          nullable: true
+        evaluatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        windSpeedMs: {type: number, nullable: true}
+        windGustMs: {type: number, nullable: true}
+        maxWindSpeedMs:
+          type: number
+          nullable: true
+          description: Ngưỡng gió tối đa đang áp dụng (PreMissionMaxWindSpeedMs).
+        windDirectionDeg: {type: number, nullable: true}
+        temperatureC: {type: number, nullable: true}
+        humidityPercent: {type: number, nullable: true}
+        precipitationMm: {type: number, nullable: true}
+        weatherCode: {type: integer, nullable: true}
+        weatherDescription: {type: string, nullable: true}
+        warningLevel:
+          type: string
+          enum: [low, medium, high]
+          nullable: true
+        referenceTowerCode: {type: string, nullable: true}
+        latitude: {type: number, nullable: true}
+        longitude: {type: number, nullable: true}
     PreMissionAssessmentDetail:
       type: object
       required: [id, assessmentCode, regionId, regionName, plannedStart, plannedEnd, status, createdByName, createdByRole]
@@ -438,6 +540,11 @@ components:
         createdByRole:
           type: string
           description: Vai trò của người khởi tạo (VD Manager, SystemAdmin).
+        weather:
+          allOf:
+            - $ref: '#/components/schemas/PreMissionWeatherForecast'
+          nullable: true
+          description: Dự báo thời tiết khung giờ bay; null nghĩa là BE chưa trả (FE Fail-Closed).
         completedMissionId:
           type: string
           format: uuid
@@ -518,6 +625,15 @@ components:
           type: string
           nullable: true
           description: Họ tên đầy đủ của Quản lý duyệt / người tạo nhiệm vụ (trả họ tên thay cho email).
+        preMissionAssessmentId:
+          type: string
+          format: uuid
+          nullable: true
+          description: GUID hồ sơ đánh giá tiền nhiệm vụ liên kết (`Missions.PreMissionAssessmentId`), `null` nếu không liên kết hoặc nhiệm vụ đã hủy giải phóng hồ sơ.
+        preMissionAssessmentCode:
+          type: string
+          nullable: true
+          description: Mã hồ sơ đánh giá tiền nhiệm vụ dạng `PMA-XXXXXXXX`.
 x-be-notes:
   trustedDeviceToken:
     endpoints: ['POST /api/v1/auth/otp/verify', 'POST /api/v1/auth/login']
@@ -653,3 +769,182 @@ x-be-defects:
     severity: P1
     issue: GET /api/v1/users/assignable hoặc user DTO trả thiếu role/roles hoặc status (FE từng tự gán mặc định Inspector/Active).
     expectedFix: Luôn trả rõ role/roles và status thật từ DB trong mọi endpoint danh sách user.
+  # ---- Đợt FE-DEMO-POLISH-B: bàn giao BE ----
+  otpSettingsNotApplied:
+    endpoints: ['POST /api/v1/auth/login', 'POST /api/v1/auth/otp/send']
+    severity: P1
+    be_files: ['IdentityService/SystemSettingService.cs', 'AuthController.cs']
+    issue: >-
+      Sửa Otp:ExpiryMinutes / Otp:CooldownSeconds ở OperationsService không có hiệu lực vì IdentityService giữ cache RAM 60s
+      (SystemSettingService.cs) và không đồng bộ khi sửa ở OperationsService. AuthController.cs chưa trả
+      otpExpiresInSeconds / resendCooldownSeconds nên FE từng phải hardcode 15 phút / 30 giây.
+    expectedFix: >-
+      Đồng bộ/xóa cache khi setting đổi (hoặc đọc trực tiếp DB) và trả otpExpiresInSeconds + resendCooldownSeconds
+      + deviceTrustDays (từ Auth:DeviceTrustDays) trong response login (nhánh otpRequired) và otp/send.
+      FE đã bỏ mọi giá trị mặc định: thiếu field thì hiện "theo cấu hình hệ thống", không hiện số giả.
+  preMissionWeatherMissing:
+    endpoints:
+      - POST /api/v1/pre-mission-assessments
+      - GET /api/v1/pre-mission-assessments/{id}
+      - POST /api/v1/pre-mission-assessments/{id}/re-evaluate
+    severity: P0
+    be_files:
+      - SiteFeasibilityPolicy.cs
+      - AssessmentDtos.cs
+      - AssessmentMappingExtensions.cs
+      - SettingKeys.cs
+      - PreMissionAssessmentService.cs
+      - MissionRealtimeContracts.cs
+    status: PARTIALLY_DONE_ON_BE_V2_1
+    be_v2_1_note: >-
+      BE v2.1 đã trả `weather` bên trong chuỗi JSON `findings` với: source, regionId, towerId, latitude, longitude,
+      windowStartUtc, windowEndUtc, forecastTimeUtc (thời điểm gió đỉnh), peakWindMetersPerSecond,
+      limitMetersPerSecond (cam kết <= 12 m/s, lấy từ cấu hình), reason (lỗi lấy dự báo, null nếu ổn).
+      FE đọc schema này: reason có nội dung => FAIL; peak <= limit => PASS; peak > limit => FAIL;
+      thiếu peak hoặc limit => UNAVAILABLE (Fail-Closed). evaluatedAt lấy từ site.evaluatedAt.
+      Việc còn lại: đưa `weather` ra field riêng của PreMissionAssessmentDto (schema PreMissionWeatherForecast).
+    issue: >-
+      PreMissionAssessmentDto chưa có field thời tiết riêng (hiện chỉ nằm trong findings). FE đã bỏ Open-Meteo và chỉ đọc dự báo từ 3 endpoint trên,
+      nên hiện luôn Fail-Closed (Chưa đạt, khóa Tạo nhiệm vụ bay).
+    expectedFix: >-
+      Thêm `weather` (schema PreMissionWeatherForecast) vào PreMissionAssessmentDto và map trong
+      AssessmentMappingExtensions; tính dự báo theo khung giờ bay trong PreMissionAssessmentService / SiteFeasibilityPolicy;
+      thêm setting PreMissionMaxWindSpeedMs vào SettingKeys.cs và trả maxWindSpeedMs; nếu không lấy được dự báo
+      trả isSafe = null hoặc status = UNAVAILABLE (không trả 0); phát sự kiện realtime kèm weather
+      qua MissionRealtimeContracts.cs khi đánh giá lại.
+  uavBistServerSideValidation:
+    endpoint: POST /api/v1/uavs/{droneId}/inspections
+    severity: P1
+    relatedRules: [BRL-12]
+    be_files: ['DroneTechnicalHealthEvaluationPolicy.cs']
+    issue: >-
+      BE tin conclusion = Passed do client gửi. Ghi nhận 3 lỗi trong DroneTechnicalHealthEvaluationPolicy.cs:
+      (1) chỉ metric critical mới được tính, FE phải gửi critical = true cho đủ 8 hạng mục để khớp;
+      (2) không kiểm tra lại passed/boolValue == false và ngưỡng tối thiểu phía server;
+      (3) GPS_SATELLITES với điều kiện `>= 0` vẫn pass (số vệ tinh bằng 0 vẫn bị coi là đạt).
+    expectedFix: >-
+      Kiểm tra lại toàn bộ metrics[] phía server. Nếu bất kỳ metric nào có passed == false, boolValue == false
+      (ví dụ CAMERA_PAYLOAD_OK = false) hoặc dưới ngưỡng tối thiểu (BATTERY_PERCENT < 50, BATTERY_VOLTAGE < 21,
+      GPS_SATELLITES < 10, RF_SIGNAL_QUALITY < 70) thì bắt buộc lưu status Failed / readiness MaintenanceRequired,
+      không tin conclusion = Passed từ client; coi cả 8 hạng mục là bắt buộc phía server. Trong lúc chờ,
+      FE gửi critical = true cho cả 8 hạng mục.
+  maintenanceTicketNoAutoAssign:
+    endpoint: PUT /api/v1/anomalies/{id}/validate
+    severity: P1
+    status: CONFIRMED_OK_ON_BE
+    relatedRules: [BRL-09]
+    note: >-
+      Đã xác nhận trên mã BE: khi Approve anomaly, BE tạo MaintenanceTicket ở trạng thái Open với
+      TechnicianId = null; Manager/SystemAdmin phân công thủ công. Không còn việc cho BE.
+  maintenanceTechnicianCannotSubmit:
+    endpoints: ['PUT /api/v1/maintenance/tickets/{id}/status', 'POST /api/v1/maintenance/tickets/{id}/proof']
+    severity: P1
+    be_files: ['UserRoles.cs (AdminManagerTechnician)']
+    issue: Technician được giao phiếu không gửi được nghiệm thu (InProgress -> PendingVerification); FE chỉ nhận lỗi chung.
+    expectedFix: >-
+      Kiểm tra RBAC và điều kiện chuyển InProgress -> PendingVerification cho Technician được giao phiếu;
+      bổ sung kiểm tra alias vai trò `MaintenanceTechnician` trong UserRoles.AdminManagerTechnician;
+      chấp nhận proofType = 'After' (AfterRepair); trả mã lỗi + message cụ thể khi từ chối (FE hiện nguyên văn
+      message/detail/errors). Chặn POST /proof khi phiếu chưa ở InProgress.
+  signalrMissionAndMaintenanceEvents:
+    endpoint: /hubs/notifications
+    severity: P1
+    issue: >-
+      4 lỗ hổng thật trên BE: (1) check-in không gọi _notifier nên không phát MissionCheckedIn / MissionReady;
+      (2) JoinMissionGroup chặn vai trò Technician; (3) status/close của phiếu bảo trì không gửi tới
+      user:{technician/manager} hay group maintenance_{ticketId}; (4) proof upload và việc AI tạo ticket
+      chưa phát event.
+    expectedFix: >-
+      Phát chuẩn MissionConfirmed / MissionStatusChanged (status = Confirmed) khi tất cả vai trò tự xác nhận đủ,
+      không cần gọi /remind; MissionCheckedIn / MissionReady khi Inspector check-in; MissionStarted;
+      MissionCompleted. Sự kiện bảo trì: MaintenanceTicketCreated, MaintenanceTicketAssigned,
+      MaintenanceTicketUpdated, MaintenanceTicketStatusChanged, MaintenanceProofUploaded, MaintenanceTicketClosed
+      (payload có ticketId). Group: maintenance (danh sách) và maintenance_{ticketId} (chi tiết).
+  missionDynamicSettingsFields:
+    endpoint: GET /api/v1/missions/{id}
+    severity: P2
+    issue: >-
+      FE đã bỏ hằng cứng 50m (check-in), 120 phút (khung giờ bắt đầu) và 2 giờ (InProgress quá giờ);
+      Mission DTO chưa trả các ngưỡng thật từ SystemSettings.
+    expectedFix: >-
+      Trả optional checkInRadiusMeters, startToleranceMinutes, inProgressOverdueHours, isOverdue.
+      Khi thiếu, FE không chặn: gửi GPS / lệnh start thẳng lên BE và hiện nguyên lỗi BE trả về.
+  inProgressOverdueLevel1:
+    endpoint: Hangfire (NotificationService)
+    severity: P2
+    expectedFix: >-
+      Thêm setting Mission:InProgressOverdueHours (mặc định 2, kiểu Int, > 0) và job định kỳ nhắc Notification + Email
+      cho Inspector của nhiệm vụ, Manager tạo nhiệm vụ và SystemAdmin khi Status == InProgress quá
+      ScheduledEnd + X giờ (có cờ chống gửi trùng).
+  defaultListOrderingAndReportsRbac:
+    endpoints: ['GET /api/v1/drones', 'GET /api/v1/missions', 'GET /api/v1/maintenance/tickets', 'GET /api/v1/reports*']
+    severity: P2
+    expectedFix: >-
+      GET /api/v1/drones mặc định ORDER BY CreatedAt DESC; GET /api/v1/missions và GET /api/v1/maintenance/tickets
+      mặc định xếp mức ưu tiên cao nhất rồi CreatedAt DESC; giới hạn /api/v1/reports* cho SystemAdmin và Manager,
+      mặc định 1 loại báo cáo defect.
+  missionMediaUploadExifAndState:
+    endpoints:
+      - POST /api/v1/missions/{id}/media
+      - POST /api/v1/ai-analysis/result
+    severity: P0
+    be_files:
+      - MissionController.cs
+      - UploadInspectionImageCommandHandler.cs
+      - ExifMetadataExtractor.cs
+      - ProcessAiAnalysisResultCommandHandler.cs
+    relatedRules: [BRL-08]
+    expectedFix: >-
+      (1) Bỏ đoạn tự điền towerId = firstTowerId trong MissionController.cs để NearestMissionTowerIdAsync hoạt động khi towerId null;
+      (2) Chặn upload media ngoài trạng thái InProgress với HTTP 409 INVALID_MISSION_STATE (hoặc MISSION_CANCELLED);
+      (3) Đổi capturedAt trong MissionController thành DateTime? để không ghi đè EXIF DateTimeOriginal khi client không gửi;
+      (4) Nâng cấp ExifMetadataExtractor đọc JPEG EXIF + XMP (DJI drone-dji:GpsLatitude/GpsLongtitude) + PNG + WebP + TIFF;
+      (5) Trong ProcessAiAnalysisResultCommandHandler, nếu ResolveTowerId trả null nhưng detection.Gps có tọa độ hợp lệ thì tự gán cột gần nhất trong MissionTargets.
+  towersImportRetryTransaction:
+    endpoint: POST /api/v1/towers/import
+    severity: P0
+    be_files: ['DependencyInjection.cs', 'UnitOfWork.cs', 'TowerCommands.cs']
+    issue: >-
+      ImportTowersCommandHandler gọi BeginTransactionAsync trực tiếp khi ApplicationDbContext đang bật EnableRetryOnFailure(maxRetryCount: 5),
+      gây lỗi NpgsqlRetryingExecutionStrategy does not support user-initiated transactions trên PostgreSQL thật.
+    expectedFix: Bọc transaction trong _context.Database.CreateExecutionStrategy().ExecuteAsync(...).
+  missionDetailsMissingPreMissionAssessmentId:
+    endpoint: GET /api/v1/missions/{id}
+    severity: P1
+    be_files: ['MissionDto.cs', 'GetMissionDetailsQueryHandler.cs']
+    issue: >-
+      Mission.PreMissionAssessmentId đã lưu trong DB nhưng MissionDto không khai báo và GetMissionDetailsQueryHandler không map
+      preMissionAssessmentId / preMissionAssessmentCode, khiến màn Chi tiết nhiệm vụ báo "Không có hồ sơ đánh giá liên kết".
+    expectedFix: >-
+      Bổ sung preMissionAssessmentId và preMissionAssessmentCode vào MissionDto và map từ cột scalar mission.PreMissionAssessmentId
+      (giữ null khi CancelMissionAsync đặt PreMissionAssessmentId = null).
+  softDeleteMissingActiveMissionGuard:
+    endpoints:
+      - DELETE /api/v1/towers/{id}
+      - DELETE /api/v1/regions/{id}
+      - DELETE /api/v1/drones/{id}
+    severity: P1
+    issue: >-
+      Xóa mềm Towers / Regions / Drones chưa có guard chặn xóa khi đối tượng đang gắn với Mission chưa kết thúc (trái MASTER_SYSTEM_SPEC.md §5.7.3).
+    expectedFix: Kiểm tra Mission chưa kết thúc (`Draft`..`Suspended`) và trả `409 Conflict` trước khi set `IsDeleted = true`; xác nhận đầy đủ CRUD + route `ocelot.json` cho `/api/v1/regions`.
+  authJwtExpiryDeviceTrustAndSecurityP0:
+    endpoints:
+      - POST /api/v1/auth/login
+      - POST /api/v1/auth/otp/verify
+      - POST /api/v1/users
+    severity: P0
+    be_files:
+      - UserTokenService.cs
+      - JwtProvider.cs
+      - LoginCommandHandler.cs
+      - CreateUserCommandHandler.cs
+      - RedisOtpService.cs
+    note: Vùng IdentityService thuộc Human-Approval-Required khi tiến hành sửa BE.
+    issue: >-
+      (1) UserTokenService gọi JwtProvider.GenerateAccessToken nhưng không truyền Auth:AccessTokenExpiryMinutes (JWT exp vẫn cố định theo JwtOptions);
+      (2) LoginCommandHandler.cs:74 hardcode gia hạn trượt thiết bị tin cậy +30 ngày thay vì đọc Auth:DeviceTrustDays;
+      (3) CreateUserCommandHandler.cs:42-52 còn fallback gán SystemAdmin khi role rỗng/sai;
+      (4) RedisOtpService.cs:57,91 còn nhánh Otp:BypassCode ("123456") trái MASTER_SYSTEM_SPEC.md §5 Luồng 1.
+    expectedFix: >-
+      Gỡ ngay fallback SystemAdmin và Otp:BypassCode ("123456"); truyền Auth:AccessTokenExpiryMinutes vào JwtProvider;
+      đọc Auth:DeviceTrustDays động thay cho hằng +30 ngày.

@@ -1,5 +1,5 @@
 .system-settings-page {
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .settings-toolbar {
@@ -58,15 +58,19 @@
   }
 }
 
-.inline-edit-wrap {
+.inline-edit-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 10px;
 }
 
 .inline-edit-input {
   height: 30px;
-  width: 140px;
+  width: 100%;
+  min-width: 72px;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0 8px;
   border: 1px solid #cbd5e1;
   border-radius: 4px;
@@ -83,4 +87,28 @@
   margin-left: 4px;
   color: #64748b;
   font-size: 12px;
+}
+
+/* Ghi đè white-space: nowrap kế thừa từ .app-data-table td để hiển thị đủ mã tham số và mô tả */
+.system-settings-page .app-data-table {
+  td {
+    vertical-align: top;
+  }
+
+  td.col-setting-key {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.4;
+  }
+
+  td.col-setting-desc {
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.45;
+  }
+
+  td.col-setting-nowrap {
+    white-space: nowrap;
+  }
 }

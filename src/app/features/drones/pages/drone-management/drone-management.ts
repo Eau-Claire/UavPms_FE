@@ -16,7 +16,7 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { DroneManagementApi } from '../../data-access/drone-management-api';
 import {
-  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, flightControllerForm, flightControllerPayload,
+  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, watchBistFailures, flightControllerForm, flightControllerPayload,
   inspectionForm, inspectionPayload, isSameActiveController,
 } from '../../data-access/drone-technical-check';
 import { BetaflightSerialService } from '../../../../core/services/betaflight-serial.service';
@@ -105,6 +105,7 @@ export class DroneManagement {
   protected readonly serialSupported = this.serial.isWebSerialSupported();
   protected readonly fcForm = flightControllerForm(this.fb);
   protected readonly bistForm = inspectionForm(this.fb);
+  protected readonly bistFailures = watchBistFailures(this.bistForm, this.destroyRef);
   protected readonly bistNumbers = BIST_NUMERIC_FIELDS;
   protected readonly bistChecks = BIST_CHECK_FIELDS;
 
@@ -129,7 +130,7 @@ export class DroneManagement {
     const st = norm(this.statusFilter());
     const hl = norm(this.healthFilter());
 
-    return this.drones().filter((drone) => {
+    const matching = this.drones().filter((drone) => {
       const matchTerm =
         !term ||
         `${drone.code} ${drone.name} ${drone.model} ${drone.serialNumber || ''} ${drone.activeFlightController?.flightControllerUid || ''}`
@@ -139,6 +140,16 @@ export class DroneManagement {
       const matchHealth = hl === 'HEALTHY' ? this.technicalState(drone).ready : !hl || norm(drone.technicalHealth) === hl;
       return matchTerm && matchStatus && matchHealth;
     });
+
+    // Mặc định mới nhất lên đầu: (updatedAt || createdAt) giảm dần, đồng hạng thì createdAt giảm dần.
+    const timeOf = (iso?: string | null): number => {
+      const ms = Date.parse(iso ?? '');
+      return Number.isFinite(ms) ? ms : 0;
+    };
+    return [...matching].sort((a, b) => {
+      const byLatest = timeOf(b.updatedAt || b.createdAt) - timeOf(a.updatedAt || a.createdAt);
+      return byLatest !== 0 ? byLatest : timeOf(b.createdAt) - timeOf(a.createdAt);
+    });
   });
 
   // Drone Create Form
@@ -146,13 +157,14 @@ export class DroneManagement {
     code: ['', Validators.required],
     name: ['', Validators.required],
     model: ['', Validators.required],
-    category: ['Hexacopter'],
+    category: [''],
     serialNumber: [''],
     assignedRegionId: [''],
-    flightEnduranceMinutes: [35.0, [Validators.required, Validators.min(5)]],
-    operationalRangeKm: [15.0, [Validators.required, Validators.min(1)]],
-    cameraPayloadInfo: ['Zenmuse H20T Thermal & Optical 4K'],
-    batteryLevel: [100.0, [Validators.min(0), Validators.max(100)]],
+    // Để trống cho người dùng tự nhập, không điền sẵn số liệu mẫu.
+    flightEnduranceMinutes: [null as number | null, [Validators.required, Validators.min(5)]],
+    operationalRangeKm: [null as number | null, [Validators.required, Validators.min(1)]],
+    cameraPayloadInfo: [''],
+    batteryLevel: [null as number | null, [Validators.min(0), Validators.max(100)]],
     operationalStatus: ['Available' as UavOperationalStatus],
   });
 
@@ -234,16 +246,16 @@ export class DroneManagement {
     this.fcForm.reset();
     this.bistForm.reset();
     this.droneForm.reset({
-      code: `UAV-${String(this.drones().length + 1).padStart(3, '0')}`,
-      name: 'UAV Khảo sát đường dây',
-      model: 'Matrice 350 RTK',
-      category: 'Hexacopter',
-      serialNumber: `SN-EVN-${Date.now().toString().slice(-6)}`,
+      code: '',
+      name: '',
+      model: '',
+      category: '',
+      serialNumber: '',
       assignedRegionId: '',
-      flightEnduranceMinutes: 40.0,
-      operationalRangeKm: 20.0,
-      cameraPayloadInfo: 'Zenmuse H20T Zoom 23x & Thermal Sensor',
-      batteryLevel: 100.0,
+      flightEnduranceMinutes: null,
+      operationalRangeKm: null,
+      cameraPayloadInfo: '',
+      batteryLevel: null,
       operationalStatus: 'Available',
     });
     this.modalOpen.set(true);
@@ -307,14 +319,14 @@ export class DroneManagement {
       code: val.code,
       name: val.name,
       model: val.model,
-      category: val.category,
+      category: val.category || undefined,
       serialNumber: val.serialNumber,
       assignedRegionId: val.assignedRegionId || null,
       operationalStatus: val.operationalStatus,
       flightEnduranceMinutes: Number(val.flightEnduranceMinutes),
       operationalRangeKm: Number(val.operationalRangeKm),
       cameraPayloadInfo: val.cameraPayloadInfo,
-      batteryLevel: Number(val.batteryLevel),
+      batteryLevel: val.batteryLevel === null ? undefined : Number(val.batteryLevel),
     };
 
     let stepError = 'Không thể tạo mới UAV.';

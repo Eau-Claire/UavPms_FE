@@ -2,9 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReloadOutline, RightOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
+import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MaintenanceApi } from '../../data-access/maintenance-api';
 import { MaintenanceList } from './maintenance-list';
 
@@ -27,6 +29,7 @@ interface ListHarness {
 }
 
 describe('MaintenanceList', () => {
+  const maintenanceEvents$ = new Subject<{ ticketId: string }>();
   let fixture: ComponentFixture<MaintenanceList>;
   let api: { list: ReturnType<typeof vi.fn>; mine: ReturnType<typeof vi.fn>; technicians: ReturnType<typeof vi.fn> };
 
@@ -38,6 +41,16 @@ describe('MaintenanceList', () => {
         provideNzIcons([ReloadOutline, RightOutline]),
         { provide: MaintenanceApi, useValue: api },
         { provide: Auth, useValue: { user: () => ({ id: 'u1', role }) } },
+        {
+          provide: NotificationsRealtime,
+          useValue: {
+            connect: vi.fn(),
+            joinMaintenanceList: vi.fn(),
+            leaveMaintenanceList: vi.fn(),
+            maintenanceEvents$: maintenanceEvents$.asObservable(),
+            notifications$: new Subject().asObservable(),
+          },
+        },
       ],
     });
     fixture = TestBed.createComponent(MaintenanceList);
@@ -112,5 +125,11 @@ describe('MaintenanceList', () => {
       toast.message === 'Bạn không có quyền thực hiện thao tác này.')).toBe(true);
     expect(text()).toContain('Thử lại');
   });
+
+  it('reloads the list from the server when a maintenance realtime event arrives', async () => {
+    await setup('Manager');
+    const callsBefore = api.list.mock.calls.length;
+    maintenanceEvents$.next({ ticketId: 't1' });
+    expect(api.list.mock.calls.length).toBe(callsBefore + 1);
+  });
 });
-import { ToastService } from '../../../../core/toast/toast.service';

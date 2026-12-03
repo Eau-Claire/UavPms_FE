@@ -72,7 +72,7 @@
                 type="button"
                 class="app-btn-primary"
                 [disabled]="actionBusy()"
-                (click)="confirmMission()">
+                (click)="askConfirm('accept')">
                 Xác nhận nhận nhiệm vụ
               </button>
             }
@@ -99,7 +99,7 @@
                 type="button"
                 class="app-btn-primary"
                 [disabled]="actionBusy()"
-                (click)="checkInAtSite()">
+                (click)="askConfirm('checkIn')">
                 Check-in tại điểm bay
               </button>
             }
@@ -212,7 +212,7 @@
           @case ('analysis') {
             <div class="checklist-section role-note">
               <h3>Việc của chuyên viên phân tích</h3>
-              <p>Sau khi chuyến bay hoàn tất và dữ liệu được tải lên, hãy thẩm định các phát hiện AI của nhiệm vụ.</p>
+              <p>Sau khi nhiệm vụ hoàn thành và dữ liệu được tải lên, hãy thẩm định các phát hiện AI của nhiệm vụ.</p>
               <a [routerLink]="['/missions', mission.id]" [queryParams]="{ tab: 'results' }">Xem kết quả thẩm định</a>
             </div>
           }
@@ -322,3 +322,14 @@
     }
   }
 </div>
+
+@if (confirmCopy(); as copy) {
+  <app-tower-confirm-dialog
+    [title]="copy.title"
+    [message]="copy.message"
+    [confirmLabel]="copy.confirmLabel"
+    [tone]="copy.tone"
+    (confirmed)="runConfirm()"
+    (closed)="cancelConfirm()"
+  />
+}

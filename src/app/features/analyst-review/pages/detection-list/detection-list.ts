@@ -68,6 +68,8 @@ export class DetectionList {
   protected readonly showSuperseded = signal(false);
   protected readonly statusFilter = signal<ReviewStatusFilter>('Pending');
   protected readonly pendingCount = signal(0);
+  // Lưu kích thước ảnh gốc theo từng item để quy đổi tọa độ pixel sang %.
+  private readonly imageDimensions = signal<ReadonlyMap<string, { readonly w: number; readonly h: number }>>(new Map());
   protected readonly executionLabels = EXECUTION_LOCATION_LABELS;
   protected readonly skeletonRows = Array.from({ length: 10 }, (_, i) => i + 1);
   protected readonly skeletonCards = Array.from({ length: 6 }, (_, i) => i + 1);
@@ -135,13 +137,64 @@ export class DetectionList {
     }
   });
 
+  protected onCardImageLoad(itemId: string, event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+    if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+
+    const current = this.imageDimensions().get(itemId);
+    if (current && current.w === img.naturalWidth && current.h === img.naturalHeight) return;
+
+    this.imageDimensions.update((prev) => {
+      const next = new Map(prev);
+      next.set(itemId, { w: img.naturalWidth, h: img.naturalHeight });
+      return next;
+    });
+  }
+
   protected cardBoxStyle(item: AnomalyItem): { left: string; top: string; width: string; height: string } | null {
     const box = item.boundingBox;
-    if (!box) return { left: '10%', top: '10%', width: '80%', height: '80%' };
-    if (box.isNormalized || (box.x <= 100 && box.y <= 100 && box.width <= 100 && box.height <= 100 && box.x + box.width <= 100.5 && box.y + box.height <= 100.5)) {
+    if (!box || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0) return null;
+
+    // Tọa độ chuẩn hóa dạng 0..1
+    const isUnitNormalized =
+      box.x <= 1 &&
+      box.y <= 1 &&
+      box.width <= 1 &&
+      box.height <= 1 &&
+      box.x + box.width <= 1.005 &&
+      box.y + box.height <= 1.005;
+    if (isUnitNormalized) {
+      return {
+        left: `${box.x * 100}%`,
+        top: `${box.y * 100}%`,
+        width: `${box.width * 100}%`,
+        height: `${box.height * 100}%`,
+      };
+    }
+
+    const dims = this.imageDimensions().get(item.id);
+    const naturalW = dims?.w ?? 0;
+    const naturalH = dims?.h ?? 0;
+
+    // Tọa độ dạng phần trăm 0..100 (bỏ qua nếu thực chất là pixel trên ảnh nhỏ <= 320px)
+    const fitsPercent =
+      (box.isNormalized || (box.x <= 100 && box.y <= 100 && box.width <= 100 && box.height <= 100)) &&
+      box.x + box.width <= 100.5 &&
+      box.y + box.height <= 100.5;
+    if (fitsPercent && !(naturalW > 0 && naturalW <= 320 && box.x + box.width > naturalW * 0.95)) {
       return { left: `${box.x}%`, top: `${box.y}%`, width: `${box.width}%`, height: `${box.height}%` };
     }
-    return { left: '10%', top: '10%', width: '80%', height: '80%' };
+
+    // Tọa độ pixel: bắt buộc chờ ảnh load xong để có naturalWidth/naturalHeight chính xác
+    if (naturalW <= 0 || naturalH <= 0) return null;
+    if (box.x + box.width > naturalW * 1.02 || box.y + box.height > naturalH * 1.02) return null;
+
+    return {
+      left: `${Math.max(0, Math.min(95, (box.x / naturalW) * 100))}%`,
+      top: `${Math.max(0, Math.min(95, (box.y / naturalH) * 100))}%`,
+      width: `${Math.min(100, (box.width / naturalW) * 100)}%`,
+      height: `${Math.min(100, (box.height / naturalH) * 100)}%`,
+    };
   }
 
   constructor() {
@@ -282,13 +335,6 @@ export class DetectionList {
   protected itemStatusColorClass(item: AnomalyItem): string {
     if (item.supersededById) return statusColorClass('CANCELLED');
     return statusColorClass(item.validationStatus);
-  }
-
-  protected confidenceColorClass(score: number | null): string {
-    if (score === null) return 'text-slate-500';
-    if (score >= 90) return 'text-emerald-700 font-semibold';
-    if (score >= 75) return 'text-blue-700 font-semibold';
-    return 'text-amber-700 font-semibold';
   }
 
   protected isEmergencyItem(item: AnomalyItem): boolean {

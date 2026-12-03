@@ -18,6 +18,8 @@ import {
   missionPriorityLabel,
   missionRowLink,
   missionStartBlocker,
+  checkInRadiusOf,
+  earliestStartAt,
   pendingRequiredMembers,
   towerInspectionStatusLabel,
   userDirectorySource,
@@ -235,7 +237,20 @@ describe('mission access rules', () => {
       expect(missionStartBlocker(m, Date.now())).toContain('1 thành viên bắt buộc');
     });
 
-    it('blocks the start more than 2 hours before the planned start and allows it inside the window', () => {
+    it('blocks the start earlier than the BE startToleranceMinutes and allows it inside the window', () => {
+      const plannedStart = new Date('2099-01-01T10:00:00Z');
+      const m = mission({
+        status: 'Ready',
+        droneId: 'd1',
+        plannedStart: plannedStart.toISOString(),
+        startToleranceMinutes: 120,
+        team: [assignment({ responseStatus: 'ACCEPTED' })],
+      });
+      expect(missionStartBlocker(m, plannedStart.getTime() - 3 * 3_600_000)).toContain('Chưa đến khung giờ bay');
+      expect(missionStartBlocker(m, plannedStart.getTime() - 90 * 60_000)).toBeNull();
+    });
+
+    it('does not block on the FE when BE has not returned startToleranceMinutes', () => {
       const plannedStart = new Date('2099-01-01T10:00:00Z');
       const m = mission({
         status: 'Ready',
@@ -243,8 +258,14 @@ describe('mission access rules', () => {
         plannedStart: plannedStart.toISOString(),
         team: [assignment({ responseStatus: 'ACCEPTED' })],
       });
-      expect(missionStartBlocker(m, plannedStart.getTime() - 3 * 3_600_000)).toContain('Chưa đến khung giờ bay');
-      expect(missionStartBlocker(m, plannedStart.getTime() - 90 * 60_000)).toBeNull();
+      expect(earliestStartAt(m)).toBeNull();
+      expect(missionStartBlocker(m, plannedStart.getTime() - 10 * 3_600_000)).toBeNull();
+    });
+
+    it('returns a check-in radius only when BE sends a positive value', () => {
+      expect(checkInRadiusOf(mission())).toBeNull();
+      expect(checkInRadiusOf(mission({ checkInRadiusMeters: 0 }))).toBeNull();
+      expect(checkInRadiusOf(mission({ checkInRadiusMeters: 80 }))).toBe(80);
     });
 
     it('blocks the start without a UAV or outside the startable states', () => {

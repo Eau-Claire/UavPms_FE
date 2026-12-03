@@ -140,7 +140,6 @@ const normalizeAnomaly = (value: unknown): TowerAnomaly => {
     missionId: readString(source, 'missionId'),
     categoryCode: optionalText(source, 'categoryCode'),
     categoryName: optionalText(source, 'categoryName'),
-    confidenceScore: readNumber(source, 'confidenceScore'),
     validationStatus: readString(source, 'validationStatus'),
     aiSource: readString(source, 'aiSource'),
     imageUrl: optionalText(source, 'imageUrl'),
