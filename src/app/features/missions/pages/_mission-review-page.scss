@@ -3,7 +3,7 @@
   overflow: auto;
   background: #f8fafc;
   color: #0b1c30;
-  font-family: Inter, sans-serif;
+  font-family: var(--font-sans);
 }
 .asset-page-v2.review-mode { overflow: hidden; }
 .asset-page-v2 * { box-sizing: border-box; }
@@ -88,13 +88,12 @@
 .review-toolbar { display: flex; min-height: 116px; align-items: end; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding: 24px; }
 .review-toolbar h1 { margin: 0 0 16px; font-size: 16px; font-weight: 400; }
 .review-nav { margin: 0 0 12px; }
-.review-summary { display: flex; gap: 12px; flex-wrap: wrap; }
-.summary-pill { display: grid; min-width: 72px; gap: 2px; border: 1px solid; border-radius: 2px; padding: 5px 13px; font-size: 16px; }
-.summary-pill strong { display: block; }
-.summary-pill.total { border-color: #bfdbfe; background: #eff6ff; color: #005bac; }
-.summary-pill.waiting { border-color: #93c5fd; background: #dbeafe; color: #1d4ed8; }
-.summary-pill.approved { border-color: #005bac; background: #005bac; color: #ffffff; }
-.summary-pill.rejected { border-color: #cbd5e1; background: #f8fafc; color: #475569; }
+.review-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.summary-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; }
+.summary-pill.total { color: #334155; }
+.summary-pill.waiting { color: #b45309; }
+.summary-pill.approved { color: #059669; }
+.summary-pill.rejected { color: #dc2626; }
 .review-filters { display: flex; gap: 12px; }
 .review-filters button { width: 40px; height: 40px; border: 1px solid #e2e8f0; border-radius: 2px; background: #fff; }
 .detection-grid { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 8px 24px; min-height: 0; overflow: auto; padding: 24px; }

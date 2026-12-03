@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MaintenanceTicket } from '../../../models/maintenance.models';
 import { UavRecord } from '../../../models/drone-management.models';
 import { normalizeMission } from '../../missions/data-access/missions-api';
-import { dronesNeedingAttention, groupInspectorMissions, groupTechnicianTickets, inspectorMissionLink, isTicketOverdue } from './field-dashboard';
+import { dronesNeedingAttention, fieldMissionLink, groupInspectorMissions, groupTechnicianTickets, isTicketOverdue, missionsAwaitingMyConfirmation } from './field-dashboard';
 
 const ME = 'aaaaaaaa-0000-0000-0000-000000000001';
 
@@ -29,7 +29,7 @@ describe('groupInspectorMissions', () => {
       ME,
     );
 
-    expect(groups.awaiting.map((m) => m.id)).toEqual(['pending', 'legacy']);
+    expect(groups.awaiting.map((m) => m.id)).toEqual(['pending']);
     expect(groups.upcoming.map((m) => m.id)).toEqual(['soon', 'late', 'accepted-wait']);
     expect(groups.flying.map((m) => m.id)).toEqual(['flying']);
     expect(groups.paused.map((m) => m.id).sort()).toEqual(['postponed-by-me', 'suspended']);
@@ -37,11 +37,18 @@ describe('groupInspectorMissions', () => {
     expect(groups.completed.map((m) => m.id)).toEqual(['done-6', 'done-5', 'done-4', 'done-3', 'done-2']);
   });
 
-  it('links not-yet-accepted missions to the inspector page and the rest to the detail page', () => {
+  it('links tasks to the mission detail page', () => {
     const m = mission('x', 'Ready');
-    expect(inspectorMissionLink(m, 'awaiting')).toEqual(['/missions', 'x', 'inspector']);
-    expect(inspectorMissionLink(m, 'upcoming')).toEqual(['/missions', 'x']);
-    expect(inspectorMissionLink(m, 'flying')).toEqual(['/missions', 'x']);
+    expect(fieldMissionLink(m)).toEqual(['/missions', 'x']);
+  });
+
+  it('removes pending confirmations at their deadline without mutating the mission snapshot', () => {
+    const deadline = '2026-11-30T10:00:00Z';
+    const pending = mission('pending', 'PendingAcceptance', { ...team('Pending'), confirmationDeadline: deadline });
+    const at = Date.parse(deadline);
+    expect(missionsAwaitingMyConfirmation([pending], ME, at - 1)).toEqual([pending]);
+    expect(groupInspectorMissions([pending], ME, at).awaiting).toEqual([]);
+    expect(missionsAwaitingMyConfirmation([pending], ME, at + 1)).toEqual([]);
   });
 });
 
@@ -62,18 +69,19 @@ const ticket = (id: string, status: string, extra: Partial<MaintenanceTicket> = 
 describe('groupTechnicianTickets', () => {
   const now = Date.parse('2026-10-31T12:00:00Z');
 
-  it('groups by status and puts overdue tickets first', () => {
+  it('groups by status and sorts by highest priority then newest', () => {
     const groups = groupTechnicianTickets(
       [
-        ticket('a', 'Open', { dueDate: '2026-11-10T00:00:00Z' }),
-        ticket('b', 'Open', { dueDate: '2026-10-30T00:00:00Z' }),
+        ticket('a', 'Open', { dueDate: '2026-11-10T00:00:00Z', createdAt: '2026-10-20T00:00:00Z' }),
+        ticket('b', 'Open', { dueDate: '2026-10-30T00:00:00Z', createdAt: '2026-10-10T00:00:00Z' }),
+        ticket('h', 'Open', { priority: 'HIGH', createdAt: '2026-10-01T00:00:00Z' }),
         ticket('c', 'InProgress', { priority: 'Emergency' }),
         ticket('d', 'PendingVerification', { dueDate: '2026-10-01T00:00:00Z' }),
         ticket('e', 'Closed'),
       ],
       now,
     );
-    expect(groups.Open.map((t) => t.id)).toEqual(['b', 'a']);
+    expect(groups.Open.map((t) => t.id)).toEqual(['h', 'a', 'b']);
     expect(groups.InProgress.map((t) => t.id)).toEqual(['c']);
     expect(groups.PendingVerification.map((t) => t.id)).toEqual(['d']);
     expect(groups.overdueCount).toBe(1);

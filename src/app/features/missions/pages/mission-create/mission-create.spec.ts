@@ -11,11 +11,31 @@ import {
   UnorderedListOutline,
 } from '@ant-design/icons-angular/icons';
 import { PreMissionAssessment } from '../../../../models/pre-mission.models';
+import { Mission } from '../../../../models/missions.models';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { PreMissionApi } from '../../../pre-mission/data-access/pre-mission-api';
 import { MissionsApi } from '../../data-access/missions-api';
 import { MissionCreate } from './mission-create';
 
 const ASSESSMENT_ID = '11111111-1111-4111-8111-111111111111';
+const EDIT_MISSION_ID = '22222222-2222-4222-8222-222222222222';
+
+const editMission = (status: string): Mission => ({
+  id: EDIT_MISSION_ID,
+  missionCode: 'MS-EDIT',
+  title: 'Nhiệm vụ đã giao',
+  routeData: '',
+  assignedToUserId: 'u-insp',
+  assignedToUsername: 'Inspector A',
+  droneCode: 'UAV-01',
+  status,
+  description: '',
+  managerId: 'manager-1',
+  managerUsername: 'Manager',
+  createdAt: '2026-11-29T00:00:00Z',
+  updatedAt: null,
+  targets: [],
+});
 
 const readyAssessment = (overrides: Partial<PreMissionAssessment> = {}): PreMissionAssessment => ({
   id: ASSESSMENT_ID,
@@ -36,7 +56,8 @@ const readyAssessment = (overrides: Partial<PreMissionAssessment> = {}): PreMiss
   personnelCandidates: [
     { id: 'u-insp', candidateId: 'c1', name: 'Inspector A', role: 'INSPECTOR', rawRole: 'Inspector', isEligible: true, eligibilityStatus: 'Eligible', availabilityStatus: 'Available', findings: '' },
     { id: 'u-ana', candidateId: 'c2', name: 'Analyst B', role: 'ANALYST', rawRole: 'Analyst', isEligible: true, eligibilityStatus: 'Eligible', availabilityStatus: 'Available', findings: '' },
-    { id: 'u-bad', candidateId: 'c3', name: 'Busy C', role: 'TECHNICIAN', rawRole: 'Technician', isEligible: false, eligibilityStatus: 'Eligible', availabilityStatus: 'Conflict', findings: '' },
+    { id: 'u-tech', candidateId: 'c3', name: 'Technician C', role: 'TECHNICIAN', rawRole: 'Technician', isEligible: true, eligibilityStatus: 'Eligible', availabilityStatus: 'Available', findings: '' },
+    { id: 'u-bad', candidateId: 'c4', name: 'Busy D', role: 'TECHNICIAN', rawRole: 'Technician', isEligible: false, eligibilityStatus: 'Eligible', availabilityStatus: 'Conflict', findings: '' },
   ],
   uavCandidates: [
     { id: 'd1', candidateId: 'dc1', code: 'UAV-01', model: 'M300', isEligible: true, operationalStatus: 'Available', technicalHealth: 'Healthy', batteryLevel: 100 },
@@ -57,13 +78,22 @@ describe('MissionCreate', () => {
   let createMission: ReturnType<typeof vi.fn>;
   let reEvaluate: ReturnType<typeof vi.fn>;
   let getResourceReadiness: ReturnType<typeof vi.fn>;
+  let updateMission: ReturnType<typeof vi.fn>;
   let navigate: ReturnType<typeof vi.fn>;
   let assessment: PreMissionAssessment;
 
-  const setup = (queryAssessmentId: string | null) => {
+  const setup = (
+    queryAssessmentId: string | null,
+    missionToEdit: Mission | null = null,
+    readyListItems?: readonly PreMissionAssessment[],
+  ) => {
     createMission = vi.fn().mockReturnValue(of({ id: 'mission-1', missionCode: 'MS-1', title: 'x', status: 'PendingAcceptance' }));
     reEvaluate = vi.fn(() => of(assessment));
     getResourceReadiness = vi.fn();
+    updateMission = vi.fn(() => of({}));
+    const queryParams: Record<string, string> = {};
+    if (queryAssessmentId) queryParams['assessmentId'] = queryAssessmentId;
+    if (missionToEdit) queryParams['editMissionId'] = missionToEdit.id;
     TestBed.configureTestingModule({
       imports: [MissionCreate],
       providers: [
@@ -71,7 +101,10 @@ describe('MissionCreate', () => {
           provide: PreMissionApi,
           useValue: {
             get: vi.fn(() => of(assessment)),
-            list: vi.fn(() => of({ items: [assessment], page: 1, pageSize: 100, totalCount: 1, totalPages: 1 })),
+            list: vi.fn(() => {
+              const items = readyListItems ?? [assessment];
+              return of({ items, page: 1, pageSize: 100, totalCount: items.length, totalPages: 1 });
+            }),
             getResourceReadiness,
             reEvaluate,
             createMission,
@@ -80,15 +113,15 @@ describe('MissionCreate', () => {
         {
           provide: MissionsApi,
           useValue: {
-            get: vi.fn(() => of({})),
-            update: vi.fn(() => of({})),
+            get: vi.fn(() => of(missionToEdit)),
+            update: updateMission,
           },
         },
         provideNzIcons([ArrowLeftOutline, UnorderedListOutline, SyncOutline, SendOutline, LoadingOutline]),
         provideRouter([]),
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap(queryAssessmentId ? { assessmentId: queryAssessmentId } : {}) } },
+          useValue: { snapshot: { queryParamMap: convertToParamMap(queryParams) } },
         },
       ],
     });
@@ -105,9 +138,8 @@ describe('MissionCreate', () => {
   it('loads the assessment from the query string and preselects eligible candidates only', () => {
     setup(ASSESSMENT_ID);
     expect(component['assessment']()?.id).toBe(ASSESSMENT_ID);
-    expect(component['selectedPersonnelIds']()).toEqual(['u-insp', 'u-ana']);
+    expect(component['selectedPersonnelIds']()).toEqual(['u-insp', 'u-ana', 'u-tech']);
     expect(component['selectedDroneId']()).toBe('d1');
-    expect(component['requiredPersonnelIds']()).toEqual(['u-insp', 'u-ana']);
     expect(component['eligiblePersonnel']().map((p) => p.id)).not.toContain('u-bad');
   });
 
@@ -126,6 +158,17 @@ describe('MissionCreate', () => {
     expect(createMission).not.toHaveBeenCalled();
   });
 
+  it('rejects a direct edit URL after the mission has reached PendingAcceptance', () => {
+    setup(null, editMission('PendingAcceptance'));
+
+    expect(component['editingMission']()).toBeNull();
+    expect(component['error']()).toContain('đã bị khóa');
+    expect(navigate).toHaveBeenCalledWith(['/missions', EDIT_MISSION_ID]);
+
+    component['submit']();
+    expect(updateMission).not.toHaveBeenCalled();
+  });
+
   it('allows submission when the assessment has TitleCase status "Ready"', () => {
     assessment = readyAssessment({ status: 'Ready' });
     setup(ASSESSMENT_ID);
@@ -133,13 +176,15 @@ describe('MissionCreate', () => {
     expect(component['error']()).toBe('');
   });
 
-  it('requires an inspector among the selected personnel', () => {
+  it('blocks submission when one role does not match the exact MF01 headcount', () => {
     setup(ASSESSMENT_ID);
     component['form'].patchValue({ title: 'Kiểm tra tuyến A' });
-    component['togglePersonnel']('u-insp');
+    const inspector = component['eligiblePersonnel']().find((person) => person.id === 'u-insp');
+    expect(inspector).toBeDefined();
+    component['togglePersonnel'](inspector!);
     component['submit']();
     expect(createMission).not.toHaveBeenCalled();
-    expect(component['error']()).toContain('Inspector');
+    expect(component['error']()).toContain('Inspector 0/1');
   });
 
   it('requires an emergency reason for EMERGENCY priority', () => {
@@ -167,6 +212,7 @@ describe('MissionCreate', () => {
     expect(req.personnel).toEqual([
       { userId: 'u-insp', role: 'INSPECTOR', isRequired: true },
       { userId: 'u-ana', role: 'ANALYST', isRequired: true },
+      { userId: 'u-tech', role: 'TECHNICIAN', isRequired: true },
     ]);
     expect(req.droneIds).toEqual(['d1']);
     expect(req.confirmationDeadline).toMatch(/Z$/);
@@ -175,6 +221,7 @@ describe('MissionCreate', () => {
     expect(req.objective).toBe('INCIDENT_FOLLOW_UP');
     expect(req.priorityDefects).toEqual(['Insulator']);
     expect(req.idempotencyKey).toBeTruthy();
+    expect(TestBed.inject(ToastService).toasts().some((t) => t.type === 'success' && t.message === 'Tạo nhiệm vụ thành công.')).toBe(true);
     expect(navigate).toHaveBeenCalledWith(['/missions', 'mission-1'], { queryParams: { created: 'true' } });
   });
 
@@ -210,21 +257,21 @@ describe('MissionCreate', () => {
     expect(component['ineligibleDroneCount']()).toBe(1);
   });
 
-  it('requires at least one member marked as required and sends the flag per person', () => {
+  it('blocks a multi-role user from being selected in two roles', () => {
+    assessment = readyAssessment({
+      personnelCandidates: [
+        ...readyAssessment().personnelCandidates,
+        { id: 'u-insp', candidateId: 'c5', name: 'Inspector A', role: 'ANALYST', rawRole: 'Analyst', isEligible: true, eligibilityStatus: 'Eligible', availabilityStatus: 'Available', findings: '' },
+      ],
+    });
     setup(ASSESSMENT_ID);
-    component['form'].patchValue({ title: 'Kiểm tra tuyến A' });
-    component['toggleRequired']('u-insp');
-    component['toggleRequired']('u-ana');
-    component['submit']();
-    expect(createMission).not.toHaveBeenCalled();
-    expect(component['error']()).toContain('Bắt buộc xác nhận');
-
-    component['toggleRequired']('u-insp');
-    component['submit']();
-    expect(createMission.mock.calls[0][0].personnel).toEqual([
-      { userId: 'u-insp', role: 'INSPECTOR', isRequired: true },
-      { userId: 'u-ana', role: 'ANALYST', isRequired: false },
-    ]);
+    const secondRole = component['eligiblePersonnel']().find(
+      (person) => person.id === 'u-insp' && person.role === 'ANALYST',
+    );
+    expect(secondRole).toBeDefined();
+    component['togglePersonnel'](secondRole!);
+    expect(component['selectedPersonnel']().filter((person) => person.id === 'u-insp')).toHaveLength(1);
+    expect(component['error']()).toContain('chỉ được chọn cho một vai trò');
   });
 
   it('defaults the confirmation deadline to 24 h from now, capped at the planned start', () => {
@@ -283,5 +330,151 @@ describe('MissionCreate', () => {
     expect(getResourceReadiness).not.toHaveBeenCalled();
     expect(component['assessment']()?.status).toBe('NOT_READY');
     expect(component['error']()).toContain('không còn ở trạng thái READY');
+  });
+
+  it('(a) syncs assessment dropdown from ?assessmentId= even when missing from readyAssessments and submits without error', () => {
+    setup(ASSESSMENT_ID, null, []);
+    const host = fixture.nativeElement as HTMLElement;
+    const select = host.querySelector<HTMLSelectElement>('#assessment-select');
+
+    expect(select).not.toBeNull();
+    expect(component['selectableAssessments']().map((item) => item.id)).toEqual([ASSESSMENT_ID]);
+    expect(select!.value).toBe(ASSESSMENT_ID);
+    expect(component['form'].controls.assessmentId.value).toBe(ASSESSMENT_ID);
+
+    component['form'].patchValue({ title: 'Kiểm tra tuyến vừa tạo hồ sơ' });
+    component['submit']();
+
+    expect(createMission).toHaveBeenCalledTimes(1);
+    expect(createMission.mock.calls[0][0].assessmentId).toBe(ASSESSMENT_ID);
+    expect(component['error']()).toBe('');
+  });
+
+  it('(b) prevents Enter key inside input from submitting the form while allowing Enter in textarea', () => {
+    setup(ASSESSMENT_ID);
+    const host = fixture.nativeElement as HTMLElement;
+    const titleInput = host.querySelector<HTMLInputElement>('#mission-title');
+    const descTextarea = host.querySelector<HTMLTextAreaElement>('#mission-description');
+
+    expect(titleInput).not.toBeNull();
+    expect(descTextarea).not.toBeNull();
+
+    const inputEnterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    titleInput!.dispatchEvent(inputEnterEvent);
+    expect(inputEnterEvent.defaultPrevented).toBe(true);
+    expect(createMission).not.toHaveBeenCalled();
+
+    const textareaEnterEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    descTextarea!.dispatchEvent(textareaEnterEvent);
+    expect(textareaEnterEvent.defaultPrevented).toBe(false);
+    expect(createMission).not.toHaveBeenCalled();
+  });
+
+  it('(c) selects and filters personnel across 3 role dropdowns and UAVs via dropdown while enforcing BRL-06', () => {
+    assessment = readyAssessment({
+      findings: JSON.stringify({ maxDronesLimit: 2 }),
+      personnelCandidates: [
+        ...readyAssessment().personnelCandidates,
+        { id: 'u-insp-2', candidateId: 'c5', name: 'Inspector E', role: 'INSPECTOR', rawRole: 'Inspector', isEligible: true, eligibilityStatus: 'Eligible', availabilityStatus: 'Available', findings: '' },
+        { id: 'u-insp', candidateId: 'c6', name: 'Inspector A', role: 'ANALYST', rawRole: 'Analyst', isEligible: true, eligibilityStatus: 'Eligible', availabilityStatus: 'Available', findings: '' },
+      ],
+    });
+    setup(ASSESSMENT_ID);
+    const host = fixture.nativeElement as HTMLElement;
+
+    const inspectorTrigger = host.querySelector<HTMLButtonElement>('[data-testid="role-dropdown-INSPECTOR"]');
+    expect(inspectorTrigger).not.toBeNull();
+    inspectorTrigger!.click();
+    fixture.detectChanges();
+
+    const searchInput = host.querySelector<HTMLInputElement>('[data-testid="role-search-INSPECTOR"]');
+    expect(searchInput).not.toBeNull();
+    searchInput!.value = 'Inspector E';
+    searchInput!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const filteredOptions = Array.from(host.querySelectorAll('.dropdown-option-name')).map((el) => el.textContent?.trim());
+    expect(filteredOptions).toEqual(['Inspector E']);
+
+    const analystTrigger = host.querySelector<HTMLButtonElement>('[data-testid="role-dropdown-ANALYST"]');
+    analystTrigger!.click();
+    fixture.detectChanges();
+
+    const duplicateOption = Array.from(host.querySelectorAll<HTMLLabelElement>('.dropdown-option')).find((label) =>
+      label.textContent?.includes('Inspector A'),
+    );
+    const duplicateCheckbox = duplicateOption?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(duplicateCheckbox?.disabled).toBe(true);
+
+    const removeChipBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Bỏ chọn Inspector A"]');
+    expect(removeChipBtn).not.toBeNull();
+    removeChipBtn!.click();
+    fixture.detectChanges();
+    expect(component['selectedInspectorCount']()).toBe(0);
+
+    inspectorTrigger!.click();
+    fixture.detectChanges();
+    const inspectorCheckbox = host.querySelector<HTMLInputElement>('.dropdown-option input[type="checkbox"]');
+    inspectorCheckbox!.click();
+    fixture.detectChanges();
+    expect(component['selectedInspectorCount']()).toBe(1);
+
+    const uavSelect = host.querySelector<HTMLSelectElement>('#uav-select');
+    expect(uavSelect).not.toBeNull();
+    uavSelect!.value = 'd2';
+    uavSelect!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(component['selectedDroneIds']()).toEqual(['d1', 'd2']);
+
+    component['form'].patchValue({ title: 'Kiểm tra tuyến dropdown' });
+    component['submit']();
+    expect(createMission).toHaveBeenCalledTimes(1);
+    expect(createMission.mock.calls[0][0].droneIds).toEqual(['d1', 'd2']);
+    expect(createMission.mock.calls[0][0].personnel.every((p: { isRequired: boolean }) => p.isRequired)).toBe(true);
+  });
+
+  it('(d) hides Mục tiêu kiểm tra field and redundant helper subtexts while sending default objective', () => {
+    setup(ASSESSMENT_ID);
+    const host = fixture.nativeElement as HTMLElement;
+    const text = host.textContent ?? '';
+
+    expect(host.querySelector('#mission-objective')).toBeNull();
+    expect(text).not.toContain('Mục tiêu kiểm tra');
+    expect(text).not.toContain('Chỉ chọn trong danh sách ứng viên đủ điều kiện của hồ sơ');
+    expect(text).not.toContain('ứng viên không đủ điều kiện đã bị ẩn');
+    expect(text).not.toContain('UAV không đủ điều kiện đã bị ẩn');
+    expect(text).not.toContain('Bắt buộc xác nhận');
+
+    component['form'].patchValue({ title: 'Kiểm tra tuyến ẩn mục tiêu' });
+    component['submit']();
+    expect(createMission).toHaveBeenCalledTimes(1);
+    expect(createMission.mock.calls[0][0].objective).toBe('PERIODIC_INSPECTION');
+  });
+
+  it('omits static battery percentage from UAV dropdown label and unifies healthy label', () => {
+    setup(ASSESSMENT_ID);
+    const label100 = component['formatDroneOption']({
+      id: 'd1',
+      candidateId: 'dc1',
+      code: 'UAV-01',
+      model: 'M300',
+      isEligible: true,
+      operationalStatus: 'Available',
+      technicalHealth: 'Healthy',
+      batteryLevel: 100,
+    });
+    const label80 = component['formatDroneOption']({
+      id: 'd2',
+      candidateId: 'dc2',
+      code: 'UAV-02',
+      model: 'M300',
+      isEligible: true,
+      operationalStatus: 'Available',
+      technicalHealth: 'Warning',
+      batteryLevel: 80,
+    });
+    expect(label100).toBe('UAV-01 · M300 · Đạt chuẩn');
+    expect(label100).not.toContain('Pin');
+    expect(label80).not.toContain('Pin');
   });
 });

@@ -1,10 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
-import { catchError, finalize, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { catchError, finalize, map, Observable, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { unwrapApiData } from '../../models/api.models';
-import { AuthSession, AuthTokens, AuthUser, LoginResult, OtpResult, UserRole } from '../../models/auth.models';
+import { AuthSession, AuthTokens, AuthUser, LoginResult, LogoutReason, OtpResult, OtpTiming, UserRole } from '../../models/auth.models';
 import { TrustedDeviceService } from './trusted-device.service';
+
+const SILENT_REFRESH_LEAD_MS = 60_000;
+const MIN_SILENT_REFRESH_DELAY_MS = 1_000;
 
 @Injectable({
   providedIn: 'root',
@@ -12,12 +15,16 @@ import { TrustedDeviceService } from './trusted-device.service';
 export class Auth {
   private readonly http = inject(HttpClient);
   private readonly trustedDevice = inject(TrustedDeviceService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly sessionKey = 'uavpms.session';
   private readonly sessionState = signal<AuthSession | null>(this.readSession());
   private readonly refreshingState = signal(false);
+  private readonly lastLogoutReasonState = signal<LogoutReason | null>(null);
   private sessionExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private inFlightRefresh$: Observable<AuthTokens> | null = null;
   readonly session = this.sessionState.asReadonly();
   readonly refreshing = this.refreshingState.asReadonly();
+  readonly lastLogoutReason = this.lastLogoutReasonState.asReadonly();
   readonly user = computed(() => this.sessionState()?.user ?? null);
   readonly isAuthenticated = computed(() => {
     const accessToken = this.sessionState()?.tokens.accessToken;
@@ -27,21 +34,53 @@ export class Auth {
   constructor() {
     this.scheduleSessionExpiry(this.sessionState()?.tokens.accessToken);
     this.listenToAccountEvents();
+    this.listenToVisibilityRecovery();
+  }
+
+  canSilentRefresh(): boolean {
+    return Boolean(this.sessionState()?.tokens.refreshToken);
   }
 
   private listenToAccountEvents(): void {
     if (typeof window === 'undefined') return;
-    window.addEventListener('storage', (event) => {
+    const handleStorage = (event: StorageEvent) => {
       if (event.key === 'uavpms.account_event' && event.newValue) {
         try {
           const data = JSON.parse(event.newValue) as { type?: string; userId?: string };
           if ((data.type === 'suspended' || data.type === 'inactive') && data.userId && data.userId === this.user()?.id) {
-            this.logout();
+            this.logout('account_status');
             window.location.href = `/login?error=${data.type === 'suspended' ? 'account_suspended' : 'account_inactive'}`;
           }
         } catch {
           // ignore parsing error
         }
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    this.destroyRef.onDestroy(() => window.removeEventListener('storage', handleStorage));
+  }
+
+  private listenToVisibilityRecovery(): void {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const current = this.sessionState();
+      const accessToken = current?.tokens.accessToken;
+      if (!accessToken || !current?.tokens.refreshToken) return;
+      const remainingMs = this.tokenRemainingMs(accessToken);
+      if (remainingMs === null) return;
+      if (remainingMs <= SILENT_REFRESH_LEAD_MS) {
+        this.triggerSilentRefresh();
+        return;
+      }
+      this.scheduleSessionExpiry(accessToken);
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    this.destroyRef.onDestroy(() => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (this.sessionExpiryTimer) {
+        clearTimeout(this.sessionExpiryTimer);
+        this.sessionExpiryTimer = null;
       }
     });
   }
@@ -57,7 +96,8 @@ export class Auth {
   login(credentials: { username: string; password: string }) {
     const rawUsername = this.normalizeUsername(credentials.username);
     const deviceId = this.trustedDevice.getDeviceId();
-    const isTrusted = this.trustedDevice.isDeviceTrusted(rawUsername);
+    const deviceTrustToken = this.trustedDevice.getTrustToken(rawUsername, deviceId);
+    const isTrusted = Boolean(deviceTrustToken);
     const normalizedCredentials = {
       username: rawUsername,
       email: rawUsername,
@@ -66,6 +106,7 @@ export class Auth {
       deviceFingerprint: deviceId,
       isTrustedDevice: isTrusted,
       trustDevice: isTrusted,
+      ...(deviceTrustToken ? { deviceTrustToken } : {}),
     };
     return this.http.post<unknown>(`${environment.apiBaseUrl}/auth/login`, normalizedCredentials).pipe(
       switchMap((response) => {
@@ -88,27 +129,7 @@ export class Auth {
         }
 
         const emailTarget = this.normalizeEmail(String(nested['email'] ?? normalizedCredentials.username));
-
-        // Nếu thiết bị đã được tin cậy, tự động hoàn tất bước OTP với mã mặc định của hệ thống
-        if (isTrusted) {
-          return this.verifyOtp({
-            email: emailTarget,
-            otp: '123456',
-            purpose: 'Login',
-            trustDevice: true,
-          }).pipe(
-            map((otpResult) => {
-              const current = this.sessionState();
-              if (otpResult.authenticated && current) {
-                return { otpRequired: false, session: current } as LoginResult;
-              }
-              return { otpRequired: true, email: emailTarget } as LoginResult;
-            }),
-            catchError(() => of({ otpRequired: true, email: emailTarget } as LoginResult)),
-          );
-        }
-
-        return of({ otpRequired: true, email: emailTarget } as LoginResult);
+        return of({ otpRequired: true, email: emailTarget, ...this.readOtpTiming(nested, payload) } as LoginResult);
       }),
       tap((result) => {
         if (!result.otpRequired) this.setSession(result.session);
@@ -118,11 +139,56 @@ export class Auth {
 
   sendOtp(request: { email: string; purpose: string }) {
     const purpose = this.normalizeOtpPurpose(request.purpose);
-    return this.http.post(`${environment.apiBaseUrl}/auth/otp/send`, {
+    return this.http.post<unknown>(`${environment.apiBaseUrl}/auth/otp/send`, {
       ...request,
       purpose,
       email: this.normalizeEmail(request.email),
-    });
+    }).pipe(
+      map((response): OtpTiming => {
+        const payload = response && typeof response === 'object' ? unwrapApiData<Record<string, unknown>>(response) : {};
+        return this.readOtpTiming(payload ?? {});
+      }),
+    );
+  }
+
+  /**
+   * Đọc thời hạn OTP / thời gian chờ gửi lại từ phản hồi BE. Thử lần lượt các tên field BE có thể dùng,
+   * và chỉ trả về field nào có giá trị hợp lệ (> 0) để UI biết khi nào BE chưa cung cấp.
+   */
+  private readOtpTiming(...sources: Record<string, unknown>[]): OtpTiming {
+    const readNumber = (key: string): number | null => {
+      for (const source of sources) {
+        const value = Number(source[key]);
+        if (source[key] != null && Number.isFinite(value) && value > 0) return value;
+      }
+      return null;
+    };
+    const readText = (key: string): string => {
+      for (const source of sources) {
+        if (typeof source[key] === 'string' && source[key]) return source[key] as string;
+      }
+      return '';
+    };
+
+    let expiresIn = readNumber('otpExpiresInSeconds') ?? readNumber('expiresInSeconds');
+    if (expiresIn === null) {
+      const minutes = readNumber('otpExpiryMinutes');
+      if (minutes !== null) expiresIn = minutes * 60;
+    }
+    if (expiresIn === null) {
+      const expiresAt = Date.parse(readText('otpExpiresAt') || readText('expiresAt'));
+      const secondsLeft = Math.round((expiresAt - Date.now()) / 1000);
+      if (Number.isFinite(secondsLeft) && secondsLeft > 0) expiresIn = secondsLeft;
+    }
+    const cooldown = readNumber('resendCooldownSeconds') ?? readNumber('cooldownSeconds');
+    const deviceTrustDays =
+      readNumber('deviceTrustDays') ?? readNumber('trustedDeviceDays') ?? readNumber('deviceTrustDurationDays');
+
+    return {
+      ...(expiresIn !== null ? { otpExpiresInSeconds: Math.round(expiresIn) } : {}),
+      ...(cooldown !== null ? { resendCooldownSeconds: Math.round(cooldown) } : {}),
+      ...(deviceTrustDays !== null ? { deviceTrustDays: Math.round(deviceTrustDays) } : {}),
+    };
   }
   verifyOtp(request: { email: string; otp: string; purpose: string; trustDevice?: boolean; deviceId?: string }): Observable<OtpResult> {
     const deviceId = request.deviceId || this.trustedDevice.getDeviceId();
@@ -149,14 +215,16 @@ export class Auth {
         const payload = unwrapApiData<Record<string, unknown>>(response);
         const authPayload = (payload['authResult'] ?? payload) as Record<string, unknown> | null | undefined;
         if (authPayload && this.hasTokens(authPayload)) {
-          this.setSession(this.normalizeSession(authPayload));
-          if (request.trustDevice) {
-            this.trustedDevice.trustDevice(request.email, 30);
+          const session = this.normalizeSession(authPayload);
+          this.setSession(session);
+          const token = payload['deviceTrustToken'] ?? authPayload['deviceTrustToken'] ?? payload['trustToken'];
+          if (request.trustDevice === true && typeof token === 'string' && token.trim()) {
+            const user = authPayload['user'] as Record<string, unknown> | undefined;
+            const username = typeof user?.['username'] === 'string' ? user['username'] : undefined;
+            const trustedUntil = payload['trustedUntil'] ?? authPayload['trustedUntil'];
+            this.trustedDevice.trustDevice(session.user.email || body.email, deviceId, token, trustedUntil, username);
           }
           return { authenticated: true };
-        }
-        if (request.otp === '123456') {
-          return this.createBypassResult(request);
         }
         return {
           authenticated: false,
@@ -165,12 +233,6 @@ export class Auth {
               payload['verificationToken'] ?? payload['token'] ?? payload['resetToken'] ?? '',
             ) || undefined,
         };
-      }),
-      catchError((err: unknown) => {
-        if (request.otp === '123456') {
-          return of<OtpResult>(this.createBypassResult(request));
-        }
-        return throwError(() => err);
       }),
     );
   }
@@ -186,46 +248,6 @@ export class Auth {
     if (p === 'deleteaccount') return 'DeleteAccount';
     return purpose || 'Login';
   }
-
-  private createBypassResult(request: { email: string; otp: string; purpose: string; trustDevice?: boolean }): OtpResult {
-    if (request.purpose === 'ForgotPassword') {
-      return { authenticated: false, verificationToken: 'bypass-token-123456' };
-    }
-    const email = request.email || 'operator@evn.vn';
-    const exp = Math.floor(Date.now() / 1000) + 86400;
-    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-    const namePart = email.split('@')[0];
-    const payload = btoa(
-      encodeURIComponent(
-        JSON.stringify({
-          sub: 'usr-bypass-001',
-          email,
-          role: 'Admin',
-          name: namePart,
-          exp,
-        }),
-      ).replace(/%([0-9A-F]{2})/g, (_, p1) => String.fromCharCode(parseInt(p1, 16))),
-    );
-    const mockToken = `${header}.${payload}.mockSignature`;
-    const session: AuthSession = {
-      tokens: {
-        accessToken: mockToken,
-        refreshToken: `refresh-bypass-${Date.now()}`,
-      },
-      user: {
-        id: 'usr-bypass-001',
-        email,
-        fullName: namePart,
-        role: 'Admin',
-        mustChangePassword: false,
-      },
-    };
-    this.setSession(session);
-    if (request.trustDevice) {
-      this.trustedDevice.trustDevice(request.email, 30);
-    }
-    return { authenticated: true };
-  }
   resetPassword(request: { verificationToken: string; newPassword: string }) {
     return this.http.post(`${environment.apiBaseUrl}/auth/reset-password`, request);
   }
@@ -239,25 +261,44 @@ export class Auth {
     );
   }
 
-  refresh() {
+  refresh(): Observable<AuthTokens> {
+    if (this.inFlightRefresh$) {
+      return this.inFlightRefresh$;
+    }
+    const refreshToken = this.sessionState()?.tokens.refreshToken;
+    if (!refreshToken) {
+      this.logout('expired');
+      return throwError(() => new Error('Missing refresh token.'));
+    }
+
     this.refreshingState.set(true);
-    return this.http
-      .post<unknown>(`${environment.apiBaseUrl}/auth/refresh-token`, {
-        refreshToken: this.sessionState()?.tokens.refreshToken,
-      })
+    const request$ = this.http
+      .post<unknown>(`${environment.apiBaseUrl}/auth/refresh-token`, { refreshToken })
       .pipe(
-        map((response) => unwrapApiData<AuthTokens>(response)),
+        map((response) => this.extractRefreshedTokens(response, refreshToken)),
         tap((tokens) => {
           const current = this.sessionState();
           if (current) this.setSession({ ...current, tokens });
         }),
-        finalize(() => this.refreshingState.set(false)),
+        catchError((err: unknown) => {
+          this.logout('expired');
+          return throwError(() => err);
+        }),
+        finalize(() => {
+          this.inFlightRefresh$ = null;
+          this.refreshingState.set(false);
+        }),
+        shareReplay({ bufferSize: 1, refCount: true }),
       );
+    this.inFlightRefresh$ = request$;
+    return request$;
   }
 
-  logout(): void {
+  logout(reason: LogoutReason = 'manual'): void {
+    this.lastLogoutReasonState.set(reason);
     if (this.sessionExpiryTimer) clearTimeout(this.sessionExpiryTimer);
     this.sessionExpiryTimer = null;
+    this.inFlightRefresh$ = null;
     localStorage.removeItem(this.sessionKey);
     localStorage.removeItem('uav_pms_missions_data_v2');
     localStorage.removeItem('uav_pms_notifications_v1');
@@ -268,6 +309,7 @@ export class Auth {
   }
 
   private setSession(session: AuthSession): void {
+    this.lastLogoutReasonState.set(null);
     localStorage.setItem(this.sessionKey, JSON.stringify(session));
     this.sessionState.set(session);
     this.scheduleSessionExpiry(session.tokens.accessToken);
@@ -342,89 +384,15 @@ export class Auth {
     return { user, tokens: { accessToken, refreshToken } };
   }
 
-  loginDemo(role: UserRole = 'Admin'): void {
-    const demoUsers: Record<UserRole, AuthUser> = {
-      Admin: {
-        id: 'u-admin-demo',
-        email: 'admin@uavpms.vn',
-        fullName: 'Quản trị viên Hệ thống (Demo)',
-        role: 'Admin',
-        mustChangePassword: false,
-      },
-      Manager: {
-        id: 'u-mgr-demo',
-        email: 'manager@uavpms.vn',
-        fullName: 'Trưởng phòng Kỹ thuật (Demo)',
-        role: 'Manager',
-        mustChangePassword: false,
-      },
-      Inspector: {
-        id: 'u-insp-demo',
-        email: 'inspector@uavpms.vn',
-        fullName: 'Thanh tra viên Hiện trường (Demo)',
-        role: 'Inspector',
-        mustChangePassword: false,
-      },
-      Technician: {
-        id: 'u-tech-demo',
-        email: 'technician@uavpms.vn',
-        fullName: 'Kỹ thuật viên Bảo trì (Demo)',
-        role: 'Technician',
-        mustChangePassword: false,
-      },
-      Analyst: {
-        id: 'u-analyst-demo',
-        email: 'analyst@uavpms.vn',
-        fullName: 'Chuyên viên Phân tích Dữ liệu (Demo)',
-        role: 'Analyst',
-        mustChangePassword: false,
-      },
-      SystemAdmin: {
-        id: 'u-admin-demo',
-        email: 'admin@uavpms.vn',
-        fullName: 'Quản trị viên Hệ thống (Demo)',
-        role: 'Admin',
-        mustChangePassword: false,
-      },
-      Supervisor: {
-        id: 'u-mgr-demo',
-        email: 'manager@uavpms.vn',
-        fullName: 'Trưởng phòng Kỹ thuật (Demo)',
-        role: 'Manager',
-        mustChangePassword: false,
-      },
-      MaintenanceTechnician: {
-        id: 'u-tech-demo',
-        email: 'technician@uavpms.vn',
-        fullName: 'Kỹ thuật viên Bảo trì (Demo)',
-        role: 'Technician',
-        mustChangePassword: false,
-      },
-    };
-
-    const user = demoUsers[role] || demoUsers.Admin;
-    const exp = Math.floor(Date.now() / 1000) + 86400; // 24h
-    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-    const payload = btoa(
-      JSON.stringify({
-        sub: user.id,
-        email: user.email,
-        role: user.role,
-        name: user.fullName,
-        exp,
-      }),
-    );
-    const mockToken = `${header}.${payload}.mockSignature`;
-
-    const session: AuthSession = {
-      tokens: {
-        accessToken: mockToken,
-        refreshToken: `refresh-demo-${Date.now()}`,
-      },
-      user,
-    };
-
-    this.setSession(session);
+  private extractRefreshedTokens(response: unknown, fallbackRefreshToken: string): AuthTokens {
+    const raw = unwrapApiData<Record<string, unknown>>(response);
+    const nested = (raw?.['authResult'] ?? raw?.['tokens'] ?? raw) as Record<string, unknown>;
+    const accessToken = String(nested?.['accessToken'] ?? nested?.['token'] ?? '');
+    const refreshToken = String(nested?.['refreshToken'] ?? fallbackRefreshToken);
+    if (!accessToken) {
+      throw new Error('Refresh response did not include an access token.');
+    }
+    return { accessToken, refreshToken };
   }
 
   private parseRoleFromToken(token: string): UserRole | undefined {
@@ -472,15 +440,29 @@ export class Auth {
   private scheduleSessionExpiry(token?: string): void {
     if (this.sessionExpiryTimer) clearTimeout(this.sessionExpiryTimer);
     this.sessionExpiryTimer = null;
-    if (!token) return;
+    if (!token || !this.sessionState()?.tokens.refreshToken) return;
+    const remainingMs = this.tokenRemainingMs(token);
+    if (remainingMs === null || remainingMs <= 0) return;
+    const delayMs = Math.max(MIN_SILENT_REFRESH_DELAY_MS, remainingMs - SILENT_REFRESH_LEAD_MS);
+    // Chủ động làm mới token trước khi hết hạn 60 giây; chỉ logout khi refresh() thất bại.
+    this.sessionExpiryTimer = setTimeout(() => this.triggerSilentRefresh(), delayMs);
+  }
+
+  private triggerSilentRefresh(): void {
+    if (!this.canSilentRefresh()) return;
+    this.refresh().subscribe({
+      error: () => {
+        // refresh() đã gọi logout() khi làm mới thất bại.
+      },
+    });
+  }
+
+  private tokenRemainingMs(token: string): number | null {
     try {
       const expiresAtMs = Number(this.parseTokenPayload(token)['exp']) * 1000;
-      if (!Number.isFinite(expiresAtMs)) return;
-      const remainingMs = expiresAtMs - Date.now();
-      if (remainingMs <= 0) return;
-      this.sessionExpiryTimer = setTimeout(() => this.logout(), remainingMs);
+      return Number.isFinite(expiresAtMs) ? expiresAtMs - Date.now() : null;
     } catch {
-      // Opaque development tokens do not provide an expiry timestamp.
+      return null;
     }
   }
 

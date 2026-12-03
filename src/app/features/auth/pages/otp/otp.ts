@@ -5,7 +5,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, interval } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { TrustedDeviceService } from '../../../../core/auth/trusted-device.service';
+import { OtpTiming } from '../../../../models/auth.models';
+import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { NgOptimizedImage } from '@angular/common';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -19,11 +20,8 @@ import { NzInputModule } from 'ng-zorro-antd/input';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Otp {
-  private readonly otpDurationSeconds = 900; // 15 phút theo Otp:ExpiryMinutes: 15
-  private readonly resendCooldownSeconds = 30; // 30s theo Otp:CooldownSeconds: 30
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(Auth);
-  private readonly trustedDevice = inject(TrustedDeviceService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -35,10 +33,14 @@ export class Otp {
   protected readonly error = signal('');
   protected readonly trustThisDevice = signal(true);
   protected readonly digits = signal(['', '', '', '', '', '']);
-  protected readonly remainingSeconds = signal(this.otpDurationSeconds);
-  protected readonly resendRemainingSeconds = signal(this.resendCooldownSeconds);
+  // Thời hạn thật do BE trả về khi đăng nhập, được truyền qua router state (không nằm trên URL).
+  private readonly navigationState = (this.router.currentNavigation()?.extras.state ?? history.state ?? {}) as Partial<OtpTiming>;
+  // BE không trả thời hạn thì để null: UI không hiển thị số giả.
+  protected readonly remainingSeconds = signal<number | null>(this.navigationState.otpExpiresInSeconds ?? null);
+  protected readonly resendRemainingSeconds = signal<number>(this.navigationState.resendCooldownSeconds ?? 0);
+  protected readonly deviceTrustDays = signal<number | null>(this.navigationState.deviceTrustDays ?? null);
   protected readonly countdown = computed(() => {
-    const remaining = this.remainingSeconds();
+    const remaining = this.remainingSeconds() ?? 0;
     const minutes = Math.floor(remaining / 60);
     const seconds = remaining % 60;
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
@@ -46,7 +48,7 @@ export class Otp {
   protected readonly form = this.fb.nonNullable.group({ otp: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]] });
   constructor() {
     interval(1000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.remainingSeconds.update((value) => Math.max(0, value - 1));
+      this.remainingSeconds.update((value) => (value !== null && value > 0 ? value - 1 : value));
       this.resendRemainingSeconds.update((value) => Math.max(0, value - 1));
     });
   }
@@ -122,9 +124,6 @@ export class Otp {
       .subscribe({
         next: (result) => {
           if (result.authenticated) {
-            if (this.trustThisDevice() && this.email) {
-              this.trustedDevice.trustDevice(this.email, 30);
-            }
             void this.router.navigate(['/dashboard']);
             return;
           }
@@ -149,15 +148,17 @@ export class Otp {
   protected resendCode(): void {
     if (this.resendRemainingSeconds() > 0 || this.resendBusy()) return;
     if (!this.email) {
-      this.error.set('Email is missing. Go back and request a new code.');
+      this.error.set('Thiếu email. Vui lòng quay lại và yêu cầu mã mới.');
       return;
     }
     this.resendBusy.set(true);
     this.error.set('');
     this.auth.sendOtp({ email: this.email, purpose: this.purpose }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.resendBusy.set(false))).subscribe({
-      next: () => {
-        this.remainingSeconds.set(this.otpDurationSeconds);
-        this.resendRemainingSeconds.set(this.resendCooldownSeconds);
+      next: (timing) => {
+        // Chỉ cập nhật khi BE thật sự trả giá trị; không tự gán số mặc định.
+        if (timing.otpExpiresInSeconds != null) this.remainingSeconds.set(timing.otpExpiresInSeconds);
+        if (timing.resendCooldownSeconds != null) this.resendRemainingSeconds.set(timing.resendCooldownSeconds);
+        if (timing.deviceTrustDays != null) this.deviceTrustDays.set(timing.deviceTrustDays);
         this.digits.set(['', '', '', '', '', '']);
         this.form.controls.otp.setValue('');
       },
@@ -167,7 +168,7 @@ export class Otp {
           this.resendRemainingSeconds.set(retrySeconds);
           return;
         }
-        this.error.set('Could not resend code. Try again.');
+        this.error.set(describeHttpError(err, 'Không thể gửi lại mã. Vui lòng thử lại sau.'));
       },
     });
   }
@@ -190,11 +191,6 @@ export class Otp {
       next.focus();
       next.select();
     }
-  }
-  private formatDuration(totalSeconds: number): string {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   }
   private extractRetrySeconds(error: unknown): number | null {
     const source = error as { error?: { message?: unknown } | string; message?: unknown };

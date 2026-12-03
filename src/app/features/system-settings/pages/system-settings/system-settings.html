@@ -7,7 +7,6 @@
         <strong>Cấu hình hệ thống</strong>
       </nav>
       <h1>Tham số &amp; cấu hình vận hành</h1>
-      <p>Quản lý các ngưỡng kích hoạt AI, thông số an toàn UAV, thời hạn Token/OTP và điều phối nhiệm vụ từ API hệ thống.</p>
     </div>
     <div class="head-actions">
       <button type="button" class="app-btn-secondary" [disabled]="loading()" (click)="load()">
@@ -17,8 +16,7 @@
   </header>
 
   @if (loadError()) {
-    <div class="app-error-banner" role="alert">
-      <span>{{ loadError() }}</span>
+    <div class="settings-retry-row">
       <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
     </div>
   }
@@ -43,15 +41,23 @@
       type="search"
       class="settings-search-input"
       aria-label="Tìm kiếm tham số"
-      placeholder="Tìm theo mã tham số hoặc mô tả..."
+      placeholder="Tìm theo mã tham số, nhóm, mô tả, giá trị"
       [value]="searchQuery()"
-      (input)="searchQuery.set($any($event.target).value)"
+      (input)="onSearchInput($event)"
     />
   </div>
 
   <section class="app-table-card">
     <div class="app-table-scroll">
       <table class="app-data-table" style="min-width: 900px;">
+        <colgroup>
+          <col style="width: 25%" />
+          <col style="width: 13%" />
+          <col style="width: 15%" />
+          <col style="width: 8%" />
+          <col style="width: 26%" />
+          <col style="width: 13%" />
+        </colgroup>
         <thead>
           <tr>
             <th>Mã tham số</th>
@@ -70,38 +76,43 @@
           } @else if (!filteredSettings().length) {
             <tr>
               <td colspan="6" class="app-empty-cell">
-                {{ loadError() ? 'Chưa có dữ liệu từ máy chủ.' : 'Không có tham số nào phù hợp với bộ lọc.' }}
+                {{ loadError() ? 'Chưa tải được dữ liệu từ máy chủ.' : 'Không có tham số nào phù hợp với bộ lọc.' }}
               </td>
             </tr>
           } @else {
             @for (item of filteredSettings(); track item.key) {
               <tr>
-                <td class="cell-primary tabular-nums">{{ item.key }}</td>
-                <td class="cell-secondary">{{ item.category }}</td>
-                <td class="tabular-nums">
+                <td class="cell-primary tabular-nums col-setting-key">{{ item.key }}</td>
+                <td class="cell-secondary">{{ item.groupLabel }}</td>
+                <td class="tabular-nums col-setting-nowrap">
                   @if (editingItem()?.key === item.key) {
-                    <div class="inline-edit-wrap">
-                      <input
-                        type="text"
-                        class="inline-edit-input"
-                        [value]="editValue()"
-                        (input)="editValue.set($any($event.target).value)"
-                        (keydown.enter)="saveEdit()"
-                        (keydown.escape)="cancelEdit()"
-                      />
-                      <button type="button" class="app-btn-action" (click)="saveEdit()" [disabled]="savingKey() === item.key">Lưu</button>
-                      <button type="button" class="app-btn-action" (click)="cancelEdit()">Hủy</button>
-                    </div>
-                  } @else {
+                    <input
+                      type="text"
+                      class="inline-edit-input"
+                      [attr.aria-label]="'Giá trị tham số ' + item.key"
+                      [value]="editValue()"
+                      (input)="onEditInput($event)"
+                      (keydown.enter)="saveEdit()"
+                      (keydown.escape)="cancelEdit()"
+                    />
+                  } @else if (item.value !== '') {
                     <strong class="cell-primary">{{ item.value }}</strong>
+                    @if (item.unit) {
+                      <span class="cell-unit">{{ item.unit }}</span>
+                    }
+                  } @else {
+                    <span class="cell-muted">—</span>
                   }
                 </td>
-                <td class="cell-secondary">{{ item.dataType }}</td>
-                <td class="cell-secondary">{{ item.description }}</td>
-                <td class="col-center col-sticky-right">
+                <td class="cell-secondary col-setting-nowrap">{{ item.dataType || '—' }}</td>
+                <td class="cell-secondary col-setting-desc">{{ item.description || '—' }}</td>
+                <td class="col-center col-sticky-right col-setting-nowrap">
                   @if (canEdit()) {
                     @if (editingItem()?.key === item.key) {
-                      <span class="cell-muted">Đang sửa...</span>
+                      <div class="inline-edit-actions">
+                        <button type="button" class="app-btn-action" (click)="saveEdit()" [disabled]="savingKey() === item.key">Lưu</button>
+                        <button type="button" class="app-btn-action" (click)="cancelEdit()">Hủy</button>
+                      </div>
                     } @else {
                       <button type="button" class="app-btn-action" (click)="startEdit(item)">Chỉnh sửa</button>
                     }

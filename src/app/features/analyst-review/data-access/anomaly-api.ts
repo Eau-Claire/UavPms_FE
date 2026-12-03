@@ -1,49 +1,15 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { catchError, forkJoin, map, Observable, of, tap } from 'rxjs';
+import { forkJoin, map, Observable, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { TowerSummary } from '../../../models/assets.models';
-import { Auth } from '../../../core/auth/auth';
-import { isAdminRole } from '../../../core/auth/roles';
-import { EmergencyAlertsApi } from '../../emergency-alerts/data-access/emergency-alerts-api';
-import { ActiveEmergencyAlert } from '../../emergency-alerts/models/emergency-alert.models';
+import { MissionTarget } from '../../../models/missions.models';
+import { parseGpsCoordinates } from '../../../shared/utils';
+import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
-export function mapAlertToAnomaly(alert: ActiveEmergencyAlert): AnomalyItem {
-  const id = alert.anomalyId || alert.id;
-  return {
-    id,
-    mediaUrl: alert.evidence?.mediaUrl || '',
-    towerId: alert.towerId ?? null,
-    towerCode: alert.towerCode || alert.location?.towerCode || null,
-    missionCode: null,
-    missionName: alert.towerCode ? `Khảo sát vị trí ${alert.towerCode}` : 'Kiểm tra đường dây',
-    categoryName: alert.categoryName || alert.alertType || 'Sự cố khẩn cấp',
-    categoryCode: alert.alertType || null,
-    boundingBox: alert.evidence?.boundingBox
-      ? {
-          x: alert.evidence.boundingBox.x,
-          y: alert.evidence.boundingBox.y,
-          width: alert.evidence.boundingBox.width,
-          height: alert.evidence.boundingBox.height,
-          isNormalized: alert.evidence.boundingBox.isNormalized,
-        }
-      : undefined,
-    confidenceScore: alert.evidence?.confidenceScore ?? 85,
-    validationStatus: 'InReview',
-    analystNotes: '',
-    aiSource: 'Cloud (Server)',
-    analysisRunId: null,
-    executionLocation: 'Cloud',
-    supersededById: null,
-    createdAt: alert.triggeredAt || new Date().toISOString(),
-    severity: alert.priority === 'Critical' ? 5 : alert.priority === 'High' ? 4 : 3,
-    isEmergency: true,
-  };
-}
-
-export type AnomalyValidationStatus = 'Pending' | 'InReview' | 'Confirmed' | 'Rejected' | 'Resolved';
+export type AnomalyValidationStatus = 'Pending' | 'InReview' | 'Confirmed' | 'Rejected' | 'Resolved' | 'Unknown' | '';
 
 /** Where the AI run that produced the anomaly executed (ERD v2.2 `ai_analysis_runs.execution_location`). */
 export type AnomalyExecutionLocation = 'Edge' | 'Cloud' | 'Manual';
@@ -62,13 +28,15 @@ export interface AnomalyItem {
   readonly mediaUrl: string;
   readonly towerId: string | null;
   readonly towerCode: string | null;
+  readonly missionId?: string | null;
   /** `missionCode` from the backend: currently the mission GUID of the media, or empty. */
   readonly missionCode: string | null;
   readonly missionName: string | null;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly categoryName: string;
   readonly categoryCode: string | null;
   readonly boundingBox?: AnomalyBoundingBox;
-  readonly confidenceScore: number; // 0..100
   readonly validationStatus: AnomalyValidationStatus;
   readonly analystNotes: string;
   /** Derived source: model name of the run, its execution location, or "Manual". */
@@ -81,6 +49,13 @@ export interface AnomalyItem {
   readonly createdAt: string;
   readonly severity: number | null;
   readonly isEmergency: boolean;
+  /** Optional metadata for Active Learning (whole-image & video-frame labeling). */
+  readonly mediaId?: string | null;
+  readonly frameIndex?: number | null;
+  readonly timestampSeconds?: number | null;
+  readonly timestampLabel?: string | null;
+  readonly frameImageUrl?: string | null;
+  readonly labelStatus?: 'FullyReviewed' | 'Draft' | null;
 }
 
 export interface AnomalyPage {
@@ -146,12 +121,12 @@ export interface AnalysisRunInfo {
 }
 
 export const REJECT_REASONS = [
-  { value: 'False Positive', label: 'Dương tính giả (False Positive) - Không có sự cố' },
-  { value: 'Wrong Class', label: 'Sai phân loại (Wrong Class) - AI nhận diện nhầm loại lỗi' },
-  { value: 'Poor Image Quality', label: 'Chất lượng ảnh kém (Poor Quality) - Mờ/Nhiễu/Thiếu sáng' },
-  { value: 'Duplicate', label: 'Trùng lặp (Duplicate) - Đã được ghi nhận ở góc chụp khác' },
-  { value: 'Insufficient Evidence', label: 'Chưa đủ chứng cứ (Insufficient Evidence)' },
-  { value: 'Other', label: 'Lý do khác (Other)' },
+  { value: 'False Positive', label: 'Dương tính giả - Không có sự cố' },
+  { value: 'Wrong Class', label: 'Sai phân loại - AI nhận diện nhầm loại lỗi' },
+  { value: 'Poor Image Quality', label: 'Chất lượng ảnh kém - Mờ / nhiễu / thiếu sáng' },
+  { value: 'Duplicate', label: 'Trùng lặp - Đã được ghi nhận ở góc chụp khác' },
+  { value: 'Insufficient Evidence', label: 'Chưa đủ chứng cứ' },
+  { value: 'Other', label: 'Lý do khác' },
 ] as const;
 
 export const EXECUTION_LOCATION_LABELS: Record<AnomalyExecutionLocation, string> = {
@@ -197,13 +172,9 @@ export const anomalyErrorMessage = (error: unknown, fallback = 'Đã xảy ra l�
 })
 export class AnomalyApi {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(Auth);
   private readonly history = inject(AnomalyHistoryService);
-  private readonly alertsApi = inject(EmergencyAlertsApi);
   private readonly baseUrl = environment.apiBaseUrl;
   private readonly pendingCountState = signal<number | null>(null);
-  private pendingEndpointForbidden = false;
-  private aiRunEndpointForbidden = false;
   readonly pendingCount = this.pendingCountState.asReadonly();
 
   listPending(params?: AnomalyListParams): Observable<AnomalyPage> {
@@ -214,45 +185,18 @@ export class AnomalyApi {
     const search = params?.search?.trim();
     if (search) queryParams['search'] = search;
 
-    const skipPendingEndpoint = this.pendingEndpointForbidden || isAdminRole(this.auth.user()?.role);
-    const source$ = skipPendingEndpoint
-      ? this.http.get<unknown>(`${this.baseUrl}/anomalies`, { params: { ...queryParams, status: 'Pending' } })
-      : this.http.get<unknown>(`${this.baseUrl}/anomalies/pending`, { params: queryParams }).pipe(
-          catchError((err: unknown) => {
-            if (err instanceof HttpErrorResponse && err.status === 403) {
-              this.pendingEndpointForbidden = true;
-              return this.http.get<unknown>(`${this.baseUrl}/anomalies`, {
-                params: { ...queryParams, status: 'Pending' },
-              });
-            }
-            throw err;
-          }),
-        );
-
-    return source$.pipe(
+    return this.http.get<unknown>(`${this.baseUrl}/anomalies/pending`, { params: queryParams }).pipe(
         map((response) => {
           const page = normalizeAnomalyPage(unwrapApiData(response), pageIndex, pageSize);
-          const activeAlerts = this.alertsApi.activeAlerts();
-
-          const isItemReviewed = (item: AnomalyItem | string | null | undefined): boolean => {
-            if (!item) return false;
-            if (typeof item === 'object') {
-              if (
-                item.validationStatus === 'Confirmed' ||
-                item.validationStatus === 'Rejected' ||
-                item.validationStatus === 'Resolved'
-              ) {
-                return true;
-              }
-              const rev = this.history.getReview(item.id);
-              return (
-                !!rev &&
-                (rev.validationStatus === 'Confirmed' ||
-                  rev.validationStatus === 'Rejected' ||
-                  rev.validationStatus === 'Resolved')
-              );
+          const isItemReviewed = (item: AnomalyItem): boolean => {
+            if (
+              item.validationStatus === 'Confirmed' ||
+              item.validationStatus === 'Rejected' ||
+              item.validationStatus === 'Resolved'
+            ) {
+              return true;
             }
-            const rev = this.history.getReview(item);
+            const rev = this.history.getReview(item.id);
             return (
               !!rev &&
               (rev.validationStatus === 'Confirmed' ||
@@ -261,76 +205,11 @@ export class AnomalyApi {
             );
           };
 
-          // Nếu không có active alerts (hoặc test unit), giữ đúng cấu trúc page gốc
-          if (activeAlerts.length === 0) {
-            const filteredItems = page.items.filter((item) => !isItemReviewed(item));
-            return {
-              ...page,
-              items: filteredItems,
-              totalCount: page.totalCount - (page.items.length - filteredItems.length),
-            };
-          }
-
-          // Chuyển đổi các active alerts chưa review thành AnomalyItem
-          let activePendingAlerts = activeAlerts
-            .filter((alert) => !isItemReviewed(alert.id) && !isItemReviewed(alert.anomalyId))
-            .map(mapAlertToAnomaly);
-
-          if (search) {
-            const s = search.toLowerCase();
-            activePendingAlerts = activePendingAlerts.filter(
-              (i) =>
-                i.categoryName.toLowerCase().includes(s) ||
-                (i.towerCode && i.towerCode.toLowerCase().includes(s)) ||
-                (i.missionName && i.missionName.toLowerCase().includes(s)) ||
-                i.id.toLowerCase().includes(s),
-            );
-          }
-
-          // Tạo Map để gộp và loại bỏ trùng lặp
-          const itemMap = new Map<string, AnomalyItem>();
-
-          for (const item of activePendingAlerts) {
-            itemMap.set(item.id, item);
-          }
-
-          for (const item of page.items) {
-            if (isItemReviewed(item)) continue;
-
-            const matchingAlert = activeAlerts.find(
-              (a) => a.id === item.id || a.anomalyId === item.id,
-            );
-            if (matchingAlert) {
-              if (isItemReviewed(matchingAlert.id) || isItemReviewed(matchingAlert.anomalyId)) {
-                continue;
-              }
-              itemMap.set(item.id, {
-                ...item,
-                isEmergency: true,
-                severity: Math.max(item.severity ?? 0, matchingAlert.priority === 'Critical' ? 5 : 4),
-              });
-            } else if (!itemMap.has(item.id)) {
-              itemMap.set(item.id, item);
-            }
-          }
-
-          const allItems = Array.from(itemMap.values()).sort((a, b) => {
-            if (a.isEmergency !== b.isEmergency) {
-              return a.isEmergency ? -1 : 1;
-            }
-            return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-          });
-
-          const totalCount = allItems.length;
-          const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-          const pagedItems = allItems.slice((pageIndex - 1) * pageSize, pageIndex * pageSize);
-
+          const filteredItems = page.items.filter((item) => !isItemReviewed(item));
           return {
-            items: pagedItems,
-            totalCount,
-            pageIndex,
-            pageSize,
-            totalPages,
+            ...page,
+            items: filteredItems,
+            totalCount: page.totalCount - (page.items.length - filteredItems.length),
           };
         }),
         tap((page) => {
@@ -364,9 +243,6 @@ export class AnomalyApi {
           .get<unknown>(`${this.baseUrl}/anomalies`, { params: { ...baseQuery, status: st } })
           .pipe(
             map((res) => normalizeAnomalyPage(unwrapApiData<Record<string, unknown>>(res), 1, fetchSize)),
-            catchError(() =>
-              of<AnomalyPage>({ items: [], totalCount: 0, pageIndex: 1, pageSize: fetchSize, totalPages: 1 }),
-            ),
           );
 
       return forkJoin([
@@ -381,7 +257,7 @@ export class AnomalyApi {
             this.history.cacheItem(it);
           }
           const merged = Array.from(mergedMap.values()).sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+            (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0),
           );
           const totalCount = Math.max(
             merged.length,
@@ -418,39 +294,6 @@ export class AnomalyApi {
         }
         return page;
       }),
-      catchError(() => {
-        let allReviewed = this.history.getReviewedItems();
-        if (status === 'Confirmed') {
-          allReviewed = allReviewed.filter(
-            (i) => i.validationStatus === 'Confirmed' || i.validationStatus === 'Resolved',
-          );
-        } else if (status === 'Rejected') {
-          allReviewed = allReviewed.filter((i) => i.validationStatus === 'Rejected');
-        }
-
-        if (search) {
-          const s = search.toLowerCase();
-          allReviewed = allReviewed.filter(
-            (i) =>
-              i.categoryName.toLowerCase().includes(s) ||
-              (i.towerCode && i.towerCode.toLowerCase().includes(s)) ||
-              (i.missionName && i.missionName.toLowerCase().includes(s)) ||
-              i.id.toLowerCase().includes(s),
-          );
-        }
-
-        const totalCount = allReviewed.length;
-        const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-        const pagedItems = allReviewed.slice((pageIndex - 1) * pageSize, pageIndex * pageSize);
-
-        return of({
-          items: pagedItems,
-          totalCount,
-          pageIndex,
-          pageSize,
-          totalPages,
-        });
-      }),
     );
   }
 
@@ -480,12 +323,11 @@ export class AnomalyApi {
         }
         return page;
       }),
-      catchError(() => this.listPending(params)),
     );
   }
 
   /**
-   * Lấy chi tiết Anomaly theo ID: tìm trong history cache, gọi GET /anomalies/{id}, hoặc tìm trong pending
+   * Lấy chi tiết Anomaly theo ID: tìm trong history cache hoặc gọi GET /anomalies/{id}
    */
   getAnomalyById(id: string): Observable<AnomalyItem | null> {
     const cleanId = id?.trim();
@@ -493,50 +335,15 @@ export class AnomalyApi {
       return of(null);
     }
 
-    const fromHistory = this.history.getReview(cleanId);
-    if (fromHistory) {
-      return of(fromHistory);
-    }
-
-    const matchingAlert = this.alertsApi.findActiveByAnomalyOrAlertId(cleanId);
-    if (matchingAlert) {
-      return of(mapAlertToAnomaly(matchingAlert));
-    }
-
     return this.http.get<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(cleanId)}`).pipe(
       map((res) => normalizeAnomalyItem(unwrapApiData(res))),
-      catchError(() =>
-        this.listPending({ pageIndex: 1, pageSize: 100 }).pipe(
-          map((res) => {
-            const found = res.items.find((it) => it.id === cleanId);
-            return found ?? this.history.getReview(cleanId) ?? null;
-          }),
-          catchError(() => of(this.history.getReview(cleanId) ?? null)),
-        ),
-      ),
     );
   }
 
   validate(id: string, request: AnomalyValidateRequest): Observable<void> {
-    const matchingAlert = this.alertsApi.findActiveByAnomalyOrAlertId(id);
-    const targetAlertId = matchingAlert ? matchingAlert.id : id;
-    const targetAnomalyId = matchingAlert?.anomalyId || id;
-
     return this.http
-      .put<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(targetAnomalyId)}/validate`, request)
-      .pipe(
-        map(() => undefined),
-        catchError((err: unknown) => {
-          if (matchingAlert && err instanceof HttpErrorResponse && (err.status === 404 || err.status === 403)) {
-            const alertStatus = request.status === 'Confirmed' ? 'Confirmed' : 'Dismissed';
-            return this.alertsApi.reviewAlert(targetAlertId, {
-              status: alertStatus,
-              notes: request.analystNotes || 'Đã thẩm định khuyết tật qua hàng đợi.',
-            });
-          }
-          throw err;
-        }),
-      );
+      .put<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(id)}/validate`, request)
+      .pipe(map(() => undefined));
   }
 
   assignTower(id: string, towerId: string): Observable<AnomalyTowerAssignment> {
@@ -562,20 +369,43 @@ export class AnomalyApi {
       .pipe(map((response) => itemsOf(unwrapApiData(response)).map(normalizeTower)));
   }
 
-  /** Reads the AI run behind an anomaly to show where it executed. Resolves to null when unavailable. */
-  getAnalysisRun(runId: string): Observable<AnalysisRunInfo | null> {
-    if (this.aiRunEndpointForbidden || isAdminRole(this.auth.user()?.role)) {
-      return of(null);
+  /** Tải danh sách cột điện thuộc phạm vi nhiệm vụ (`MissionTargets`) để chọn gán cột khi thẩm định. */
+  getMissionTargets(missionIdOrCode: string): Observable<readonly MissionTarget[]> {
+    const clean = missionIdOrCode.trim();
+    if (!clean) return of([]);
+    if (GUID_RE.test(clean)) {
+      return this.http
+        .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(clean)}`)
+        .pipe(map((response) => normalizeMissionTargets(unwrapApiData(response))));
     }
-    return this.http.get<unknown>(`${this.baseUrl}/ai-analysis/${encodeURIComponent(runId)}`).pipe(
-      map((response) => normalizeAnalysisRun(unwrapApiData(response))),
-      catchError((err: unknown) => {
-        if (err instanceof HttpErrorResponse && err.status === 403) {
-          this.aiRunEndpointForbidden = true;
-        }
-        return of(null);
-      }),
-    );
+    return this.http
+      .get<unknown>(`${this.baseUrl}/missions`, { params: { search: clean, page: 1, pageSize: 10 } })
+      .pipe(
+        switchMap((response) => {
+          const items = itemsOf(unwrapApiData(response));
+          const matched = items.find((item) => {
+            const rec = record(item);
+            const code = stringValue(rec['missionCode']).trim().toLowerCase();
+            const id = stringValue(rec['id']).trim().toLowerCase();
+            return code === clean.toLowerCase() || id === clean.toLowerCase();
+          });
+          if (!matched) return of([] as readonly MissionTarget[]);
+          const directTargets = normalizeMissionTargets(matched);
+          if (directTargets.length > 0) return of(directTargets);
+          const matchedId = stringValue(record(matched)['id']).trim();
+          if (!matchedId) return of([] as readonly MissionTarget[]);
+          return this.http
+            .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(matchedId)}`)
+            .pipe(map((detail) => normalizeMissionTargets(unwrapApiData(detail))));
+        }),
+      );
+  }
+
+  /** Reads the AI run behind an anomaly to show where it executed. */
+  getAnalysisRun(runId: string): Observable<AnalysisRunInfo | null> {
+    return this.http
+      .get<unknown>(`${this.baseUrl}/ai-analysis/${encodeURIComponent(runId)}`)
+      .pipe(map((response) => normalizeAnalysisRun(unwrapApiData(response))));
   }
 
   /** Lấy danh sách các phát hiện khuyết tật đã được thẩm định & xác nhận (Confirmed) */
@@ -588,16 +418,6 @@ export class AnomalyApi {
       })
       .pipe(
         map((response) => normalizeConfirmedInspectionsPage(unwrapApiData(response), pageIndex, pageSize)),
-        catchError(() =>
-          this.http
-            .get<unknown>(`${this.baseUrl}/monitor/recent-defects`, {
-              params: { page: pageIndex, pageSize },
-            })
-            .pipe(
-              map((response) => normalizeConfirmedInspectionsPage(unwrapApiData(response), pageIndex, pageSize)),
-              catchError(() => of({ items: [], totalCount: 0, pageIndex, pageSize, totalPages: 1 })),
-            ),
-        ),
       );
   }
 }
@@ -620,8 +440,9 @@ export const normalizeConfirmedInspectionsPage = (
     const id = stringValue(pick(r, 'inspectionId', 'id', 'defectId'));
     const mediaUrl = stringValue(pick(r, 'imageUrl', 'mediaUrl', 'cropUrl', 'fileUrl'));
     const missionTitle = stringValue(pick(r, 'missionTitle', 'missionCode', 'missionName'));
-    const defectType = stringValue(pick(r, 'defectType', 'categoryName', 'name'), 'Khuyết tật đã thẩm định');
-    const detectedAt = stringValue(pick(r, 'detectedAt', 'createdAt', 'timestamp'), new Date().toISOString());
+    const defectType = stringValue(pick(r, 'defectType', 'categoryName', 'name'));
+    const detectedAt = stringValue(pick(r, 'detectedAt', 'createdAt', 'timestamp'));
+    const rawSeverity = Number(pick(r, 'severity', 'severityWeight'));
 
     return {
       id,
@@ -631,18 +452,17 @@ export const normalizeConfirmedInspectionsPage = (
       missionCode: missionTitle || null,
       missionName: missionTitle || null,
       categoryName: defectType,
-      categoryCode: null,
+      categoryCode: optionalString(pick(r, 'categoryCode')),
       boundingBox: undefined,
-      confidenceScore: 95,
-      validationStatus: 'Confirmed',
-      analystNotes: 'Sự cố đã được thẩm định và xác nhận vào hệ thống.',
-      aiSource: 'Cloud',
-      analysisRunId: null,
-      executionLocation: 'Cloud',
-      supersededById: null,
+      validationStatus: toValidationStatus(pick(r, 'validationStatus')),
+      analystNotes: humanReviewNote(stringValue(pick(r, 'analystNotes'))),
+      aiSource: stringValue(pick(r, 'aiSource', 'aiModelName')),
+      analysisRunId: optionalString(pick(r, 'analysisRunId')),
+      executionLocation: toExecutionLocation(pick(r, 'executionLocation')),
+      supersededById: optionalString(pick(r, 'supersededById')),
       createdAt: detectedAt,
-      severity: 3,
-      isEmergency: false,
+      severity: Number.isFinite(rawSeverity) && rawSeverity > 0 ? rawSeverity : null,
+      isEmergency: Boolean(pick(r, 'isEmergency', 'isEmergencyClass')),
     };
   });
 
@@ -699,6 +519,7 @@ export const parseBoundingBox = (value: unknown): AnomalyBoundingBox | undefined
 
   if (Array.isArray(parsed) && parsed.length >= 4) {
     const [x, y, w, h] = parsed.map(numberValue);
+    if (w <= 0 || h <= 0) return undefined;
     const isNorm = x <= 1 && y <= 1 && w <= 1 && h <= 1;
     return {
       x: isNorm ? x * 100 : x,
@@ -715,6 +536,7 @@ export const parseBoundingBox = (value: unknown): AnomalyBoundingBox | undefined
     const y = numberValue(obj['y'] ?? obj['top'] ?? obj['yMin'] ?? obj['ymin']);
     const w = numberValue(obj['w'] ?? obj['width'] ?? (numberValue(obj['xMax'] ?? obj['xmax']) - x));
     const h = numberValue(obj['h'] ?? obj['height'] ?? (numberValue(obj['yMax'] ?? obj['ymax']) - y));
+    if (w <= 0 || h <= 0) return undefined;
     const isNorm = x <= 1 && y <= 1 && w <= 1 && h <= 1 && (x > 0 || y > 0 || w > 0);
     return {
       x: isNorm ? x * 100 : x,
@@ -729,21 +551,55 @@ export const parseBoundingBox = (value: unknown): AnomalyBoundingBox | undefined
 };
 
 const toValidationStatus = (value: unknown): AnomalyValidationStatus => {
-  const status = stringValue(value, 'Pending').toLowerCase().replace(/[\s_-]/g, '');
+  const status = stringValue(value).toLowerCase().replace(/[\s_-]/g, '');
+  if (!status) return '';
+  if (status === 'pending') return 'Pending';
   if (status === 'confirmed' || status === 'approved') return 'Confirmed';
   if (status === 'rejected' || status === 'dismissed') return 'Rejected';
   if (status === 'resolved' || status === 'closed') return 'Resolved';
   if (status === 'inreview' || status === 'underreview' || status === 'review') return 'InReview';
-  return 'Pending';
+  return 'Unknown';
 };
 
-export const normalizeAnomalyItem = (item: unknown, index = 0): AnomalyItem => {
-  const source = record(item);
-  const rawConfidence = numberValue(pick(source, 'confidenceScore', 'confidence'));
-  const confidenceScore = rawConfidence > 1 ? Math.round(rawConfidence) : Math.round(rawConfidence * 100);
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i;
 
+const normalizeMissionTargets = (value: unknown): readonly MissionTarget[] => {
+  const root = record(value);
+  const rawTargets = Array.isArray(root['targets']) ? (root['targets'] as unknown[]) : [];
+  return rawTargets
+    .map((entry, idx): MissionTarget | null => {
+      const t = record(entry);
+      const towerId = stringValue(pick(t, 'towerId', 'id')).trim();
+      if (!towerId) return null;
+      const latRaw = t['latitude'];
+      const lngRaw = t['longitude'];
+      const lat = typeof latRaw === 'number' && Number.isFinite(latRaw) ? latRaw : undefined;
+      const lng = typeof lngRaw === 'number' && Number.isFinite(lngRaw) ? lngRaw : undefined;
+      const seqRaw = t['sequence'];
+      const sequence = typeof seqRaw === 'number' && Number.isFinite(seqRaw) ? seqRaw : idx + 1;
+      return {
+        id: stringValue(pick(t, 'id', 'towerId'), towerId),
+        towerId,
+        towerCode: stringValue(pick(t, 'towerCode', 'code'), towerId),
+        sequence,
+        inspectionStatus: stringValue(t['inspectionStatus']),
+        latitude: lat,
+        longitude: lng,
+        regionId: optionalString(t['regionId']) ?? undefined,
+      };
+    })
+    .filter((item): item is MissionTarget => item !== null)
+    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+};
+
+export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
+  const source = record(item);
   const rawUrl = stringValue(pick(source, 'mediaUrl', 'imageUrl', 'fileUrl'));
-  const mediaUrl = !rawUrl || /^(https?:|blob:|data:|\/)/.test(rawUrl) ? rawUrl : `/${rawUrl}`;
+  const normalizedRawUrl = !rawUrl || /^(https?:|blob:|data:|\/)/.test(rawUrl) ? rawUrl : `/${rawUrl}`;
+  const rawFrameUrl = optionalString(pick(source, 'frameImageUrl', 'frameUrl', 'thumbnailUrl'));
+  const frameImageUrl = rawFrameUrl && !/^(https?:|blob:|data:|\/)/.test(rawFrameUrl) ? `/${rawFrameUrl}` : rawFrameUrl;
+  const mediaUrl = frameImageUrl && VIDEO_EXT_RE.test(normalizedRawUrl) ? frameImageUrl : normalizedRawUrl;
 
   const aiSource = stringValue(pick(source, 'aiSource', 'aiModelName'));
   const analysisRunId = optionalString(source['analysisRunId']);
@@ -751,36 +607,56 @@ export const normalizeAnomalyItem = (item: unknown, index = 0): AnomalyItem => {
   // The backend falls back to the tower GUID when the code is unknown; do not show a GUID as a code.
   const rawTowerCode = optionalString(source['towerCode']);
   const towerCode = rawTowerCode && rawTowerCode !== towerId ? rawTowerCode : null;
+  const missionCode = optionalString(source['missionCode']);
+  const explicitMissionId = optionalString(source['missionId']);
+  const missionId = explicitMissionId ?? (missionCode && GUID_RE.test(missionCode) ? missionCode : null);
   const severity = Number(pick(source, 'severity', 'severityWeight'));
+  const coords = parseGpsCoordinates(
+    pick(source, 'gps', 'coordinates', 'location'),
+    pick(source, 'latitude', 'captureLatitude', 'lat'),
+    pick(source, 'longitude', 'captureLongitude', 'lng'),
+  );
 
   return {
-    id: stringValue(pick(source, 'id', 'anomalyId'), `anomaly-${index + 1}`),
+    id: stringValue(pick(source, 'id', 'anomalyId')),
     mediaUrl,
     towerId,
     towerCode,
-    missionCode: optionalString(source['missionCode']),
+    missionId,
+    missionCode,
     missionName: optionalString(source['missionName']),
-    categoryName: stringValue(pick(source, 'categoryName', 'title'), 'Chưa phân loại'),
+    latitude: coords?.lat ?? null,
+    longitude: coords?.lng ?? null,
+    categoryName: stringValue(pick(source, 'categoryName', 'title')),
     categoryCode: optionalString(source['categoryCode']),
     boundingBox: parseBoundingBox(pick(source, 'boundingBox', 'rawBoundingBox')),
-    confidenceScore,
     validationStatus: toValidationStatus(source['validationStatus']),
-    analystNotes: stringValue(source['analystNotes']),
+    analystNotes: humanReviewNote(stringValue(source['analystNotes'])),
     aiSource,
     analysisRunId,
-    executionLocation:
-      toExecutionLocation(source['executionLocation']) ??
-      (analysisRunId ? toExecutionLocation(aiSource) : 'Manual'),
+    executionLocation: toExecutionLocation(source['executionLocation']) ?? toExecutionLocation(aiSource),
     supersededById: optionalString(source['supersededById']),
     createdAt: stringValue(source['createdAt']),
     severity: Number.isFinite(severity) && severity > 0 ? severity : null,
     isEmergency: Boolean(pick(source, 'isEmergency', 'isEmergencyClass')),
+    mediaId: optionalString(pick(source, 'mediaId', 'imageId', 'fileId')),
+    frameIndex: source['frameIndex'] !== undefined && source['frameIndex'] !== null ? numberValue(source['frameIndex']) : null,
+    timestampSeconds:
+      source['timestampSeconds'] !== undefined && source['timestampSeconds'] !== null
+        ? numberValue(source['timestampSeconds'])
+        : null,
+    timestampLabel: optionalString(pick(source, 'timestampLabel', 'videoTimestamp')),
+    frameImageUrl,
+    labelStatus:
+      source['labelStatus'] === 'FullyReviewed' || source['labelStatus'] === 'Draft'
+        ? source['labelStatus']
+        : null,
   };
 };
 
 const normalizeAnomalyPage = (value: unknown, pageIndex: number, pageSize: number): AnomalyPage => {
   const raw = record(value);
-  const items = itemsOf(value).map((item, idx) => normalizeAnomalyItem(item, idx));
+  const items = itemsOf(value).map((item) => normalizeAnomalyItem(item));
   const totalCount = numberValue(raw['totalCount']) || items.length;
   const totalPages = numberValue(raw['totalPages']) || Math.ceil(totalCount / pageSize);
 
@@ -839,7 +715,7 @@ const normalizeTowerAssignment = (value: unknown, anomalyId: string, towerId: st
     anomalyId: stringValue(source['anomalyId'], anomalyId),
     towerId: stringValue(source['towerId'], towerId),
     towerCode: stringValue(source['towerCode']),
-    validationStatus: stringValue(source['validationStatus'], 'Pending'),
+    validationStatus: stringValue(source['validationStatus']),
   };
 };
 

@@ -7,9 +7,12 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
+import { Mission } from '../../../../models/missions.models';
 import { UavRecord } from '../../../../models/drone-management.models';
 import { DroneManagementApi } from '../../../drones/data-access/drone-management-api';
 import { MaintenanceApi } from '../../../maintenance/data-access/maintenance-api';
+import { normalizeMission } from '../../../missions/data-access/missions-api';
+import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
 import { MonitorApi } from '../../data-access/monitor-api';
 import { TechnicianHome } from './technician-home';
 
@@ -44,7 +47,7 @@ const drone = (code: string, technicalHealth: string, inspected = true): UavReco
   lastTechnicalInspection: inspected ? { id: 'i', status: 'Passed', health: technicalHealth, completedAt: '2026-10-20T00:00:00Z', metricCount: 5 } : null,
 });
 
-async function setup() {
+async function setup(missions: readonly Mission[] = []) {
   const maintenanceApi = {
     mine: vi.fn().mockReturnValue(
       of([
@@ -67,6 +70,7 @@ async function setup() {
       { provide: MaintenanceApi, useValue: maintenanceApi },
       { provide: DroneManagementApi, useValue: droneApi },
       { provide: MonitorApi, useValue: monitorApi },
+      { provide: FIELD_MISSIONS_API, useValue: { my: () => of(missions) } },
       { provide: Auth, useValue: { user: signal({ id: 'u-tech', email: 'tech@evn.vn', fullName: 'Lê Văn Sửa', role: 'MaintenanceTechnician', mustChangePassword: false }) } },
     ],
   }).compileComponents();
@@ -98,6 +102,7 @@ describe('TechnicianHome', () => {
     expect(verify.textContent).toContain('Chờ nghiệm thu');
     expect(verify.querySelector('li.item')?.classList.contains('is-overdue')).toBe(false);
     expect(el.textContent).not.toContain('PBT-closed');
+    expect(el.querySelector('[aria-label="Chờ tôi xác nhận"]')).toBeNull();
   });
 
   it('lists drones needing a technical check, linking to the drone page', async () => {
@@ -108,5 +113,17 @@ describe('TechnicianHome', () => {
     expect(drones.textContent).toContain('Lỗi - không bay');
     expect(drones.textContent).toContain('Chưa kiểm tra kỹ thuật');
     expect(drones.querySelector('li.item a')?.getAttribute('href')).toBe('/drones');
+  });
+
+  it('shows my awaiting mission and never shows an Inspector check-in block', async () => {
+    const ownMission = normalizeMission({
+      id: 'm-tech', title: 'Nhiệm vụ của kỹ thuật viên', status: 'PendingAcceptance',
+      team: [{ userId: 'u-tech', assignmentRole: 'Technician', status: 'Active', responseStatus: 'Pending' }],
+    });
+    const { el } = await setup([ownMission]);
+    const link = el.querySelector('[aria-label="Chờ tôi xác nhận"] a');
+    expect(link?.getAttribute('href')).toBe('/missions/m-tech');
+    expect(link?.textContent).toBe('Xem và xác nhận');
+    expect(el.textContent).not.toContain('Chờ check-in');
   });
 });

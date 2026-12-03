@@ -22,6 +22,8 @@ export class Pagination {
     return this.totalCount() > 0 || (count !== null && count > 0);
   });
 
+  protected readonly effectiveTotalPages = computed(() => Math.max(1, this.totalPages()));
+
   protected readonly startIndex = computed(() => {
     if (!this.hasRecords()) return 0;
     return (this.page() - 1) * this.pageSize() + 1;
@@ -37,7 +39,7 @@ export class Pagination {
   });
 
   protected readonly visiblePages = computed<readonly PageItem[]>(() => {
-    const total = this.totalPages();
+    const total = this.effectiveTotalPages();
     const current = this.page();
 
     if (total <= 7) {
@@ -56,7 +58,7 @@ export class Pagination {
   });
 
   protected goToPage(target: PageItem): void {
-    if (typeof target === 'number' && target !== this.page() && target >= 1 && target <= this.totalPages()) {
+    if (typeof target === 'number' && target !== this.page() && target >= 1 && target <= this.effectiveTotalPages()) {
       this.pageChanged.emit(target);
     }
   }
@@ -68,7 +70,7 @@ export class Pagination {
   }
 
   protected nextPage(): void {
-    if (this.page() < this.totalPages()) {
+    if (this.page() < this.effectiveTotalPages()) {
       this.pageChanged.emit(this.page() + 1);
     }
   }

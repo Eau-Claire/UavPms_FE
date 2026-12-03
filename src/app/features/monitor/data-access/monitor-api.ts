@@ -1,9 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { forkJoin, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { DashboardSnapshot, DefectStatistic, InspectionFilters, InspectionRecord, MissionStatus, MonitorAlert, MonitorSummary, PagedResponse, RecentDefect } from '../../../models/monitor.models';
+import { asRecord, readArray, readBoolean, readFirstString, readNumber, readOptionalString, readString } from '../../../shared/utils';
 
 export const LOCAL_STORAGE_READ_ALERTS_KEY = 'uav_pms_read_alerts_v1';
 
@@ -52,11 +53,11 @@ export class MonitorApi {
 
   getDashboard(page = 1, pageSize = 5) {
     return forkJoin({
-      summary: this.get<unknown>('summary').pipe(catchError(() => of({}))),
-      recentDefects: this.get<unknown>('recent-defects', { page, pageSize }).pipe(catchError(() => of({}))),
-      defectStatistics: this.get<unknown>('defects-statistics').pipe(catchError(() => of({}))),
-      missionStatus: this.get<unknown>('mission-status').pipe(catchError(() => of({}))),
-      alerts: this.get<unknown>('alerts').pipe(catchError(() => of({}))),
+      summary: this.get<unknown>('summary'),
+      recentDefects: this.get<unknown>('recent-defects', { page, pageSize }),
+      defectStatistics: this.get<unknown>('defects-statistics'),
+      missionStatus: this.get<unknown>('mission-status'),
+      alerts: this.get<unknown>('alerts'),
     }).pipe(map((value): DashboardSnapshot => {
       const readSet = getReadAlertIds();
       return {
@@ -65,8 +66,8 @@ export class MonitorApi {
         defectStatistics: normalizeStatistics(value.defectStatistics),
         missionStatus: normalizeMissionStatuses(value.missionStatus),
         alerts: itemsOf(value.alerts)
-          .map((item, index) => normalizeAlert(item, index, readSet))
-          .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+          .map((item) => normalizeAlert(item, readSet))
+          .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)),
       };
     }));
   }
@@ -76,8 +77,8 @@ export class MonitorApi {
     return this.get<unknown>('alerts').pipe(map((value) => {
       const readSet = getReadAlertIds();
       return itemsOf(value)
-        .map((item, index) => normalizeAlert(item, index, readSet))
-        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        .map((item) => normalizeAlert(item, readSet))
+        .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
     }));
   }
 
@@ -104,104 +105,98 @@ export class MonitorApi {
   }
 }
 
-const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {};
-const numberValue = (value: unknown): number => Number(value ?? 0) || 0;
-const stringValue = (value: unknown, fallback = ''): string => value == null ? fallback : String(value);
-const itemsOf = (value: unknown): readonly unknown[] => {
-  if (Array.isArray(value)) return value;
-  const items = record(value)['items'];
-  return Array.isArray(items) ? items : [];
-};
+const itemsOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : readArray(asRecord(value)?.['items']);
 
 /** `GET /monitor/summary` → DashboardSummaryDto. */
 const normalizeSummary = (value: unknown): MonitorSummary => {
-  const s = record(value);
+  const s = asRecord(value);
   return {
-    totalMissions: numberValue(s['totalMissions']),
-    pendingMissions: numberValue(s['pendingMissions']),
-    inProgressMissions: numberValue(s['inProgressMissions']),
-    completedMissions: numberValue(s['completedMissions']),
-    totalInspections: numberValue(s['totalInspections']),
-    totalDefects: numberValue(s['totalDefects']),
-    criticalDefects: numberValue(s['criticalDefects']),
+    totalMissions: readNumber(s, 'totalMissions'),
+    pendingMissions: readNumber(s, 'pendingMissions'),
+    inProgressMissions: readNumber(s, 'inProgressMissions'),
+    completedMissions: readNumber(s, 'completedMissions'),
+    totalInspections: readNumber(s, 'totalInspections'),
+    totalDefects: readNumber(s, 'totalDefects'),
+    criticalDefects: readNumber(s, 'criticalDefects'),
   };
 };
 
 /** Paged monitor responses are `{ items, pagination: { page, pageSize, totalItems, totalPages } }`. */
-const normalizePage = <T>(value: unknown, page: number, pageSize: number, mapper: (value: unknown, index: number) => T): PagedResponse<T> => {
+const normalizePage = <T>(value: unknown, page: number, pageSize: number, mapper: (value: unknown) => T): PagedResponse<T> => {
   const items = itemsOf(value).map(mapper);
-  const pagination = record(record(value)['pagination']);
-  const totalCount = numberValue(pagination['totalItems']) || items.length;
+  const pagination = asRecord(asRecord(value)?.['pagination']);
+  const totalCount = readNumber(pagination, 'totalItems') || items.length;
   return {
     items,
-    page: numberValue(pagination['page']) || page,
-    pageSize: numberValue(pagination['pageSize']) || pageSize,
+    page: readNumber(pagination, 'page') || page,
+    pageSize: readNumber(pagination, 'pageSize') || pageSize,
     totalCount,
-    totalPages: numberValue(pagination['totalPages']) || Math.max(1, Math.ceil(totalCount / pageSize)),
+    totalPages: readNumber(pagination, 'totalPages') || Math.max(1, Math.ceil(totalCount / pageSize)),
   };
 };
 
 /** `RecentDefectDto { inspectionId, missionId, missionTitle, imageUrl, defectType, detectedAt }`. */
-const normalizeDefect = (value: unknown, index: number): RecentDefect => {
-  const s = record(value);
+const normalizeDefect = (value: unknown): RecentDefect => {
+  const s = asRecord(value);
   return {
-    id: stringValue(s['inspectionId'] ?? s['id'], `defect-${index}`),
-    missionId: stringValue(s['missionId']) || undefined,
-    missionName: stringValue(s['missionTitle'] ?? s['missionName'], 'Nhiệm vụ không xác định'),
-    defectType: stringValue(s['defectType'], 'Chưa phân loại'),
-    detectedAt: stringValue(s['detectedAt'], new Date(0).toISOString()),
-    imageUrl: stringValue(s['imageUrl'] ?? s['mediaUrl'] ?? s['thumbnailUrl'] ?? s['cropUrl'] ?? s['fileUrl']) || undefined,
+    id: readFirstString(s, ['inspectionId', 'id']),
+    missionId: readOptionalString(s, 'missionId') ?? undefined,
+    missionName: readFirstString(s, ['missionTitle', 'missionName']),
+    defectType: readString(s, 'defectType'),
+    detectedAt: readString(s, 'detectedAt'),
+    imageUrl: readFirstString(s, ['imageUrl', 'mediaUrl', 'thumbnailUrl', 'cropUrl', 'fileUrl']) || undefined,
   };
 };
 
 /** `InspectionHistoryDto` = RecentDefectDto + `isDefect`. */
-const normalizeInspection = (value: unknown, index: number): InspectionRecord => {
-  const d = normalizeDefect(value, index);
-  const s = record(value);
-  const defectType = stringValue(s['defectType']);
-  const thumbnailUrl = stringValue(s['thumbnailUrl'] ?? s['cropUrl']) || undefined;
+const normalizeInspection = (value: unknown): InspectionRecord => {
+  const d = normalizeDefect(value);
+  const s = asRecord(value);
+  const defectType = readOptionalString(s, 'defectType');
+  const thumbnailUrl = readFirstString(s, ['thumbnailUrl', 'cropUrl']) || undefined;
   return {
     id: d.id,
     missionId: d.missionId ?? '',
     missionName: d.missionName,
     imageUrl: d.imageUrl,
     thumbnailUrl: thumbnailUrl && thumbnailUrl !== d.imageUrl ? thumbnailUrl : undefined,
-    isDefect: Boolean(s['isDefect']),
-    defectType: defectType || undefined,
+    isDefect: readBoolean(s, 'isDefect'),
+    defectType: defectType ?? undefined,
     detectedAt: d.detectedAt,
   };
 };
 
 /** `DefectStatisticsDto { totalDefects, byType: [{ type, count }] }`. */
 const normalizeStatistics = (value: unknown): readonly DefectStatistic[] => {
-  const byType = record(value)['byType'];
+  const byType = asRecord(value)?.['byType'];
   const list = Array.isArray(byType) ? byType : itemsOf(value);
   return list.map((item) => {
-    const s = record(item);
-    return { defectType: stringValue(s['type'] ?? s['defectType'], 'Khác'), count: numberValue(s['count']) };
+    const s = asRecord(item);
+    return { defectType: readFirstString(s, ['type', 'defectType']), count: readNumber(s, 'count') };
   });
 };
 
 /** `ActiveAlertDto { notificationId, title, message, createdAt, isRead }` inside `{ items }`. */
-const normalizeAlert = (value: unknown, index: number, readSet: Set<string> = new Set()): MonitorAlert => {
-  const s = record(value);
-  const id = stringValue(s['notificationId'] ?? s['id'], `alert-${index}`);
-  const isRead = Boolean(s['isRead']) || readSet.has(id);
+const normalizeAlert = (value: unknown, readSet: Set<string> = new Set()): MonitorAlert => {
+  const s = asRecord(value);
+  const id = readFirstString(s, ['notificationId', 'id']);
+  const isRead = readBoolean(s, 'isRead') || readSet.has(id);
   return {
     id,
-    title: stringValue(s['title'], 'Cảnh báo hệ thống'),
-    message: stringValue(s['message']),
-    createdAt: stringValue(s['createdAt'], new Date(0).toISOString()),
+    title: readString(s, 'title'),
+    message: readString(s, 'message'),
+    createdAt: readString(s, 'createdAt'),
     isRead,
   };
 };
 
 /** `MissionStatusOverviewDto { pending, inProgress, completed }`. */
 const normalizeMissionStatuses = (value: unknown): readonly MissionStatus[] => {
-  const s = record(value);
+  const s = asRecord(value);
   return [
-    { status: 'Pending', count: numberValue(s['pending']) },
-    { status: 'InProgress', count: numberValue(s['inProgress']) },
-    { status: 'Completed', count: numberValue(s['completed']) },
+    { status: 'Pending', count: readNumber(s, 'pending') },
+    { status: 'InProgress', count: readNumber(s, 'inProgress') },
+    { status: 'Completed', count: readNumber(s, 'completed') },
   ];
 };

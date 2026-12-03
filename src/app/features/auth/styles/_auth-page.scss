@@ -29,7 +29,7 @@
 .auth-brand-vi {
   margin-top: 20px;
   color: #1a162e;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 18px;
   font-weight: 600;
   line-height: 26px;
@@ -38,7 +38,7 @@
 .auth-brand-en {
   margin-top: 0;
   color: #475569;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 15px;
   font-weight: 600;
   line-height: 24px;

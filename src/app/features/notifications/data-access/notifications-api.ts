@@ -1,9 +1,25 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, map } from 'rxjs';
+import { catchError, map, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { AppNotification } from '../../../models/notification.models';
+import { asRecord, readArray, readFirstString } from '../../../shared/utils';
+
+const DEFAULT_HISTORY_LIMIT = 50;
+const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
+const NOTIFICATION_ID_KEYS = ['id', 'notificationId', 'eventId', 'Id', 'NotificationId', 'EventId'] as const;
+const DIRECT_FIELD_KEYS = [
+  ...NOTIFICATION_ID_KEYS,
+  'title',
+  'subject',
+  'Title',
+  'Subject',
+  'body',
+  'message',
+  'Body',
+  'Message',
+] as const;
 
 @Injectable({
   providedIn: 'root',
@@ -13,14 +29,20 @@ export class NotificationsApi {
   private readonly baseUrl = `${environment.apiBaseUrl}/notifications`;
 
   getHistory(userId?: string) {
-    let params = new HttpParams().set('limit', '50');
-    if (userId) params = params.set('userId', userId);
-    return this.http
-      .get<unknown>(`${this.baseUrl}/history`, { params })
-      .pipe(
-        catchError(() => this.http.get<unknown>(this.baseUrl, { params })),
-        map((response) => normalizeArray(unwrapApiData(response)).map((item) => normalizeNotification(item)))
-      );
+    let params = new HttpParams().set('limit', String(DEFAULT_HISTORY_LIMIT));
+    if (userId) {
+      params = params.set('userId', userId);
+    }
+    return this.http.get<unknown>(`${this.baseUrl}/history`, { params }).pipe(
+      // Chỉ fallback sang /notifications khi route /history trả 404; giữ nguyên mọi lỗi 401/403/5xx để UI báo thật.
+      catchError((err: unknown) => {
+        if (err instanceof HttpErrorResponse && err.status === 404) {
+          return this.http.get<unknown>(this.baseUrl, { params });
+        }
+        return throwError(() => err);
+      }),
+      map((response) => normalizeArray(unwrapApiData(response)).map((item) => normalizeNotification(item))),
+    );
   }
 
   getById(id: string) {
@@ -40,45 +62,78 @@ export class NotificationsApi {
   }
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-
-const pick = (source: Record<string, unknown>, ...keys: string[]) =>
-  keys.map((key) => source[key]).find((value) => value !== undefined && value !== null);
-
-const stringValue = (value: unknown, fallback = '') =>
-  value === undefined || value === null ? fallback : String(value);
-
-const boolValue = (value: unknown) => value === true || value === 'true' || value === 1;
-
-const normalizeArray = (value: unknown): readonly unknown[] => {
-  if (Array.isArray(value)) return value;
-  const source = record(value);
-  const list = pick(source, 'items', 'results', 'records', 'notifications', 'data', 'Items', 'Results', 'Records', 'Notifications', 'Data');
-  return Array.isArray(list) ? list : [];
+const readFirstValue = (source: Record<string, unknown> | null, keys: readonly string[]): unknown => {
+  if (!source) return undefined;
+  for (const key of keys) {
+    const value = source[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
 };
 
-const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
+const normalizeArray = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value;
+  const source = asRecord(value);
+  const list = readFirstValue(source, [
+    'items',
+    'results',
+    'records',
+    'notifications',
+    'data',
+    'Items',
+    'Results',
+    'Records',
+    'Notifications',
+    'Data',
+  ]);
+  return readArray(list);
+};
+
+const unwrapNotificationSource = (value: unknown): Record<string, unknown> | null => {
+  const raw = asRecord(value);
+  if (!raw) return null;
+  if (readFirstString(raw, DIRECT_FIELD_KEYS)) return raw;
+  return asRecord(raw['notification']) ?? asRecord(raw['data']) ?? raw;
+};
+
+/** Đọc actorId/senderId từ payload SignalR thô để dựng khóa khử trùng lặp khi thiếu ID thông báo. */
+export const extractNotificationActorId = (value: unknown): string => {
+  const source = unwrapNotificationSource(value);
+  const rawActorId = readFirstString(source, ['actorId', 'senderId', 'ActorId', 'SenderId']);
+  if (!rawActorId || rawActorId === EMPTY_GUID) return '';
+  return rawActorId;
+};
 
 export const normalizeNotification = (value: unknown, fallbackId = ''): AppNotification => {
-  const source = record(value);
-  const id = stringValue(pick(source, 'id', 'notificationId', 'Id', 'NotificationId'), fallbackId);
-  const createdAt = stringValue(
-    pick(source, 'createdAt', 'createdTime', 'createdDate', 'timestamp', 'sentAt', 'CreatedAt', 'Timestamp'),
-    new Date(0).toISOString(),
-  );
-  const readAt = pick(source, 'readAt', 'readTime', 'ReadAt', 'ReadTime');
-  const rawRefId = stringValue(pick(source, 'referenceId', 'entityId', 'ReferenceId', 'EntityId')).trim();
+  const source = unwrapNotificationSource(value);
+  const rawId = readFirstString(source, NOTIFICATION_ID_KEYS);
+  // Bỏ qua Guid.Empty của .NET để không nhận nhầm làm ID duy nhất hợp lệ.
+  const id = !rawId || rawId === EMPTY_GUID ? fallbackId : rawId;
+  const createdAt = readFirstString(source, [
+    'createdAt',
+    'createdTime',
+    'createdDate',
+    'timestamp',
+    'sentAt',
+    'CreatedAt',
+    'Timestamp',
+  ]);
+  const readAt = readFirstValue(source, ['readAt', 'readTime', 'ReadAt', 'ReadTime']);
+  const rawRead = readFirstValue(source, ['isRead', 'read', 'seen', 'IsRead', 'Read', 'Seen']);
+  const isRead = rawRead === true || rawRead === 'true' || rawRead === 1 || Boolean(readAt);
+  const rawRefId = readFirstString(source, ['referenceId', 'entityId', 'ReferenceId', 'EntityId']);
   const referenceId = !rawRefId || rawRefId === EMPTY_GUID ? undefined : rawRefId;
+
   return {
     id,
-    userId: stringValue(pick(source, 'userId', 'recipientId', 'UserId', 'RecipientId')) || undefined,
-    type: stringValue(pick(source, 'type', 'notificationType', 'Type', 'NotificationType')) || undefined,
-    referenceType: stringValue(pick(source, 'referenceType', 'entityType', 'ReferenceType', 'EntityType')) || undefined,
+    userId: readFirstString(source, ['userId', 'recipientId', 'UserId', 'RecipientId']) || undefined,
+    actorId: extractNotificationActorId(value) || undefined,
+    type: readFirstString(source, ['type', 'notificationType', 'Type', 'NotificationType']) || undefined,
+    referenceType: readFirstString(source, ['referenceType', 'entityType', 'ReferenceType', 'EntityType']) || undefined,
     referenceId,
-    title: stringValue(pick(source, 'title', 'subject', 'Title', 'Subject'), 'Notification'),
-    body: stringValue(pick(source, 'body', 'message', 'content', 'description', 'Body', 'Message', 'Content', 'Description')),
+    title: readFirstString(source, ['title', 'subject', 'Title', 'Subject']),
+    body: readFirstString(source, ['body', 'message', 'content', 'description', 'Body', 'Message', 'Content', 'Description']),
     createdAt,
-    isRead: boolValue(pick(source, 'isRead', 'read', 'seen', 'IsRead', 'Read', 'Seen')) || Boolean(readAt),
+    isRead,
   };
 };

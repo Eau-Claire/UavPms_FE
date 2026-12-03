@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -7,15 +7,17 @@ import { priorityColorClass, statusColorClass } from '../../../../shared/status/
 import { Auth } from '../../../../core/auth/auth';
 import { MaintenanceProof, MaintenanceTicket } from '../../../../models/maintenance.models';
 import { DataState } from '../../../../shared/components/data-state/data-state';
-import { ConfirmDialog } from '../../../towers/components/confirm-dialog/confirm-dialog';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { AssignTechnician } from '../../components/assign-technician/assign-technician';
 import { DefectImage } from '../../components/defect-image/defect-image';
 import { ProofUpload } from '../../components/proof-upload/proof-upload';
 import { TicketTimeline } from '../../components/ticket-timeline/ticket-timeline';
 import { ToastService } from '../../../../core/toast/toast.service';
+import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
 import { MaintenanceApi, maintenanceErrorMessage, maintenanceErrorStatus } from '../../data-access/maintenance-api';
 import {
+  cleanPersonName,
   isClosedStatus,
   isMaintenanceManager,
   isMaintenanceTechnician,
@@ -58,7 +60,7 @@ const ACTIONS: Record<TicketAction, ActionConfig> = {
 /** `/maintenance/:id`: ticket detail with the MF04 workflow actions allowed for the current role. */
 @Component({
   selector: 'app-maintenance-detail',
-  imports: [DatePipe, DecimalPipe, RouterLink, DataState, ConfirmDialog, AssignTechnician, DefectImage, ProofUpload, TicketTimeline],
+  imports: [DatePipe, RouterLink, DataState, ConfirmDialog, AssignTechnician, DefectImage, ProofUpload, TicketTimeline],
   templateUrl: './maintenance-detail.html',
   styleUrl: './maintenance-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,6 +71,9 @@ export class MaintenanceDetail {
   private readonly notificationsStore = inject(NotificationsStore, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
+  private readonly realtime = inject(NotificationsRealtime);
+  private joinedTicketId = '';
+  private joinedMissionId = '';
   private readonly request$ = new Subject<string>();
 
   /** Route parameter (bound through withComponentInputBinding). */
@@ -98,7 +103,7 @@ export class MaintenanceDetail {
   protected readonly isAssignedTechnician = computed(() => {
     const ticket = this.ticket();
     const user = this.auth.user();
-    if (!ticket || !user) return false;
+    if (!ticket || !user || !this.isTechnician()) return false;
     const idMatch =
       Boolean(ticket.technicianId && user.id) &&
       String(ticket.technicianId).toLowerCase() === String(user.id).toLowerCase();
@@ -110,16 +115,18 @@ export class MaintenanceDetail {
 
   private readonly status = computed(() => this.ticket()?.status ?? '');
   protected readonly isClosed = computed(() => isClosedStatus(this.status()));
+  protected readonly isCancelled = computed(() => this.status() === 'Cancelled');
   protected readonly hasProof = computed(() => (this.ticket()?.proofs.length ?? 0) > 0);
-  /** Manager/Admin, or the technician assigned to this ticket. */
-  protected readonly canWork = computed(() => this.isManager() || this.isAssignedTechnician());
+  /** Chỉ duy nhất Technician được giao phiếu mới có quyền bắt đầu sửa chữa, tải minh chứng và gửi nghiệm thu. */
+  protected readonly canWork = computed(() => this.isAssignedTechnician());
   protected readonly canAssign = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
-  protected readonly canStart = computed(() => this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
-  protected readonly canSubmit = computed(() => this.canWork() && (this.status() === 'InProgress' || (this.status() === 'Assigned' && this.hasProof())));
-  protected readonly canClose = computed(() => this.isManager() && this.status() === 'PendingVerification');
-  protected readonly canAddEvidence = computed(
-    () => this.canWork() && (this.status() === 'Assigned' || this.status() === 'InProgress' || this.status() === 'PendingVerification'),
-  );
+  protected readonly canStart = computed(() =>
+    Boolean(this.ticket()?.technicianId) && this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
+  // Bắt buộc bấm "Bắt đầu sửa chữa" trước: chưa InProgress thì không được gửi nghiệm thu.
+  protected readonly canSubmit = computed(() => this.hasProof() && this.canWork() && this.status() === 'InProgress');
+  protected readonly canClose = computed(() => this.hasProof() && this.isManager() && this.status() === 'PendingVerification');
+  // Chỉ tải minh chứng khi đang sửa chữa; Open / Assigned phải bắt đầu sửa chữa trước.
+  protected readonly canAddEvidence = computed(() => this.canWork() && this.status() === 'InProgress');
   protected readonly hasActions = computed(() => this.canAssign() || this.canStart() || this.canSubmit() || this.canClose());
 
   protected cleanNote(text: string | null | undefined): string {
@@ -164,6 +171,7 @@ export class MaintenanceDetail {
         this.loading.set(false);
         if (ticket) {
           this.ticket.set(ticket);
+          this.joinMissionRealtimeGroup(ticket.anomaly?.missionId ?? '');
           this.notificationsStore?.markReadByReference('maintenanceticket', ticket.id);
           return;
         }
@@ -176,9 +184,56 @@ export class MaintenanceDetail {
       untracked(() => {
         this.ticket.set(null);
         this.notice.set(null);
+        this.joinMissionRealtimeGroup('');
         this.load(id);
+        this.joinRealtimeGroup(id);
       });
     });
+
+    this.realtime.connect();
+    // Sự kiện bảo trì của đúng phiếu này, hoặc thông báo tham chiếu tới phiếu này: tải lại để khỏi cần F5.
+    this.realtime.maintenanceEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (this.isThisTicket(event.ticketId) || this.isThisMission(event.missionId ?? '')) {
+        this.load();
+      }
+    });
+    this.realtime.missionEvents$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (this.isThisMission(event.missionId) || (event.taskId && this.isThisTicket(event.taskId))) {
+        this.load();
+      }
+    });
+    this.realtime.notifications$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((notification) => {
+      const referenceType = (notification.referenceType ?? '').toLowerCase();
+      const isMaintenanceReference = referenceType.includes('maintenance') || referenceType.includes('ticket');
+      if (isMaintenanceReference && this.isThisTicket(notification.referenceId ?? '')) this.load();
+    });
+    this.destroyRef.onDestroy(() => {
+      if (this.joinedTicketId) this.realtime.leaveMaintenance(this.joinedTicketId);
+      if (this.joinedMissionId) this.realtime.leaveMission(this.joinedMissionId);
+    });
+  }
+
+  private joinRealtimeGroup(id: string): void {
+    if (this.joinedTicketId && this.joinedTicketId !== id) this.realtime.leaveMaintenance(this.joinedTicketId);
+    this.joinedTicketId = id;
+    this.realtime.joinMaintenance(id);
+  }
+
+  private joinMissionRealtimeGroup(missionId: string): void {
+    const cleanId = missionId.trim();
+    if (cleanId === this.joinedMissionId) return;
+    if (this.joinedMissionId) this.realtime.leaveMission(this.joinedMissionId);
+    this.joinedMissionId = cleanId;
+    if (cleanId) this.realtime.joinMission(cleanId);
+  }
+
+  private isThisTicket(ticketId: string): boolean {
+    return Boolean(ticketId) && ticketId.toLowerCase() === this.id().toLowerCase();
+  }
+
+  private isThisMission(missionId: string): boolean {
+    const current = this.missionId()?.trim();
+    return Boolean(missionId && current) && missionId.trim().toLowerCase() === current!.toLowerCase();
   }
 
   protected load(id = this.id()): void {
@@ -215,7 +270,8 @@ export class MaintenanceDetail {
       },
       error: (error: unknown) => {
         const msg = maintenanceErrorMessage(error, `Không thể thực hiện "${ACTIONS[action].label}".`);
-        this.actionError.set(msg);
+        this.pendingAction.set(null);
+        this.actionError.set('');
         this.toast.error(msg);
       },
     });
@@ -229,18 +285,15 @@ export class MaintenanceDetail {
   }
 
   protected onProofUploaded(proof: MaintenanceProof): void {
-    this.ticket.update((ticket) =>
-      ticket
-        ? {
-            ...ticket,
-            proofs: [...ticket.proofs, proof],
-            status: ticket.status === 'Open' || ticket.status === 'Assigned' ? 'InProgress' : ticket.status,
-          }
-        : ticket,
-    );
+    // Chỉ thêm minh chứng mới; trạng thái phiếu lấy lại từ máy chủ, không tự gán ở local.
+    this.ticket.update((ticket) => (ticket ? { ...ticket, proofs: [...ticket.proofs, proof] } : ticket));
+    this.load();
   }
 
   protected personName(person: { readonly fullName: string; readonly email: string } | undefined): string {
-    return person ? person.fullName || person.email : '';
+    if (!person) return '';
+    const fullName = cleanPersonName(person.fullName);
+    if (fullName && !fullName.includes('@')) return fullName;
+    return fullName || person.email;
   }
 }

@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -11,9 +12,16 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } from 'rxjs';
-import { EmergencyAlertsApi } from '../../../emergency-alerts/data-access/emergency-alerts-api';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { ToastService } from '../../../../core/toast/toast.service';
+import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
+import {
+  LabelStatus,
+  LearningAcceptanceStatus,
+  SaveImageLabelsResult,
+} from '../../active-learning/active-learning.models';
+import { LabelEditorModal } from '../../active-learning/label-editor-modal/label-editor-modal';
 import {
   AnomalyApi,
   anomalyErrorMessage,
@@ -23,11 +31,11 @@ import {
   groupSuperseded,
 } from '../../data-access/anomaly-api';
 
-type ReviewStatusFilter = 'Pending' | 'Confirmed' | 'Rejected';
+type ReviewStatusFilter = 'Pending' | 'Confirmed' | 'Rejected' | 'Labeling';
 
 @Component({
   selector: 'app-detection-list',
-  imports: [DatePipe, RouterLink, Pagination],
+  imports: [FeedbackToast, DatePipe, RouterLink, Pagination, LabelEditorModal],
   templateUrl: './detection-list.html',
   styleUrl: './detection-list.scss',
   encapsulation: ViewEncapsulation.None,
@@ -35,12 +43,18 @@ type ReviewStatusFilter = 'Pending' | 'Confirmed' | 'Rejected';
 })
 export class DetectionList {
   private readonly api = inject(AnomalyApi);
-  private readonly alertsApi = inject(EmergencyAlertsApi);
+  private readonly activeLearning = inject(ActiveLearningGateway);
+  private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly searchSubject = new Subject<string>();
   private activeSub: Subscription | null = null;
+
+  protected readonly activeLearningEnabled = this.activeLearning.enabled;
+  protected readonly activeLearningLocalMode = this.activeLearning.isLocalMode;
+  protected readonly editingLabelItem = signal<AnomalyItem | null>(null);
+  protected readonly submittingLearningId = signal<string | null>(null);
 
   protected readonly initialLoading = signal(true);
   protected readonly fetching = signal(false);
@@ -54,6 +68,8 @@ export class DetectionList {
   protected readonly showSuperseded = signal(false);
   protected readonly statusFilter = signal<ReviewStatusFilter>('Pending');
   protected readonly pendingCount = signal(0);
+  // Lưu kích thước ảnh gốc theo từng item để quy đổi tọa độ pixel sang %.
+  private readonly imageDimensions = signal<ReadonlyMap<string, { readonly w: number; readonly h: number }>>(new Map());
   protected readonly executionLabels = EXECUTION_LOCATION_LABELS;
   protected readonly skeletonRows = Array.from({ length: 10 }, (_, i) => i + 1);
   protected readonly skeletonCards = Array.from({ length: 6 }, (_, i) => i + 1);
@@ -99,6 +115,8 @@ export class DetectionList {
         return 'Chưa có phát hiện nào được chấp nhận';
       case 'Rejected':
         return 'Không có phát hiện nào bị từ chối';
+      case 'Labeling':
+        return 'Chưa có ảnh bị từ chối nào để sửa nhãn';
       case 'Pending':
       default:
         return 'Không có phát hiện nào cần thẩm định';
@@ -111,19 +129,72 @@ export class DetectionList {
         return 'Các kết quả phát hiện khuyết tật sau khi được chấp nhận sẽ hiển thị tại đây.';
       case 'Rejected':
         return 'Các kết quả phát hiện bị từ chối hoặc báo động giả sẽ hiển thị tại đây.';
+      case 'Labeling':
+        return 'Các ảnh đã bị từ chối sẽ xuất hiện tại đây để chuyên viên sửa nhãn và gửi thử cho AI học.';
       case 'Pending':
       default:
         return 'Tất cả các kết quả phát hiện khuyết tật đã được xử lý hoàn tất hoặc không có dữ liệu phù hợp.';
     }
   });
 
+  protected onCardImageLoad(itemId: string, event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+    if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+
+    const current = this.imageDimensions().get(itemId);
+    if (current && current.w === img.naturalWidth && current.h === img.naturalHeight) return;
+
+    this.imageDimensions.update((prev) => {
+      const next = new Map(prev);
+      next.set(itemId, { w: img.naturalWidth, h: img.naturalHeight });
+      return next;
+    });
+  }
+
   protected cardBoxStyle(item: AnomalyItem): { left: string; top: string; width: string; height: string } | null {
     const box = item.boundingBox;
-    if (!box) return { left: '10%', top: '10%', width: '80%', height: '80%' };
-    if (box.isNormalized || (box.x <= 100 && box.y <= 100 && box.width <= 100 && box.height <= 100 && box.x + box.width <= 100.5 && box.y + box.height <= 100.5)) {
+    if (!box || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0) return null;
+
+    // Tọa độ chuẩn hóa dạng 0..1
+    const isUnitNormalized =
+      box.x <= 1 &&
+      box.y <= 1 &&
+      box.width <= 1 &&
+      box.height <= 1 &&
+      box.x + box.width <= 1.005 &&
+      box.y + box.height <= 1.005;
+    if (isUnitNormalized) {
+      return {
+        left: `${box.x * 100}%`,
+        top: `${box.y * 100}%`,
+        width: `${box.width * 100}%`,
+        height: `${box.height * 100}%`,
+      };
+    }
+
+    const dims = this.imageDimensions().get(item.id);
+    const naturalW = dims?.w ?? 0;
+    const naturalH = dims?.h ?? 0;
+
+    // Tọa độ dạng phần trăm 0..100 (bỏ qua nếu thực chất là pixel trên ảnh nhỏ <= 320px)
+    const fitsPercent =
+      (box.isNormalized || (box.x <= 100 && box.y <= 100 && box.width <= 100 && box.height <= 100)) &&
+      box.x + box.width <= 100.5 &&
+      box.y + box.height <= 100.5;
+    if (fitsPercent && !(naturalW > 0 && naturalW <= 320 && box.x + box.width > naturalW * 0.95)) {
       return { left: `${box.x}%`, top: `${box.y}%`, width: `${box.width}%`, height: `${box.height}%` };
     }
-    return { left: '10%', top: '10%', width: '80%', height: '80%' };
+
+    // Tọa độ pixel: bắt buộc chờ ảnh load xong để có naturalWidth/naturalHeight chính xác
+    if (naturalW <= 0 || naturalH <= 0) return null;
+    if (box.x + box.width > naturalW * 1.02 || box.y + box.height > naturalH * 1.02) return null;
+
+    return {
+      left: `${Math.max(0, Math.min(95, (box.x / naturalW) * 100))}%`,
+      top: `${Math.max(0, Math.min(95, (box.y / naturalH) * 100))}%`,
+      width: `${Math.min(100, (box.width / naturalW) * 100)}%`,
+      height: `${Math.min(100, (box.height / naturalH) * 100)}%`,
+    };
   }
 
   constructor() {
@@ -152,6 +223,8 @@ export class DetectionList {
   }
 
   protected setStatusFilter(nextFilter: ReviewStatusFilter): void {
+    // Chặn mở tab Sửa nhãn khi Active Learning đang tắt trong vận hành (MASTER_SYSTEM_SPEC.md Mục 2).
+    if (nextFilter === 'Labeling' && !this.activeLearningEnabled) return;
     if (this.statusFilter() === nextFilter) return;
     this.statusFilter.set(nextFilter);
     this.page.set(1);
@@ -164,17 +237,7 @@ export class DetectionList {
     this.error.set('');
 
     const filter = this.statusFilter();
-    if (filter === 'Pending') {
-      this.activeSub = this.alertsApi
-        .fetchActiveAlerts()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: () => this.fetchList(filter),
-          error: () => this.fetchList(filter),
-        });
-    } else {
-      this.fetchList(filter);
-    }
+    this.fetchList(filter);
   }
 
   private fetchList(filter: ReviewStatusFilter): void {
@@ -260,20 +323,18 @@ export class DetectionList {
       case 'InReview':
         return 'Đang thẩm định';
       case 'Pending':
+        return statusLabel('Pending');
+      case 'Unknown':
+      case '':
+        return 'Thiếu dữ liệu';
       default:
-        return statusLabel(item.validationStatus || 'Pending');
+        return statusLabel(item.validationStatus);
     }
   }
 
   protected itemStatusColorClass(item: AnomalyItem): string {
     if (item.supersededById) return statusColorClass('CANCELLED');
-    return statusColorClass(item.validationStatus || 'PENDING');
-  }
-
-  protected confidenceColorClass(score: number): string {
-    if (score >= 90) return 'text-emerald-700 font-semibold';
-    if (score >= 75) return 'text-blue-700 font-semibold';
-    return 'text-amber-700 font-semibold';
+    return statusColorClass(item.validationStatus);
   }
 
   protected isEmergencyItem(item: AnomalyItem): boolean {
@@ -289,6 +350,55 @@ export class DetectionList {
       item.validationStatus === 'Rejected' ||
       item.validationStatus === 'Resolved'
     );
+  }
+
+  protected labelStatusFor(item: AnomalyItem): LabelStatus | null {
+    return this.activeLearning.statusFor(item);
+  }
+
+  protected learningStatusFor(item: AnomalyItem): LearningAcceptanceStatus | null {
+    return this.activeLearning.learningStatusFor(item);
+  }
+
+  protected openLabelEditorFor(item: AnomalyItem): void {
+    if (!this.activeLearningEnabled) return;
+    this.editingLabelItem.set(item);
+  }
+
+  protected closeLabelEditor(): void {
+    this.editingLabelItem.set(null);
+  }
+
+  protected onListLabelsSaved(result: SaveImageLabelsResult): void {
+    this.editingLabelItem.set(null);
+    const msg =
+      result.labelStatus === 'FullyReviewed'
+        ? 'Đã lưu nhãn toàn ảnh (Đã gắn nhãn). Bạn có thể bấm "Gửi AI học" để kiểm tra.'
+        : 'Đã lưu nhãn ở trạng thái Nháp.';
+    this.toast.success(msg);
+  }
+
+  protected submitForAiLearning(item: AnomalyItem): void {
+    if (!this.activeLearningEnabled || this.submittingLearningId()) return;
+    this.submittingLearningId.set(item.id);
+    this.activeLearning
+      .submitForLearning(item)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.submittingLearningId.set(null)),
+      )
+      .subscribe({
+        next: (res) => {
+          if (res.status === 'Accepted') {
+            this.toast.success(res.message);
+          } else {
+            this.toast.warning(res.message);
+          }
+        },
+        error: () => {
+          this.toast.error('Không thể gửi ảnh kiểm tra học AI.');
+        },
+      });
   }
 
   protected handleImageError(event: Event): void {

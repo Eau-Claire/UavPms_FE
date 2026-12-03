@@ -62,12 +62,28 @@ describe('TowerList', () => {
     };
   });
 
-  it('loads the first page on init and renders the rows', () => {
+  it('loads the first page with includeInactive on init and filters active/inactive towers', () => {
     setup();
-    expect(api.list).toHaveBeenCalledWith({ page: 1, pageSize: 10, regionId: undefined, search: undefined });
+    expect(api.list).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 10,
+      regionId: undefined,
+      search: undefined,
+      includeInactive: true,
+      isActive: undefined,
+    });
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('T-01');
     expect(text).toContain('Hải Phòng');
+    expect(text).toContain('Hoạt động');
+
+    const statusSelect = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('#tower-status-filter')!;
+    statusSelect.value = 'inactive';
+    statusSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(api.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ includeInactive: true, isActive: false }),
+    );
   });
 
   it('shows management actions only to SystemAdmin/Manager', () => {
@@ -89,7 +105,7 @@ describe('TowerList', () => {
     component.save(request);
     expect(api.create).toHaveBeenCalledWith(request);
     expect(api.list).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('T-01'));
+    expect(toast.success).toHaveBeenCalledWith('Đã thêm cột điện thành công.');
   });
 
   it('updates the tower being edited and surfaces backend validation errors', () => {
@@ -109,12 +125,100 @@ describe('TowerList', () => {
     component.askDelete(tower);
     component.confirmDelete();
     expect(api.delete).toHaveBeenCalledWith('t1');
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('T-01'));
+    expect(toast.success).toHaveBeenCalledWith('Đã xóa cột điện thành công.');
+  });
+
+  it('keeps the tower form open on a backdrop click and still closes with its button', () => {
+    setup();
+    const host = fixture.nativeElement as HTMLElement;
+    const openButton = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Thêm cột điện'))!;
+    openButton.click();
+    fixture.detectChanges();
+    const dialog = host.querySelector('app-tower-form-dialog dialog')!;
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }));
+    fixture.detectChanges();
+    expect(host.contains(dialog)).toBe(true);
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click();
+    fixture.detectChanges();
+    expect(host.contains(dialog)).toBe(false);
   });
 
   it('shows the load error state', () => {
     api.list.mockReturnValue(throwError(() => ({ status: 500, error: { message: 'Lỗi máy chủ' } })));
     setup();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Lỗi máy chủ');
+    expect(toast.error).toHaveBeenCalledWith('Lỗi máy chủ');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Thử lại');
+  });
+
+  it('provides template download and previews CSV rows before importing only valid rows', async () => {
+    const createUrlOrig = URL.createObjectURL;
+    const revokeUrlOrig = URL.revokeObjectURL;
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: vi.fn(() => 'blob:template') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: vi.fn() });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    try {
+      setup();
+      const host = fixture.nativeElement as HTMLElement;
+      const downloadBtn = [...host.querySelectorAll('button')].find((btn) =>
+        btn.textContent?.includes('Tải file mẫu'),
+      );
+      expect(downloadBtn).toBeTruthy();
+      downloadBtn!.click();
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+
+      const csvContent = [
+        'RegionId,TowerCode,Latitude,Longitude,PoleType,Address',
+        'Hải Phòng,T-02,20.85,106.68,Thép,Số 2',
+        'Không tồn tại,T-01,20.85,106.68,Thép,Số 3',
+      ].join('\n');
+      const file = new File([csvContent], 'towers.csv', { type: 'text/csv' });
+      const fileInput = host.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+      fileInput.dispatchEvent(new Event('change'));
+
+      // Chờ async parseTowerImportFile & loadExistingTowerCodes hoàn tất.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(api.import).not.toHaveBeenCalled();
+      const modal = host.querySelector('.import-preview-modal');
+      expect(modal).not.toBeNull();
+      expect(modal?.textContent).toContain('T-02');
+      expect(modal?.textContent).toContain('Không tìm thấy khu vực hợp lệ');
+      expect(modal?.textContent).toContain('Trùng mã cột đã có');
+
+      // Clicking backdrop does not close the modal.
+      const backdrop = host.querySelector('.import-preview-backdrop') as HTMLElement;
+      backdrop.click();
+      fixture.detectChanges();
+      expect(host.querySelector('.import-preview-modal')).not.toBeNull();
+
+      const clearInvalidBtn = [...modal!.querySelectorAll('button')].find((btn) =>
+        btn.textContent?.includes('Xóa tất cả dòng lỗi'),
+      );
+      clearInvalidBtn!.click();
+      fixture.detectChanges();
+
+      const saveBtn = [...modal!.querySelectorAll('button')].find((btn) =>
+        btn.textContent?.includes('Lưu 1 cột hợp lệ'),
+      );
+      expect(saveBtn?.disabled).toBe(false);
+      saveBtn!.click();
+      fixture.detectChanges();
+
+      expect(api.import).toHaveBeenCalledTimes(1);
+      const sentFile = api.import.mock.calls[0][0] as File;
+      const sentText = await sentFile.text();
+      expect(sentText).toContain('r1,T-02,20.85,106.68,Thép,Số 2');
+      expect(sentText).not.toContain('T-01');
+      expect(host.querySelector('.import-preview-modal')).toBeNull();
+      expect(toast.success).toHaveBeenCalled();
+    } finally {
+      clickSpy.mockRestore();
+      Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createUrlOrig });
+      Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeUrlOrig });
+    }
   });
 });

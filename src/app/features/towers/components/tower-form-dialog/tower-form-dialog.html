@@ -1,4 +1,4 @@
-<dialog #dialog class="tower-dialog" aria-labelledby="tower-form-title" (cancel)="onCancel($event)" (click)="onBackdropClick($event)">
+<dialog #dialog class="tower-dialog" tabindex="-1" aria-labelledby="tower-form-title" (cancel)="onCancel($event)" (keydown.escape)="onCancel($event)">
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <header class="tower-dialog-head">
       <h2 id="tower-form-title">{{ tower() ? 'Cập nhật cột điện' : 'Thêm cột điện' }}</h2>
@@ -52,9 +52,6 @@
     </div>
 
     <footer class="tower-dialog-actions">
-      @if (tower()) {
-        <button type="button" class="button danger-outline" style="margin-right: auto;" [disabled]="busy()" (click)="requestDelete.emit(tower()!)">Xóa cột điện</button>
-      }
       <button type="button" class="button secondary" [disabled]="busy()" (click)="close()">Hủy</button>
       <button type="submit" class="button primary" [disabled]="busy()">{{ busy() ? 'Đang lưu...' : 'Lưu' }}</button>
     </footer>

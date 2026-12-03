@@ -2,6 +2,11 @@
 
 @include shared.dialog;
 
+.tower-dialog {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
 .tower-field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

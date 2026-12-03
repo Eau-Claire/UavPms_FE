@@ -28,7 +28,6 @@ export interface GisAnomalyFeature {
   readonly latitude: number;
   readonly longitude: number;
   readonly status: string;
-  readonly confidenceScore: number;
   readonly imageUrl?: string;
   readonly detectedAt?: string;
 }
@@ -167,7 +166,6 @@ const normalizeGisAnomaly = (item: unknown): GisAnomalyFeature => {
     latitude: numberValue(source['latitude'], Number.NaN),
     longitude: numberValue(source['longitude'], Number.NaN),
     status: stringValue(source['status']),
-    confidenceScore: numberValue(source['confidenceScore']),
     imageUrl: optionalString(source['imageUrl']),
     detectedAt: optionalString(source['detectedAt']),
   };

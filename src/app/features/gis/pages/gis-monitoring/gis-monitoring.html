@@ -8,40 +8,12 @@
         <strong>Bản đồ GIS lưới điện</strong>
       </nav>
       <h1>Bản đồ GIS lưới điện</h1>
-      <p>Vị trí cột điện theo khu vực, bất thường đang mở và cảnh báo khẩn cấp</p>
     </div>
   </header>
 
   <div class="gis-page-wrapper">
     <!-- Top Floating HUD Bar -->
     <header class="gis-top-hud">
-      <!-- Map Type Switcher Tabs (Bản đồ / Vệ tinh / Địa hình) -->
-      <div class="gis-map-type-switcher" role="group" aria-label="Chuyển chế độ bản đồ">
-        <button
-          type="button"
-          class="map-type-btn"
-          [class.active]="currentMapType() === 'google-streets'"
-          (click)="setMapType('google-streets')"
-        >
-          Bản đồ
-        </button>
-        <button
-          type="button"
-          class="map-type-btn"
-          [class.active]="currentMapType() === 'google-hybrid'"
-          (click)="setMapType('google-hybrid')"
-        >
-          Vệ tinh
-        </button>
-        <button
-          type="button"
-          class="map-type-btn"
-          [class.active]="currentMapType() === 'google-terrain'"
-          (click)="setMapType('google-terrain')"
-        >
-          Địa hình
-        </button>
-      </div>
 
       <!-- Quick Map Search Bar (0 Icons) -->
       <div class="gis-hud-search" role="search" aria-label="Tìm kiếm nhanh trên bản đồ">
@@ -76,27 +48,20 @@
       <button
         type="button"
         class="tool-btn"
-        [class.active]="showAssetsPanel()"
+        [class.active]="activePanel() === 'towers'"
+        [attr.aria-pressed]="activePanel() === 'towers'"
         title="Danh sách tài sản lưới điện (Cột điện)"
-        (click)="toggleAssetsPanel()"
+        (click)="togglePanel('towers')"
       >
         Cột điện
       </button>
       <button
         type="button"
         class="tool-btn"
-        [class.active]="showFilterPanel()"
-        title="Bộ lọc & Phân lớp dữ liệu"
-        (click)="toggleFilterPanel()"
-      >
-        Bộ lọc
-      </button>
-      <button
-        type="button"
-        class="tool-btn"
-        [class.active]="showLegendPanel()"
+        [class.active]="activePanel() === 'legend'"
+        [attr.aria-pressed]="activePanel() === 'legend'"
         title="Chú giải ký hiệu bản đồ"
-        (click)="toggleLegendPanel()"
+        (click)="togglePanel('legend')"
       >
         Chú giải
       </button>
@@ -110,12 +75,25 @@
       </button>
     </aside>
 
-    <!-- Assets Floating Panel (Danh sách tài sản lưới điện) -->
-    @if (showAssetsPanel()) {
+    <!-- Assets Floating Panel (Danh sách tài sản lưới điện + Lọc theo vùng) -->
+    @if (activePanel() === 'towers') {
       <section class="gis-filter-panel gis-assets-panel" aria-label="Danh sách tài sản cột điện">
         <div class="panel-header">
-          <h3>Tài sản lưới điện ({{ filteredAssets().length }})</h3>
-          <button type="button" class="app-btn-action" (click)="showAssetsPanel.set(false)">Đóng</button>
+          <h3>Cột điện ({{ filteredAssets().length }})</h3>
+        </div>
+
+        <div class="filter-group">
+          <label for="region-select">Khu vực / Vùng</label>
+          <select
+            id="region-select"
+            [ngModel]="regionFilter()"
+            (ngModelChange)="changeRegion($event)"
+          >
+            <option value="">Tất cả khu vực</option>
+            @for (region of regions(); track region.id) {
+              <option [value]="region.id">{{ region.name }}</option>
+            }
+          </select>
         </div>
 
         <div class="filter-group">
@@ -158,107 +136,11 @@
       </section>
     }
 
-    <!-- Filter Floating Panel -->
-    @if (showFilterPanel()) {
-      <section class="gis-filter-panel" aria-label="Bảng điều khiển bộ lọc">
-        <div class="panel-header">
-          <h3>Bộ lọc &amp; Lớp hiển thị</h3>
-          <button type="button" class="app-btn-action" (click)="showFilterPanel.set(false)">Đóng</button>
-        </div>
-
-        <div class="filter-group">
-          <label for="region-select">Khu vực</label>
-          <select
-            id="region-select"
-            [ngModel]="regionFilter()"
-            (ngModelChange)="changeRegion($event)"
-          >
-            <option value="">Tất cả khu vực trong phạm vi</option>
-            @for (region of regions(); track region.id) {
-              <option [value]="region.id">{{ region.name }}</option>
-            }
-          </select>
-        </div>
-
-        <div class="filter-group">
-          <label for="search-asset-input">Tìm bất thường theo mã cột / loại</label>
-          <input
-            id="search-asset-input"
-            type="search"
-            placeholder="Tìm theo mã cột hoặc loại bất thường..."
-            [ngModel]="searchCode()"
-            (ngModelChange)="searchCode.set($event); applyFilters()"
-          />
-        </div>
-
-        <div class="filter-group">
-          <label for="severity-select">Mức độ nghiêm trọng</label>
-          <select
-            id="severity-select"
-            [ngModel]="severityFilter()"
-            (ngModelChange)="severityFilter.set($event); applyFilters()"
-          >
-            <option value="">Tất cả mức độ</option>
-            <option value="5">Cấp 5 - Nguy cấp</option>
-            <option value="4">Từ cấp 4 trở lên</option>
-            <option value="3">Từ cấp 3 trở lên</option>
-          </select>
-        </div>
-
-        <div class="filter-group">
-          <label for="status-select">Trạng thái thẩm định</label>
-          <select
-            id="status-select"
-            [ngModel]="statusFilter()"
-            (ngModelChange)="statusFilter.set($event); applyFilters()"
-          >
-            <option value="">Sự cố đang mở (Chờ duyệt &amp; Đã xác nhận)</option>
-            <option value="Pending">Chờ thẩm định</option>
-            <option value="Confirmed">Đã xác nhận</option>
-            <option value="Resolved">Đã khắc phục</option>
-            <option value="Rejected">Báo động giả / Đã từ chối</option>
-            <option value="all">Tất cả trạng thái (Bao gồm đã đóng)</option>
-          </select>
-        </div>
-
-        <div class="filter-group">
-          <p>Bật / Tắt lớp hiển thị</p>
-          <div class="layer-checkbox-list">
-            <label class="checkbox-row">
-              <input
-                type="checkbox"
-                [checked]="showTowersLayer()"
-                (change)="toggleLayer('towers')"
-              />
-              <span>Cột điện</span>
-            </label>
-            <label class="checkbox-row">
-              <input
-                type="checkbox"
-                [checked]="showDefectsLayer()"
-                (change)="toggleLayer('defects')"
-              />
-              <span>Điểm khuyết tật AI phát hiện</span>
-            </label>
-            <label class="checkbox-row">
-              <input
-                type="checkbox"
-                [checked]="showAlertsLayer()"
-                (change)="toggleLayer('alerts')"
-              />
-              <span>Cảnh báo khẩn cấp</span>
-            </label>
-          </div>
-        </div>
-      </section>
-    }
-
     <!-- Marker Legend Floating Panel (Preserves Map Symbol Legend Dots) -->
-    @if (showLegendPanel()) {
-      <div class="gis-legend-panel">
+    @if (activePanel() === 'legend') {
+      <section class="gis-legend-panel" aria-label="Chú giải bản đồ">
         <div class="panel-header">
           <h4>Chú giải bản đồ</h4>
-          <button type="button" class="app-btn-action" aria-label="Đóng chú giải" (click)="showLegendPanel.set(false)">Đóng</button>
         </div>
         <div class="legend-items">
           <div class="legend-item">
@@ -274,7 +156,7 @@
             <span>Cột điện có cảnh báo khẩn cấp (Đỏ)</span>
           </div>
         </div>
-      </div>
+      </section>
     }
 
     <!-- Leaflet Map Container Target (All Map Marker Icons Preserved) -->
@@ -364,10 +246,6 @@
               <div class="info-row">
                 <span>Mức độ nghiêm trọng</span>
                 <strong class="text-danger">Cấp {{ severityLabel(selected.data.severity) }}/5</strong>
-              </div>
-              <div class="info-row">
-                <span>Độ tin cậy AI</span>
-                <strong class="tabular-nums">{{ confidencePercent(selected.data.confidenceScore) }}%</strong>
               </div>
               <div class="info-row">
                 <span>Trạng thái</span>

@@ -15,63 +15,50 @@
           <span [class]="statusColorClass(a.status)">{{ statusLabel(a.status) }}</span>
           @if (a.validUntil) {
             <span class="ws-sep" aria-hidden="true">·</span>
-            <span class="ws-valid-until tabular-nums">Hiệu lực đến {{ a.validUntil | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span class="ws-valid-until tabular-nums">Hiệu lực đến {{ formatDateTime(a.validUntil) }}</span>
           }
         </div>
-        <p>
-          {{ a.regionName }} · {{ a.towers.length }} vị trí cột · Khung giờ {{ a.plannedStart | date:'dd/MM/yyyy HH:mm' }} – {{ a.plannedEnd | date:'dd/MM/yyyy HH:mm' }}
-        </p>
       </div>
       <div class="head-actions">
-        @if (canManage()) {
-          <button type="button" class="app-btn-secondary" (click)="goBack()">Quay lại</button>
+        @if (canMutateAssessment()) {
+          <a
+            class="app-btn-secondary"
+            data-testid="header-edit-assessment-btn"
+            routerLink="/pre-mission/new"
+            [queryParams]="{ editId: a.id }"
+          >
+            Chỉnh sửa
+          </a>
         }
         <a class="app-btn-secondary" routerLink="/pre-mission">Danh sách</a>
       </div>
     </header>
 
-    <!-- Unmet readiness conditions (only when not ready and not cancelled/completed) -->
-    @if (!isEvaluating() && !isExpired() && !isCancelled() && !isCompleted() && failedConditions().length > 0 && !isReady()) {
-      <div class="ws-banner is-danger ws-banner-stack" role="alert">
-        <strong>Chưa đạt điều kiện sẵn sàng — Còn {{ failedConditions().length }} tiêu chuẩn chưa thỏa mãn:</strong>
-        <ul class="ws-fail-list">
-          @for (fail of failedConditions(); track fail.pillar) {
-            <li>
-              <strong>{{ fail.pillar }}:</strong> {{ fail.reason }}
-              <button type="button" class="app-btn-action" (click)="setTab(fail.actionTab)">{{ fail.actionLabel }}</button>
-            </li>
-          }
-        </ul>
-      </div>
+    @if (isStaleConflict()) {
+      <button type="button" class="app-btn-secondary" (click)="load()">Làm mới dữ liệu</button>
     }
 
-    <!-- 5-Tab Clean Navigation (0 Icons, Borderless Status Text) -->
+    <!-- 4-Tab Clean Navigation (BIST/FC đã chuyển sang Chi tiết UAV) -->
     <nav class="ws-tab-bar" role="tablist" aria-label="Các tab chi tiết đánh giá">
       <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'overview'" [class.active]="activeTab() === 'overview'" (click)="setTab('overview')">
         Tổng quan &amp; Bản đồ phạm vi
       </button>
       <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'site'" [class.active]="activeTab() === 'site'" (click)="setTab('site')">
         <span>Mặt bằng &amp; Khí tượng</span>
-        <span class="tab-status" [class.is-pass]="a.site.status === 'PASS' || a.site.status === 'FEASIBLE'" [class.is-fail]="!(a.site.status === 'PASS' || a.site.status === 'FEASIBLE')">
-          {{ a.site.status === 'PASS' || a.site.status === 'FEASIBLE' ? 'Đạt' : 'Chưa đạt' }}
+        <span class="tab-status" [class.is-pass]="isSiteAndWeatherPass()" [class.is-fail]="!isSiteAndWeatherPass()">
+          {{ isSiteAndWeatherPass() ? 'Đạt' : 'Chưa đạt' }}
         </span>
       </button>
-      <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'personnel'" [class.active]="activeTab() === 'personnel'" (click)="setTab('personnel')">
-        <span>Nhân sự ({{ a.personnelCandidates.length }})</span>
+      <button type="button" role="tab" data-testid="tab-personnel" [attr.aria-selected]="activeTab() === 'personnel'" [class.active]="activeTab() === 'personnel'" (click)="setTab('personnel')">
+        <span>Nhân sự ({{ roleBreakdown().totalRequired }})</span>
         <span class="tab-status" [class.is-pass]="roleBreakdown().hasAllThree" [class.is-fail]="!roleBreakdown().hasAllThree">
           {{ roleBreakdown().hasAllThree ? 'Đạt' : 'Chưa đạt' }}
         </span>
       </button>
-      <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'uav'" [class.active]="activeTab() === 'uav'" (click)="setTab('uav')">
+      <button type="button" role="tab" data-testid="tab-uav" [attr.aria-selected]="activeTab() === 'uav'" [class.active]="activeTab() === 'uav'" (click)="setTab('uav')">
         <span>Thiết bị UAV ({{ a.uavCandidates.length }})</span>
         <span class="tab-status" [class.is-pass]="a.uav.status === 'PASS' || a.uav.status === 'READY'" [class.is-fail]="!(a.uav.status === 'PASS' || a.uav.status === 'READY')">
           {{ a.uav.status === 'PASS' || a.uav.status === 'READY' ? 'Đạt' : 'Chưa đạt' }}
-        </span>
-      </button>
-      <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'technical'" [class.active]="activeTab() === 'technical'" (click)="setTab('technical')">
-        <span>Kiểm định kỹ thuật</span>
-        <span class="tab-status" [class.is-pass]="a.technical.status === 'PASS' || a.technical.status === 'HEALTHY'" [class.is-fail]="!(a.technical.status === 'PASS' || a.technical.status === 'HEALTHY')">
-          {{ a.technical.status === 'PASS' || a.technical.status === 'HEALTHY' ? 'Đạt' : 'Chưa đạt' }}
         </span>
       </button>
     </nav>
@@ -82,28 +69,30 @@
         <div class="ws-card-body">
           <div class="ws-meta-grid">
             <div class="ws-meta-item">
-              <span class="meta-label">Phạm vi khảo sát</span>
-              <span class="meta-val">Theo danh mục vị trí cột đề xuất ({{ a.towers.length }} vị trí)</span>
+              <span class="meta-label">Khu vực</span>
+              <span class="meta-val">{{ a.regionName || '—' }}</span>
             </div>
             <div class="ws-meta-item">
-              <span class="meta-label">Người khởi tạo</span>
-              <span class="meta-val">{{ formatManagerName(a.managerId) }}</span>
-            </div>
-            <div class="ws-meta-item">
-              <span class="meta-label">Định mức nhân sự yêu cầu</span>
-              <span class="meta-val">
-                {{ assessmentConfig().reqInspectors }} Phi công · {{ assessmentConfig().reqAnalysts }} Chuyên viên phân tích · {{ assessmentConfig().reqTechnicians }} Kỹ thuật viên
+              <span class="meta-label">Khung giờ bay</span>
+              <span class="meta-val tabular-nums">
+                {{ formatDateTime(a.plannedStart, '—') }} – {{ formatDateTime(a.plannedEnd, '—') }}
               </span>
             </div>
             <div class="ws-meta-item">
-              <span class="meta-label">Giới hạn thiết bị bay</span>
-              <strong class="meta-val">Tối đa {{ assessmentConfig().maxDronesLimit }} UAV / chuyến bay</strong>
+              <span class="meta-label">Phạm vi khảo sát</span>
+              <span class="meta-val">{{ a.towers.length }} vị trí cột</span>
             </div>
             <div class="ws-meta-item">
-              <span class="meta-label">Nhiệm vụ bay đã tạo</span>
+              <span class="meta-label">Người khởi tạo</span>
+              <span class="meta-val">{{ formatCreatorDisplay(a) }}</span>
+            </div>
+            <div class="ws-meta-item">
+              <span class="meta-label">Nhiệm vụ bay</span>
               <span class="meta-val">
                 @if (a.completedMissionId) {
-                  <a [routerLink]="['/missions', a.completedMissionId]" class="app-btn-action">Mở nhiệm vụ bay</a>
+                  <a [routerLink]="['/missions', a.completedMissionId]" class="ws-mission-link" data-testid="completed-mission-link">
+                    {{ completedMissionLabel(a) }}
+                  </a>
                 } @else {
                   <span class="cell-muted">Chưa tạo nhiệm vụ</span>
                 }
@@ -111,21 +100,21 @@
             </div>
           </div>
 
-          <!-- Scope Map (All Leaflet Map Marker Icons Preserved) -->
+          <!-- Scope Map (Local-Only GIS PMTiles + Schematic Fallback) -->
           <div class="ws-map-section">
             <div class="ws-map-toolbar">
               <h3>Bản đồ vị trí cột trong phạm vi khảo sát ({{ scopeTowers().length }} cột)</h3>
               <div class="ws-map-controls">
-                <div class="ws-segmented" role="group" aria-label="Kiểu bản đồ nền">
-                  <button type="button" [class.active]="currentMapType() === 'google-streets'" (click)="setMapType('google-streets')">Bản đồ</button>
-                  <button type="button" [class.active]="currentMapType() === 'google-hybrid'" (click)="setMapType('google-hybrid')">Vệ tinh</button>
-                  <button type="button" [class.active]="currentMapType() === 'google-terrain'" (click)="setMapType('google-terrain')">Địa hình</button>
-                  <button type="button" [class.active]="currentMapType() === 'carto'" (click)="setMapType('carto')">Chuẩn</button>
-                </div>
-                <button type="button" class="app-btn-secondary btn-sm" (click)="refreshMap()">Căn chỉnh</button>
+                <button type="button" class="app-btn-secondary btn-sm" aria-label="Căn chỉnh khung nhìn bản đồ" (click)="refreshMap()">Căn chỉnh</button>
               </div>
             </div>
-            <div #scopeMapContainer id="workspaceScopeMapContainer" class="ws-map-canvas"></div>
+            <div
+              #scopeMapContainer
+              id="workspaceScopeMapContainer"
+              class="ws-map-canvas"
+              role="img"
+              aria-label="Bản đồ vị trí cột trong phạm vi khảo sát"
+            ></div>
           </div>
 
           @if (scopeTowers().length > 0) {
@@ -148,22 +137,14 @@
     <!-- TAB 2: SITE & WEATHER FEASIBILITY -->
     @if (activeTab() === 'site') {
       <section class="ws-card">
-        <div class="ws-card-header">
-          <div>
-            <h2>Đánh giá tính khả thi mặt bằng &amp; Khí tượng tuyến</h2>
-            <p>Kiểm tra khoảng cách an toàn hành lang lưới điện và quan trắc khí tượng bề mặt</p>
-          </div>
-          <span [class]="statusColorClass(a.site.status)">{{ statusLabel(a.site.status) }}</span>
-        </div>
-
         <div class="ws-card-body">
-          @if (realtimeWeather(); as w) {
+          @if (weather(); as w) {
             <div class="ws-weather-box">
               <div class="ws-weather-head">
                 <div>
-                  <strong>{{ w.stationName || 'Trạm quan trắc khí tượng bề mặt' }}</strong>
+                  <strong>Dự báo thời tiết khung giờ bay</strong>
                   <div class="ws-sub-line">
-                    Khu vực: {{ w.regionName }}
+                    Khu vực: {{ a.regionName || '—' }}
                     @if (w.referenceTowerCode) { · Cột đối chiếu: {{ w.referenceTowerCode }} }
                     @if (w.latitude !== null && w.longitude !== null) {
                       · <span class="tabular-nums">{{ w.latitude | number:'1.4-4' }}°B, {{ w.longitude | number:'1.4-4' }}°Đ</span>
@@ -171,41 +152,66 @@
                   </div>
                 </div>
                 <div class="ws-weather-status">
-                  <span class="ws-sub-line tabular-nums">Quan trắc lúc {{ w.time | date:'HH:mm dd/MM/yyyy' }}</span>
-                  <span [class]="w.isSafeToFly ? 'text-emerald-600 font-medium' : (w.warningLevel === 'high' ? 'text-rose-600 font-medium' : 'text-amber-700 font-medium')">
-                    {{ w.isSafeToFly ? 'Đủ điều kiện an toàn bay' : (w.warningLevel === 'high' ? 'Không an toàn bay' : 'Cảnh báo gió mạnh') }}
+                  <span class="ws-sub-line tabular-nums">Đánh giá lúc {{ formatDateTime(w.evaluatedAt ?? a.site.evaluatedAt, '—') }}</span>
+                  <span [class]="isWeatherSafe() ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
+                    {{ weatherVerdictLabel() }}
                   </span>
                 </div>
               </div>
 
               <div class="ws-weather-metrics">
                 <div class="ws-metric">
-                  <span class="meta-label">Tốc độ gió 10m</span>
-                  <strong class="metric-val tabular-nums" [class.text-rose-600]="w.windSpeed > 10">{{ w.windSpeed.toFixed(1) }} m/s</strong>
-                  <span class="ws-sub-line">Ngưỡng an toàn: &le; 10.0 m/s</span>
+                  <span class="meta-label">Tốc độ gió đỉnh</span>
+                  <strong
+                    class="metric-val tabular-nums"
+                    [class.text-rose-600]="w.windSpeedMs !== null && w.maxWindSpeedMs !== null && w.windSpeedMs > w.maxWindSpeedMs"
+                  >{{ w.windSpeedMs !== null ? (w.windSpeedMs | number:'1.0-2') + ' m/s' : '—' }}</strong>
+                  <span class="ws-sub-line">
+                    {{ w.maxWindSpeedMs !== null ? 'Ngưỡng an toàn: ≤ ' + (w.maxWindSpeedMs | number:'1.0-2') + ' m/s' : 'Ngưỡng gió: Chưa cấu hình từ máy chủ' }}
+                  </span>
                 </div>
                 <div class="ws-metric">
-                  <span class="meta-label">Gió giật</span>
-                  <strong class="metric-val tabular-nums" [class.text-rose-600]="w.windGust > 12">{{ w.windGust.toFixed(1) }} m/s</strong>
-                  <span class="ws-sub-line tabular-nums">Hướng gió: {{ w.windDirection }}°</span>
+                  <span class="meta-label">Khung giờ dự báo</span>
+                  <strong class="metric-val tabular-nums">{{ formatDateTime(w.forecastForStart, '—') }} – {{ formatDateTime(w.forecastForEnd, '—') }}</strong>
+                  <span class="ws-sub-line tabular-nums">Đỉnh gió lúc: {{ formatDateTime(w.forecastTimeUtc, '—') }}</span>
                 </div>
-                <div class="ws-metric">
-                  <span class="meta-label">Nhiệt độ môi trường</span>
-                  <strong class="metric-val tabular-nums">{{ w.temperature.toFixed(1) }} °C</strong>
-                  <span class="ws-sub-line tabular-nums">Độ ẩm: {{ w.humidity }}%</span>
-                </div>
-                <div class="ws-metric">
-                  <span class="meta-label">Hiện trạng thời tiết</span>
-                  <strong class="metric-val">{{ w.weatherDescription }}</strong>
-                  <span class="ws-sub-line">Dữ liệu khí tượng Open-Meteo</span>
-                </div>
+                @if (w.windGustMs !== null || w.windDirectionDeg !== null) {
+                  <div class="ws-metric">
+                    <span class="meta-label">Gió giật</span>
+                    <strong class="metric-val tabular-nums">{{ w.windGustMs !== null ? (w.windGustMs | number:'1.0-2') + ' m/s' : '—' }}</strong>
+                    <span class="ws-sub-line tabular-nums">Hướng gió: {{ w.windDirectionDeg !== null ? w.windDirectionDeg + '°' : '—' }}</span>
+                  </div>
+                }
+                @if (w.temperatureC !== null || w.humidityPercent !== null) {
+                  <div class="ws-metric">
+                    <span class="meta-label">Nhiệt độ môi trường</span>
+                    <strong class="metric-val tabular-nums">{{ w.temperatureC !== null ? (w.temperatureC | number:'1.0-1') + ' °C' : '—' }}</strong>
+                    <span class="ws-sub-line tabular-nums">Độ ẩm: {{ w.humidityPercent !== null ? w.humidityPercent + '%' : '—' }}</span>
+                  </div>
+                }
+                @if (w.weatherDescription) {
+                  <div class="ws-metric">
+                    <span class="meta-label">Hiện trạng thời tiết</span>
+                    <strong class="metric-val">{{ w.weatherDescription }}</strong>
+                  </div>
+                }
               </div>
+              @if (w.reason) {
+                <p class="ws-sub-line text-rose-600" role="alert">{{ w.reason }}</p>
+              }
+            </div>
+          }
+          @if (!weather() || weather()?.isSafe === null) {
+            <div class="ws-weather-box" role="alert" data-testid="weather-missing-warning">
+              <strong class="text-rose-600">
+                Chưa có dữ liệu dự báo thời tiết từ máy chủ cho khung giờ bay — Hệ thống áp dụng Fail-Closed, không xác nhận an toàn bay.
+              </strong>
             </div>
           }
 
           <div class="ws-conclusion-row">
-            <div><span class="meta-label">Kết luận hệ thống:</span> {{ a.site.reason || 'Mặt bằng và hành lang lưới điện đáp ứng tiêu chuẩn an toàn bay UAV.' }}</div>
-            <div class="tabular-nums"><span class="meta-label">Thời điểm đánh giá:</span> {{ a.site.evaluatedAt ? (a.site.evaluatedAt | date:'dd/MM/yyyy HH:mm:ss') : 'Vừa cập nhật' }}</div>
+            <div><span class="meta-label">Kết luận hệ thống:</span> {{ siteConclusion() }}</div>
+            <div class="tabular-nums"><span class="meta-label">Thời điểm đánh giá:</span> {{ formatDateTimeWithSeconds(a.site.evaluatedAt) }}</div>
           </div>
 
           <div class="app-table-scroll">
@@ -248,27 +254,13 @@
     @if (activeTab() === 'personnel') {
       <section class="ws-card">
         <div class="ws-card-header">
-          <div>
-            <h2>Đánh giá sẵn sàng nhân sự</h2>
-            <p>
-              Yêu cầu tối thiểu: {{ roleBreakdown().reqInspectors }} Phi công · {{ roleBreakdown().reqAnalysts }} Chuyên viên phân tích · {{ roleBreakdown().reqTechnicians }} Kỹ thuật viên
-              (Tổng {{ roleBreakdown().totalRequired }} người)
-            </p>
-          </div>
-          <div class="ws-quota-inline">
-            <span [class]="roleBreakdown().inspectors.length >= roleBreakdown().reqInspectors ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-              Phi công: {{ roleBreakdown().inspectors.length }}/{{ roleBreakdown().reqInspectors }}
-            </span>
-            <span class="ws-sep">·</span>
-            <span [class]="roleBreakdown().analysts.length >= roleBreakdown().reqAnalysts ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-              Phân tích: {{ roleBreakdown().analysts.length }}/{{ roleBreakdown().reqAnalysts }}
-            </span>
-            <span class="ws-sep">·</span>
-            <span [class]="roleBreakdown().technicians.length >= roleBreakdown().reqTechnicians ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-              Kỹ thuật: {{ roleBreakdown().technicians.length }}/{{ roleBreakdown().reqTechnicians }}
-            </span>
-          </div>
+          <h2>Nhân sự</h2>
+          @if (canMutateAssessment() && !isEvaluating()) {
+            <a class="app-btn-secondary" data-testid="edit-headcount-btn"
+              routerLink="/pre-mission/new" [queryParams]="{ editId: a.id }">Chỉnh sửa</a>
+          }
         </div>
+
 
         <div class="ws-filter-strip">
           <div class="ws-segmented" role="group" aria-label="Lọc theo vai trò">
@@ -282,43 +274,37 @@
             type="search"
             class="ws-search-input"
             aria-label="Lọc nhân sự"
-            placeholder="Tìm theo tên, vai trò..."
+            placeholder="Tìm theo họ tên nhân sự, vai trò"
             [value]="personnelSearch()"
-            (input)="personnelSearch.set($any($event.target).value)"
+            (input)="onPersonnelSearch($event)"
           />
 
           <label class="ws-check-inline">
-            <input type="checkbox" [checked]="onlyAvailableFilter()" (change)="onlyAvailableFilter.set($any($event.target).checked)" />
+            <input type="checkbox" [checked]="onlyAvailableFilter()" (change)="onOnlyAvailableChange($event)" />
             <span>Chỉ hiển thị người đang rảnh</span>
           </label>
         </div>
 
         <div class="app-table-scroll">
-          <table class="app-data-table" style="min-width: 1020px;">
+          <table class="app-data-table" style="min-width: 720px;">
             <colgroup>
-              <col style="width: 16%" />
-              <col style="width: 13%" />
-              <col style="width: 14%" />
-              <col style="width: 9%" />
-              <col style="width: 11%" />
-              <col style="width: 11%" />
-              <col style="width: 26%" />
+              <col style="width: 34%" />
+              <col style="width: 24%" />
+              <col style="width: 21%" />
+              <col style="width: 21%" />
             </colgroup>
             <thead>
               <tr>
                 <th>Nhân sự</th>
                 <th>Vai trò</th>
-                <th>Khu vực</th>
-                <th class="col-center">Ca trực</th>
                 <th class="col-center">Lịch trình</th>
                 <th class="col-center">Đủ điều kiện</th>
-                <th>Chứng chỉ &amp; Căn cứ</th>
               </tr>
             </thead>
             <tbody>
               @if (!filteredPersonnel().length) {
                 <tr>
-                  <td colspan="7" class="app-empty-cell">Chưa tìm thấy ứng viên nhân sự phù hợp điều kiện lọc.</td>
+                  <td colspan="4" class="app-empty-cell">Chưa tìm thấy ứng viên nhân sự phù hợp điều kiện lọc.</td>
                 </tr>
               } @else {
                 @for (person of filteredPersonnel(); track person.id) {
@@ -327,12 +313,6 @@
                       <span class="cell-primary cell-truncate" [title]="person.name">{{ formatCandidateName(person.name) }}</span>
                     </td>
                     <td class="cell-secondary">{{ roleVietnamese(person.role) }}</td>
-                    <td class="cell-secondary"><span class="cell-truncate" [title]="a.regionName">{{ a.regionName }}</span></td>
-                    <td class="col-center">
-                      <span [class]="person.isEligible ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-                        {{ person.isEligible ? 'Đang trực' : 'Nghỉ ca' }}
-                      </span>
-                    </td>
                     <td class="col-center">
                       <span [class]="statusColorClass(person.availabilityStatus)">
                         {{ statusLabel(person.availabilityStatus) }}
@@ -342,12 +322,6 @@
                       <span [class]="statusColorClass(person.eligibilityStatus)">
                         {{ statusLabel(person.eligibilityStatus) }}
                       </span>
-                    </td>
-                    <td class="cell-secondary ws-cell-wrap">
-                      @let items = findingsSummaryList(parseFindings(person.findings, person.role), person.role);
-                      @for (entry of items; track entry.text; let last = $last) {
-                        <span [class]="entry.ok ? 'text-slate-700' : 'text-rose-600 font-medium'">{{ entry.text }}</span>@if (!last) {<span class="ws-sep"> · </span>}
-                      }
                     </td>
                   </tr>
                 }
@@ -361,25 +335,17 @@
     <!-- TAB 4: UAV CANDIDATES -->
     @if (activeTab() === 'uav') {
       <section class="ws-card">
-        <div class="ws-card-header">
-          <div>
-            <h2>Danh sách thiết bị bay khả dụng</h2>
-            <p>Đủ điều kiện = sẵn sàng vận hành + kiểm định kỹ thuật còn hạn tại giờ bay + phạm vi không vượt năng lực bay</p>
-          </div>
-        </div>
-
         <div class="app-table-scroll">
-          <table class="app-data-table" style="min-width: 1080px;">
+          <table class="app-data-table" style="min-width: 980px;">
             <colgroup>
-              <col style="width: 10%" />
               <col style="width: 11%" />
-              <col style="width: 11%" />
+              <col style="width: 12%" />
+              <col style="width: 12%" />
               <col style="width: 15%" />
-              <col style="width: 14%" />
-              <col style="width: 6%" />
-              <col style="width: 17%" />
+              <col style="width: 15%" />
+              <col style="width: 18%" />
               <col style="width: 8%" />
-              <col style="width: 8%" />
+              <col style="width: 9%" />
             </colgroup>
             <thead>
               <tr>
@@ -388,7 +354,6 @@
                 <th class="col-center">Vận hành</th>
                 <th class="col-center">Kiểm định</th>
                 <th class="col-center">Phạm vi bay</th>
-                <th class="col-center">Pin</th>
                 <th>Lý do</th>
                 <th class="col-center">Điều kiện</th>
                 <th class="col-center col-sticky-right">Thao tác</th>
@@ -397,7 +362,7 @@
             <tbody>
               @if (!a.uavCandidates.length) {
                 <tr>
-                  <td colspan="9" class="app-empty-cell">Chưa tìm thấy UAV nào trong lần đánh giá gần nhất.</td>
+                  <td colspan="8" class="app-empty-cell">Chưa tìm thấy UAV nào trong lần đánh giá gần nhất.</td>
                 </tr>
               } @else {
                 @for (uav of a.uavCandidates; track uav.id) {
@@ -410,12 +375,13 @@
                       </span>
                     </td>
                     <td class="col-center">
-                      <span [class]="technicalColorClass(uav.technicalEligibility)">{{ technicalLabel(uav.technicalEligibility) }}</span>
+                      <span [class]="isDroneReady(uav) ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
+                        {{ droneReadinessLabelFor(uav) }}
+                      </span>
                     </td>
                     <td class="col-center">
                       <span [class]="suitabilityColorClass(uav.suitability)" [title]="uav.suitabilityReason || ''">{{ suitabilityText(uav) }}</span>
                     </td>
-                    <td class="col-center tabular-nums cell-secondary">{{ uav.batteryLevel }}%</td>
                     <td class="cell-secondary">
                       <span class="cell-truncate" [title]="uav.reasonCode ? uavReason(uav.reasonCode) : 'Đạt mọi điều kiện'">
                         {{ uav.reasonCode ? uavReason(uav.reasonCode) : 'Đạt mọi điều kiện' }}
@@ -427,14 +393,13 @@
                       </span>
                     </td>
                     <td class="col-center col-sticky-right">
-                      <button
-                        type="button"
+                      <a
                         class="app-btn-action"
-                        (click)="selectDroneForInspection(uav)"
-                        [attr.aria-label]="'Mở kiểm định kỹ thuật cho ' + uav.code"
+                        [routerLink]="['/drones', uav.id]"
+                        [attr.aria-label]="'Mở chi tiết UAV ' + uav.code"
                       >
-                        Kiểm định
-                      </button>
+                        Chi tiết UAV
+                      </a>
                     </td>
                   </tr>
                 }
@@ -445,248 +410,24 @@
       </section>
     }
 
-    <!-- TAB 5: DRONE TECHNICAL INSPECTION (Real Hardware USB & Real API Only — 0 Mock UI) -->
-    @if (activeTab() === 'technical') {
-      <section class="ws-card">
-        <div class="ws-card-header">
-          <div>
-            <h2>Bảng kiểm định kỹ thuật UAV</h2>
-            <p>Kiểm định 6 hệ thống con, nhận diện Flight Controller qua USB và lưu biên bản kiểm định thực tế</p>
-          </div>
-          <div class="ws-tech-controls">
-            <label class="filter-field">
-              <span class="filter-label">Thiết bị</span>
-              <select [value]="selectedDroneId()" (change)="onSelectDrone($any($event.target).value)">
-                @for (d of a.uavCandidates; track d.id) {
-                  <option [value]="d.id || d.code">{{ d.code }} - {{ d.model || 'UAV' }}</option>
-                }
-              </select>
-            </label>
-
-            @if (canInspectDrone()) {
-              <button
-                type="button"
-                class="app-btn-primary"
-                [disabled]="inspecting() || isFcDroneMismatch() || isFcUnregistered()"
-                (click)="runInspectionNow()"
-              >
-                @if (inspecting()) {
-                  Đang đo kiểm...
-                } @else if (isFcDroneMismatch()) {
-                  Khóa kiểm định (Lệch Drone)
-                } @else if (isFcUnregistered()) {
-                  Khóa kiểm định (FC chưa ghép nối)
-                } @else {
-                  Chạy kiểm định kỹ thuật
-                }
-              </button>
-            }
-          </div>
-        </div>
-
-        <div class="ws-card-body">
-          @if (isTechnician()) {
-            <div class="ws-banner is-info" role="note">
-              <span>Kỹ thuật viên: chọn UAV, kết nối Flight Controller qua USB nếu cần và thực hiện kiểm định kỹ thuật.</span>
-            </div>
-          }
-
-          <!-- Real Hardware Betaflight FC Card (USB Web Serial only, 0 Mock / Simulation) -->
-          <div class="ws-fc-box">
-            <div class="ws-fc-head">
-              <div>
-                <strong>Nhận diện &amp; ghép nối Flight Controller (USB MSP)</strong>
-                <div class="ws-sub-line">Đọc UID phần cứng qua Web Serial API để đối soát UAV trước khi đo kiểm</div>
-              </div>
-              <div class="ws-fc-actions">
-                @if (fcConnectionState() === 'connected') {
-                  <span class="text-emerald-600 font-medium">Đã kết nối USB Web Serial</span>
-                  <button type="button" class="app-btn-secondary btn-sm" (click)="disconnectFc()">Ngắt kết nối</button>
-                } @else if (fcConnectionState() === 'connecting') {
-                  <span class="text-amber-700 font-medium">Đang kết nối MSP...</span>
-                } @else {
-                  <span class="cell-muted">Chưa kết nối FC</span>
-                  <button type="button" class="app-btn-secondary btn-sm" (click)="connectRealFc()">Kết nối Betaflight FC (USB)</button>
-                }
-              </div>
-            </div>
-
-            @if (fcError(); as err) {
-              <div class="ws-banner is-danger" style="margin-top: 10px; margin-bottom: 0;">
-                <span><strong>Lỗi kết nối FC:</strong> {{ err }}</span>
-                <button type="button" class="app-btn-action" (click)="disconnectFc()">Đóng</button>
-              </div>
-            }
-
-            @if (fcMetadata(); as meta) {
-              <div class="ws-meta-grid" style="margin-top: 12px;">
-                <div class="ws-meta-item"><span class="meta-label">Hardware UID</span><strong class="meta-val tabular-nums">{{ meta.uid }}</strong></div>
-                <div class="ws-meta-item"><span class="meta-label">Bo mạch</span><span class="meta-val">{{ meta.boardIdentifier || 'STM32' }}</span></div>
-                <div class="ws-meta-item"><span class="meta-label">Firmware</span><span class="meta-val">{{ meta.firmwareName }} v{{ meta.firmwareVersion }}</span></div>
-                <div class="ws-meta-item"><span class="meta-label">Phương thức</span><span class="meta-val">Web Serial API (USB-VCP)</span></div>
-              </div>
-
-              @if (resolvingFc()) {
-                <div class="ws-banner is-info" style="margin-top: 10px; margin-bottom: 0;">
-                  <span>Đang tra cứu danh tính UAV cho FC UID {{ meta.uid }}...</span>
-                </div>
-              } @else {
-                @if (isFcMatchingAssessmentDrone()) {
-                  <div class="ws-banner is-success" style="margin-top: 10px; margin-bottom: 0;">
-                    <span>Xác thực thành công: FC UID {{ meta.uid }} khớp với {{ fcDrone()?.code }} ({{ fcDrone()?.name }}).</span>
-                  </div>
-                }
-                @if (isFcDroneMismatch()) {
-                  <div class="ws-banner is-danger" style="margin-top: 10px; margin-bottom: 0;">
-                    <span>Cảnh báo lệch thiết bị (BR-05): FC thuộc về {{ fcDrone()?.code }}, không khớp với {{ currentAssessmentDrone()?.code }}. Nút kiểm định đã bị khóa an toàn.</span>
-                  </div>
-                }
-                @if (isFcUnregistered()) {
-                  <div class="ws-banner is-warning ws-banner-stack" style="margin-top: 10px; margin-bottom: 0;">
-                    <span><strong>Flight Controller chưa đăng ký (BR-04):</strong> UID {{ meta.uid }} chưa được ghép nối với UAV nào.</span>
-                    <div class="ws-fc-actions">
-                      <select [value]="pairTargetDroneId()" (change)="pairTargetDroneId.set($any($event.target).value)" class="ws-inline-select">
-                        @for (d of a.uavCandidates; track d.id) {
-                          <option [value]="d.id || d.code">{{ d.code }} - {{ d.model || 'UAV' }}</option>
-                        }
-                      </select>
-                      <button type="button" class="app-btn-primary btn-sm" [disabled]="pairingFc() || !canInspectDrone()" (click)="pairFcToDrone()">
-                        {{ pairingFc() ? 'Đang ghép nối...' : 'Ghép nối với UAV' }}
-                      </button>
-                    </div>
-                    @if (pairingError()) { <span class="text-rose-600">{{ pairingError() }}</span> }
-                    @if (pairingSuccess()) { <span class="text-emerald-600">{{ pairingSuccess() }}</span> }
-                  </div>
-                }
-              }
-            }
-          </div>
-
-          @if (inspectionResult(); as insp) {
-            <div class="ws-meta-grid ws-insp-meta">
-              <div class="ws-meta-item">
-                <span class="meta-label">Trạng thái biên bản</span>
-                <span [class]="statusColorClass(insp.status)">{{ statusLabel(insp.status) }}</span>
-              </div>
-              <div class="ws-meta-item">
-                <span class="meta-label">Phiên bản nguồn</span>
-                <strong class="meta-val">{{ insp.sourceVersion || '—' }}</strong>
-              </div>
-              <div class="ws-meta-item">
-                <span class="meta-label">Chính sách kiểm định</span>
-                <strong class="meta-val">{{ insp.policyVersion || '—' }}</strong>
-              </div>
-              <div class="ws-meta-item">
-                <span class="meta-label">Nguồn dữ liệu</span>
-                <span class="meta-val">{{ insp.inspectionSource || '—' }}</span>
-              </div>
-              <div class="ws-meta-item">
-                <span class="meta-label">Hạn kiểm định</span>
-                <strong class="meta-val tabular-nums">{{ insp.validUntil ? (insp.validUntil | date:'dd/MM/yyyy HH:mm') : '—' }}</strong>
-              </div>
-              <div class="ws-meta-item">
-                <span class="meta-label">Sức khỏe kỹ thuật</span>
-                <span [class]="statusColorClass(insp.overallHealth)">{{ statusLabel(insp.overallHealth) }}</span>
-              </div>
-              <div class="ws-meta-item">
-                <span class="meta-label">Điều kiện bay</span>
-                <span [class]="statusColorClass(insp.eligibility)">{{ statusLabel(insp.eligibility) }}</span>
-              </div>
-            </div>
-
-            @if (insp.subsystems.length) {
-              <h3 class="ws-section-title">Tình trạng hệ thống con</h3>
-              <div class="ws-subsystems-grid">
-                @for (sub of insp.subsystems; track sub.id) {
-                  <div class="ws-subsystem-card">
-                    <div class="ws-subsystem-head">
-                      <strong>{{ sub.name }}</strong>
-                      <span [class]="statusColorClass(sub.status)">{{ statusLabel(sub.status) }}</span>
-                    </div>
-                    @if (sub.description) {
-                      <span class="ws-sub-line">{{ sub.description }}</span>
-                    }
-                  </div>
-                }
-              </div>
-            }
-
-            <h3 class="ws-section-title">Bảng thông số kiểm tra chi tiết</h3>
-            <div class="app-table-scroll">
-              <table class="app-data-table" style="min-width: 820px;">
-                <colgroup>
-                  <col style="width: 16%" />
-                  <col style="width: 24%" />
-                  <col style="width: 14%" />
-                  <col style="width: 10%" />
-                  <col style="width: 12%" />
-                  <col style="width: 12%" />
-                  <col style="width: 12%" />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>Hệ thống con</th>
-                    <th>Thông số kiểm tra</th>
-                    <th>Giá trị thực đo</th>
-                    <th>Đơn vị</th>
-                    <th class="col-center">Bắt buộc</th>
-                    <th class="col-center">Mức cảnh báo</th>
-                    <th class="col-center">Kết quả</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (metric of insp.metrics; track $index) {
-                    <tr>
-                      <td class="cell-primary">{{ metric.subsystem }}</td>
-                      <td class="cell-secondary">{{ metric.metric }}</td>
-                      <td class="tabular-nums cell-primary">{{ metric.value }}</td>
-                      <td class="cell-secondary">{{ metric.unit || '—' }}</td>
-                      <td class="col-center cell-secondary">{{ metric.required ? 'Có' : 'Không' }}</td>
-                      <td class="col-center">
-                        <span [class]="severityColorClass(metric.severity)">{{ severityVietnamese(metric.severity) }}</span>
-                      </td>
-                      <td class="col-center">
-                        @if (metric.passed === true) {
-                          <span class="text-emerald-600 font-medium">Đạt</span>
-                        } @else if (metric.passed === false) {
-                          <span class="text-rose-600 font-medium">Không đạt</span>
-                        } @else {
-                          <span class="cell-muted">Chưa đo</span>
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <div class="ws-empty-tech">
-              <p>Chưa có biên bản kiểm định kỹ thuật gần nhất cho UAV này.</p>
-              @if (canInspectDrone()) {
-                <button type="button" class="app-btn-primary" (click)="runInspectionNow()">Nhập biên bản kiểm định</button>
-              }
-            </div>
-          }
-        </div>
-      </section>
-    }
 
     <!-- Clean Bottom Action Footer (only when actions exist) -->
-    @if ((!isCancelled() && !isCompleted() && canManage()) || canProceedToMf02() || (canManage() && !isCancelled() && !isCompleted())) {
+    @if (showActionFooter()) {
       <footer class="ws-footer" style="justify-content: flex-end;">
         <div class="ws-footer-actions">
-          @if (!isCancelled() && !isCompleted() && canManage()) {
+          @if (canMutateAssessment()) {
             <button type="button" class="app-btn-danger" [disabled]="busy()" (click)="openCancelModal()">Hủy đánh giá</button>
-            <button type="button" class="app-btn-secondary" [disabled]="busy()" (click)="reevaluate()">
+            <button type="button" class="app-btn-secondary" data-testid="re-evaluate-btn" [disabled]="busy()" (click)="reevaluate()">
               {{ busy() ? 'Đang đánh giá...' : 'Đánh giá lại' }}
             </button>
+          }
+          @if (canManage() && isReady() && !isWeatherSafe() && !isExpired() && !isCancelled() && !isCompleted()) {
+            <span class="ws-sub-line" data-testid="weather-block-note">Chưa thể tạo nhiệm vụ bay vì thiếu dữ liệu thời tiết đạt chuẩn từ máy chủ.</span>
           }
           @if (canProceedToMf02()) {
             <a class="app-btn-primary" [routerLink]="['/missions/new']" [queryParams]="{ assessmentId: a.id }">
               Tạo nhiệm vụ bay
             </a>
-          } @else if (canManage() && !isCancelled() && !isCompleted()) {
-            <button type="button" class="app-btn-primary" disabled>Tạo nhiệm vụ bay</button>
           }
         </div>
       </footer>
@@ -700,7 +441,6 @@
         <a class="app-btn-secondary" routerLink="/pre-mission">Quay lại danh sách</a>
       </div>
     </header>
-    <div class="app-error-banner" role="alert"><span>{{ error() }}</span></div>
   } @else {
     <header class="page-header">
       <div><h1>Đang tải thông tin đánh giá tiền nhiệm vụ...</h1></div>
@@ -709,8 +449,8 @@
 
   <!-- Cancel Assessment Modal (Quiet Chrome, 0 Icons) -->
   @if (showCancelModal() && item(); as a) {
-    <div class="ws-modal-backdrop" tabindex="-1" (click)="closeCancelModal()" (keydown.escape)="closeCancelModal()" role="dialog" aria-modal="true" aria-labelledby="cancelModalTitle">
-      <div class="ws-modal-dialog" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeCancelModal()">
+    <div class="ws-modal-backdrop" tabindex="-1" (keydown.escape)="closeCancelModal()" role="dialog" aria-modal="true" aria-labelledby="cancelModalTitle">
+      <div class="ws-modal-dialog" tabindex="-1">
         <div class="ws-modal-header">
           <h3 id="cancelModalTitle">Xác nhận hủy đánh giá tiền nhiệm vụ</h3>
           <button type="button" class="app-btn-action" (click)="closeCancelModal()" [disabled]="busy()">Đóng</button>
@@ -726,7 +466,7 @@
             rows="3"
             placeholder="Nhập lý do hủy bản đánh giá..."
             [value]="cancelReason()"
-            (input)="cancelReason.set($any($event.target).value)"
+            (input)="onCancelReasonInput($event)"
           ></textarea>
         </div>
         <div class="ws-modal-footer">
@@ -739,45 +479,4 @@
     </div>
   }
 
-  <!-- Real Technical Inspection Checklist Modal -->
-  @if (showChecklistModal()) {
-    <div class="ws-modal-backdrop" tabindex="-1" (click)="closeChecklistModal()" (keydown.escape)="closeChecklistModal()" role="dialog" aria-modal="true" aria-labelledby="checklistModalTitle">
-      <div class="ws-modal-dialog" style="max-width: 540px;" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="closeChecklistModal()">
-        <div class="ws-modal-header">
-          <h3 id="checklistModalTitle">Nhập kết quả kiểm định kỹ thuật UAV</h3>
-          <button type="button" class="app-btn-action" (click)="closeChecklistModal()" [disabled]="checklistSubmitting()">Đóng</button>
-        </div>
-        <div class="ws-modal-body">
-          <p class="ws-modal-text">
-            Thiết bị: <strong>{{ currentAssessmentDrone()?.code || selectedDroneId() }}</strong> ({{ currentAssessmentDrone()?.model || 'UAV' }}).
-            Nhập thông số đo thực tế trước bay (pin &lt; 30% hoặc RF &lt; 60% sẽ tự đánh giá không đạt).
-          </p>
-          <div class="ws-checklist-grid">
-            <div class="ws-field">
-              <label for="checklistBattery" class="ws-field-label">Mức pin thực tế (%)</label>
-              <input id="checklistBattery" type="number" min="0" max="100" class="ws-input tabular-nums" [value]="checklistBatteryLevel()" (input)="checklistBatteryLevel.set(+$any($event.target).value)" />
-            </div>
-            <div class="ws-field">
-              <label for="checklistGps" class="ws-field-label">Số vệ tinh GPS/RTK</label>
-              <input id="checklistGps" type="number" min="0" max="40" class="ws-input tabular-nums" [value]="checklistGpsSats()" (input)="checklistGpsSats.set(+$any($event.target).value)" />
-            </div>
-            <div class="ws-field">
-              <label for="checklistRf" class="ws-field-label">Tín hiệu RF viễn trắc (%)</label>
-              <input id="checklistRf" type="number" min="0" max="100" class="ws-input tabular-nums" [value]="checklistRfQuality()" (input)="checklistRfQuality.set(+$any($event.target).value)" />
-            </div>
-            <div class="ws-field">
-              <label for="checklistNotes" class="ws-field-label">Ghi chú biên bản</label>
-              <input id="checklistNotes" type="text" class="ws-input" [value]="checklistNotes()" (input)="checklistNotes.set($any($event.target).value)" />
-            </div>
-          </div>
-        </div>
-        <div class="ws-modal-footer">
-          <button type="button" class="app-btn-secondary" (click)="closeChecklistModal()" [disabled]="checklistSubmitting()">Đóng</button>
-          <button type="button" class="app-btn-primary" (click)="submitInspectionChecklist()" [disabled]="checklistSubmitting()">
-            {{ checklistSubmitting() ? 'Đang lưu...' : 'Lưu biên bản kiểm định' }}
-          </button>
-        </div>
-      </div>
-    </div>
-  }
 </div>

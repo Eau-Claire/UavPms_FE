@@ -2,9 +2,10 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, map, Observable, of, Subscription } from 'rxjs';
+import { map, Observable, Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { isAnalystRole, isManagerRole } from '../../../../core/auth/roles';
+import { isManagerRole } from '../../../../core/auth/roles';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { PageResult } from '../../../../models/api.models';
 import { Mission } from '../../../../models/missions.models';
 import { InspectionFilters as Filters, InspectionRecord } from '../../../../models/monitor.models';
@@ -12,6 +13,7 @@ import { InspectionFilters as Filters, InspectionRecord } from '../../../../mode
 type InspectionPage = PageResult<InspectionRecord>;
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { MissionsApi } from '../../../missions/data-access/missions-api';
 import { MissionOption, resolveMissionInput } from '../../components/inspection-filters/inspection-filters';
 import { MonitorApi } from '../../data-access/monitor-api';
@@ -52,6 +54,7 @@ export class InspectionHistory implements OnDestroy {
   private readonly monitorApi = inject(MonitorApi);
   private readonly missionsApi = inject(MissionsApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
   private readonly role = inject(Auth).user()?.role;
 
   private activeLoadSub: Subscription | null = null;
@@ -113,7 +116,13 @@ export class InspectionHistory implements OnDestroy {
     this.missionOptionsLoaded = true;
     this.loadMissionOptions()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((options) => this.missionOptions.set(options));
+      .subscribe({
+        next: (options) => this.missionOptions.set(options),
+        error: (err: unknown) => {
+          this.missionOptions.set([]);
+          this.toast.error(describeHttpError(err, 'Không thể tải danh sách nhiệm vụ để lọc.'));
+        },
+      });
   }
 
   ngOnDestroy(): void {
@@ -206,26 +215,16 @@ export class InspectionHistory implements OnDestroy {
 
   protected onFromDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.fromDateInput.set(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
-    if (!formatted || formatted.length === 10) {
-      this.load(1);
-    }
+    // <input type="date"> chỉ phát giá trị yyyy-MM-dd đầy đủ hoặc chuỗi rỗng, nên tải lại ngay.
+    this.fromDateInput.set(target?.value ?? '');
+    this.load(1);
   }
 
   protected onToDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.toDateInput.set(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
-    if (!formatted || formatted.length === 10) {
-      this.load(1);
-    }
+    // <input type="date"> chỉ phát giá trị yyyy-MM-dd đầy đủ hoặc chuỗi rỗng, nên tải lại ngay.
+    this.toDateInput.set(target?.value ?? '');
+    this.load(1);
   }
 
   protected resetFilters(): void {
@@ -269,7 +268,7 @@ export class InspectionHistory implements OnDestroy {
 
   private loadMissionOptions(): Observable<readonly MissionOption[]> {
     const source: Observable<readonly Mission[]> =
-      isManagerRole(this.role) || isAnalystRole(this.role)
+      isManagerRole(this.role)
         ? this.missionsApi
             .list({ page: 1, pageSize: 100, sortBy: 'createdAt', sortDescending: true })
             .pipe(map((p) => p.items))
@@ -283,28 +282,10 @@ export class InspectionHistory implements OnDestroy {
             return { id: m.id, code, title: m.title, label: m.title ? `${code} — ${m.title}` : code };
           }),
       ),
-      catchError(() => of<readonly MissionOption[]>([])),
     );
   }
 }
 
 function readonlyRange(count: number): readonly number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
-}
-
-function formatVietnameseDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
-
-function parseVietnameseDateToIso(display: string): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(display.trim());
-  if (!match) return '';
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${year}-${match[2]}-${match[1]}`;
 }

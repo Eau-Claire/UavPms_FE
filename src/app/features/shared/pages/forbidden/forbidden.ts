@@ -19,7 +19,7 @@ export class Forbidden {
   protected readonly userRole = computed(() => roleLabelVietnamese(this.user()?.role));
 
   protected logout(): void {
-    this.auth.logout();
+    this.auth.logout('manual');
     void this.router.navigate(['/login']);
   }
 }

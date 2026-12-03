@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,8 +20,9 @@ import {
   statusColorClass,
   statusLabel,
 } from '../../../../shared/status/status';
+import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
-import { isClosedStatus, isMaintenanceManager } from '../../data-access/maintenance-labels';
+import { cleanPersonName, isClosedStatus, isMaintenanceManager } from '../../data-access/maintenance-labels';
 
 const EMPTY_PAGE: MaintenanceTicketPage = { items: [], totalCount: 0, pageIndex: 0, pageSize: 10 };
 const CACHE_TTL_MS = 60_000;
@@ -32,7 +34,7 @@ interface CachedMaintenancePage {
 
 @Component({
   selector: 'app-maintenance-list',
-  imports: [DatePipe, RouterLink, Pagination],
+  imports: [FeedbackToast, DatePipe, RouterLink, Pagination],
   templateUrl: './maintenance-list.html',
   styleUrl: './maintenance-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +43,7 @@ export class MaintenanceList implements OnDestroy {
   private readonly api = inject(MaintenanceApi);
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly realtime = inject(NotificationsRealtime);
 
   private activeLoadSub: Subscription | null = null;
   private readonly pageCache = new Map<string, CachedMaintenancePage>();
@@ -65,11 +68,12 @@ export class MaintenanceList implements OnDestroy {
   protected readonly priorityFilter = signal<TicketPriority | ''>('');
   protected readonly sortBy = signal<'priority_desc' | 'priority_asc' | 'date_desc' | 'date_asc'>('priority_desc');
 
+  // Khóa viết thường để EMERGENCY / Emergency / emergency đều xếp cùng một mức.
   private static readonly PRIORITY_WEIGHT: Record<string, number> = {
-    Emergency: 4,
-    High: 3,
-    Medium: 2,
-    Low: 1,
+    emergency: 4,
+    high: 3,
+    medium: 2,
+    low: 1,
   };
 
   protected readonly hasFilters = computed(() =>
@@ -93,8 +97,8 @@ export class MaintenanceList implements OnDestroy {
     const sort = this.sortBy();
     return [...list].sort((a, b) => {
       if (sort === 'priority_desc' || sort === 'priority_asc') {
-        const weightA = MaintenanceList.PRIORITY_WEIGHT[a.priority] ?? 0;
-        const weightB = MaintenanceList.PRIORITY_WEIGHT[b.priority] ?? 0;
+        const weightA = MaintenanceList.PRIORITY_WEIGHT[(a.priority ?? '').toLowerCase()] ?? 0;
+        const weightB = MaintenanceList.PRIORITY_WEIGHT[(b.priority ?? '').toLowerCase()] ?? 0;
         const diff = sort === 'priority_desc' ? weightB - weightA : weightA - weightB;
         if (diff !== 0) return diff;
         const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
@@ -107,9 +111,19 @@ export class MaintenanceList implements OnDestroy {
     });
   });
 
-  protected readonly totalPages = computed(() =>
-    Math.max(1, Math.ceil(this.page().totalCount / this.pageSize())),
+  protected readonly totalRecords = computed(() =>
+    this.isManager() ? this.page().totalCount : this.rows().length,
   );
+
+  protected readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.totalRecords() / this.pageSize())),
+  );
+
+  protected readonly pagedRows = computed<readonly MaintenanceTicket[]>(() => {
+    if (this.isManager()) return this.rows();
+    const start = this.pageIndex() * this.pageSize();
+    return this.rows().slice(start, start + this.pageSize());
+  });
 
   constructor() {
     if (this.isManager()) {
@@ -123,10 +137,19 @@ export class MaintenanceList implements OnDestroy {
     }
 
     this.load(0);
+
+    this.realtime.connect();
+    this.realtime.joinMaintenanceList();
+    this.realtime.maintenanceEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh());
+    this.realtime.notifications$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((notification) => {
+      const referenceType = (notification.referenceType ?? '').toLowerCase();
+      if (referenceType.includes('maintenance') || referenceType.includes('ticket')) this.refresh();
+    });
   }
 
   ngOnDestroy(): void {
     this.activeLoadSub?.unsubscribe();
+    this.realtime.leaveMaintenanceList();
   }
 
   private getCacheKey(targetIndex: number): string {
@@ -203,6 +226,7 @@ export class MaintenanceList implements OnDestroy {
   protected onStatusEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     this.statusFilter.set((target?.value ?? '') as TicketStatus | '');
+    this.pageIndex.set(0);
     if (this.isManager()) {
       this.load(0);
     }
@@ -211,6 +235,7 @@ export class MaintenanceList implements OnDestroy {
   protected onPriorityEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     this.priorityFilter.set((target?.value ?? '') as TicketPriority | '');
+    this.pageIndex.set(0);
     if (this.isManager()) {
       this.load(0);
     }
@@ -224,15 +249,20 @@ export class MaintenanceList implements OnDestroy {
   }
 
   protected goToPage(index: number): void {
-    const clamped = Math.max(0, index);
+    const clamped = Math.max(0, Math.min(index, this.totalPages() - 1));
     if (clamped === this.pageIndex()) return;
-    this.load(clamped);
+    if (this.isManager()) {
+      this.load(clamped);
+    } else {
+      this.pageIndex.set(clamped);
+    }
   }
 
   protected resetFilters(): void {
     this.statusFilter.set('');
     this.priorityFilter.set('');
     this.sortBy.set('priority_desc');
+    this.pageIndex.set(0);
     if (this.isManager()) {
       this.load(0);
     }
@@ -249,7 +279,7 @@ export class MaintenanceList implements OnDestroy {
   protected technicianName(ticket: MaintenanceTicket): string {
     if (!ticket.technicianId) return '';
     const raw = ticket.technician?.fullName || this.technicianNames().get(ticket.technicianId) || 'Đã giao';
-    return raw.replace(/\s*\((?:Technician|MaintenanceTechnician|Kỹ thuật viên)\)/gi, '').trim();
+    return cleanPersonName(raw);
   }
 
   protected readonly statusLabel = statusLabel;

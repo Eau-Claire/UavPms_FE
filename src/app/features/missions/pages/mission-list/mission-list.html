@@ -7,7 +7,6 @@
         <strong>Danh sách nhiệm vụ</strong>
       </nav>
       <h1>Danh sách nhiệm vụ bay</h1>
-      <p>Quản lý và giám sát tiến độ các đợt khảo sát hạ tầng lưới điện</p>
     </div>
     @if (canCreateMission()) {
       <div class="head-actions">
@@ -44,7 +43,7 @@
       <input
         type="search"
         aria-label="Tìm kiếm nhiệm vụ"
-        placeholder="Tìm theo mã, tên nhiệm vụ..."
+        placeholder="Tìm theo mã nhiệm vụ, tên nhiệm vụ"
         [value]="search()"
         (input)="onSearchEvent($event)"
       />
@@ -72,9 +71,9 @@
     <label class="filter-field">
       <span class="filter-label">Sắp xếp</span>
       <select aria-label="Sắp xếp danh sách" [value]="sortOption()" (change)="onSortEvent($event)">
+        <option value="priority_desc">Ưu tiên cao nhất</option>
         <option value="createdAt_desc">Mới nhất</option>
         <option value="createdAt_asc">Cũ nhất</option>
-        <option value="priority_desc">Ưu tiên cao nhất</option>
         <option value="priority_asc">Ưu tiên thấp nhất</option>
       </select>
     </label>
@@ -95,10 +94,8 @@
   </section>
 
   @if (error()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
   }
 
   <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
@@ -120,7 +117,7 @@
             <th class="col-center">Độ ưu tiên</th>
             <th>Tên nhiệm vụ</th>
             <th>Ngày tạo</th>
-            <th>Khu vực / Tuyến</th>
+            <th>Khu vực</th>
             <th>Nhân sự / UAV</th>
             <th class="col-center">Trạng thái</th>
             <th class="col-center col-sticky-right">Thao tác</th>
@@ -148,7 +145,7 @@
             @for (mission of response().items; track mission.id) {
               @let link = rowLink(mission);
               <tr>
-                <td>
+                <td class="management-code-cell">
                   <span class="cell-primary cell-truncate" [title]="mission.missionCode">
                     {{ mission.missionCode }}
                   </span>
@@ -169,8 +166,8 @@
                   </span>
                 </td>
                 <td>
-                  <span class="cell-secondary cell-truncate" [title]="routeLabel(mission)">
-                    {{ routeLabel(mission) }}
+                  <span class="cell-secondary cell-truncate" [title]="regionLabel(mission)">
+                    {{ regionLabel(mission) }}
                   </span>
                 </td>
                 <td>
@@ -199,14 +196,16 @@
         </tbody>
       </table>
     </div>
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="page()"
-        [totalPages]="response().totalPages"
-        [totalCount]="response().totalCount"
-        [pageSize]="pageSize()"
-        (pageChanged)="goToPage($event)"
-      />
-    </footer>
+    @if (response().totalCount > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="response().totalPages"
+          [totalCount]="response().totalCount"
+          [pageSize]="pageSize()"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
   </section>
 </div>

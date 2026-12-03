@@ -1,14 +1,15 @@
-import { DatePipe } from '@angular/common';
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { isManagerRole } from '../../../../core/auth/roles';
-import { ToastService } from '../../../../core/toast/toast.service';
+import { ACTION_TOAST_COPY, ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { AssessmentPage, PreMissionAssessment } from '../../../../models/pre-mission.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { canManagePreMission, formatVietnamDateTime, MultiRolePrincipal } from '../../../../shared/utils';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { PreMissionApi } from '../../data-access/pre-mission-api';
 
@@ -28,7 +29,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-assessment-list',
-  imports: [RouterLink, DatePipe, Pagination],
+  imports: [FeedbackToast, RouterLink, Pagination],
   templateUrl: './assessment-list.html',
   styleUrl: './assessment-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,8 +49,14 @@ export class AssessmentList implements OnDestroy {
   /** Shared total metadata per filter group (`status|search|pageSize`) so all pages stay consistent. */
   private readonly filterTotals = new Map<string, FilterTotalMeta>();
 
-  /** Create, re-evaluate and cancel are manager actions; technicians and inspectors read the list. */
-  protected readonly canManage = computed(() => isManagerRole(this.auth.user()?.role));
+  /** Manager and admin-family users can create assessments (including multi-role union). */
+  protected readonly canCreate = computed(() =>
+    canManagePreMission(this.auth.user() as MultiRolePrincipal | null),
+  );
+
+  protected formatDateTime(iso?: string | null, fallback = 'Chưa cập nhật'): string {
+    return formatVietnamDateTime(iso, fallback);
+  }
 
   /** True ONLY on very first fetch before any data is loaded (renders Skeleton). */
   protected readonly initialLoading = signal(true);
@@ -114,7 +121,8 @@ export class AssessmentList implements OnDestroy {
       list = list.filter((item) => item.plannedStart.startsWith(date));
     }
 
-    return list;
+    // Luôn xếp phiếu tạo gần nhất lên đầu.
+    return [...list].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
   });
 
   protected readonly itemToCancel = signal<PreMissionAssessment | null>(null);
@@ -362,12 +370,8 @@ export class AssessmentList implements OnDestroy {
 
   protected onDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const raw = target?.value ?? '';
-    const formatted = formatVietnameseDateInput(raw);
-    this.dateInput.set(formatted);
-    if (target && target.value !== formatted) {
-      target.value = formatted;
-    }
+    // <input type="date"> đã trả về yyyy-MM-dd hoặc chuỗi rỗng, không cần định dạng lại.
+    this.dateInput.set(target?.value ?? '');
   }
 
   protected onCancelReasonEvent(event: Event): void {
@@ -410,26 +414,21 @@ export class AssessmentList implements OnDestroy {
     this.error.set('');
     this.successMessage.set('');
 
+    const toastTag = toastActionKey('assessment-reeval', item.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.reEvaluate(item.id).subscribe({
       next: (updated) => {
         this.invalidateCache();
         this.items.update((list) => list.map((x) => (x.id === updated.id ? updated : x)));
-        const msg = `Đã đánh giá lại thành công cho mã ${item.assessmentCode}.`;
+        const msg = ACTION_TOAST_COPY['assessment-reeval'];
+        this.toast.suppressTag(toastTag);
         this.successMessage.set(msg);
-        this.toast.success(msg);
-        this.realtime.broadcastAssessmentEvent({
-          assessmentId: updated.id,
-          type: 'AssessmentStatusChanged',
-          status: updated.status,
-          technicalHealth: updated.technical?.status,
-          message: `Đã đánh giá lại thành công cho mã ${item.assessmentCode}: ${statusLabel(updated.status)}`,
-          timestamp: new Date().toISOString(),
-        });
+        this.toast.action('assessment-reeval', item.id);
         this.actionBusyId.set(null);
       },
       error: (err: unknown) => {
         this.actionBusyId.set(null);
-        const errMsg = `${item.assessmentCode}: ${describeHttpError(err, 'Không thể đánh giá lại hồ sơ.')}`;
+        const errMsg = describeHttpError(err, 'Không thể đánh giá lại hồ sơ.');
         this.error.set(errMsg);
         this.toast.error(errMsg);
       },
@@ -473,17 +472,19 @@ export class AssessmentList implements OnDestroy {
     this.successMessage.set('');
     const reason = this.cancelReason().trim() || 'Người dùng hủy từ danh sách';
 
+    const toastTag = toastActionKey('assessment-cancel', item.id);
+    this.toast.suppressTag(toastTag, 30_000);
     this.api.cancel(item.id, reason).subscribe({
       next: (cancelled) => {
         this.invalidateCache();
         this.items.update((list) => list.map((x) => (x.id === cancelled.id ? cancelled : x)));
         this.itemToCancel.set(null);
-        this.successMessage.set(`Đã hủy bản đánh giá ${item.assessmentCode}.`);
+        this.toast.suppressTag(toastTag);
+        this.successMessage.set(ACTION_TOAST_COPY['assessment-cancel']);
+        this.toast.action('assessment-cancel', item.id);
       },
       error: (err: unknown) => {
-        this.error.set(
-          `${item.assessmentCode}: ${describeHttpError(err, 'Không thể hủy hồ sơ.')}`,
-        );
+        this.error.set(describeHttpError(err, 'Không thể hủy hồ sơ.'));
         this.itemToCancel.set(null);
         this.actionBusyId.set(null);
       },
@@ -548,23 +549,4 @@ export class AssessmentList implements OnDestroy {
 
 function readonlyRange(count: number): readonly number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
-}
-
-/** Auto-formats numeric input into `dd/MM/yyyy` without native browser date icon/locale bugs. */
-function formatVietnameseDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
-
-/** Converts valid `dd/MM/yyyy` to `yyyy-MM-dd` for filtering ISO timestamps. */
-function parseVietnameseDateToIso(display: string): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(display.trim());
-  if (!match) return '';
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${year}-${match[2]}-${match[1]}`;
 }

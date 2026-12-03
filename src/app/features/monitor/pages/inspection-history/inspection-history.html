@@ -7,7 +7,6 @@
         <strong>Lịch sử kiểm tra</strong>
       </nav>
       <h1>Lịch sử kiểm tra khuyết tật</h1>
-      <p>Tìm kiếm, rà soát và lưu trữ hồ sơ kiểm tra khuyết tật AI qua các nhiệm vụ bay</p>
     </div>
   </header>
 
@@ -18,7 +17,7 @@
         list="inspection-mission-options"
         autocomplete="off"
         aria-label="Tìm theo mã hoặc tên nhiệm vụ"
-        placeholder="Chọn hoặc nhập mã, tên nhiệm vụ..."
+        placeholder="Chọn hoặc nhập mã nhiệm vụ, tên nhiệm vụ"
         [value]="missionInput()"
         (focus)="ensureMissionOptionsLoaded()"
         (input)="onMissionInputEvent($event)"
@@ -46,12 +45,9 @@
     <label class="filter-field">
       <span class="filter-label">Từ ngày</span>
       <input
-        type="text"
-        inputmode="numeric"
-        maxlength="10"
+        type="date"
         class="filter-date-input"
-        placeholder="dd/MM/yyyy"
-        aria-label="Từ ngày (dd/MM/yyyy)"
+        aria-label="Từ ngày"
         [value]="fromDateInput()"
         (input)="onFromDateEvent($event)"
       />
@@ -60,12 +56,9 @@
     <label class="filter-field">
       <span class="filter-label">Đến ngày</span>
       <input
-        type="text"
-        inputmode="numeric"
-        maxlength="10"
+        type="date"
         class="filter-date-input"
-        placeholder="dd/MM/yyyy"
-        aria-label="Đến ngày (dd/MM/yyyy)"
+        aria-label="Đến ngày"
         [value]="toDateInput()"
         (input)="onToDateEvent($event)"
       />
@@ -204,15 +197,17 @@
         </tbody>
       </table>
     </div>
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="pageData().page"
-        [totalPages]="pageData().totalPages"
-        [totalCount]="pageData().totalCount"
-        [pageSize]="pageSize()"
-        (pageChanged)="changePage($event)"
-      />
-    </footer>
+    @if (pageData().totalCount > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="pageData().page"
+          [totalPages]="pageData().totalPages"
+          [totalCount]="pageData().totalCount"
+          [pageSize]="pageSize()"
+          (pageChanged)="changePage($event)"
+        />
+      </footer>
+    }
   </section>
 
   <!-- Quick-View Image Preview Modal (Quiet Chrome, 0 Icons, Esc/Backdrop Close) -->
@@ -223,13 +218,11 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="inspection-preview-title"
-      (click)="closePreview()"
       (keydown.escape)="closePreview()"
     >
       <div
         class="inspection-preview-dialog"
         tabindex="-1"
-        (click)="$event.stopPropagation()"
         (keydown.escape)="closePreview()"
       >
         <div class="preview-header">

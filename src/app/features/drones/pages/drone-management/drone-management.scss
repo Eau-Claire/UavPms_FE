@@ -1,6 +1,6 @@
 :host {
   display: block;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   color: #17324d;
 }
 
@@ -88,6 +88,10 @@
     color: #64748b;
     font-variant-numeric: tabular-nums;
   }
+}
+
+.management-code-cell {
+  font-variant-numeric: tabular-nums;
 }
 
 .model-cell {
@@ -246,8 +250,10 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
@@ -255,51 +261,51 @@
   white-space: nowrap;
 
   &.badge-available {
-    background: #dcfce7;
+    background-color: transparent;
     color: #15803d;
-    border: 1px solid #bbf7d0;
+    border: none;
   }
 
   &.badge-inuse {
-    background: #e0f2fe;
+    background-color: transparent;
     color: #0369a1;
-    border: 1px solid #bae6fd;
+    border: none;
   }
 
   &.badge-reserved {
-    background: #fef3c7;
+    background-color: transparent;
     color: #b45309;
-    border: 1px solid #fde68a;
+    border: none;
   }
 
   &.badge-maintenance {
-    background: #ffedd5;
+    background-color: transparent;
     color: #c2410c;
-    border: 1px solid #fed7aa;
+    border: none;
   }
 
   &.badge-critical {
-    background: #fee2e2;
+    background-color: transparent;
     color: #b91c1c;
-    border: 1px solid #fecaca;
+    border: none;
   }
 
   &.badge-healthy {
-    background: #dcfce7;
+    background-color: transparent;
     color: #15803d;
-    border: 1px solid #bbf7d0;
+    border: none;
   }
 
   &.badge-warning {
-    background: #fef3c7;
+    background-color: transparent;
     color: #b45309;
-    border: 1px solid #fde68a;
+    border: none;
   }
 
   &.badge-unknown {
-    background: #f1f5f9;
+    background-color: transparent;
     color: #64748b;
-    border: 1px solid #e2e8f0;
+    border: none;
   }
 }
 
@@ -546,15 +552,16 @@
       }
 
       .toggle-status {
-        padding: 2px 7px;
-        border-radius: 4px;
+        padding: 0;
+        border: none;
+        border-radius: 0;
         font-size: 10.5px;
         font-weight: 700;
-        background: #fee2e2;
+        background-color: transparent;
         color: #b91c1c;
 
         &.pass {
-          background: #dcfce7;
+          background-color: transparent;
           color: #15803d;
         }
       }
@@ -676,4 +683,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+.create-asset-fields {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+.create-inspection-toggle,
+.create-check-fields {
+  display: block;
+  margin-block: 1rem;
 }

@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { environment } from '../../../../environments/environment';
-import { AiAnalysisApi, AnalysisSessionResult } from './ai-analysis-api';
+import { AiAnalysisApi, AiDetection, AnalysisSessionResult } from './ai-analysis-api';
 
 describe('AiAnalysisApi', () => {
   let api: AiAnalysisApi;
@@ -83,5 +83,78 @@ describe('AiAnalysisApi', () => {
     expect(result?.analysisType).toBe('AssetConditionAssessment');
     expect(result?.notes).toBe('Evaluation complete');
     expect(result?.detections).toHaveLength(1);
+  });
+
+  it('calls GET /missions/{missionId}/detections, flattens nested anomalies, and parses boundingBox & metadata', () => {
+    let detections: readonly AiDetection[] = [];
+
+    api.getMissionDetections('m-1', ['media-1']).subscribe((res) => (detections = res));
+
+    const req = http.expectOne(`${environment.apiBaseUrl}/missions/m-1/detections`);
+    expect(req.request.method).toBe('GET');
+
+    req.flush({
+      success: true,
+      data: [
+        {
+          id: 'det-flat',
+          mediaId: 'media-1',
+          title: 'Tổ chim trên xà cột',
+          categoryCode: 'BIRD_NEST',
+          confidence: 0.91,
+          boundingBoxJson: '{"x":0.1,"y":0.2,"width":0.3,"height":0.4}',
+        },
+        {
+          runId: 'run-nested',
+          mediaId: 'media-1',
+          executionLocation: 'Cloud',
+          anomalies: [
+            {
+              id: 'det-nested',
+              defectType: 'Sứ cách điện vỡ',
+              code: 'BROKEN_INSULATOR',
+              confidenceScore: 84,
+              bbox: { left: 15, top: 25, w: 20, h: 30 },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(detections).toHaveLength(2);
+    expect(detections[0]).toEqual(
+      expect.objectContaining({
+        id: 'det-flat',
+        title: 'Tổ chim trên xà cột',
+        categoryCode: 'BIRD_NEST',
+        boundingBox: { x: 10, y: 20, width: 30, height: 40 },
+      }),
+    );
+    expect(detections[1]).toEqual(
+      expect.objectContaining({
+        id: 'det-nested',
+        mediaId: 'media-1',
+        title: 'Sứ cách điện vỡ',
+        categoryCode: 'BROKEN_INSULATOR',
+        boundingBox: { x: 15, y: 25, width: 20, height: 30 },
+      }),
+    );
+  });
+
+  it('strictly filters detections by mediaId and never leaks old detections or empty run wrappers', () => {
+    let filtered: readonly AiDetection[] = [];
+
+    api.getMissionDetections('m-1', ['media-new']).subscribe((res) => (filtered = res));
+
+    http.expectOne(`${environment.apiBaseUrl}/missions/m-1/detections`).flush({
+      success: true,
+      data: [
+        { id: 'old-1', mediaId: 'media-old', title: 'Lỗi ngày 27/11', confidence: 0.77 },
+        { id: 'no-media', title: 'Bản ghi thiếu mediaId', confidence: 0.65 },
+        { runId: 'empty-run', mediaId: 'media-new', executionLocation: 'Cloud', status: 'Completed' },
+      ],
+    });
+
+    expect(filtered).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -14,12 +14,16 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { alertErrorMessage, EmergencyAlertsApi } from '../../../emergency-alerts/data-access/emergency-alerts-api';
 import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
 import { isMaintenanceManager } from '../../../maintenance/data-access/maintenance-labels';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
+import { MissionTarget } from '../../../../models/missions.models';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { parseGpsCoordinates } from '../../../../shared/utils';
+import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
+import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
+import { AnomalyTowerAssignmentPanel } from '../../components/anomaly-tower-assignment/anomaly-tower-assignment';
 import { AnomalyHistoryService } from '../../data-access/anomaly-history.service';
 import {
   AnalysisRunInfo,
@@ -30,7 +34,6 @@ import {
   AnomalyTowerAssignment,
   apiErrorCode,
   EXECUTION_LOCATION_LABELS,
-  groupSuperseded,
   REJECT_REASONS,
 } from '../../data-access/anomaly-api';
 
@@ -44,13 +47,15 @@ interface ComputedBoxStyle {
 interface ReviewNavigationState {
   readonly anomaly?: AnomalyItem;
   readonly superseded?: readonly AnomalyItem[];
+  readonly returnUrl?: string;
+  readonly missionQueueIds?: readonly string[];
+  readonly missionId?: string;
+  readonly missionTargets?: readonly MissionTarget[];
 }
-
-const REVIEW_ROLES = new Set(['analyst', 'manager', 'admin', 'systemadmin', 'administrator']);
 
 @Component({
   selector: 'app-detection-review',
-  imports: [DatePipe, RouterLink, FormsModule],
+  imports: [DatePipe, DecimalPipe, RouterLink, FormsModule, AnomalyTowerAssignmentPanel],
   templateUrl: './detection-review.html',
   styleUrl: './detection-review.scss',
   encapsulation: ViewEncapsulation.None,
@@ -60,8 +65,8 @@ export class DetectionReview {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(AnomalyApi);
+  private readonly activeLearning = inject(ActiveLearningGateway);
   private readonly history = inject(AnomalyHistoryService);
-  private readonly alertsApi = inject(EmergencyAlertsApi);
   private readonly notificationsStore = inject(NotificationsStore, { optional: true });
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
@@ -83,6 +88,13 @@ export class DetectionReview {
   protected readonly maintenanceLinkVisible = signal(false);
   protected readonly canOpenMaintenance = computed(() => isMaintenanceManager(this.auth.user()?.role));
   protected readonly executionLabels = EXECUTION_LOCATION_LABELS;
+
+  protected readonly returnUrl = signal('');
+  private readonly missionQueueIds = signal<readonly string[] | null>(null);
+  protected readonly missionTowers = signal<readonly MissionTarget[]>([]);
+  protected readonly loadingTowers = signal(false);
+  private readonly navMissionId = signal('');
+  private loadedTargetsMissionKey = '';
 
   // Queue controls
   protected readonly queueIds = signal<string[]>([]);
@@ -116,16 +128,22 @@ export class DetectionReview {
   protected readonly rejectDetailNotes = signal('');
   protected readonly rejectReasons = REJECT_REASONS;
 
-  protected readonly canReview = computed(() => {
-    const family = roleFamily(this.auth.user()?.role);
-    return family === 'analyst' || family === 'manager' || family === 'admin';
+  // Chỉ đọc trạng thái nhãn đã lưu.
+  protected readonly activeLearningEnabled = this.activeLearning.enabled;
+  protected readonly currentLabelStatus = computed(() => {
+    const item = this.detection();
+    if (!item || !this.activeLearningEnabled) return null;
+    return this.activeLearning.statusFor(item);
   });
 
-  protected readonly isReReviewing = signal(false);
+  protected readonly canReview = computed(() => {
+    const family = roleFamily(this.auth.user()?.role);
+    return family === 'analyst' || family === 'admin';
+  });
 
   protected readonly isReviewable = computed(() => {
     const item = this.detection();
-    if (!item || item.supersededById) return false;
+    if (!item || item.supersededById || !(item.missionCode || item.missionName)) return false;
     const status = item.validationStatus;
     return status === 'Pending' || status === 'InReview';
   });
@@ -145,6 +163,36 @@ export class DetectionReview {
     return this.calculateBoxStyle(item.boundingBox, natW, natH);
   });
 
+  protected readonly gpsCoords = computed(() => {
+    const item = this.detection();
+    return item ? parseGpsCoordinates(null, item.latitude, item.longitude) : null;
+  });
+
+  protected readonly previewImageUrl = computed(() => {
+    const item = this.detection();
+    if (!item) return '';
+    if (item.frameImageUrl) return item.frameImageUrl;
+    if (item.mediaUrl && !/\.(mp4|mov|avi|webm|mkv)(\?|$)/i.test(item.mediaUrl)) {
+      return item.mediaUrl;
+    }
+    return '';
+  });
+
+  protected readonly videoTimestampText = computed(() => {
+    const item = this.detection();
+    if (!item) return '';
+    if (item.timestampLabel) return item.timestampLabel;
+    if (typeof item.timestampSeconds === 'number' && Number.isFinite(item.timestampSeconds)) {
+      const sec = Math.max(0, Math.round(item.timestampSeconds));
+      const mm = Math.floor(sec / 60)
+        .toString()
+        .padStart(2, '0');
+      const ss = (sec % 60).toString().padStart(2, '0');
+      return `${sec} giây (${mm}:${ss})`;
+    }
+    return '';
+  });
+
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = (params.get('id') ?? '').trim();
@@ -160,76 +208,97 @@ export class DetectionReview {
       this.error.set('');
       this.feedbackMessage.set('');
       this.maintenanceLinkVisible.set(false);
+      this.showConfirmModal.set(false);
+      this.showRejectModal.set(false);
       this.zoomLevel.set(1);
       this.initData();
     });
   }
 
   private initData(): void {
-    const navState = history.state as ReviewNavigationState | undefined;
+    const currentNav = this.router.currentNavigation();
+    const navState = (currentNav?.extras.state ?? history.state) as ReviewNavigationState | undefined;
     const currentId = this.detectionId();
     if (!currentId || currentId === '00000000-0000-0000-0000-000000000000') {
       void this.router.navigate(['/ai-review'], { replaceUrl: true });
       return;
     }
 
-    this.notificationsStore?.markReadByReference('detectedanomaly', currentId);
-    this.notificationsStore?.markReadForEmergencyAlert(undefined, currentId);
+    const queryReturnUrl =
+      currentNav?.finalUrl?.queryParamMap.get('returnUrl') ??
+      this.route.snapshot.queryParamMap.get('returnUrl');
+    const resolvedReturnUrl = this.sanitizeReturnUrl(queryReturnUrl ?? navState?.returnUrl);
+    this.returnUrl.set(resolvedReturnUrl);
 
-    // Tải hàng đợi pending để lấy danh sách sự cố tiếp theo
-    this.api
-      .listPending({ pageIndex: 1, pageSize: 100 })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (res) => {
-          this.queueIds.set(
-            res.items.map((it) => it.id).filter((id) => id && id !== '00000000-0000-0000-0000-000000000000'),
-          );
-        },
-      });
-
-    if (navState?.anomaly && navState.anomaly.id === currentId) {
-      const historyReview = this.history.getReview(currentId);
-      const initialItem = historyReview
-        ? {
-            ...navState.anomaly,
-            validationStatus: historyReview.validationStatus,
-            analystNotes: historyReview.analystNotes ?? navState.anomaly.analystNotes,
-          }
-        : navState.anomaly;
-      this.setDetection(initialItem, navState.superseded ?? []);
-      this.loading.set(false);
-
-      // Đồng bộ trạng thái mới nhất từ server ở chế độ nền
-      this.api
-        .getAnomalyById(currentId)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: (fresh) => {
-            if (fresh) {
-              this.setDetection(fresh, navState.superseded ?? []);
-            }
-          },
-        });
-      return;
+    const missionIdFromReturn = this.extractMissionIdFromReturnUrl(resolvedReturnUrl);
+    this.navMissionId.set((navState?.missionId ?? missionIdFromReturn).trim());
+    if (navState?.missionTargets?.length) {
+      this.missionTowers.set(navState.missionTargets);
+      this.loadedTargetsMissionKey = this.navMissionId();
+    } else if (navState?.missionTargets) {
+      this.missionTowers.set([]);
+      this.loadedTargetsMissionKey = '';
     }
 
+    this.notificationsStore?.markReadByReference('detectedanomaly', currentId);
+
+    const scopedQueue = (navState?.missionQueueIds ?? [])
+      .map((id) => String(id).trim())
+      .filter((id) => Boolean(id) && id !== '00000000-0000-0000-0000-000000000000');
+
+    // Khi mở từ tab Kết quả của nhiệm vụ, chỉ giữ hàng đợi khuyết tật của nhiệm vụ đó.
+    if (scopedQueue.length > 0) {
+      this.missionQueueIds.set(scopedQueue);
+      this.queueIds.set(scopedQueue);
+    } else if (resolvedReturnUrl && (this.missionQueueIds()?.length ?? 0) > 0) {
+      this.queueIds.set([...(this.missionQueueIds() ?? [])]);
+    } else {
+      this.missionQueueIds.set(null);
+      // Tải hàng đợi pending để lấy danh sách sự cố tiếp theo
+      this.api
+        .listPending({ pageIndex: 1, pageSize: 100 })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (res) => {
+            if (this.detectionId() !== currentId) return;
+            this.queueIds.set(
+              res.items.map((it) => it.id).filter((id) => id && id !== '00000000-0000-0000-0000-000000000000'),
+            );
+          },
+          error: (err: unknown) => {
+            if (this.detectionId() !== currentId) return;
+            this.toast.error(anomalyErrorMessage(err, 'Không thể tải hàng đợi thẩm định.'));
+          },
+        });
+    }
+
+    const superseded = navState?.anomaly?.id === currentId ? navState.superseded ?? [] : [];
+    this.loadDetection(currentId, superseded);
+  }
+
+  private loadDetection(currentId: string, superseded: readonly AnomalyItem[]): void {
+    // Chờ máy chủ xác nhận trạng thái để dữ liệu cũ không mở lại quyền thẩm định.
     this.loading.set(true);
+    this.detection.set(null);
     this.api
       .getAnomalyById(currentId)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (this.detectionId() === currentId) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (item) => {
+          if (this.detectionId() !== currentId) return;
           if (item) {
-            this.setDetection(item, []);
+            this.setDetection(item, superseded);
           } else {
             this.error.set(`Không tìm thấy sự cố #${currentId} trong hệ thống.`);
           }
         },
         error: (err: unknown) => {
+          if (this.detectionId() !== currentId) return;
           this.error.set(anomalyErrorMessage(err, 'Không thể tải dữ liệu sự cố.'));
         },
       });
@@ -238,16 +307,43 @@ export class DetectionReview {
   private setDetection(item: AnomalyItem, superseded: readonly AnomalyItem[]): void {
     this.detection.set(item);
     this.supersededItems.set(superseded);
-    this.isReReviewing.set(false);
-    const rawNotes = item.analystNotes || '';
-    const isAiSlop = /^ai\s/i.test(rawNotes) || /severity=/i.test(rawNotes) || /evaluation:/i.test(rawNotes);
-    this.generalNotes.set(isAiSlop ? '' : rawNotes);
+    this.generalNotes.set(item.analystNotes);
+    const missionKey = (this.navMissionId() || item.missionId || item.missionCode || '').trim();
+    if (missionKey && (this.loadedTargetsMissionKey !== missionKey || !this.missionTowers().length)) {
+      this.loadMissionTowersIfNeeded(missionKey);
+    }
     if (item.analysisRunId) {
       this.api
         .getAnalysisRun(item.analysisRunId)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((run) => this.analysisRun.set(run));
+        .subscribe({
+          next: (run) => this.analysisRun.set(run),
+          error: (err: unknown) => this.toast.error(anomalyErrorMessage(err, 'Không thể tải thông tin phiên AI.')),
+        });
     }
+  }
+
+  private loadMissionTowersIfNeeded(missionKey: string): void {
+    const cleanKey = missionKey.trim();
+    if (!cleanKey) return;
+    this.loadedTargetsMissionKey = cleanKey;
+    this.loadingTowers.set(true);
+    this.api
+      .getMissionTargets(cleanKey)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingTowers.set(false)),
+      )
+      .subscribe({
+        next: (targets) => this.missionTowers.set(targets),
+        error: (err: unknown) =>
+          this.toast.error(anomalyErrorMessage(err, 'Không thể tải danh sách cột điện thuộc nhiệm vụ.')),
+      });
+  }
+
+  private extractMissionIdFromReturnUrl(url: string): string {
+    const match = /\/missions\/([0-9a-f-]{8,36})/i.exec(url);
+    return match?.[1] ?? '';
   }
 
   protected onImageLoaded(event: Event): void {
@@ -286,19 +382,29 @@ export class DetectionReview {
     this.showBoundingBox.update((v) => !v);
   }
 
+  /** Loại bỏ tiền tố lý do tiếng Anh cũ khỏi ghi chú thẩm định lưu trước đó để hiển thị gọn cho người dùng. */
+  protected displayAnalystNotes(raw: string | null | undefined): string {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return '';
+    const cleaned = trimmed
+      .replace(/^\[(False Positive|Wrong Class|Poor Image Quality|Duplicate|Insufficient Evidence|Other)\]\s*/i, '')
+      .trim();
+    return cleaned || 'Bác bỏ nhận diện AI.';
+  }
+
   protected onTowerAssigned(result: AnomalyTowerAssignment): void {
     this.detection.update((current) =>
       current ? { ...current, towerId: result.towerId, towerCode: result.towerCode || current.towerCode } : null,
     );
     this.towerRequired.set(false);
     this.feedbackType.set('success');
-    this.feedbackMessage.set(`Đã gán cột ${result.towerCode} cho bất thường. Bạn có thể chấp nhận ngay bây giờ.`);
+    const at = formatVietnamDateTime(new Date().toISOString());
+    this.feedbackMessage.set(`Đã gán cột ${result.towerCode} thành công lúc ${at}. Bạn có thể xác nhận ngay bây giờ.`);
   }
 
   // --- APPROVE FLOW (CHẤP NHẬN) ---
   protected openConfirmModal(): void {
-    const item = this.detection();
-    if (!item || this.actionBusy() || item.supersededById) return;
+    if (!this.canReview() || !this.isReviewable() || this.actionBusy()) return;
     this.confirmNotes.set(this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khuyết tật chính xác.');
     this.showConfirmModal.set(true);
   }
@@ -310,7 +416,7 @@ export class DetectionReview {
 
   protected approveDetection(): void {
     const item = this.detection();
-    if (!item || this.actionBusy() || item.supersededById) return;
+    if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
     const notes = this.confirmNotes().trim() || this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khuyết tật chính xác.';
     this.actionBusy.set(true);
@@ -329,29 +435,22 @@ export class DetectionReview {
       .subscribe({
         next: () => {
           this.notificationsStore?.markReadByReference('detectedanomaly', item.id);
-          this.notificationsStore?.markReadForEmergencyAlert(undefined, item.id);
-          const matchingAlert = this.alertsApi.findActiveByAnomalyOrAlertId(item.id);
-          const aliasIds = [item.id, matchingAlert?.id, matchingAlert?.anomalyId].filter((id): id is string => Boolean(id?.trim()));
-          this.history.saveReview(item, 'Confirmed', notes, aliasIds);
-
-          if (matchingAlert) {
-            this.alertsApi.reviewAlert(matchingAlert.id, { status: 'Confirmed', notes }).subscribe({ error: () => undefined });
-            this.alertsApi.removeActive(matchingAlert.id);
-          }
-          this.alertsApi.removeActive(item.id);
+          this.history.saveReview(item, 'Confirmed', notes, [item.id]);
 
           this.detection.update((current) =>
             current ? { ...current, validationStatus: 'Confirmed', analystNotes: notes } : null,
           );
           this.towerRequired.set(false);
 
+          const at = formatVietnamDateTime(new Date().toISOString());
+          const itemLabel = item.categoryName || 'khuyết tật';
           const next = this.nextPendingId();
           if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-            this.toast.success(`Đã chấp nhận phát hiện #${item.id}. Đang chuyển sang sự cố tiếp theo...`);
-            void this.router.navigate(['/ai-review', next]);
+            this.toast.success(`Đã xác nhận khuyết tật "${itemLabel}" thành công lúc ${at}.`);
+            this.navigateToNext(next);
           } else {
-            this.toast.success(`Đã chấp nhận phát hiện #${item.id}. Hoàn tất toàn bộ hàng đợi thẩm định!`);
-            void this.router.navigate(['/ai-review']);
+            this.toast.success(`Đã xác nhận khuyết tật "${itemLabel}" thành công lúc ${at} và hoàn tất hàng đợi thẩm định.`);
+            this.goBack();
           }
         },
         error: (err: unknown) => {
@@ -367,37 +466,18 @@ export class DetectionReview {
             return;
           }
 
-          if (code === 'ANOMALY_NOT_IN_REVIEW' || rawMsg.includes('ANOMALY_NOT_IN_REVIEW') || rawMsg.includes("Detection is 'Confirmed'")) {
-            const matchingAlert = this.alertsApi.findActiveByAnomalyOrAlertId(item.id);
-            const aliasIds = [item.id, matchingAlert?.id, matchingAlert?.anomalyId].filter((id): id is string => Boolean(id?.trim()));
-            this.history.saveReview(item, 'Confirmed', notes, aliasIds);
-            if (matchingAlert) {
-              this.alertsApi.removeActive(matchingAlert.id);
-            }
-            this.alertsApi.removeActive(item.id);
-            this.detection.update((current) => current ? { ...current, validationStatus: 'Confirmed' } : null);
-
-            const next = this.nextPendingId();
-            if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-              this.toast.info(`Sự cố #${item.id} đã được xác nhận trước đó. Đang chuyển sang sự cố tiếp theo...`);
-              void this.router.navigate(['/ai-review', next]);
-            } else {
-              this.toast.info(`Sự cố #${item.id} đã được xác nhận trước đó. Đã hoàn tất danh sách chờ thẩm định!`);
-              void this.router.navigate(['/ai-review']);
-            }
-            return;
-          }
-
           const msg = anomalyErrorMessage(err, 'Không thể phê duyệt sự cố.');
           this.feedbackType.set('error');
           this.feedbackMessage.set(msg);
           this.toast.error(msg);
+          this.refreshReviewAfterConflict(item.id, code);
         },
       });
   }
 
   // --- REJECT FLOW (TỪ CHỐI) ---
   protected openRejectModal(): void {
+    if (!this.canReview() || !this.isReviewable() || this.actionBusy()) return;
     this.selectedRejectReason.set(REJECT_REASONS[0].value);
     this.rejectDetailNotes.set('');
     this.showRejectModal.set(true);
@@ -410,11 +490,10 @@ export class DetectionReview {
 
   protected confirmReject(): void {
     const item = this.detection();
-    if (!item || this.actionBusy()) return;
+    if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
-    const reason = this.selectedRejectReason();
     const detail = this.rejectDetailNotes().trim();
-    const fullNotes = detail ? `[${reason}] ${detail}` : `[${reason}] Bác bỏ nhận diện AI.`;
+    const fullNotes = detail || 'Bác bỏ nhận diện AI.';
 
     this.actionBusy.set(true);
     this.feedbackMessage.set('');
@@ -432,94 +511,79 @@ export class DetectionReview {
       .subscribe({
         next: () => {
           this.notificationsStore?.markReadByReference('detectedanomaly', item.id);
-          this.notificationsStore?.markReadForEmergencyAlert(undefined, item.id);
-          const matchingAlert = this.alertsApi.findActiveByAnomalyOrAlertId(item.id);
-          const aliasIds = [item.id, matchingAlert?.id, matchingAlert?.anomalyId].filter((id): id is string => Boolean(id?.trim()));
-          this.history.saveReview(item, 'Rejected', fullNotes, aliasIds);
-
-          if (matchingAlert) {
-            this.alertsApi.reviewAlert(matchingAlert.id, { status: 'Dismissed', notes: fullNotes }).subscribe({ error: () => undefined });
-            this.alertsApi.removeActive(matchingAlert.id);
-          }
-          this.alertsApi.removeActive(item.id);
+          this.history.saveReview(item, 'Rejected', fullNotes, [item.id]);
 
           this.detection.update((current) =>
             current ? { ...current, validationStatus: 'Rejected', analystNotes: fullNotes } : null,
           );
 
+          const at = formatVietnamDateTime(new Date().toISOString());
+          const itemLabel = item.categoryName || 'khuyết tật';
           const next = this.nextPendingId();
-          if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-            this.toast.warning(`Đã từ chối phát hiện #${item.id}. Đang chuyển sang sự cố tiếp theo...`);
-            void this.router.navigate(['/ai-review', next]);
+          const validNext =
+            next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000' ? next : null;
+
+          if (validNext) {
+            this.toast.warning(`Đã từ chối phát hiện "${itemLabel}" lúc ${at}.`);
+            this.navigateToNext(validNext);
           } else {
-            this.toast.warning(`Đã từ chối phát hiện #${item.id}. Hoàn tất toàn bộ hàng đợi thẩm định!`);
-            void this.router.navigate(['/ai-review']);
+            this.toast.warning(`Đã từ chối phát hiện "${itemLabel}" lúc ${at} và hoàn tất hàng đợi thẩm định.`);
+            this.goBack();
           }
         },
         error: (err: unknown) => {
-          const code = apiErrorCode(err);
-          const rawMsg = err instanceof HttpErrorResponse && err.error?.message ? String(err.error.message) : '';
-
-          if (code === 'ANOMALY_NOT_IN_REVIEW' || rawMsg.includes('ANOMALY_NOT_IN_REVIEW') || rawMsg.includes("Detection is 'Rejected'")) {
-            const matchingAlert = this.alertsApi.findActiveByAnomalyOrAlertId(item.id);
-            const aliasIds = [item.id, matchingAlert?.id, matchingAlert?.anomalyId].filter((id): id is string => Boolean(id?.trim()));
-            this.history.saveReview(item, 'Rejected', fullNotes, aliasIds);
-            if (matchingAlert) {
-              this.alertsApi.removeActive(matchingAlert.id);
-            }
-            this.alertsApi.removeActive(item.id);
-            this.detection.update((current) => current ? { ...current, validationStatus: 'Rejected' } : null);
-
-            const next = this.nextPendingId();
-            if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-              this.toast.info(`Sự cố #${item.id} đã được thẩm định trước đó. Đang chuyển sang sự cố tiếp theo...`);
-              void this.router.navigate(['/ai-review', next]);
-            } else {
-              this.toast.info(`Sự cố #${item.id} đã được thẩm định trước đó. Đã hoàn tất danh sách chờ thẩm định!`);
-              void this.router.navigate(['/ai-review']);
-            }
-            return;
-          }
-
           const msg = anomalyErrorMessage(err, 'Không thể từ chối phát hiện.');
           this.feedbackType.set('error');
           this.feedbackMessage.set(msg);
           this.toast.error(msg);
+          this.refreshReviewAfterConflict(item.id, apiErrorCode(err));
         },
       });
   }
 
-  // --- EMERGENCY ALERT ---
-  protected triggerEmergencyAlert(): void {
-    const item = this.detection();
-    if (!item || this.actionBusy() || item.supersededById) return;
-
-    this.actionBusy.set(true);
-    this.feedbackMessage.set('');
-    this.maintenanceLinkVisible.set(false);
-    this.alertsApi
-      .triggerAlert({ anomalyId: item.id, towerId: item.towerId ?? undefined, priority: 'Critical' })
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.actionBusy.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          this.feedbackType.set('success');
-          this.feedbackMessage.set('Đã kích hoạt cảnh báo khẩn cấp. Cảnh báo đã xuất hiện ở trang Cảnh báo khẩn cấp.');
-          this.toast.success('Đã kích hoạt cảnh báo khẩn cấp thành công.');
-        },
-        error: (err: unknown) => {
-          const msg = alertErrorMessage(err, 'Không thể kích hoạt cảnh báo khẩn cấp.');
-          this.feedbackType.set('error');
-          this.feedbackMessage.set(msg);
-          this.toast.error(msg);
-        },
-      });
+  private refreshReviewAfterConflict(id: string, code: string | null): void {
+    if (this.detectionId() !== id) return;
+    if (code !== 'ANOMALY_ALREADY_VALIDATED' && code !== 'ANOMALY_NOT_IN_REVIEW') return;
+    this.loadDetection(id, this.supersededItems());
   }
 
   protected goBack(): void {
+    const target = this.returnUrl();
+    if (target) {
+      void this.router.navigateByUrl(target);
+      return;
+    }
     void this.router.navigate(['/ai-review']);
+  }
+
+  private navigateToNext(nextId: string): void {
+    const currentId = this.detectionId();
+    const currentQueue = this.missionQueueIds();
+    const remainingQueue = currentQueue
+      ? currentQueue.filter((id) => id && id !== currentId)
+      : undefined;
+    if (remainingQueue) {
+      this.missionQueueIds.set(remainingQueue);
+    }
+    const targetReturnUrl = this.returnUrl();
+    const nextState: Record<string, unknown> = {};
+    if (remainingQueue) nextState['missionQueueIds'] = remainingQueue;
+    const currentMissionId = this.navMissionId() || this.detection()?.missionId || '';
+    if (currentMissionId) nextState['missionId'] = currentMissionId;
+    if (this.missionTowers().length) nextState['missionTargets'] = this.missionTowers();
+    void this.router.navigate(['/ai-review', nextId], {
+      queryParams: targetReturnUrl ? { returnUrl: targetReturnUrl } : undefined,
+      state: Object.keys(nextState).length ? nextState : undefined,
+    });
+  }
+
+  private sanitizeReturnUrl(raw: string | null | undefined): string {
+    const value = (raw ?? '').trim();
+    // Chỉ cho phép đường dẫn nội bộ bắt đầu bằng '/' để tránh open redirect qua query param.
+    if (!value || !value.startsWith('/') || value.startsWith('//')) {
+      return '';
+    }
+    return value;
   }
 
   private calculateBoxStyle(box: AnomalyBoundingBox, naturalW: number, naturalH: number): ComputedBoxStyle | null {
@@ -550,7 +614,7 @@ export class DetectionReview {
 
   protected statusClass(item: AnomalyItem): string {
     if (item.supersededById) return 'text-slate-500 font-medium';
-    return statusColorClass(item.validationStatus || 'Pending');
+    return statusColorClass(item.validationStatus);
   }
 
   protected isEmergencyItem(item: AnomalyItem): boolean {
@@ -562,12 +626,7 @@ export class DetectionReview {
 
   protected statusText(item: AnomalyItem): string {
     if (item.supersededById) return statusLabel('Superseded');
-    return statusLabel(item.validationStatus || 'Pending');
-  }
-
-  protected confidenceClass(score: number): string {
-    if (score >= 90) return 'conf-high';
-    if (score >= 75) return 'conf-med';
-    return 'conf-low';
+    if (!item.validationStatus || item.validationStatus === 'Unknown') return 'Thiếu dữ liệu';
+    return statusLabel(item.validationStatus);
   }
 }

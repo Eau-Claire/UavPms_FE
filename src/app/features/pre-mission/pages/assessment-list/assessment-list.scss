@@ -1,7 +1,7 @@
 :host {
   display: block;
   width: 100%;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .assessment-benchmark-page {
@@ -33,6 +33,10 @@
       opacity: 0.6;
     }
   }
+}
+
+.management-code-cell {
+  font-variant-numeric: tabular-nums;
 }
 
 .assessment-error-banner {

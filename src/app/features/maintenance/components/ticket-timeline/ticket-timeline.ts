@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
-import { isClosedStatus } from '../../data-access/maintenance-labels';
+import { cleanPersonName, isClosedStatus } from '../../data-access/maintenance-labels';
 
 export type TimelineState = 'done' | 'current' | 'pending';
 
@@ -19,7 +19,7 @@ const STATUS_ORDER: Record<string, number> = { Open: 0, InProgress: 1, PendingVe
 export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[] => {
   const stage = STATUS_ORDER[ticket.status] ?? 0;
   const assigned = Boolean(ticket.technicianId);
-  const technicianName = ticket.technician?.fullName || ticket.technician?.email;
+  const technicianName = cleanPersonName(ticket.technician?.fullName) || ticket.technician?.email;
   const doneFlags = [true, assigned, stage >= 1, stage >= 2, isClosedStatus(ticket.status)];
   const firstOpen = doneFlags.indexOf(false);
   const steps: Omit<TimelineStep, 'state'>[] = [

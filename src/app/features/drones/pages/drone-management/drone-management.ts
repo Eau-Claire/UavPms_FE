@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,34 +10,39 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { concatMap, finalize, of, tap } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { DroneManagementApi } from '../../data-access/drone-management-api';
 import {
-  BasicTechnicalCheckRequest,
+  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, watchBistFailures, flightControllerForm, flightControllerPayload,
+  inspectionForm, inspectionPayload, isSameActiveController,
+} from '../../data-access/drone-technical-check';
+import { BetaflightSerialService } from '../../../../core/services/betaflight-serial.service';
+import {
   CreateUavRequest,
-  DroneTechnicalInspectionSummaryDto,
   UAV_OPERATIONAL_STATUSES,
   UAV_TECHNICAL_HEALTHS,
   UavOperationalStatus,
   UavRecord,
   UavTechnicalHealth,
-  UpdateUavRequest,
 } from '../../../../models/drone-management.models';
-import { BetaflightSerialService } from '../../../../core/services/betaflight-serial.service';
-import { FlightControllerApi } from '../../../pre-mission/data-access/flight-controller-api';
 import { Auth } from '../../../../core/auth/auth';
-import { isManagerRole, isTechnicianRole } from '../../../../core/auth/roles';
 import { statusLabel as sharedStatusLabel } from '../../../../shared/status/status';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { statusColorClass, statusLabel as globalStatusLabel } from '../../../../shared/status/status';
+import {
+  canEditDroneFleet,
+  canPerformDroneBist,
+  formatVietnamDateTime,
+  MultiRolePrincipal,
+} from '../../../../shared/utils';
+import { RegionLookup } from '../../../../models/assets.models';
 
 @Component({
   selector: 'app-drone-management',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, Pagination],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink, Pagination],
   templateUrl: './drone-management.html',
   styleUrl: './drone-management.scss',
   encapsulation: ViewEncapsulation.None,
@@ -44,23 +50,16 @@ import { statusColorClass, statusLabel as globalStatusLabel } from '../../../../
 })
 export class DroneManagement {
   private readonly api = inject(DroneManagementApi);
-  private readonly fcSerial = inject(BetaflightSerialService);
-  private readonly fcApi = inject(FlightControllerApi);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(Auth);
   private readonly toast = inject(ToastService);
+  private readonly serial = inject(BetaflightSerialService);
 
-  /** `DELETE /drones/{id}` is for SystemAdmin/Manager. */
-  protected readonly canManageFleet = computed(() => isManagerRole(this.auth.user()?.role));
-  /** `POST/PUT /drones` and `POST /drones/{id}/basic-technical-check`: managers and technicians. Others read only. */
-  protected readonly canEditDrone = computed(() => this.canManageFleet() || isTechnicianRole(this.auth.user()?.role));
-
-  // Technical-inspection history (`GET /drones/{id}/technical-inspections`, every role)
-  protected readonly historyDrone = signal<UavRecord | null>(null);
-  protected readonly historyItems = signal<readonly DroneTechnicalInspectionSummaryDto[]>([]);
-  protected readonly historyLoading = signal(false);
-  protected readonly historyError = signal('');
+  /** `POST /drones`: managers and technicians. Others read only. */
+  protected readonly canEditDrone = computed(() =>
+    canEditDroneFleet(this.auth.user() as MultiRolePrincipal | null),
+  );
 
   protected readonly operationalStatuses = UAV_OPERATIONAL_STATUSES;
   protected readonly technicalHealths = UAV_TECHNICAL_HEALTHS;
@@ -72,13 +71,17 @@ export class DroneManagement {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly successMessage = signal('');
+  protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly regionsLoading = signal(true);
+  protected readonly regionsError = signal('');
 
   // Filters
   protected readonly search = signal('');
   protected readonly statusFilter = signal<UavOperationalStatus | ''>('');
   protected readonly healthFilter = signal<UavTechnicalHealth | ''>('');
+  protected readonly activeFilter = signal<'' | 'active' | 'inactive'>('');
   protected readonly hasActiveFilters = computed(() =>
-    Boolean(this.search().trim() || this.statusFilter() || this.healthFilter()),
+    Boolean(this.search().trim() || this.statusFilter() || this.healthFilter() || this.activeFilter()),
   );
 
   // Pagination
@@ -93,12 +96,19 @@ export class DroneManagement {
     return this.filteredDrones().slice((p - 1) * s, p * s);
   });
 
-  // Modals state
+  // Create modal state
   protected readonly modalOpen = signal(false);
-  protected readonly editingDrone = signal<UavRecord | null>(null);
-
-  protected readonly techCheckModalOpen = signal(false);
-  protected readonly targetDroneForCheck = signal<UavRecord | null>(null);
+  protected readonly canInspect = computed(() => canPerformDroneBist(this.auth.user() as MultiRolePrincipal | null));
+  protected readonly inspectOnCreate = signal(false);
+  protected readonly createdDrone = signal<UavRecord | null>(null);
+  protected readonly createError = signal('');
+  protected readonly readingSerial = signal(false);
+  protected readonly serialSupported = this.serial.isWebSerialSupported();
+  protected readonly fcForm = flightControllerForm(this.fb);
+  protected readonly bistForm = inspectionForm(this.fb);
+  protected readonly bistFailures = watchBistFailures(this.bistForm, this.destroyRef);
+  protected readonly bistNumbers = BIST_NUMERIC_FIELDS;
+  protected readonly bistChecks = BIST_CHECK_FIELDS;
 
   // Statistics
   protected readonly stats = computed(() => {
@@ -108,7 +118,7 @@ export class DroneManagement {
       available: list.filter((d) => d.operationalStatus === 'Available').length,
       inUse: list.filter((d) => d.operationalStatus === 'InUse' || d.operationalStatus === 'Reserved').length,
       maintenance: list.filter((d) => ['Maintenance', 'Unavailable', 'Lost'].includes(d.operationalStatus)).length,
-      healthy: list.filter((d) => d.technicalHealth === 'Healthy').length,
+      healthy: list.filter((d) => this.technicalState(d).ready).length,
       warning: list.filter((d) => d.technicalHealth === 'Warning').length,
       critical: list.filter((d) => d.technicalHealth === 'Critical').length,
     };
@@ -121,182 +131,75 @@ export class DroneManagement {
     const st = norm(this.statusFilter());
     const hl = norm(this.healthFilter());
 
-    return this.drones().filter((drone) => {
+    const af = this.activeFilter();
+
+    const matching = this.drones().filter((drone) => {
       const matchTerm =
         !term ||
         `${drone.code} ${drone.name} ${drone.model} ${drone.serialNumber || ''} ${drone.activeFlightController?.flightControllerUid || ''}`
           .toLowerCase()
           .includes(term);
       const matchStatus = !st || norm(drone.operationalStatus) === st;
-      const matchHealth = !hl || norm(drone.technicalHealth) === hl;
-      return matchTerm && matchStatus && matchHealth;
+      const matchHealth = hl === 'HEALTHY' ? this.technicalState(drone).ready : !hl || norm(drone.technicalHealth) === hl;
+      const matchActive = !af || (drone.isActive !== false) === (af === 'active');
+      return matchTerm && matchStatus && matchHealth && matchActive;
+    });
+
+    // Mặc định mới nhất lên đầu: (updatedAt || createdAt) giảm dần, đồng hạng thì createdAt giảm dần.
+    const timeOf = (iso?: string | null): number => {
+      const ms = Date.parse(iso ?? '');
+      return Number.isFinite(ms) ? ms : 0;
+    };
+    return [...matching].sort((a, b) => {
+      const byLatest = timeOf(b.updatedAt || b.createdAt) - timeOf(a.updatedAt || a.createdAt);
+      return byLatest !== 0 ? byLatest : timeOf(b.createdAt) - timeOf(a.createdAt);
     });
   });
 
-  // Drone Create / Edit Form
+  // Drone Create Form
   protected readonly droneForm = this.fb.nonNullable.group({
     code: ['', Validators.required],
     name: ['', Validators.required],
     model: ['', Validators.required],
-    category: ['Hexacopter'],
+    category: [''],
     serialNumber: [''],
     assignedRegionId: [''],
-    flightEnduranceMinutes: [35.0, [Validators.required, Validators.min(5)]],
-    operationalRangeKm: [15.0, [Validators.required, Validators.min(1)]],
-    cameraPayloadInfo: ['Zenmuse H20T Thermal & Optical 4K'],
-    batteryLevel: [100.0, [Validators.min(0), Validators.max(100)]],
+    // Để trống cho người dùng tự nhập, không điền sẵn số liệu mẫu.
+    flightEnduranceMinutes: [null as number | null, [Validators.required, Validators.min(5)]],
+    operationalRangeKm: [null as number | null, [Validators.required, Validators.min(1)]],
+    cameraPayloadInfo: [''],
+    batteryLevel: [null as number | null, [Validators.min(0), Validators.max(100)]],
     operationalStatus: ['Available' as UavOperationalStatus],
-    technicalHealth: ['Unknown' as UavTechnicalHealth],
   });
-
-  // Basic Technical Check Form (8 Items)
-  protected readonly checkForm = this.fb.nonNullable.group({
-    frameBodyPassed: [true],
-    frameBodyNotes: [''],
-    propellersPassed: [true],
-    propellersNotes: [''],
-    motorsPassed: [true],
-    motorsNotes: [''],
-    cameraPayloadPassed: [true],
-    cameraPayloadNotes: [''],
-    batteryPassed: [true],
-    batteryVoltage: [24.8],
-    batteryPercent: [95],
-    batteryCellCount: [6],
-    batteryNotes: ['Pin dung lượng chuẩn, trở kháng cell đều'],
-    gpsPassed: [true],
-    gpsFixStatus: ['3D_FIX_RTK'],
-    gpsSatelliteCount: [22],
-    gpsNotes: ['Đã khóa 22 vệ tinh GNSS'],
-    communicationPassed: [true],
-    communicationSignalInfo: ['100% (-58 dBm)'],
-    communicationNotes: ['Kênh vô tuyến kép 2.4/5.8GHz ổn định'],
-    flightControllerPassed: [true],
-    flightControllerUid: [''],
-    flightControllerBoard: ['MATEKF722'],
-    flightControllerFirmware: ['Betaflight 4.5.1'],
-    flightControllerNotes: ['Bo mạch phản hồi MSP_UID chuẩn xác'],
-    notes: ['Kiểm định tiền bay đạt điều kiện khai thác an toàn.'],
-  });
-
-  // Flight Controller (FC) Update & Pairing Modal State
-  protected readonly fcModalOpen = signal(false);
-  protected readonly targetDroneForFc = signal<UavRecord | null>(null);
-  protected readonly fcBusy = signal(false);
-  protected readonly fcError = signal('');
-  protected readonly fcForm = this.fb.nonNullable.group({
-    flightControllerUid: ['', [Validators.required]],
-    boardIdentifier: ['Betaflight STM32F405'],
-    firmwareName: ['Betaflight'],
-    firmwareVersion: ['4.5.1'],
-  });
-
-  protected openFcModal(drone: UavRecord): void {
-    this.targetDroneForFc.set(drone);
-    this.fcError.set('');
-    const currentFc = drone.activeFlightController;
-    this.fcForm.reset({
-      flightControllerUid: currentFc?.flightControllerUid || '',
-      boardIdentifier: currentFc?.boardIdentifier || 'Betaflight STM32F405',
-      firmwareName: currentFc?.firmwareName || 'Betaflight',
-      firmwareVersion: currentFc?.firmwareVersion || '4.5.1',
-    });
-    this.fcModalOpen.set(true);
-  }
-
-  protected closeFcModal(): void {
-    this.fcModalOpen.set(false);
-    this.targetDroneForFc.set(null);
-  }
-
-  protected async scanFcFromUsb(): Promise<void> {
-    try {
-      this.fcBusy.set(true);
-      this.fcError.set('');
-      const meta = await this.fcSerial.connectRealSerial();
-      this.fcForm.patchValue({
-        flightControllerUid: meta.uid,
-        boardIdentifier: meta.boardIdentifier || 'Betaflight Board',
-        firmwareName: meta.firmwareName || 'Betaflight',
-        firmwareVersion: meta.firmwareVersion || '4.5.1',
-      });
-      this.showNotification(`Đã nhận diện FC UID: ${meta.uid}`);
-    } catch (err: unknown) {
-      this.fcError.set(describeHttpError(err, 'Không thể kết nối Flight Controller qua cổng USB.'));
-    } finally {
-      this.fcBusy.set(false);
-    }
-  }
-
-  protected saveFcBinding(): void {
-    const drone = this.targetDroneForFc();
-    if (!drone) return;
-    if (this.fcForm.invalid) {
-      this.fcError.set('Vui lòng nhập UID phần cứng FC hợp lệ.');
-      return;
-    }
-    const val = this.fcForm.getRawValue();
-    this.fcBusy.set(true);
-    this.fcError.set('');
-
-    this.fcApi
-      .pairFlightController(drone.id, {
-        flightControllerUid: val.flightControllerUid.trim(),
-        boardIdentifier: val.boardIdentifier.trim() || undefined,
-        firmwareName: val.firmwareName.trim() || undefined,
-        firmwareVersion: val.firmwareVersion.trim() || undefined,
-      })
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.fcBusy.set(false)),
-      )
-      .subscribe({
-        next: (binding) => {
-          this.showNotification(`Đã cập nhật Flight Controller UID ${binding.flightControllerUid} cho UAV ${drone.code}.`);
-          this.closeFcModal();
-          this.loadDrones();
-        },
-        error: (err: unknown) => {
-          this.fcError.set(describeHttpError(err, 'Không thể ghép nối Flight Controller.'));
-        },
-      });
-  }
-
-  protected unpairFc(): void {
-    const drone = this.targetDroneForFc();
-    if (!drone) return;
-    if (!confirm(`Bạn có chắc chắn muốn hủy ghép nối Flight Controller khỏi UAV ${drone.code}?`)) return;
-
-    this.fcBusy.set(true);
-    this.fcError.set('');
-
-    this.fcApi
-      .unpairFlightController(drone.id)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.fcBusy.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          this.showNotification(`Đã hủy ghép nối Flight Controller khỏi UAV ${drone.code}.`);
-          this.closeFcModal();
-          this.loadDrones();
-        },
-        error: (err: unknown) => {
-          this.fcError.set(describeHttpError(err, 'Không thể hủy ghép nối Flight Controller.'));
-        },
-      });
-  }
 
   constructor() {
     this.loadDrones();
+    this.loadRegions();
+  }
+
+  private loadRegions(): void {
+    this.regionsLoading.set(true);
+    this.regionsError.set('');
+    this.api
+      .getRegions()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.regionsLoading.set(false)),
+      )
+      .subscribe({
+        next: (regions) => this.regions.set(regions),
+        error: () => {
+          this.regions.set([]);
+          this.regionsError.set('Không thể tải danh sách khu vực. Vui lòng thử lại trước khi lưu UAV.');
+        },
+      });
   }
 
   protected loadDrones(): void {
     this.fetching.set(true);
     this.error.set('');
     this.api
-      .getDrones()
+      .getDrones({ includeInactive: true })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -328,10 +231,17 @@ export class DroneManagement {
     this.page.set(1);
   }
 
+  protected onActiveFilterEvent(event: Event): void {
+    const target = event.target as HTMLSelectElement | null;
+    this.activeFilter.set((target?.value ?? '') as '' | 'active' | 'inactive');
+    this.page.set(1);
+  }
+
   protected resetFilters(): void {
     this.search.set('');
     this.statusFilter.set('');
     this.healthFilter.set('');
+    this.activeFilter.set('');
     this.page.set(1);
   }
 
@@ -340,288 +250,135 @@ export class DroneManagement {
 
   // --- CRUD Actions ---
   protected openCreate(): void {
-    this.editingDrone.set(null);
+    if (!this.canEditDrone()) return;
+    this.createdDrone.set(null);
+    this.inspectOnCreate.set(false);
+    this.createError.set('');
+    this.fcForm.reset();
+    this.bistForm.reset();
     this.droneForm.reset({
-      code: `UAV-${String(this.drones().length + 1).padStart(3, '0')}`,
-      name: 'UAV Khảo sát đường dây',
-      model: 'Matrice 350 RTK',
-      category: 'Hexacopter',
-      serialNumber: `SN-EVN-${Date.now().toString().slice(-6)}`,
+      code: '',
+      name: '',
+      model: '',
+      category: '',
+      serialNumber: '',
       assignedRegionId: '',
-      flightEnduranceMinutes: 40.0,
-      operationalRangeKm: 20.0,
-      cameraPayloadInfo: 'Zenmuse H20T Zoom 23x & Thermal Sensor',
-      batteryLevel: 100.0,
+      flightEnduranceMinutes: null,
+      operationalRangeKm: null,
+      cameraPayloadInfo: '',
+      batteryLevel: null,
       operationalStatus: 'Available',
-      technicalHealth: 'Unknown',
-    });
-    this.modalOpen.set(true);
-  }
-
-  protected openEdit(drone: UavRecord): void {
-    this.editingDrone.set(drone);
-    this.droneForm.patchValue({
-      code: drone.code,
-      name: drone.name,
-      model: drone.model,
-      category: drone.category || 'Quadcopter',
-      serialNumber: drone.serialNumber || '',
-      assignedRegionId: drone.assignedRegionId || '',
-      flightEnduranceMinutes: drone.flightEnduranceMinutes || 35.0,
-      operationalRangeKm: drone.operationalRangeKm || 15.0,
-      cameraPayloadInfo: drone.cameraPayloadInfo || '',
-      batteryLevel: drone.batteryLevel ?? 100,
-      operationalStatus: drone.operationalStatus,
-      technicalHealth: drone.technicalHealth,
     });
     this.modalOpen.set(true);
   }
 
   protected closeModal(): void {
+    if (this.busy() || this.readingSerial()) return;
     this.modalOpen.set(false);
-    this.editingDrone.set(null);
+  }
+
+  protected setInspectOnCreate(enabled: boolean): void {
+    if (this.canInspect() && !this.createdDrone()) this.inspectOnCreate.set(enabled);
+  }
+
+  protected async readCreateSerial(): Promise<void> {
+    if (!this.canInspect() || !this.inspectOnCreate() || this.busy() || this.readingSerial()) return;
+    this.readingSerial.set(true);
+    this.createError.set('');
+    try {
+      const metadata = await this.serial.connectRealSerial();
+      this.fcForm.patchValue({
+        flightControllerUid: metadata.uid,
+        boardIdentifier: metadata.boardIdentifier ?? '',
+        firmwareName: metadata.firmwareName ?? '',
+        firmwareVersion: metadata.firmwareVersion ?? '',
+      });
+      this.bistForm.controls.sourceType.setValue('fc');
+    } catch (err: unknown) {
+      const msg = err instanceof Error && err.message ? err.message : '';
+      this.createError.set(msg || 'Không thể đọc thông tin Flight Controller qua cổng Serial.');
+    } finally {
+      this.readingSerial.set(false);
+    }
   }
 
   protected saveDrone(): void {
-    if (this.droneForm.invalid) {
+    if (!this.canEditDrone() || this.busy() || this.readingSerial()) return;
+    this.createError.set('');
+    const pending = this.createdDrone();
+    if (this.inspectOnCreate() && !this.canInspect()) {
+      this.createError.set('Tài khoản hiện tại không có quyền lưu FC và BIST.');
+      return;
+    }
+    const withInspection = this.inspectOnCreate();
+    const controller = flightControllerPayload(this.fcForm);
+    const inspection = withInspection ? inspectionPayload(this.bistForm) : null;
+    if (withInspection && (!controller.flightControllerUid || !inspection?.metrics.length)) {
+      this.fcForm.markAllAsTouched();
+      this.bistForm.markAllAsTouched();
+      this.createError.set('Nhập UID của Flight Controller và ít nhất một số đo hoặc kết quả kiểm tra BIST.');
+      return;
+    }
+    if (!pending && this.droneForm.invalid) {
       this.droneForm.markAllAsTouched();
       return;
     }
 
     const val = this.droneForm.getRawValue();
     this.busy.set(true);
-    this.error.set('');
 
-    const current = this.editingDrone();
-    if (current) {
-      const updatePayload: UpdateUavRequest = {
-        name: val.name,
-        model: val.model,
-        category: val.category,
-        serialNumber: val.serialNumber,
-        assignedRegionId: val.assignedRegionId || null,
-        operationalStatus: val.operationalStatus,
-        technicalHealth: val.technicalHealth,
-        flightEnduranceMinutes: Number(val.flightEnduranceMinutes),
-        operationalRangeKm: Number(val.operationalRangeKm),
-        cameraPayloadInfo: val.cameraPayloadInfo,
-        batteryLevel: Number(val.batteryLevel),
-      };
-
-      this.api
-        .updateDrone(current.id, updatePayload)
-        .pipe(
-          takeUntilDestroyed(this.destroyRef),
-          finalize(() => this.busy.set(false)),
-        )
-        .subscribe({
-          next: (updated) => {
-            this.drones.update((list) =>
-              list.map((d) => (d.id === updated.id ? updated : d)),
-            );
-            this.closeModal();
-            this.showNotification(`Đã cập nhật phương tiện ${updated.code}`);
-          },
-          error: (err: unknown) => {
-            this.error.set(describeHttpError(err, 'Không thể cập nhật UAV.'));
-          },
-        });
-    } else {
-      const createPayload: CreateUavRequest = {
-        code: val.code,
-        name: val.name,
-        model: val.model,
-        category: val.category,
-        serialNumber: val.serialNumber,
-        assignedRegionId: val.assignedRegionId || null,
-        operationalStatus: val.operationalStatus,
-        technicalHealth: val.technicalHealth,
-        flightEnduranceMinutes: Number(val.flightEnduranceMinutes),
-        operationalRangeKm: Number(val.operationalRangeKm),
-        cameraPayloadInfo: val.cameraPayloadInfo,
-        batteryLevel: Number(val.batteryLevel),
-      };
-
-      this.api
-        .createDrone(createPayload)
-        .pipe(
-          takeUntilDestroyed(this.destroyRef),
-          finalize(() => this.busy.set(false)),
-        )
-        .subscribe({
-          next: (created) => {
-            this.drones.update((list) => [created, ...list]);
-            this.closeModal();
-            this.showNotification(`Đã tạo mới phương tiện ${created.code}`);
-          },
-          error: (err: unknown) => {
-            this.error.set(describeHttpError(err, 'Không thể tạo mới UAV.'));
-          },
-        });
-    }
-  }
-
-  protected deleteDrone(drone: UavRecord): void {
-    if (drone.operationalStatus === 'InUse') {
-      alert(`Không thể xóa UAV ${drone.code} đang làm nhiệm vụ bay.`);
-      return;
-    }
-    if (!confirm(`Bạn có chắc muốn xóa phương tiện ${drone.code} (${drone.name})?`)) {
-      return;
-    }
-
-    this.busy.set(true);
-    this.api
-      .deleteDrone(drone.id)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.busy.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          this.drones.update((list) => list.filter((d) => d.id !== drone.id));
-          this.showNotification(`Đã xóa phương tiện ${drone.code}`);
-        },
-        error: (err: unknown) => {
-          this.error.set(describeHttpError(err, 'Không thể xóa UAV.'));
-        },
-      });
-  }
-
-  // --- Technical inspection history ---
-  protected openHistory(drone: UavRecord): void {
-    this.historyDrone.set(drone);
-    this.historyItems.set([]);
-    this.historyError.set('');
-    this.historyLoading.set(true);
-    this.api
-      .getTechnicalInspections(drone.id, 1, 20)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.historyLoading.set(false)),
-      )
-      .subscribe({
-        next: (items) => this.historyItems.set(items),
-        error: () => this.historyError.set('Không thể tải lịch sử kiểm định của UAV này.'),
-      });
-  }
-
-  protected closeHistory(): void {
-    this.historyDrone.set(null);
-  }
-
-  // --- Basic Technical Check Modal ---
-  protected openTechCheck(drone: UavRecord): void {
-    this.targetDroneForCheck.set(drone);
-    const fc = drone.activeFlightController;
-
-    this.checkForm.reset({
-      frameBodyPassed: true,
-      frameBodyNotes: 'Khung vỏ sợi cacbon nguyên vẹn, không nứt gãy',
-      propellersPassed: true,
-      propellersNotes: 'Cánh quạt cân bằng động tốt, không mẻ nứt',
-      motorsPassed: true,
-      motorsNotes: '4/6 động cơ không chổi than quay êm, nhiệt độ chuẩn',
-      cameraPayloadPassed: true,
-      cameraPayloadNotes: 'Gimbal chống rung 3 trục ổn định, cảm biến nét',
-      batteryPassed: (drone.batteryLevel ?? 100) >= 30,
-      batteryVoltage: 24.8,
-      batteryPercent: Math.round(drone.batteryLevel ?? 95),
-      batteryCellCount: 6,
-      batteryNotes: 'Pin dung lượng đạt chuẩn kiểm định an toàn',
-      gpsPassed: true,
-      gpsFixStatus: '3D_FIX_RTK',
-      gpsSatelliteCount: 22,
-      gpsNotes: 'Đã khóa định vị RTK chính xác cao',
-      communicationPassed: true,
-      communicationSignalInfo: '100% (-55 dBm)',
-      communicationNotes: 'Kênh truyền tín hiệu điều khiển và telemetry tốt',
-      flightControllerPassed: true,
-      flightControllerUid: fc?.flightControllerUid || 'BF-F405-A1B2C3D4',
-      flightControllerBoard: fc?.boardIdentifier || 'STM32F405',
-      flightControllerFirmware: `${fc?.firmwareName || 'Betaflight'} ${fc?.firmwareVersion || '4.5.1'}`.trim(),
-      flightControllerNotes: 'FC phản hồi giao thức MSP chuẩn xác',
-      notes: 'Biên bản kiểm tra kỹ thuật định kỳ đầy đủ 8 hạng mục an toàn.',
-    });
-
-    this.techCheckModalOpen.set(true);
-  }
-
-  protected closeTechCheck(): void {
-    this.techCheckModalOpen.set(false);
-    this.targetDroneForCheck.set(null);
-  }
-
-  protected populateFcFromConnectedSerial(): void {
-    const meta = this.fcSerial.activeMetadata();
-    if (meta?.uid) {
-      this.checkForm.patchValue({
-        flightControllerUid: meta.uid,
-        flightControllerBoard: meta.boardIdentifier || 'Betaflight Board',
-        flightControllerFirmware: `${meta.firmwareName || 'Betaflight'} ${meta.firmwareVersion || ''}`.trim(),
-        flightControllerNotes: `Đọc trực tiếp qua Web Serial MSP (UID: ${meta.uid})`,
-      });
-      this.showNotification(`Đã nạp UID phần cứng ${meta.uid} từ Flight Controller đang kết nối.`);
-    } else {
-      alert('Chưa phát hiện Flight Controller kết nối qua cổng USB/Serial.');
-    }
-  }
-
-  protected submitTechnicalCheck(): void {
-    const drone = this.targetDroneForCheck();
-    if (!drone) return;
-
-    const val = this.checkForm.getRawValue();
-    this.busy.set(true);
-    this.error.set('');
-
-    const payload: BasicTechnicalCheckRequest = {
-      frameBodyPassed: val.frameBodyPassed,
-      frameBodyNotes: val.frameBodyNotes || undefined,
-      propellersPassed: val.propellersPassed,
-      propellersNotes: val.propellersNotes || undefined,
-      motorsPassed: val.motorsPassed,
-      motorsNotes: val.motorsNotes || undefined,
-      cameraPayloadPassed: val.cameraPayloadPassed,
-      cameraPayloadNotes: val.cameraPayloadNotes || undefined,
-      batteryPassed: val.batteryPassed,
-      batteryVoltage: Number(val.batteryVoltage) || undefined,
-      batteryPercent: Number(val.batteryPercent) || undefined,
-      batteryCellCount: Number(val.batteryCellCount) || undefined,
-      batteryNotes: val.batteryNotes || undefined,
-      gpsPassed: val.gpsPassed,
-      gpsFixStatus: val.gpsFixStatus || undefined,
-      gpsSatelliteCount: Number(val.gpsSatelliteCount) || undefined,
-      gpsNotes: val.gpsNotes || undefined,
-      communicationPassed: val.communicationPassed,
-      communicationSignalInfo: val.communicationSignalInfo || undefined,
-      communicationNotes: val.communicationNotes || undefined,
-      flightControllerPassed: val.flightControllerPassed,
-      flightControllerUid: val.flightControllerUid || undefined,
-      flightControllerBoard: val.flightControllerBoard || undefined,
-      flightControllerFirmware: val.flightControllerFirmware || undefined,
-      flightControllerNotes: val.flightControllerNotes || undefined,
-      notes: val.notes || undefined,
+    const createPayload: CreateUavRequest = {
+      code: val.code,
+      name: val.name,
+      model: val.model,
+      category: val.category || undefined,
+      serialNumber: val.serialNumber,
+      assignedRegionId: val.assignedRegionId || null,
+      operationalStatus: val.operationalStatus,
+      flightEnduranceMinutes: Number(val.flightEnduranceMinutes),
+      operationalRangeKm: Number(val.operationalRangeKm),
+      cameraPayloadInfo: val.cameraPayloadInfo,
+      batteryLevel: val.batteryLevel === null ? undefined : Number(val.batteryLevel),
     };
 
-    this.api
-      .submitBasicTechnicalCheck(drone.id, payload)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.busy.set(false)),
-      )
-      .subscribe({
-        next: (res) => {
-          this.closeTechCheck();
-          this.loadDrones(); // refresh to get updated technical health and inspection summary
-          this.showNotification(
-            `Đã lưu kiểm định cho ${drone.code}: Kết quả ${res?.status || 'Hoàn tất'} - Sức khỏe kỹ thuật: ${res?.health || 'Cập nhật'}.`,
-          );
-        },
-        error: (err: unknown) => {
-          this.error.set(describeHttpError(err, 'Không thể lưu biên bản kiểm định kỹ thuật.'));
-        },
-      });
+    let stepError = 'Không thể tạo mới UAV.';
+    const creation = pending ? of(pending) : this.api.createDrone(createPayload);
+    creation.pipe(
+      concatMap((created) => {
+        this.rememberCreatedDrone(created);
+        if (!inspection) return of(created);
+        const active = created.activeFlightController;
+        stepError = 'Không thể ghép nối Flight Controller.';
+        const pairing = active && isSameActiveController(active, controller)
+          ? of(active)
+          : this.api.pairFlightController(created.id, controller);
+        return pairing.pipe(
+          concatMap((binding) => {
+            const paired = { ...created, activeFlightController: binding };
+            this.rememberCreatedDrone(paired);
+            stepError = 'Không thể lưu biên bản kiểm định kỹ thuật.';
+            return this.api.submitUavInspection(created.id, inspection).pipe(tap((saved) => {
+              const missingMetricCodes = [...inspection.missingMetricCodes, ...(saved.missingMetricCodes ?? [])];
+              const lastTechnicalInspection = { ...saved, missingMetricCodes };
+              this.rememberCreatedDrone({ ...paired, lastTechnicalInspection });
+            }));
+          }),
+        );
+      }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.busy.set(false)),
+    ).subscribe({
+      next: () => {
+        this.modalOpen.set(false);
+        this.showNotification(withInspection ? 'Đã tạo UAV và lưu kiểm định thành công.' : 'Đã tạo UAV thành công.');
+      },
+      error: (err: unknown) => this.createError.set(describeHttpError(err, stepError)),
+    });
+  }
+
+  private rememberCreatedDrone(drone: UavRecord): void {
+    this.createdDrone.set(drone);
+    this.drones.update((list) => [drone, ...list.filter((item) => item.id !== drone.id)]);
   }
 
   // --- Helpers ---
@@ -629,56 +386,12 @@ export class DroneManagement {
     return status ? sharedStatusLabel(status) : 'Chưa rõ';
   }
 
-  protected healthLabel(health: string): string {
-    return health ? sharedStatusLabel(health) : 'Chưa kiểm định';
+  protected technicalState(drone: UavRecord) {
+    return droneTechnicalState(drone.activeFlightController, drone.lastTechnicalInspection);
   }
 
-  protected statusBadgeClass(status: string): string {
-    const s = (status || '').toUpperCase();
-    if (s === 'AVAILABLE') return 'badge-available';
-    if (s === 'INUSE') return 'badge-inuse';
-    if (s === 'RESERVED') return 'badge-reserved';
-    if (s === 'MAINTENANCE') return 'badge-maintenance';
-    if (s === 'UNAVAILABLE' || s === 'LOST') return 'badge-critical';
-    return 'badge-unknown';
-  }
-
-  protected healthBadgeClass(health: string): string {
-    const h = (health || '').toUpperCase();
-    if (h === 'HEALTHY') return 'badge-healthy';
-    if (h === 'WARNING') return 'badge-warning';
-    if (h === 'CRITICAL') return 'badge-critical';
-    return 'badge-unknown';
-  }
-
-  protected operationalStatusTone(status: string): string {
-    switch ((status || '').toUpperCase()) {
-      case 'AVAILABLE':
-        return 'success';
-      case 'INUSE':
-        return 'info';
-      case 'RESERVED':
-      case 'MAINTENANCE':
-        return 'warning';
-      case 'UNAVAILABLE':
-      case 'LOST':
-        return 'danger';
-      default:
-        return 'neutral';
-    }
-  }
-
-  protected technicalHealthTone(health: string): string {
-    switch ((health || '').toUpperCase()) {
-      case 'HEALTHY':
-        return 'success';
-      case 'WARNING':
-        return 'warning';
-      case 'CRITICAL':
-        return 'danger';
-      default:
-        return 'neutral';
-    }
+  protected formatDateTime(iso?: string | null, fallback = 'Chưa hoàn thành'): string {
+    return formatVietnamDateTime(iso, fallback);
   }
 
   private showNotification(msg: string): void {

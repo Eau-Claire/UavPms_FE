@@ -12,7 +12,7 @@
   padding: 1.25rem 1rem;
   color: var(--color-muted, #64748b);
   text-align: center;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .state strong {
@@ -34,7 +34,7 @@
   border: 2px solid #e2e8f0;
   border-top-color: #10387d;
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: spin 1.2s linear infinite;
 }
 
 .state-icon {

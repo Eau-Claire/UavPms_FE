@@ -7,13 +7,6 @@
         <strong>Phiếu bảo trì</strong>
       </nav>
       <h1>{{ isManager() ? 'Phiếu bảo trì' : 'Phiếu bảo trì của tôi' }}</h1>
-      <p>
-        @if (isManager()) {
-          Phiếu sửa chữa sinh ra từ khuyết tật đã xác nhận: giao kỹ thuật viên, theo dõi tiến độ và nghiệm thu
-        } @else {
-          Các phiếu sửa chữa được giao cho bạn
-        }
-      </p>
     </div>
   </header>
 
@@ -64,10 +57,8 @@
   </section>
 
   @if (loadError()) {
-    <div class="app-error-banner" role="alert">
-      <span class="truncate">{{ loadError() }}</span>
-      <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="loadError()" />
+    <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
   }
 
   <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
@@ -109,14 +100,14 @@
                 <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
               </tr>
             }
-          } @else if (!rows().length) {
+          } @else if (!pagedRows().length) {
             <tr>
               <td colspan="8" class="app-empty-cell">
                 {{ hasFilters() ? 'Không có phiếu phù hợp với bộ lọc.' : isManager() ? 'Chưa có phiếu bảo trì nào.' : 'Bạn chưa được giao phiếu bảo trì nào.' }}
               </td>
             </tr>
           } @else {
-            @for (ticket of rows(); track ticket.id) {
+            @for (ticket of pagedRows(); track ticket.id) {
               <tr>
                 <td>
                   <span class="cell-primary cell-truncate" [title]="ticket.ticketCode || 'Phiếu'">
@@ -180,12 +171,12 @@
         </tbody>
       </table>
     </div>
-    @if (isManager()) {
+    @if (totalRecords() > 0) {
       <footer class="app-pagination-footer">
         <app-pagination
           [page]="pageIndex() + 1"
           [totalPages]="totalPages()"
-          [totalCount]="page().totalCount"
+          [totalCount]="totalRecords()"
           [pageSize]="pageSize()"
           (pageChanged)="goToPage($event - 1)"
         />

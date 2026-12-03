@@ -1,9 +1,12 @@
-import { HttpClient, HttpEvent, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { humanReviewNote } from '../../../shared/utils/human-review-note';
+import { asRecord, formatGpsPair, parseGpsCoordinates, readArray, readBoolean, readFirstNumber, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
 import {
+  AssignmentResponseStatus,
   IncidentReport,
   Mission,
   MissionAssignment,
@@ -31,6 +34,25 @@ export interface MissionFilters {
   readonly priority?: string;
   readonly sortBy?: string;
   readonly sortDescending?: boolean;
+}
+
+export interface MissionMediaUploadReceipt {
+  readonly mediaId?: string;
+  readonly requestId?: string;
+  readonly duplicate: boolean;
+  readonly accepted: boolean;
+}
+
+function normalizeMediaUploadReceipt(value: unknown): MissionMediaUploadReceipt {
+  const payload = asRecord(value);
+  const data = asRecord(unwrapApiData(value));
+  return {
+    mediaId: readFirstString(data, ['mediaId']) || undefined,
+    requestId: readFirstString(data, ['requestId']) || readFirstString(payload, ['requestId']) || undefined,
+    duplicate: data?.['isDuplicate'] === true || payload?.['isDuplicate'] === true,
+    accepted: Boolean(data) && payload?.['success'] !== false &&
+      data?.['accepted'] !== false && payload?.['accepted'] !== false,
+  };
 }
 
 export function isValidGuid(val?: string | null): boolean {
@@ -161,9 +183,9 @@ export class MissionsApi {
    * Thành viên đang đăng nhập nhận nhiệm vụ (backend xác định phân công theo người gọi). Chỉ hợp lệ khi nhiệm vụ
    * `PendingAcceptance`/`Assigned`/`Preparing`/`Ready` (ngược lại `409 INVALID_MISSION_STATE`).
    */
-  acceptAssignment(id: string): Observable<Mission> {
+  acceptAssignment(id: string, assignmentId?: string): Observable<Mission> {
     return this.http
-      .post<unknown>(`${this.url}/${id}/assignments/accept`, {})
+      .post<unknown>(`${this.url}/${id}/assignments/accept`, assignmentId ? { assignmentId } : {})
       .pipe(switchMap(() => this.get(id)));
   }
 
@@ -241,8 +263,11 @@ export class MissionsApi {
       .pipe(map((res) => itemsValue(unwrapApiData(res))));
   }
 
-  checkIn(id: string, position?: { latitude: number; longitude: number }): Observable<unknown> {
-    return this.http.post<unknown>(`${this.url}/${id}/check-in`, position ?? {});
+  checkIn(id: string, position: { latitude: number; longitude: number }): Observable<unknown> {
+    return this.http.post<unknown>(`${this.url}/${id}/check-in`, {
+      latitude: position.latitude,
+      longitude: position.longitude,
+    });
   }
 
   start(id: string): Observable<unknown> {
@@ -254,22 +279,6 @@ export class MissionsApi {
   }
 
   // --- Thực thi hiện trường (MF03) ---
-
-  confirmDroneHandover(
-    id: string,
-    payload: { droneId: string; receivedBy: string; condition: string; accepted?: boolean },
-  ): Observable<unknown> {
-    return this.http.post<unknown>(`${this.url}/${id}/drone-handover`, {
-      droneId: payload.droneId,
-      receivedBy: payload.receivedBy,
-      condition: payload.condition,
-      accepted: payload.accepted ?? true,
-    });
-  }
-
-  returnDroneHandover(id: string, payload: { droneId: string; condition: string }): Observable<unknown> {
-    return this.http.post<unknown>(`${this.url}/${id}/drone-handover/return`, payload);
-  }
 
   uploadFlightLog(id: string, request: UploadFlightLogRequest): Observable<MissionFlightLog> {
     return this.http
@@ -299,17 +308,36 @@ export class MissionsApi {
    * Tải một tệp ảnh/video lên nhiệm vụ (`POST /missions/{id}/media`).
    * `towerId` tùy chọn: bỏ trống khi là video quét hành lang đi qua nhiều cột.
    */
-  uploadMedia(id: string, file: File, meta?: MissionMediaUploadMeta): Observable<HttpEvent<unknown>> {
+  uploadMedia(id: string, file: File, meta?: MissionMediaUploadMeta): Observable<HttpEvent<MissionMediaUploadReceipt>> {
     const form = new FormData();
     form.append('file', file, file.name);
     if (meta?.towerId) form.append('towerId', meta.towerId);
     form.append('capturedAt', meta?.capturedAt || new Date().toISOString());
-    if (meta?.latitude != null) form.append('latitude', String(meta.latitude));
-    if (meta?.longitude != null) form.append('longitude', String(meta.longitude));
-    return this.http.post<unknown>(`${this.url}/${id}/media`, form, { observe: 'events', reportProgress: true });
+    if (meta?.latitude != null && meta?.longitude != null) {
+      form.append('latitude', String(meta.latitude));
+      form.append('longitude', String(meta.longitude));
+    }
+    return this.http.post<unknown>(`${this.url}/${id}/media`, form, { observe: 'events', reportProgress: true }).pipe(
+      map((event) => event.type === HttpEventType.Response ? event.clone({ body: normalizeMediaUploadReceipt(event.body) }) : event),
+    );
   }
 
   // --- Kết quả AI, bảo trì, hoạt động ---
+
+  getMissionMediaReviewStatuses(missionId: string): Observable<ReadonlyMap<string, string>> {
+    return this.http.get<unknown>(`${environment.apiBaseUrl}/inspections/mission/${missionId}`).pipe(
+      map((response) => {
+        const statuses = new Map<string, string>();
+        for (const item of itemsValue(unwrapApiData(response))) {
+          const media = asRecord(item);
+          const id = readFirstString(media, ['id']);
+          const status = readFirstString(media, ['validationStatus']);
+          if (id && status) statuses.set(id, status.toLowerCase());
+        }
+        return statuses;
+      }),
+    );
+  }
 
   getMissionDetections(missionId: string): Observable<readonly MissionBackendDetection[]> {
     return this.http
@@ -323,6 +351,24 @@ export class MissionsApi {
     payload: { status: 'Approved' | 'Rejected'; reviewNotes?: string },
   ): Observable<unknown> {
     return this.http.post<unknown>(`${this.url}/${missionId}/detections/${detectionId}/review`, payload);
+  }
+
+  assignDetectionTower(
+    detectionId: string,
+    towerId: string,
+  ): Observable<{ readonly anomalyId: string; readonly towerId: string; readonly towerCode: string }> {
+    return this.http
+      .put<unknown>(`${environment.apiBaseUrl}/anomalies/${encodeURIComponent(detectionId)}/tower`, { towerId })
+      .pipe(
+        map((res) => {
+          const data = asRecord(unwrapApiData(res));
+          return {
+            anomalyId: readFirstString(data, ['anomalyId', 'id'], detectionId),
+            towerId: readFirstString(data, ['towerId'], towerId),
+            towerCode: readFirstString(data, ['towerCode']),
+          };
+        }),
+      );
   }
 
   getMissionMaintenanceTasks(missionId: string): Observable<readonly MissionBackendMaintenanceTask[]> {
@@ -342,224 +388,264 @@ export class MissionsApi {
   }
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+const optionalText = (source: Record<string, unknown> | null, key: string): string | undefined =>
+  readOptionalString(source, key) ?? undefined;
 
-const pick = (source: Record<string, unknown>, ...keys: string[]) =>
-  keys.map((key) => source[key]).find((value) => value !== undefined && value !== null);
-
-const stringValue = (value: unknown, fallback = '') =>
-  value === undefined || value === null ? fallback : String(value);
-
-const optionalString = (value: unknown): string | undefined =>
-  value === undefined || value === null || value === '' ? undefined : String(value);
-
-const optionalNumber = (value: unknown): number | undefined => {
-  if (value === undefined || value === null || value === '') return undefined;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
-};
+const optionalNum = (source: Record<string, unknown> | null, key: string): number | undefined =>
+  readOptionalNumber(source, key) ?? undefined;
 
 const normalizeTargets = (source: unknown): readonly MissionTarget[] => {
   if (!Array.isArray(source)) return [];
-  return source.map((item, index) => {
-    const r = record(item);
+  return source.map((item) => {
+    const r = asRecord(item);
     return {
-      id: stringValue(r['id'] ?? r['towerId'] ?? `target-${index}`),
-      towerId: stringValue(r['towerId']),
-      towerCode: stringValue(r['towerCode']),
-      sequence: optionalNumber(r['sequence']) ?? index + 1,
-      inspectionStatus: stringValue(r['inspectionStatus'], 'Pending'),
-      latitude: optionalNumber(r['latitude']),
-      longitude: optionalNumber(r['longitude']),
-      regionId: optionalString(r['regionId']),
+      id: readFirstString(r, ['id', 'towerId']),
+      towerId: readString(r, 'towerId'),
+      towerCode: readString(r, 'towerCode'),
+      sequence: readOptionalNumber(r, 'sequence'),
+      inspectionStatus: readString(r, 'inspectionStatus'),
+      latitude: optionalNum(r, 'latitude'),
+      longitude: optionalNum(r, 'longitude'),
+      regionId: optionalText(r, 'regionId'),
     };
   });
 };
 
-function normalizeResponseStatus(val: unknown): 'PENDING' | 'ACCEPTED' | 'POSTPONED' | 'REPLACED' | 'CANCELLED' {
-  const s = String(val || '').toUpperCase();
+function normalizeResponseStatus(val: unknown): AssignmentResponseStatus {
+  const s = String(val || '').trim().toUpperCase();
+  if (s === 'PENDING') return 'PENDING';
   if (s === 'ACCEPTED') return 'ACCEPTED';
   if (s === 'POSTPONED') return 'POSTPONED';
   if (s === 'REPLACED') return 'REPLACED';
   if (s === 'CANCELLED') return 'CANCELLED';
-  return 'PENDING';
+  return s;
 }
 
 const normalizeAssignment = (item: unknown, missionId?: string): MissionAssignment => {
-  const r = record(item);
+  const r = asRecord(item);
+  const fullName = readFirstString(r, ['userFullName', 'fullName', 'assigneeFullName', 'displayName']);
   return {
-    id: stringValue(r['id']),
-    missionId: optionalString(r['missionId']) ?? missionId,
-    userId: stringValue(r['userId']),
-    userName: stringValue(pick(r, 'userFullName', 'userName')),
-    userFullName: optionalString(r['userFullName']),
-    assignmentRole: stringValue(r['assignmentRole']).toUpperCase(),
-    status: stringValue(r['status'], 'Active'),
-    responseStatus: normalizeResponseStatus(r['responseStatus']),
-    isRequired: r['isRequired'] !== false,
-    assignedAt: optionalString(r['assignedAt']),
-    respondedAt: optionalString(r['respondedAt']) ?? null,
-    responseReason: optionalString(r['responseReason']) ?? null,
-    checkedInAt: optionalString(r['checkedInAt']) ?? null,
+    id: readString(r, 'id'),
+    missionId: optionalText(r, 'missionId') ?? missionId,
+    userId: readString(r, 'userId'),
+    userName: fullName || readString(r, 'userName'),
+    userFullName: fullName || undefined,
+    assignmentRole: readString(r, 'assignmentRole').toUpperCase(),
+    status: readString(r, 'status'),
+    responseStatus: normalizeResponseStatus(r?.['responseStatus']),
+    isRequired: r?.['isRequired'] !== false,
+    assignedAt: optionalText(r, 'assignedAt'),
+    respondedAt: readOptionalString(r, 'respondedAt'),
+    responseReason: readOptionalString(r, 'responseReason'),
+    checkedInAt: readOptionalString(r, 'checkedInAt'),
   };
 };
 
 export const normalizeAssignmentsOverview = (source: unknown, missionId: string): MissionAssignmentsOverview => {
-  const r = record(source);
-  const assignments = Array.isArray(r['assignments']) ? r['assignments'].map((a) => normalizeAssignment(a, missionId)) : [];
+  const r = asRecord(source);
+  const assignments = readArray(r?.['assignments']).map((a) => normalizeAssignment(a, missionId));
   return {
-    missionId: stringValue(r['missionId'], missionId),
-    totalRequiredCount: Number(r['totalRequiredCount'] ?? 0),
-    confirmedCount: Number(r['confirmedCount'] ?? 0),
-    allConfirmed: r['allConfirmed'] === true,
-    confirmationDeadline: optionalString(r['confirmationDeadline']) ?? null,
+    missionId: readString(r, 'missionId', missionId),
+    totalRequiredCount: readNumber(r, 'totalRequiredCount'),
+    confirmedCount: readNumber(r, 'confirmedCount'),
+    allConfirmed: readBoolean(r, 'allConfirmed'),
+    confirmationDeadline: readOptionalString(r, 'confirmationDeadline'),
     assignments,
   };
 };
 
 export const normalizeMission = (source: unknown): Mission => {
-  const r = record(source);
-  const id = stringValue(r['id']);
-  const team = Array.isArray(r['team']) ? r['team'].map((a) => normalizeAssignment(a, id)) : [];
-  const required = team.filter((t) => t.isRequired !== false && t.status !== 'Revoked');
-  const confirmedCount = required.filter((t) => t.responseStatus === 'ACCEPTED').length;
-  const totalRequiredCount = required.length;
+  const r = asRecord(source);
+  const id = readString(r, 'id');
+  const team = readArray(r?.['team']).map((a) => normalizeAssignment(a, id));
+  const activeAssignments = team.filter(
+    (assignment) =>
+      assignment.status !== 'Revoked' &&
+      assignment.responseStatus !== 'REPLACED' &&
+      assignment.responseStatus !== 'CANCELLED',
+  );
+  const confirmedCount = activeAssignments.filter((assignment) => assignment.responseStatus === 'ACCEPTED').length;
+  const totalRequiredCount = activeAssignments.length;
   const allConfirmed = totalRequiredCount > 0 && confirmedCount >= totalRequiredCount;
 
-  const rawStatus = stringValue(r['status']);
+  const rawStatus = readString(r, 'status');
   let status = normalizeMissionStatus(rawStatus);
   if (allConfirmed && (status === 'Assigned' || status === 'PendingAcceptance' || rawStatus === 'Assigned' || rawStatus === 'CONFIRMED')) {
     status = 'Confirmed';
   }
 
+  // Ưu tiên tên đầy đủ từ backend hoặc phân công Inspector để không rơi về email trên UI.
+  const inspectorMemberName = activeAssignments
+    .filter((assignment) => assignment.assignmentRole === 'INSPECTOR')
+    .map((assignment) => (assignment.userFullName ?? '').trim())
+    .find((name) => Boolean(name) && !name.includes('@'));
+  const assignedToFullName =
+    readFirstString(r, ['assignedToFullName', 'assignedToName', 'inspectorFullName']) ||
+    inspectorMemberName ||
+    '';
+  const managerRecord = asRecord(r?.['manager']);
+  const createdByFullName =
+    readFirstString(r, ['createdByFullName', 'createdByName', 'managerFullName', 'approvedByFullName']) ||
+    readFirstString(managerRecord, ['fullName', 'name']);
+  const regionRecord = asRecord(r?.['region']) ?? asRecord(r?.['administrativeArea']);
+  const regionName =
+    readFirstString(r, ['regionName', 'administrativeAreaName']) ||
+    readFirstString(regionRecord, ['name', 'regionName']);
+
   return {
     id,
-    missionCode: stringValue(r['missionCode'], id),
-    title: stringValue(r['title']),
-    routeData: stringValue(r['routeData']),
-    assignedToUserId: stringValue(pick(r, 'assignedToUserId', 'inspectorId')),
-    assignedToUsername: stringValue(pick(r, 'assignedToUsername', 'assignedToEmail', 'inspectorEmail')),
-    droneCode: stringValue(r['droneCode']),
-    droneId: optionalString(pick(r, 'droneId', 'uavId')) ?? null,
+    missionCode: readString(r, 'missionCode', id),
+    title: readString(r, 'title'),
+    routeData: readString(r, 'routeData'),
+    assignedToUserId: readFirstString(r, ['assignedToUserId', 'inspectorId']),
+    assignedToFullName: assignedToFullName || undefined,
+    assignedToUsername:
+      assignedToFullName || readFirstString(r, ['assignedToUsername', 'assignedToEmail', 'inspectorEmail']),
+    droneCode: readString(r, 'droneCode'),
+    droneId: readFirstString(r, ['droneId', 'uavId']) || null,
     status,
-    description: stringValue(r['description']),
-    managerId: stringValue(r['managerId']),
-    managerUsername: stringValue(r['managerEmail']),
-    createdAt: stringValue(r['createdAt']),
-    updatedAt: optionalString(r['updatedAt']) ?? null,
-    scheduledStartAt: optionalString(pick(r, 'scheduledStartAt', 'plannedStart')) ?? null,
-    plannedStart: optionalString(r['plannedStart']) ?? null,
-    plannedEnd: optionalString(r['plannedEnd']) ?? null,
-    actualStart: optionalString(r['actualStart']) ?? null,
-    actualCompleted: optionalString(r['actualCompleted']) ?? null,
-    regionId: optionalString(r['regionId']),
-    regionName: optionalString(r['regionName']),
-    missionType: optionalString(r['missionType']),
-    triggerReason: optionalString(r['triggerReason']) ?? null,
-    boundaryWkt: optionalString(r['boundaryWkt']) ?? null,
-    confirmationDeadline: optionalString(r['confirmationDeadline']) ?? null,
-    managerInstructions: optionalString(r['managerInstructions']) ?? null,
-    priority: stringValue(r['priority'], 'Normal').toUpperCase(),
-    objective: normalizeObjective(r['objective']),
-    priorityDefects: Array.isArray(r['priorityDefects']) ? r['priorityDefects'].map(String) : [],
-    emergencyReason: optionalString(r['emergencyReason']) ?? null,
-    isImmediate: r['isImmediate'] === true,
+    description: readString(r, 'description'),
+    managerId: readString(r, 'managerId'),
+    createdByFullName: createdByFullName || undefined,
+    managerUsername: createdByFullName || readFirstString(r, ['managerUsername', 'managerEmail', 'createdBy']),
+    createdAt: readString(r, 'createdAt'),
+    updatedAt: readOptionalString(r, 'updatedAt'),
+    scheduledStartAt: readFirstString(r, ['scheduledStartAt', 'plannedStart']) || null,
+    plannedStart: readOptionalString(r, 'plannedStart'),
+    plannedEnd: readOptionalString(r, 'plannedEnd'),
+    actualStart: readOptionalString(r, 'actualStart'),
+    actualCompleted: readOptionalString(r, 'actualCompleted'),
+    regionId: optionalText(r, 'regionId'),
+    regionName: regionName || undefined,
+    missionType: optionalText(r, 'missionType'),
+    triggerReason: readOptionalString(r, 'triggerReason'),
+    boundaryWkt: readOptionalString(r, 'boundaryWkt'),
+    confirmationDeadline: readOptionalString(r, 'confirmationDeadline'),
+    managerInstructions: readOptionalString(r, 'managerInstructions'),
+    priority: readString(r, 'priority').toUpperCase(),
+    objective: normalizeObjective(r?.['objective']),
+    priorityDefects: readArray(r?.['priorityDefects']).map(String),
+    emergencyReason: readOptionalString(r, 'emergencyReason'),
+    isImmediate: readBoolean(r, 'isImmediate'),
+    checkInRadiusMeters: readOptionalNumber(r, 'checkInRadiusMeters'),
+    startToleranceMinutes: readOptionalNumber(r, 'startToleranceMinutes'),
+    inProgressOverdueHours: readOptionalNumber(r, 'inProgressOverdueHours'),
+    isOverdue: typeof r?.['isOverdue'] === 'boolean' ? r['isOverdue'] : null,
     team,
     confirmedCount,
     totalRequiredCount,
     allConfirmed,
     confirmationProgress: `${confirmedCount}/${totalRequiredCount}`,
     communicationLogs: [],
-    sourceAssessmentId: optionalString(pick(r, 'sourceAssessmentId', 'preMissionAssessmentId', 'assessmentId')) ?? null,
-    targets: normalizeTargets(r['targets']),
+    sourceAssessmentId: readFirstString(r, ['sourceAssessmentId', 'preMissionAssessmentId', 'assessmentId']) || null,
+    sourceAssessmentCode: readFirstString(r, ['sourceAssessmentCode', 'preMissionAssessmentCode', 'assessmentCode']) || null,
+    targets: normalizeTargets(r?.['targets']),
   };
 };
 
 /** `ListMissions` trả `{ items, pagination: { page, pageSize, totalItems, totalPages } }`. */
 export const normalizePage = (source: unknown, filters: MissionFilters): MissionPage => {
-  const r = record(source);
-  const pagination = record(r['pagination']);
+  const r = asRecord(source);
+  const pagination = asRecord(r?.['pagination']);
   const items = itemsValue(source).map(normalizeMission);
-  const totalCount = Number(pick(pagination, 'totalItems', 'totalCount') ?? pick(r, 'totalCount', 'totalItems') ?? items.length);
-  const pageSize = Number(pick(pagination, 'pageSize') ?? filters.pageSize);
-  const totalPages = Number(
-    pick(pagination, 'totalPages') ?? pick(r, 'totalPages') ?? Math.max(1, Math.ceil(totalCount / pageSize)),
-  );
+  const totalCount =
+    readFirstNumber(pagination, ['totalItems', 'totalCount'], -1) >= 0
+      ? readFirstNumber(pagination, ['totalItems', 'totalCount'])
+      : readFirstNumber(r, ['totalCount', 'totalItems'], items.length);
+  const pageSize = readNumber(pagination, 'pageSize', filters.pageSize);
+  const fallbackPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const totalPages =
+    readOptionalNumber(pagination, 'totalPages') ?? readOptionalNumber(r, 'totalPages') ?? fallbackPages;
 
   return {
     items,
-    page: Number(pick(pagination, 'page') ?? filters.page),
+    page: readNumber(pagination, 'page', filters.page),
     pageSize,
     totalCount,
     totalPages,
   };
 };
 
-export const itemsValue = (source: unknown): readonly unknown[] => {
-  if (Array.isArray(source)) return source;
-  const candidate = record(source)['items'];
-  return Array.isArray(candidate) ? candidate : [];
-};
+export const itemsValue = (source: unknown): unknown[] =>
+  Array.isArray(source) ? source : readArray(asRecord(source)?.['items']);
+
+const VIDEO_URL_RE = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i;
 
 export function normalizeBackendDetection(raw: unknown): MissionBackendDetection {
-  const r = record(raw);
-  const box = record(r['boundingBox']);
+  const r = asRecord(raw);
+  const box = asRecord(r?.['boundingBox']);
+  const boxWidth = box ? readNumber(box, 'width') : 0;
+  const boxHeight = box ? readNumber(box, 'height') : 0;
+  const boundingBox =
+    box && boxWidth > 0 && boxHeight > 0
+      ? { x: readNumber(box, 'x'), y: readNumber(box, 'y'), width: boxWidth, height: boxHeight }
+      : undefined;
+  const coords = parseGpsCoordinates(
+    r?.['gps'] ?? r?.['coordinates'] ?? r?.['location'],
+    r?.['latitude'] ?? r?.['captureLatitude'] ?? r?.['lat'],
+    r?.['longitude'] ?? r?.['captureLongitude'] ?? r?.['lng'],
+  );
+  const rawFrameOrImage =
+    optionalText(r, 'frameImageUrl') ??
+    optionalText(r, 'frameUrl') ??
+    optionalText(r, 'imageUrl') ??
+    optionalText(r, 'thumbnailUrl');
+  const imageUrl = rawFrameOrImage && !VIDEO_URL_RE.test(rawFrameOrImage) ? rawFrameOrImage : undefined;
+
   return {
-    id: stringValue(r['id']),
-    missionId: stringValue(r['missionId']),
-    mediaId: optionalString(r['mediaId']),
-    towerId: optionalString(r['towerId']),
-    tower: optionalString(r['tower']),
-    gps: optionalString(r['gps']),
-    title: stringValue(r['title']),
-    confidence: Number(r['confidence'] ?? 0),
-    categoryCode: optionalString(r['categoryCode']),
-    severityWeight: optionalNumber(r['severityWeight']),
-    isEmergency: r['isEmergency'] === true,
-    status: stringValue(r['status'], 'Pending'),
-    boundingBox: r['boundingBox']
-      ? { x: Number(box['x'] ?? 0), y: Number(box['y'] ?? 0), width: Number(box['width'] ?? 0), height: Number(box['height'] ?? 0) }
-      : undefined,
-    timestampSeconds: optionalNumber(r['timestampSeconds']) ?? null,
-    timestampLabel: optionalString(r['timestampLabel']),
-    frameIndex: optionalNumber(r['frameIndex']) ?? null,
-    imageUrl: optionalString(r['imageUrl']),
-    sourceUrl: optionalString(r['sourceUrl']),
-    description: optionalString(r['description']),
-    detectedAt: optionalString(r['detectedAt']),
-    reviewedByUserId: optionalString(r['reviewedByUserId']) ?? null,
-    reviewedAt: optionalString(r['reviewedAt']) ?? null,
-    reviewNotes: optionalString(r['reviewNotes']) ?? null,
+    id: readString(r, 'id'),
+    missionId: readString(r, 'missionId'),
+    mediaId: optionalText(r, 'mediaId'),
+    towerId: optionalText(r, 'towerId'),
+    tower: optionalText(r, 'tower'),
+    gps: formatGpsPair(coords) || undefined,
+    latitude: coords?.lat ?? null,
+    longitude: coords?.lng ?? null,
+    title: readString(r, 'title'),
+    categoryCode: optionalText(r, 'categoryCode'),
+    severityWeight: optionalNum(r, 'severityWeight'),
+    isEmergency: readBoolean(r, 'isEmergency'),
+    status: readString(r, 'status'),
+    boundingBox,
+    timestampSeconds: readOptionalNumber(r, 'timestampSeconds'),
+    timestampLabel: optionalText(r, 'timestampLabel'),
+    frameIndex: readOptionalNumber(r, 'frameIndex'),
+    imageUrl,
+    sourceUrl: optionalText(r, 'sourceUrl'),
+    description: humanReviewNote(optionalText(r, 'description')) || undefined,
+    detectedAt: optionalText(r, 'detectedAt'),
+    reviewedByUserId: readOptionalString(r, 'reviewedByUserId'),
+    reviewedAt: readOptionalString(r, 'reviewedAt'),
+    reviewNotes: humanReviewNote(readOptionalString(r, 'reviewNotes')) || null,
   };
 }
 
 export function normalizeBackendMaintenanceTask(raw: unknown): MissionBackendMaintenanceTask {
-  const r = record(raw);
+  const r = asRecord(raw);
   return {
-    id: stringValue(r['id']),
-    missionId: stringValue(r['missionId']),
-    detectionId: optionalString(r['detectionId']),
-    title: stringValue(r['title']),
-    priority: stringValue(r['priority'], 'Medium'),
-    towerCode: optionalString(r['towerCode']),
-    defectDescription: optionalString(r['defectDescription']),
-    suggestedAction: optionalString(r['suggestedAction']),
-    status: stringValue(r['status'], 'Pending'),
-    assignedTeam: optionalString(r['assignedTeam']),
-    createdAt: optionalString(r['createdAt']),
+    id: readString(r, 'id'),
+    missionId: readString(r, 'missionId'),
+    detectionId: optionalText(r, 'detectionId'),
+    title: readString(r, 'title'),
+    priority: readString(r, 'priority'),
+    towerCode: optionalText(r, 'towerCode'),
+    defectDescription: optionalText(r, 'defectDescription'),
+    suggestedAction: optionalText(r, 'suggestedAction'),
+    status: readString(r, 'status'),
+    assignedTeam: optionalText(r, 'assignedTeam'),
+    createdAt: optionalText(r, 'createdAt'),
   };
 }
 
 export function normalizeBackendActivity(raw: unknown): MissionBackendActivity {
-  const r = record(raw);
+  const r = asRecord(raw);
   return {
-    id: stringValue(r['id']),
-    missionId: stringValue(r['missionId']),
-    senderUserId: optionalString(r['senderUserId']),
-    senderName: stringValue(r['senderName'], 'Hệ thống'),
-    senderRole: stringValue(r['senderRole'], 'SYSTEM'),
-    content: stringValue(r['content']),
-    timestamp: stringValue(r['timestamp']),
+    id: readString(r, 'id'),
+    missionId: readString(r, 'missionId'),
+    senderUserId: optionalText(r, 'senderUserId'),
+    senderName: readString(r, 'senderName'),
+    senderRole: readString(r, 'senderRole'),
+    content: readString(r, 'content'),
+    timestamp: readString(r, 'timestamp'),
   };
 }

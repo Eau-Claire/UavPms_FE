@@ -1,6 +1,7 @@
 <main class="auth-split">
   <section class="auth-brand-panel" aria-label="UAV-PMS">
-    <img ngSrc="/images/uav-brand-logo.svg" width="360" height="260" priority alt="UAV-PMS Logo" class="auth-brand-logo" />
+    <img ngSrc="/images/uav-pms-logo.webp" width="220" height="220" priority alt="Biểu trưng UAV-PMS" class="auth-brand-logo" />
+    <div class="auth-brand-code">UAV-PMS</div>
     <div class="auth-brand-vi">HỆ THỐNG GIÁM SÁT LƯỚI ĐIỆN UAV</div>
     <div class="auth-brand-en">UAV POWERLINE MONITORING SYSTEM</div>
   </section>
@@ -21,7 +22,15 @@
         }
       </div>
       <div class="otp-meta">
-        <span aria-live="polite"><strong>Mã hết hạn sau {{ countdown() }}</strong></span>
+        <span aria-live="polite">
+          @if (remainingSeconds() === null) {
+            <strong>Mã OTP có hiệu lực theo cấu hình hệ thống</strong>
+          } @else if (remainingSeconds() === 0) {
+            <strong>Mã OTP đã hết hạn</strong>
+          } @else {
+            <strong>Mã hết hạn sau {{ countdown() }}</strong>
+          }
+        </span>
         <button nz-button nzType="link" class="auth-link" type="button" [disabled]="resendRemainingSeconds() > 0 || resendBusy()" [nzLoading]="resendBusy()" (click)="resendCode()">Gửi lại mã@if (resendRemainingSeconds() > 0) { <span> ({{ resendRemainingSeconds() }})</span> }</button>
       </div>
 
@@ -32,12 +41,12 @@
             [checked]="trustThisDevice()"
             (change)="trustThisDevice.set($any($event.target).checked)"
           />
-          <span>Tin cậy thiết bị này trong 30 ngày (không hỏi lại OTP)</span>
+          @if (deviceTrustDays(); as days) {
+            <span>Tin cậy thiết bị này (không hỏi lại OTP trong {{ days }} ngày)</span>
+          } @else {
+            <span>Tin cậy thiết bị này (không hỏi lại OTP theo cấu hình hệ thống)</span>
+          }
         </label>
-      </div>
-
-      <div class="otp-dev-hint">
-        Mã kiểm thử hệ thống: <code>123456</code>
       </div>
 
       <button nz-button nzType="primary" nzSize="large" [nzBlock]="true" class="evn-primary-button" type="button" [nzLoading]="busy()" (click)="submit()">Xác nhận OTP</button>

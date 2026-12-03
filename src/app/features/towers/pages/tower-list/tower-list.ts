@@ -1,15 +1,24 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { finalize, Subscription } from 'rxjs';
+import { finalize, firstValueFrom, Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { RegionLookup, TowerPage, TowerSummary, TowerUpsertRequest } from '../../../../models/assets.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { ConfirmDialog } from '../../components/confirm-dialog/confirm-dialog';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
 import { RegionsApi } from '../../data-access/regions-api';
+import {
+  buildCleanImportFile,
+  buildTowerSampleXlsx,
+  parseTowerImportFile,
+  RawTowerImportRow,
+  ValidatedTowerImportRow,
+  validateTowerImportRows,
+} from '../../data-access/tower-excel-import';
 import { canManageInfrastructure } from '../../data-access/tower-labels';
 import { apiErrorMessage, apiErrorStatus, TowersApi } from '../../data-access/towers-api';
 
@@ -24,10 +33,13 @@ interface CachedTowerPage {
 
 @Component({
   selector: 'app-tower-list',
-  imports: [DecimalPipe, RouterLink, Pagination, TowerFormDialog, ConfirmDialog],
+  imports: [FeedbackToast, DecimalPipe, RouterLink, Pagination, TowerFormDialog, ConfirmDialog],
   templateUrl: './tower-list.html',
   styleUrl: './tower-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscapeKey()',
+  },
 })
 export class TowerList implements OnDestroy {
   private readonly api = inject(TowersApi);
@@ -53,6 +65,7 @@ export class TowerList implements OnDestroy {
 
   protected readonly search = signal('');
   protected readonly regionId = signal('');
+  protected readonly statusFilter = signal<'' | 'active' | 'inactive'>('');
 
   protected readonly formOpen = signal(false);
   protected readonly editing = signal<TowerSummary | null>(null);
@@ -63,10 +76,33 @@ export class TowerList implements OnDestroy {
   protected readonly deleteBusy = signal(false);
   protected readonly deleteError = signal('');
   protected readonly importing = signal(false);
+  protected readonly importParsing = signal(false);
+  protected readonly importPreviewOpen = signal(false);
+  protected readonly importFileName = signal('');
+  protected readonly importRawRows = signal<readonly RawTowerImportRow[]>([]);
+  protected readonly importExistingCodes = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly importPreviewRows = computed<readonly ValidatedTowerImportRow[]>(() =>
+    validateTowerImportRows(this.importRawRows(), this.regions(), this.importExistingCodes()),
+  );
+  protected readonly importValidRows = computed<readonly ValidatedTowerImportRow[]>(() =>
+    this.importPreviewRows().filter((row) => row.isValid),
+  );
+  protected readonly importInvalidCount = computed(
+    () => this.importPreviewRows().length - this.importValidRows().length,
+  );
 
   protected readonly hasActiveFilters = computed(() =>
-    Boolean(this.search().trim() || this.regionId()),
+    Boolean(this.search().trim() || this.regionId() || this.statusFilter()),
   );
+
+  protected readonly displayedItems = computed<readonly TowerSummary[]>(() => {
+    const items = this.result().items;
+    const status = this.statusFilter();
+    if (!status) return items;
+    const expectActive = status === 'active';
+    return items.filter((t) => (t.isActive !== false) === expectActive);
+  });
 
   private readonly regionNames = computed(() => new Map(this.regions().map((region) => [region.id, region.name])));
 
@@ -87,7 +123,15 @@ export class TowerList implements OnDestroy {
   }
 
   private getCacheKey(targetPage: number): string {
-    return `${this.regionId()}|${this.search().trim().toLowerCase()}|${targetPage}|${this.pageSize()}`;
+    return `${this.regionId()}|${this.statusFilter()}|${this.search().trim().toLowerCase()}|${targetPage}|${this.pageSize()}`;
+  }
+
+  protected towerStatusLabel(tower: TowerSummary): string {
+    return tower.isActive === false ? 'Ngừng hoạt động' : 'Hoạt động';
+  }
+
+  protected towerStatusClass(tower: TowerSummary): string {
+    return tower.isActive === false ? 'text-amber-700 font-medium' : 'text-emerald-600 font-medium';
   }
 
   protected regionName(tower: TowerSummary): string {
@@ -138,12 +182,17 @@ export class TowerList implements OnDestroy {
     this.fetching.set(true);
     this.loadError.set('');
 
+    const status = this.statusFilter();
+    const isActiveParam = status === 'active' ? true : status === 'inactive' ? false : undefined;
+
     this.activeLoadSub = this.api
       .list({
         page: targetPage,
         pageSize: this.pageSize(),
         regionId: this.regionId() || undefined,
         search: this.search().trim() || undefined,
+        includeInactive: true,
+        isActive: isActiveParam,
       })
       .subscribe({
         next: (data) => {
@@ -182,6 +231,12 @@ export class TowerList implements OnDestroy {
     this.load(1);
   }
 
+  protected onStatusEvent(event: Event): void {
+    const target = event.target as HTMLSelectElement | null;
+    this.statusFilter.set((target?.value ?? '') as '' | 'active' | 'inactive');
+    this.load(1);
+  }
+
   protected goToPage(targetPage: number): void {
     const clamped = Math.max(1, targetPage);
     if (clamped === this.page()) return;
@@ -195,6 +250,7 @@ export class TowerList implements OnDestroy {
     }
     this.search.set('');
     this.regionId.set('');
+    this.statusFilter.set('');
     this.load(1);
   }
 
@@ -221,12 +277,9 @@ export class TowerList implements OnDestroy {
     this.formError.set('');
     const request$ = current ? this.api.update(current.id, request) : this.api.create(request);
     request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
-      next: (tower) => {
+      next: () => {
         this.closeForm();
-        const msg = current
-          ? `Đã cập nhật cột ${tower.towerCode || request.towerCode}.`
-          : `Đã thêm cột ${tower.towerCode || request.towerCode}.`;
-        this.toast.success(msg);
+        this.toast.success(current ? 'Đã cập nhật cột điện thành công.' : 'Đã thêm cột điện thành công.');
         this.pageCache.clear();
         this.load(this.page(), { forceRefresh: true });
       },
@@ -248,7 +301,7 @@ export class TowerList implements OnDestroy {
     this.api.delete(tower.id).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false))).subscribe({
       next: () => {
         this.deleting.set(null);
-        this.toast.success(`Đã xóa cột ${tower.towerCode}.`);
+        this.toast.success('Đã xóa cột điện thành công.');
         this.pageCache.clear();
         const onlyRowOnPage = this.result().items.length === 1 && this.page() > 1;
         this.load(onlyRowOnPage ? this.page() - 1 : this.page(), { forceRefresh: true });
@@ -257,28 +310,103 @@ export class TowerList implements OnDestroy {
     });
   }
 
-  protected importFile(event: Event): void {
+  protected downloadImportTemplate(): void {
+    const blob = buildTowerSampleXlsx(this.regions());
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'mau-nhap-cot-dien.xlsx';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  protected async importFile(event: Event): Promise<void> {
     const inputElement = event.target as HTMLInputElement;
     const file = inputElement.files?.[0];
     inputElement.value = '';
     if (!file) return;
-    if (!/\.xlsx$/i.test(file.name)) {
-      this.toast.error('Vui lòng chọn tệp Excel định dạng .xlsx.');
+
+    if (!/\.(xlsx|csv)$/i.test(file.name)) {
+      this.toast.error('Vui lòng chọn tệp Excel (.xlsx) hoặc CSV (.csv).');
       return;
     }
+
+    this.importParsing.set(true);
+    try {
+      const rows = await parseTowerImportFile(file);
+      if (!rows.length) {
+        this.toast.warning('Tệp không có dòng dữ liệu nào để xem trước.');
+        return;
+      }
+
+      const existingCodes = await this.loadExistingTowerCodes();
+      this.importExistingCodes.set(existingCodes);
+      this.importFileName.set(file.name);
+      this.importRawRows.set(rows);
+      this.importPreviewOpen.set(true);
+    } catch (error: unknown) {
+      this.toast.error(error instanceof Error ? error.message : 'Không thể đọc tệp Excel.');
+    } finally {
+      this.importParsing.set(false);
+    }
+  }
+
+  protected removeImportRow(rowNumber: number): void {
+    this.importRawRows.update((rows) => rows.filter((row) => row.rowNumber !== rowNumber));
+  }
+
+  protected removeAllInvalidImportRows(): void {
+    const validRowNumbers = new Set(this.importValidRows().map((row) => row.rowNumber));
+    this.importRawRows.update((rows) => rows.filter((row) => validRowNumbers.has(row.rowNumber)));
+  }
+
+  protected closeImportPreview(): void {
+    if (this.importing()) return;
+    this.importPreviewOpen.set(false);
+    this.importRawRows.set([]);
+    this.importFileName.set('');
+  }
+
+  protected onEscapeKey(): void {
+    if (this.importPreviewOpen()) {
+      this.closeImportPreview();
+    }
+  }
+
+  protected confirmImport(): void {
+    const validRows = this.importValidRows();
+    if (!validRows.length || this.importing()) return;
+
+    const cleanFile = buildCleanImportFile(validRows);
     this.importing.set(true);
-    this.api.import(file).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.importing.set(false))).subscribe({
-      next: (result) => {
-        this.toast.success(
-          `Đã nhập ${result.importedCount} cột điện, bỏ qua ${result.skippedCount} dòng không hợp lệ hoặc trùng mã.`,
-        );
-        this.pageCache.clear();
-        this.load(1, { forceRefresh: true });
-      },
-      error: (error: unknown) => {
-        this.toast.error(apiErrorMessage(error, 'Không thể nhập tệp Excel.'));
-      },
-    });
+    this.api
+      .import(cleanFile)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.importing.set(false)))
+      .subscribe({
+        next: (result) => {
+          this.importPreviewOpen.set(false);
+          this.importRawRows.set([]);
+          this.importFileName.set('');
+          this.toast.success(
+            `Đã nhập ${result.importedCount} cột điện, bỏ qua ${result.skippedCount} dòng không hợp lệ hoặc trùng mã.`,
+          );
+          this.pageCache.clear();
+          this.load(1, { forceRefresh: true });
+        },
+        error: (error: unknown) => {
+          this.toast.error(apiErrorMessage(error, 'Không thể nhập tệp Excel.'));
+        },
+      });
+  }
+
+  private async loadExistingTowerCodes(): Promise<ReadonlySet<string>> {
+    const fallbackCodes = new Set(this.result().items.map((item) => item.towerCode));
+    try {
+      const fullPage = await firstValueFrom(this.api.list({ page: 1, pageSize: 500, includeInactive: true }));
+      return new Set(fullPage.items.map((item) => item.towerCode));
+    } catch {
+      return fallbackCodes;
+    }
   }
 }
 

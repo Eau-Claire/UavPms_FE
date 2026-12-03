@@ -53,9 +53,9 @@ export function missionStatusLabel(status: string | null | undefined): string {
  */
 export function normalizeMissionStatus(status: string | null | undefined): MissionStatus {
   const raw = String(status ?? '').trim();
+  if (!raw) return '';
   const key = raw.replace(/[\s_-]/g, '').toUpperCase();
   switch (key) {
-    case '':
     case 'DRAFT':
     case 'PENDING':
       return 'Draft';
@@ -89,11 +89,14 @@ export function normalizeMissionStatus(status: string | null | undefined): Missi
 
 /** Ánh xạ mục tiêu kiểm tra từ backend (`PeriodicInspection`) sang mã FE (`PERIODIC_INSPECTION`). */
 export function normalizeObjective(value: unknown): InspectionObjective {
-  const key = String(value ?? '').replace(/[\s_-]/g, '').toUpperCase();
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  const key = raw.replace(/[\s_-]/g, '').toUpperCase();
   if (key.includes('TARGETED') || key.includes('REINSPECTION')) return 'TARGETED_REINSPECTION';
   if (key.includes('INCIDENT') || key.includes('FOLLOWUP')) return 'INCIDENT_FOLLOW_UP';
   if (key.includes('EMERGENCY')) return 'EMERGENCY_INSPECTION';
-  return 'PERIODIC_INSPECTION';
+  if (key.includes('PERIODIC')) return 'PERIODIC_INSPECTION';
+  return raw;
 }
 
 export interface MissionCommunicationLog {
@@ -128,7 +131,6 @@ export interface MissionBackendDetection extends BaseAuditableEntity {
   readonly missionId: string;
   readonly mediaId?: string;
   readonly title: string;
-  readonly confidence: number;
   readonly categoryCode?: string;
   readonly severityWeight?: number;
   readonly isEmergency?: boolean;
@@ -147,6 +149,8 @@ export interface MissionBackendDetection extends BaseAuditableEntity {
   readonly towerId?: string;
   readonly tower?: string;
   readonly gps?: string;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly description?: string;
   readonly detectedAt?: string;
   readonly reviewedByUserId?: string | null;
@@ -230,12 +234,14 @@ export interface Mission extends BaseAuditableEntity {
   readonly title: string;
   readonly routeData: string;
   readonly assignedToUserId: string;
+  readonly assignedToFullName?: string;
   readonly assignedToUsername: string;
   readonly droneCode: string;
   readonly droneId?: string | null;
   readonly status: MissionStatus;
   readonly description: string;
   readonly managerId: string;
+  readonly createdByFullName?: string;
   readonly managerUsername: string;
   readonly createdAt: string;
   readonly updatedAt: string | null;
@@ -243,6 +249,7 @@ export interface Mission extends BaseAuditableEntity {
   readonly updatedBy?: string | null;
   readonly targets: readonly MissionTarget[];
   readonly sourceAssessmentId?: string | null;
+  readonly sourceAssessmentCode?: string | null;
   readonly scheduledStartAt?: string | null;
   readonly regionId?: string;
   readonly regionName?: string;
@@ -273,6 +280,11 @@ export interface Mission extends BaseAuditableEntity {
   readonly allConfirmed?: boolean;
   readonly pendingRoles?: readonly string[];
   readonly requiresReassignment?: boolean;
+  // Ngưỡng động từ SystemSettings, chỉ có khi BE trả về; thiếu thì FE không tự bịa giá trị.
+  readonly checkInRadiusMeters?: number | null;
+  readonly startToleranceMinutes?: number | null;
+  readonly inProgressOverdueHours?: number | null;
+  readonly isOverdue?: boolean | null;
 }
 
 export interface MissionPage {

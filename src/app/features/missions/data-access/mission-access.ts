@@ -1,4 +1,5 @@
 import { UserRole } from '../../../models/auth.models';
+import { isValidCoordinate } from '../../../shared/gis/local-gis';
 import { priorityLabel, roleLabelVietnamese, statusLabel } from '../../../shared/status/status';
 import {
   Mission,
@@ -29,8 +30,8 @@ export interface MissionLink {
   readonly queryParams?: Readonly<Record<string, string>>;
 }
 
-/** `GET /missions` (every mission) is SystemAdmin, Manager and Analyst only. */
-export const canViewAllMissions = (role: RoleInput): boolean => isManagerRole(role) || isAnalystRole(role);
+/** Only SystemAdmin and Manager can browse missions outside their assignments. */
+export const canViewAllMissions = isManagerRole;
 
 /** Remind, suspend, resume, cancel, reassign, priority, drone and scope endpoints: SystemAdmin and Manager. */
 export const canManageMission = (role: RoleInput): boolean => isManagerRole(role);
@@ -41,11 +42,8 @@ export const canOperateFlight = (role: RoleInput): boolean => isManagerRole(role
 /** `POST /missions/{id}/media` is open to SystemAdmin, Manager and Inspector. */
 export const canUploadMissionMedia = canOperateFlight;
 
-/** `POST|PUT /missions/{id}/detections/{d}/review`: SystemAdmin, Manager and Analyst. */
-export const canReviewDetections = (role: RoleInput): boolean => isManagerRole(role) || isAnalystRole(role);
-
-/** Route `/emergency-alerts` allows Admin, Manager and Analyst. */
-export const canOpenEmergencyAlerts = canReviewDetections;
+/** SystemAdmin and an assigned Analyst can change the review decision. */
+export const canReviewDetections = (role: RoleInput): boolean => isAdminRole(role) || isAnalystRole(role);
 
 /** `GET /pre-mission-assessments/{id}` is not open to Analyst. */
 export const canOpenPreMissionAssessment = (role: RoleInput): boolean =>
@@ -71,6 +69,18 @@ export const findMyAssignment = (mission: Mission | null | undefined, userId: st
   );
 };
 
+export const canViewMission = (mission: Mission, role: RoleInput, userId: string | null | undefined): boolean =>
+  canViewAllMissions(role) || Boolean(findMyAssignment(mission, userId));
+
+export const canCheckInMission = (mission: Mission | null, role: RoleInput, userId: string | null | undefined): boolean =>
+  role === 'Inspector' && !!userId && (mission?.team ?? []).some(
+    (member) => member.userId === userId && member.assignmentRole === 'INSPECTOR' &&
+      member.status !== 'Revoked' && member.responseStatus !== 'REPLACED' && member.responseStatus !== 'CANCELLED',
+  );
+
+export const isConfirmationDeadlineExpired = (mission: Mission | null, now: number): boolean =>
+  Boolean(mission?.confirmationDeadline && now >= Date.parse(mission.confirmationDeadline));
+
 /**
  * Mission statuses in which a member can still accept or ask to postpone their assignment. The backend answers
  * `409 INVALID_MISSION_STATE` outside PendingAcceptance/Assigned/Preparing/Ready (e.g. Draft, Postponed).
@@ -83,9 +93,6 @@ export const canPostponeWholeMission = (role: RoleInput): boolean => isManagerRo
 /** Statuses from which `POST /missions/{id}/start` is accepted. */
 const STARTABLE_STATUSES = ['Ready', 'Assigned', 'Preparing', 'Confirmed'];
 
-/** `Mission:StartToleranceMinutes`: a mission may start at most 2 hours before its planned start. */
-export const START_TOLERANCE_MINUTES = 120;
-
 /** Active required members (isRequired defaults to true) that have not accepted yet. */
 export const pendingRequiredMembers = (mission: Mission | null | undefined): readonly MissionAssignment[] =>
   (mission?.team ?? []).filter(
@@ -97,24 +104,29 @@ export const pendingRequiredMembers = (mission: Mission | null | undefined): rea
       a.responseStatus !== 'ACCEPTED',
   );
 
-/** Earliest moment the mission may start (`plannedStart - 2h`), or `null` when there is no planned start. */
+/**
+ * Earliest moment the mission may start (`plannedStart - startToleranceMinutes`). Trả `null` khi chưa có giờ bay
+ * hoặc BE chưa gửi `startToleranceMinutes`: lúc đó FE không chặn, BE kiểm tra theo SystemSettings khi bấm Bắt đầu.
+ */
 export const earliestStartAt = (mission: Mission | null | undefined): Date | null => {
+  const tolerance = mission?.startToleranceMinutes;
+  if (tolerance == null || tolerance <= 0) return null;
   const raw = mission?.plannedStart ?? mission?.scheduledStartAt;
   if (!raw) return null;
   const start = new Date(raw);
-  return Number.isNaN(start.getTime()) ? null : new Date(start.getTime() - START_TOLERANCE_MINUTES * 60_000);
+  return Number.isNaN(start.getTime()) ? null : new Date(start.getTime() - tolerance * 60_000);
 };
 
 /**
- * Why "Bắt đầu bay" is not available yet (Vietnamese), or `null` when the client-side checks pass. Mirrors the
+ * Why "Bắt đầu nhiệm vụ" is not available yet (Vietnamese), or `null` when the client-side checks pass. Mirrors the
  * backend checks that the client can see: state, required acceptances (`REQUIRED_ACCEPTANCE_PENDING`), start window
- * (`MISSION_START_TOO_EARLY`) and a UAV on the mission (`DRONE_ASSIGNMENT_REQUIRED`). UAV availability, health and
- * handover are only known to the backend and are reported when the start request fails.
+ * (`MISSION_START_TOO_EARLY`) and a UAV on the mission (`DRONE_ASSIGNMENT_REQUIRED`). UAV availability and health
+ * are only known to the backend and are reported when the start request fails.
  */
 export const missionStartBlocker = (mission: Mission | null | undefined, now: number): string | null => {
   if (!mission) return 'Chưa tải được nhiệm vụ.';
   if (!STARTABLE_STATUSES.includes(normalizeMissionStatus(mission.status))) {
-    return 'Chỉ bắt đầu bay khi nhiệm vụ ở trạng thái Đã phân công / Chuẩn bị / Sẵn sàng.';
+    return 'Chỉ bắt đầu nhiệm vụ khi nhiệm vụ ở trạng thái Đã phân công / Chuẩn bị / Sẵn sàng.';
   }
   const pending = pendingRequiredMembers(mission);
   if (pending.length || (!mission.team?.length && mission.allConfirmed === false)) {
@@ -127,7 +139,7 @@ export const missionStartBlocker = (mission: Mission | null | undefined, now: nu
   if (earliest && now < earliest.getTime()) {
     const pad = (n: number) => String(n).padStart(2, '0');
     const at = `${pad(earliest.getHours())}:${pad(earliest.getMinutes())} ${pad(earliest.getDate())}/${pad(earliest.getMonth() + 1)}`;
-    return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất 2 giờ trước giờ bay dự kiến).`;
+    return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất ${mission.startToleranceMinutes} phút trước giờ bay dự kiến).`;
   }
   return null;
 };
@@ -162,7 +174,6 @@ export const acceptanceState = (mission: Mission | null | undefined, assignment:
 /**
  * Where a row in the mission list opens:
  * - managers: the mission dashboard,
- * - Analyst on the "all missions" tab: the dashboard on the results tab,
  * - field roles with an assignment still waiting for their answer: the acceptance page,
  * - otherwise: the mission dashboard.
  */
@@ -170,11 +181,9 @@ export const missionRowLink = (
   mission: Mission,
   role: RoleInput,
   userId: string | null | undefined,
-  scope: MissionListScope,
 ): MissionLink => {
   const detail = ['/missions', mission.id];
   if (isManagerRole(role)) return { commands: detail };
-  if (isAnalystRole(role) && scope === 'all') return { commands: detail, queryParams: { tab: 'results' } };
   const mine = findMyAssignment(mission, userId);
   // A member whose postponement is still pending also lands on the acceptance page to follow its outcome.
   const postponePending = mine?.responseStatus === 'POSTPONED' && normalizeMissionStatus(mission.status) === 'Postponed';
@@ -282,3 +291,169 @@ export const maintenanceStatusTone = (status: string | null | undefined): 'pendi
   if (['OPEN', 'PENDING', 'APPROVED', 'PENDINGVERIFICATION'].includes(key)) return 'pending';
   return 'inprogress';
 };
+
+/**
+ * Bán kính check-in do BE trả trong Mission DTO. `null` khi BE chưa gửi: FE không tự chặn theo số cứng,
+ * gửi thẳng GPS lên để BE kiểm tra theo SystemSettings và hiện đúng lỗi BE trả về.
+ */
+export const checkInRadiusOf = (mission: Mission | null | undefined): number | null => {
+  const radius = mission?.checkInRadiusMeters;
+  return radius != null && radius > 0 ? radius : null;
+};
+
+/** Trả tọa độ hợp lệ của Cột điện số 1 (sequence = 1) để kiểm tra khoảng cách check-in BRL-05. */
+export function findTowerOneForCheckIn(
+  mission: Mission | null | undefined,
+): { readonly latitude: number; readonly longitude: number } | null {
+  const targets = mission?.targets ?? [];
+  if (!targets.length) return null;
+  const towerOne =
+    targets.find((target) => target.sequence === 1) ??
+    (targets.every((target) => target.sequence == null) ? targets[0] : null);
+  if (!towerOne || !isValidCoordinate(towerOne.latitude, towerOne.longitude)) {
+    return null;
+  }
+  const latitude = towerOne.latitude!;
+  const longitude = towerOne.longitude!;
+  if (latitude === 0 && longitude === 0) return null;
+  return { latitude, longitude };
+}
+
+/** Khoảng cách Haversine (mét) giữa hai tọa độ WGS84. */
+export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const EARTH_RADIUS_METERS = 6_371_000;
+  const toRadians = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_METERS * c;
+}
+
+/** Lấy tọa độ GPS thật từ trình duyệt; từ chối nếu GPS tắt hoặc không hợp lệ. */
+export async function acquireCurrentGpsPosition(): Promise<{ readonly latitude: number; readonly longitude: number }> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.geolocation ||
+    typeof navigator.geolocation.getCurrentPosition !== 'function'
+  ) {
+    throw new Error('GPS_UNAVAILABLE');
+  }
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const latitude = position?.coords?.latitude;
+        const longitude = position?.coords?.longitude;
+        if (!isValidCoordinate(latitude, longitude)) {
+          reject(new Error('GPS_INVALID'));
+          return;
+        }
+        resolve({ latitude: latitude as number, longitude: longitude as number });
+      },
+      (err) => reject(err ?? new Error('GPS_DENIED')),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+    );
+  });
+}
+
+/** Loại bỏ nhãn vai trò trong ngoặc ở cuối tên hiển thị. */
+export const cleanMissionDisplayName = (name: string): string => {
+  if (!name) return '';
+  return name
+    .replace(
+      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Phi công|Kỹ thuật viên[^)]*)\)/gi,
+      '',
+    )
+    .trim();
+};
+
+/** Ưu tiên họ tên đầy đủ của Phi công phụ trách thay vì chuỗi email. */
+export const formatMissionFlightCrew = (
+  mission: Pick<Mission, 'team' | 'assignedToFullName' | 'assignedToUsername'>,
+): string => {
+  const activeInspectors = (mission.team ?? []).filter(
+    (member) =>
+      member.status !== 'Revoked' &&
+      member.responseStatus !== 'REPLACED' &&
+      member.responseStatus !== 'CANCELLED' &&
+      member.assignmentRole.toUpperCase() === 'INSPECTOR',
+  );
+  const fullInspectorNames: string[] = [];
+  const fallbackTeamNames: string[] = [];
+  for (const member of activeInspectors) {
+    const explicitName = cleanMissionDisplayName(member.userFullName ?? '');
+    const fallbackName = cleanMissionDisplayName(member.userName ?? '');
+    const preferred = explicitName && !explicitName.includes('@')
+      ? explicitName
+      : fallbackName && !fallbackName.includes('@')
+        ? fallbackName
+        : '';
+    if (preferred && !fullInspectorNames.includes(preferred)) {
+      fullInspectorNames.push(preferred);
+    } else if (!preferred && fallbackName && !fallbackTeamNames.includes(fallbackName)) {
+      fallbackTeamNames.push(fallbackName);
+    }
+  }
+  if (fullInspectorNames.length > 0) return fullInspectorNames.join(', ');
+
+  const assignedFullName = cleanMissionDisplayName(mission.assignedToFullName ?? '');
+  if (assignedFullName && !assignedFullName.includes('@')) return assignedFullName;
+
+  if (fallbackTeamNames.length > 0) return fallbackTeamNames.join(', ');
+  if (assignedFullName) return assignedFullName;
+
+  return cleanMissionDisplayName(mission.assignedToUsername ?? '');
+};
+
+/** Ưu tiên họ tên đầy đủ của Quản lý duyệt thay vì chuỗi email. */
+export const formatMissionApprover = (
+  mission: Pick<Mission, 'createdByFullName' | 'managerUsername'>,
+): string => {
+  const createdBy = cleanMissionDisplayName(mission.createdByFullName ?? '');
+  if (createdBy && !createdBy.includes('@')) return createdBy;
+  const manager = cleanMissionDisplayName(mission.managerUsername ?? '');
+  if (manager && !manager.includes('@')) return manager;
+  return createdBy || manager;
+};
+
+/** Tạo thông báo nhắc nhở đúng danh sách người chưa hoàn thành theo trạng thái nhiệm vụ. */
+export function formatMissionReminderToast(
+  mission: Mission,
+  resolveMemberName: (member: MissionAssignment) => string,
+): string {
+  const status = normalizeMissionStatus(mission.status);
+  const activeMembers = (mission.team ?? []).filter(
+    (member) =>
+      member.status !== 'Revoked' &&
+      member.responseStatus !== 'REPLACED' &&
+      member.responseStatus !== 'CANCELLED',
+  );
+
+  if (status === 'Confirmed') {
+    const pendingCheckInNames: string[] = [];
+    for (const member of activeMembers) {
+      if (activitySenderKind(member.assignmentRole) !== 'INSPECTOR' || member.checkedInAt) continue;
+      const name = resolveMemberName(member);
+      if (name && !pendingCheckInNames.includes(name)) pendingCheckInNames.push(name);
+    }
+    if (!pendingCheckInNames.length) {
+      const crew = formatMissionFlightCrew(mission);
+      if (crew) pendingCheckInNames.push(crew);
+    }
+    return pendingCheckInNames.length
+      ? `Đã gửi nhắc nhở check-in tới ${pendingCheckInNames.join(', ')}.`
+      : 'Đã gửi nhắc nhở check-in.';
+  }
+
+  const pendingAcceptNames: string[] = [];
+  for (const member of activeMembers) {
+    if (member.responseStatus === 'ACCEPTED') continue;
+    const name = resolveMemberName(member);
+    if (name && !pendingAcceptNames.includes(name)) pendingAcceptNames.push(name);
+  }
+  return pendingAcceptNames.length
+    ? `Đã gửi nhắc nhở tới ${pendingAcceptNames.join(', ')}.`
+    : 'Đã gửi nhắc nhở tiếp nhận nhiệm vụ.';
+}

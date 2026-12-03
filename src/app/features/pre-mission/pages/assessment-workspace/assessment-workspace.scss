@@ -1,7 +1,7 @@
 :host {
   display: block;
   width: 100%;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .ws-title-row {
@@ -117,7 +117,11 @@
 
   .tab-status {
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 700;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
 
     &.is-pass {
       color: #15803d;
@@ -197,6 +201,16 @@
   font-size: 13px;
   color: #0f172a;
   font-weight: 500;
+}
+
+.ws-mission-link {
+  color: #1d4f91;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .ws-map-section {
@@ -391,11 +405,11 @@
 
 .ws-weather-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 
-  @media (max-width: 900px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -446,6 +460,64 @@
   flex-wrap: wrap;
   gap: 8px;
   font-size: 13px;
+}
+
+.ws-headcount-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+
+  .error-msg {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #b91c1c;
+    font-size: 13px;
+  }
+}
+
+.ws-headcount-field {
+  display: grid;
+  gap: 5px;
+
+  label {
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  input {
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #0f172a;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  input:focus-visible {
+    outline: 3px solid rgba(29, 79, 145, 0.25);
+    outline-offset: 1px;
+    border-color: #1d4f91;
+  }
+}
+
+.ws-headcount-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .ws-headcount-form {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ws-filter-strip {

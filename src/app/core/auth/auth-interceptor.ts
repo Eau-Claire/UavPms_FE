@@ -4,24 +4,41 @@ import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { Auth } from './auth';
 
+const PUBLIC_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/otp',
+  '/auth/verify-otp',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/refresh-token',
+] as const;
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(Auth);
   const router = inject(Router);
-  const isAuthRequest = req.url.includes('/auth/');
-  const token = auth.session()?.tokens.accessToken;
-  const request = token && !isAuthRequest ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
+  const isPublicAuthRequest = PUBLIC_AUTH_PATHS.some((path) => req.url.includes(path));
+  const sentToken = auth.session()?.tokens.accessToken;
+  const request =
+    sentToken && !isPublicAuthRequest ? req.clone({ setHeaders: { Authorization: `Bearer ${sentToken}` } }) : req;
 
   return next(request).pipe(
     catchError((error: HttpErrorResponse) => {
-      // 401 Unauthorized handling
-      if (error.status === 401 && token && !isAuthRequest) {
+      if (error.status === 401 && !isPublicAuthRequest && (sentToken || auth.canSilentRefresh?.())) {
+        const reason = auth.lastLogoutReason?.();
+        if (reason === 'manual' || reason === 'account_status') {
+          return throwError(() => error);
+        }
+        const latestToken = auth.session()?.tokens.accessToken;
+        if (latestToken && sentToken && latestToken !== sentToken && !auth.refreshing()) {
+          return next(req.clone({ setHeaders: { Authorization: `Bearer ${latestToken}` } }));
+        }
         return auth.refresh().pipe(
-          switchMap((tokens) => next(req.clone({ setHeaders: { Authorization: `Bearer ${tokens.accessToken}` } }))),
           catchError((refreshError) => {
-            auth.logout();
+            auth.logout('expired');
             void router.navigate(['/login'], { queryParams: { error: 'session_expired' } });
             return throwError(() => refreshError);
           }),
+          switchMap((tokens) => next(req.clone({ setHeaders: { Authorization: `Bearer ${tokens.accessToken}` } }))),
         );
       }
 

@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -15,20 +16,21 @@ import { finalize } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { UserGeographicScopes, UserRecord, UserStatus } from '../../../../models/users.models';
+import { TrustedDevice, UserGeographicScopes, UserRecord, UserStatus } from '../../../../models/users.models';
 import { UserRole } from '../../../../models/auth.models';
 import { FacilityStore } from '../../../../core/facility/facility-store';
 import { roleLabelVietnamese } from '../../../../shared/status/status';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { formatVietnamDateTime } from '../../../../shared/utils';
 import { UserScopeDialog } from '../../components/user-scope-dialog/user-scope-dialog';
-import { UsersApi } from '../../data-access/users-api';
+import { isTrustedDeviceEndpointUnavailable, UsersApi } from '../../data-access/users-api';
 
 const ADMIN_ROLES = ['admin', 'systemadmin', 'administrator'];
 const MANAGER_ROLES = ['manager', 'supervisor'];
 
 @Component({
   selector: 'app-user-management',
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, UserScopeDialog, Pagination],
+  imports: [FeedbackToast, DatePipe, ReactiveFormsModule, RouterLink, UserScopeDialog, Pagination],
   templateUrl: './user-management.html',
   styleUrl: './user-management.scss',
   encapsulation: ViewEncapsulation.None,
@@ -60,6 +62,10 @@ export class UserManagement {
   protected readonly modalOpen = signal(false);
   protected readonly editing = signal<UserRecord | null>(null);
   protected readonly detailUser = signal<UserRecord | null>(null);
+  protected readonly detailDevices = signal<readonly TrustedDevice[]>([]);
+  protected readonly detailDevicesLoading = signal(false);
+  protected readonly revokingDeviceId = signal<string | null>(null);
+  protected readonly revokingAllDevices = signal(false);
   protected readonly credential = signal<{ username: string; temporaryPassword: string } | null>(null);
   protected readonly scopeUser = signal<UserRecord | null>(null);
 
@@ -171,7 +177,6 @@ export class UserManagement {
         next: (users) => this.users.set(users),
         error: () => {
           this.error.set('Không thể tải danh sách người dùng.');
-          this.toast.error('Không thể tải danh sách người dùng.');
         },
       });
   }
@@ -221,10 +226,97 @@ export class UserManagement {
 
   protected openDetail(user: UserRecord): void {
     this.detailUser.set(user);
+    this.detailDevices.set([]);
+    if (this.isAdmin()) {
+      this.loadUserTrustedDevices(user.id);
+    }
   }
 
   protected closeDetail(): void {
     this.detailUser.set(null);
+    this.detailDevices.set([]);
+    this.detailDevicesLoading.set(false);
+    this.revokingDeviceId.set(null);
+    this.revokingAllDevices.set(false);
+  }
+
+  private loadUserTrustedDevices(userId: string): void {
+    this.detailDevicesLoading.set(true);
+    this.api
+      .getUserTrustedDevices(userId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.detailDevicesLoading.set(false)),
+      )
+      .subscribe({
+        next: (devices) => {
+          if (this.detailUser()?.id === userId) {
+            this.detailDevices.set(devices);
+          }
+        },
+        error: (err: unknown) => {
+          if (this.detailUser()?.id === userId) {
+            this.detailDevices.set([]);
+          }
+          if (!isTrustedDeviceEndpointUnavailable(err)) {
+            this.toast.error(describeHttpError(err, 'Không thể tải danh sách thiết bị của người dùng.'));
+          }
+        },
+      });
+  }
+
+  protected revokeUserDevice(device: TrustedDevice): void {
+    const user = this.detailUser();
+    if (!user || !this.isAdmin() || this.revokingDeviceId()) return;
+    this.revokingDeviceId.set(device.id);
+    this.api
+      .revokeUserTrustedDevice(user.id, device.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.revokingDeviceId.set(null)),
+      )
+      .subscribe({
+        next: () => {
+          this.detailDevices.update((items) => items.filter((item) => item.id !== device.id));
+          this.toast.success(`Đã thu hồi thiết bị ${device.deviceName || device.ipAddress || ''}.`.trim());
+        },
+        error: (err: unknown) => {
+          if (isTrustedDeviceEndpointUnavailable(err)) {
+            this.toast.info('API thu hồi thiết bị chưa sẵn sàng trên máy chủ.');
+            return;
+          }
+          this.toast.error('Không thể thu hồi thiết bị đăng nhập.');
+        },
+      });
+  }
+
+  protected revokeAllUserDevices(): void {
+    const user = this.detailUser();
+    if (!user || !this.isAdmin() || this.revokingAllDevices() || !this.detailDevices().length) return;
+    this.revokingAllDevices.set(true);
+    this.api
+      .revokeAllUserTrustedDevices(user.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.revokingAllDevices.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.detailDevices.set([]);
+          this.toast.success('Đã thu hồi toàn bộ thiết bị đăng nhập của người dùng.');
+        },
+        error: (err: unknown) => {
+          if (isTrustedDeviceEndpointUnavailable(err)) {
+            this.toast.info('API thu hồi thiết bị chưa sẵn sàng trên máy chủ.');
+            return;
+          }
+          this.toast.error('Không thể thu hồi tất cả thiết bị đăng nhập.');
+        },
+      });
+  }
+
+  protected formatDeviceTime(value: string | null | undefined): string {
+    return formatVietnamDateTime(value, '—');
   }
 
   protected openCreate(): void {
@@ -242,7 +334,7 @@ export class UserManagement {
       fullName: user.fullName,
       email: user.email,
       phone: user.phone ?? '',
-      role: user.role,
+      role: user.role === 'Unknown' ? ('' as UserRole) : user.role,
       status: user.status,
     });
     this.modalOpen.set(true);
@@ -285,7 +377,7 @@ export class UserManagement {
     if (this.form.invalid || fullName.length < 2 || this.isDuplicateEmail() || this.isPhoneInvalid()) {
       this.form.markAllAsTouched();
       if (!fullName || fullName.length < 2) {
-        this.formError.set('Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).');
+        this.formError.set('Họ và tên phải có ít nhất 2 ký tự.');
       } else if (!email || this.form.controls.email.invalid) {
         this.formError.set('Vui lòng nhập địa chỉ email đúng định dạng (ví dụ: ten@donvi.vn).');
       } else if (this.isDuplicateEmail()) {
@@ -320,12 +412,11 @@ export class UserManagement {
             username: user.email,
             temporaryPassword,
           });
-          this.toast.success(`Đã tạo tài khoản ${user.fullName || user.email}. Mật khẩu khởi tạo: ${temporaryPassword}`);
+          this.toast.success(`Đã tạo tài khoản ${user.fullName || user.email} thành công.`);
         },
         error: (err: unknown) => {
           const msg = describeHttpError(err, 'Không thể tạo người dùng mới. Vui lòng kiểm tra email có bị trùng hoặc dữ liệu chưa hợp lệ.');
           this.formError.set(msg);
-          this.toast.error(msg);
         },
       });
   }
@@ -354,7 +445,7 @@ export class UserManagement {
           if (newStatus === 'Locked' || newStatus === 'Inactive') {
             this.auth.broadcastUserSuspended(user.id, newStatus === 'Locked' ? 'suspended' : 'inactive');
             if (user.id === this.auth.user()?.id) {
-              this.auth.logout();
+              this.auth.logout('account_status');
               void this.router.navigate(['/login'], {
                 queryParams: { error: newStatus === 'Locked' ? 'account_suspended' : 'account_inactive' },
               });
@@ -389,7 +480,7 @@ export class UserManagement {
         if (status === 'Locked' || status === 'Inactive') {
           this.auth.broadcastUserSuspended(user.id, status === 'Locked' ? 'suspended' : 'inactive');
           if (user.id === this.auth.user()?.id) {
-            this.auth.logout();
+            this.auth.logout('account_status');
             void this.router.navigate(['/login'], {
               queryParams: { error: status === 'Locked' ? 'account_suspended' : 'account_inactive' },
             });
@@ -457,7 +548,7 @@ export class UserManagement {
   }
 
   protected statusLabel(status: UserStatus): string {
-    return ({ Active: 'Hoạt động', Inactive: 'Tạm ngưng', Locked: 'Đã khóa' } as const)[status];
+    return ({ Active: 'Hoạt động', Inactive: 'Tạm ngưng', Locked: 'Đã khóa', Unknown: 'Thiếu dữ liệu' } as const)[status];
   }
 
   protected getInitials(name: string): string {

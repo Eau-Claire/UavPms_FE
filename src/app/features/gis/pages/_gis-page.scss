@@ -6,12 +6,13 @@
   flex: 1 1 auto;
   min-height: 420px;
   box-sizing: border-box;
-  font-family: 'Be Vietnam Pro', 'Roboto', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   color: #0f172a;
 }
 
 .gis-page-wrapper {
   position: relative;
+  container-type: inline-size;
   width: 100%;
   height: calc(100vh - 210px);
   min-height: 500px;
@@ -100,11 +101,13 @@
 /* Quick Map Search Bar (Quiet Chrome, 0 Icons) */
 .gis-hud-search {
   display: flex;
+  flex: 1 1 12rem;
+  min-width: 0;
   align-items: center;
 
   input[type='search'] {
     height: 36px;
-    width: 280px;
+    width: min(100%, 280px);
     padding: 0 12px;
     border: 1px solid #e2e8f0;
     border-radius: 6px;
@@ -362,12 +365,16 @@
   }
 }
 
-@media (max-width: 768px) {
+@container (max-width: 768px) {
+  .gis-floating-toolbar {
+    top: 106px;
+  }
+
   .gis-filter-panel,
   .gis-legend-panel {
     top: auto;
     bottom: 14px;
-    right: 14px;
+    right: 54px;
     left: 14px;
     width: auto;
     max-height: calc(100% - 100px);

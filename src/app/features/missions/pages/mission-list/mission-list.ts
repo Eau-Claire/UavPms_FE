@@ -1,3 +1,4 @@
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, OnDestroy, signal } from '@angular/core';
@@ -6,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { isManagerRole } from '../../../../core/auth/roles';
+import { RegionsApi } from '../../../../core/services/regions-api';
 import {
   MISSION_STATUSES,
   Mission,
@@ -22,7 +24,13 @@ import {
   statusLabel,
 } from '../../../../shared/status/status';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
-import { MissionLink, MissionListScope, canViewAllMissions, missionRowLink } from '../../data-access/mission-access';
+import {
+  MissionLink,
+  MissionListScope,
+  canViewAllMissions,
+  formatMissionFlightCrew,
+  missionRowLink,
+} from '../../data-access/mission-access';
 import { MissionsApi } from '../../data-access/missions-api';
 
 interface CachedMissionPage {
@@ -35,7 +43,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-mission-list',
-  imports: [DatePipe, RouterLink, Pagination],
+  imports: [FeedbackToast, DatePipe, RouterLink, Pagination],
   templateUrl: './mission-list.html',
   styleUrl: './mission-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,6 +53,7 @@ export class MissionList implements OnDestroy {
   private readonly realtime = inject(NotificationsRealtime);
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly regionsApi = inject(RegionsApi, { optional: true });
 
   private activeLoadSub: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,7 +61,7 @@ export class MissionList implements OnDestroy {
 
   protected readonly user = computed(() => this.auth.user());
   protected readonly canCreateMission = computed(() => isManagerRole(this.user()?.role));
-  /** `GET /missions` (all missions) is only open to SystemAdmin, Manager and Analyst. */
+  /** Only SystemAdmin and Manager can select the all-missions scope. */
   protected readonly canViewAll = computed(() => canViewAllMissions(this.user()?.role));
 
   protected readonly initialLoading = signal(true);
@@ -63,11 +72,12 @@ export class MissionList implements OnDestroy {
   protected readonly search = signal('');
   protected readonly status = signal('');
   protected readonly priority = signal<string>('');
-  protected readonly sortBy = signal<string>('createdAt');
+  protected readonly sortBy = signal<string>('priority');
   protected readonly sortDescending = signal<boolean>(true);
-  protected readonly sortOption = signal<string>('createdAt_desc');
+  protected readonly sortOption = signal<string>('priority_desc');
   protected readonly scope = signal<MissionListScope>(isManagerRole(this.auth.user()?.role) ? 'all' : 'my');
   protected readonly response = signal<MissionPage>({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 });
+  private readonly regionNameById = signal<ReadonlyMap<string, string>>(new Map());
 
   protected readonly skeletonRows = readonlyRange(10);
   protected readonly statuses = MISSION_STATUSES;
@@ -83,7 +93,7 @@ export class MissionList implements OnDestroy {
       this.search().trim() ||
         this.status() ||
         this.priority() ||
-        this.sortOption() !== 'createdAt_desc',
+        this.sortOption() !== 'priority_desc',
     ),
   );
 
@@ -108,6 +118,24 @@ export class MissionList implements OnDestroy {
           newItems[index] = { ...target, status: liveStatus(event, target.status) };
           return { ...curr, items: newItems };
         });
+      });
+
+    this.regionsApi
+      ?.getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (regions) => {
+          const map = new Map<string, string>();
+          for (const region of regions) {
+            const id = (region.id || '').trim().toLowerCase();
+            const name = (region.name || '').trim();
+            if (id && name) map.set(id, name);
+          }
+          this.regionNameById.set(map);
+        },
+        error: () => {
+          // Không tự bịa tên khu vực khi danh sách khu vực chưa truy cập được.
+        },
       });
 
     this.load(1);
@@ -187,21 +215,7 @@ export class MissionList implements OnDestroy {
             return matchesStatus && matchesPriority && matchesSearch;
           });
 
-          if (this.sortBy() === 'priority') {
-            const priorityWeight: Record<string, number> = { EMERGENCY: 3, HIGH: 2, NORMAL: 1 };
-            items.sort((a, b) => {
-              const pA = priorityWeight[(a.priority || 'NORMAL').toUpperCase()] || 1;
-              const pB = priorityWeight[(b.priority || 'NORMAL').toUpperCase()] || 1;
-              if (pA !== pB) return this.sortDescending() ? pB - pA : pA - pB;
-              return (b.createdAt || '').localeCompare(a.createdAt || '');
-            });
-          } else {
-            items.sort((a, b) =>
-              this.sortDescending()
-                ? (b.createdAt || '').localeCompare(a.createdAt || '')
-                : (a.createdAt || '').localeCompare(b.createdAt || ''),
-            );
-          }
+          this.sortMissions(items);
 
           const totalPages = Math.max(1, Math.ceil(items.length / filters.pageSize));
           const resolvedPage = Math.min(targetPage, totalPages);
@@ -228,7 +242,9 @@ export class MissionList implements OnDestroy {
     }
 
     this.activeLoadSub = this.api.list(filters).subscribe({
-      next: (res) => {
+      next: (page) => {
+        // Giữ thứ tự ưu tiên + mới nhất ổn định ngay cả khi BE trả về chưa đúng thứ tự.
+        const res: MissionPage = { ...page, items: this.sortMissions([...page.items]) };
         this.pageCache.set(cacheKey, { data: res, cachedAt: Date.now() });
         this.page.set(res.page);
         this.response.set(res);
@@ -241,6 +257,24 @@ export class MissionList implements OnDestroy {
         this.error.set(this.errorMessage(error));
       },
     });
+  }
+
+  /** Ưu tiên: EMERGENCY (3) > HIGH (2) > NORMAL (1); cùng mức thì nhiệm vụ tạo gần nhất đứng trước. */
+  private sortMissions(items: Mission[]): Mission[] {
+    if (this.sortBy() === 'priority') {
+      const priorityWeight: Record<string, number> = { EMERGENCY: 3, HIGH: 2, NORMAL: 1 };
+      return items.sort((a, b) => {
+        const weightA = priorityWeight[(a.priority || 'NORMAL').toUpperCase()] || 1;
+        const weightB = priorityWeight[(b.priority || 'NORMAL').toUpperCase()] || 1;
+        if (weightA !== weightB) return this.sortDescending() ? weightB - weightA : weightA - weightB;
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+    }
+    return items.sort((a, b) =>
+      this.sortDescending()
+        ? (b.createdAt || '').localeCompare(a.createdAt || '')
+        : (a.createdAt || '').localeCompare(b.createdAt || ''),
+    );
   }
 
   protected onSearchEvent(event: Event): void {
@@ -268,7 +302,7 @@ export class MissionList implements OnDestroy {
 
   protected onSortEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
-    const value = target?.value ?? 'createdAt_desc';
+    const value = target?.value ?? 'priority_desc';
     this.sortOption.set(value);
     switch (value) {
       case 'createdAt_asc':
@@ -284,6 +318,7 @@ export class MissionList implements OnDestroy {
         this.sortDescending.set(false);
         break;
       default:
+        // 'createdAt_desc' (Mới nhất)
         this.sortBy.set('createdAt');
         this.sortDescending.set(true);
         break;
@@ -299,8 +334,8 @@ export class MissionList implements OnDestroy {
     this.search.set('');
     this.status.set('');
     this.priority.set('');
-    this.sortOption.set('createdAt_desc');
-    this.sortBy.set('createdAt');
+    this.sortOption.set('priority_desc');
+    this.sortBy.set('priority');
     this.sortDescending.set(true);
     this.load(1);
   }
@@ -312,18 +347,26 @@ export class MissionList implements OnDestroy {
   }
 
   protected rowLink(mission: Mission): MissionLink {
-    return missionRowLink(mission, this.user()?.role, this.user()?.id, this.scope());
+    return missionRowLink(mission, this.user()?.role, this.user()?.id);
   }
 
-  protected routeLabel(mission: Mission): string {
-    return mission.routeData || mission.description || 'Chưa có tuyến';
+  protected regionLabel(mission: Mission): string {
+    const directName = mission.regionName?.trim();
+    if (directName) return directName;
+    const regionId = mission.regionId?.trim().toLowerCase();
+    if (regionId) {
+      return this.regionNameById().get(regionId) || '—';
+    }
+    return '—';
   }
 
   protected assigneeLabel(mission: Mission): string {
-    const rawName = (mission.assignedToUsername || '').trim();
-    const displayName = rawName.includes('@')
-      ? rawName.split('@')[0].split('+')[0].trim()
-      : rawName;
+    const crewName = formatMissionFlightCrew(mission);
+    const displayName = crewName && !crewName.includes('@')
+      ? crewName
+      : crewName.includes('@')
+        ? crewName.split('@')[0].split('+')[0].trim()
+        : '';
     const parts = [displayName, (mission.droneCode || '').trim()].filter(Boolean);
     return parts.length ? parts.join(' · ') : '—';
   }
@@ -359,5 +402,8 @@ function liveStatus(event: { type: string; status?: string | null }, current: Mi
   if (event.status) return normalizeMissionStatus(event.status);
   if (event.type === 'SUSPENDED') return 'Suspended';
   if (event.type === 'CANCELLED') return 'Cancelled';
+  if (event.type === 'CHECKED_IN') return 'Ready';
+  if (event.type === 'STARTED') return 'InProgress';
+  if (event.type === 'COMPLETED') return 'Completed';
   return current;
 }

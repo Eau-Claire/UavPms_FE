@@ -1,19 +1,25 @@
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, map, of, Subject, switchMap, tap } from 'rxjs';
+import { catchError, finalize, map, of, Subject, switchMap, tap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { AnomalyValidationStatus, TowerAnomaly, TowerHistory, TowerHistoryFilters, TowerHistoryStats } from '../../../../models/assets.models';
+import { ToastService } from '../../../../core/toast/toast.service';
+import { AnomalyValidationStatus, RegionLookup, TowerAnomaly, TowerHistory, TowerHistoryFilters, TowerHistoryStats, TowerUpsertRequest } from '../../../../models/assets.models';
 import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
-import { EmergencyAlertsApi } from '../../../emergency-alerts/data-access/emergency-alerts-api';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
+import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
+import { RegionsApi } from '../../data-access/regions-api';
 import {
   ANOMALY_STATUSES,
   anomalyStatusLabel,
+  canManageInfrastructure,
   canOpenMaintenance,
   canReviewAnomalies,
   ticketPriorityLabel,
@@ -30,18 +36,19 @@ interface HistoryRequest {
 
 @Component({
   selector: 'app-tower-detail',
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination],
+  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination, TowerFormDialog, ConfirmDialog],
   templateUrl: './tower-detail.html',
   styleUrl: './tower-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TowerDetail {
   private readonly api = inject(TowersApi);
+  private readonly regionsApi = inject(RegionsApi, { optional: true });
   private readonly auth = inject(Auth);
+  private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly anomalyHistory = inject(AnomalyHistoryService);
-  private readonly alertsApi = inject(EmergencyAlertsApi);
   private readonly request$ = new Subject<HistoryRequest>();
 
   /** Route parameter (bound through withComponentInputBinding). */
@@ -56,16 +63,29 @@ export class TowerDetail {
   protected readonly ticketPriorityLabel = ticketPriorityLabel;
   protected readonly statusColorClass = statusColorClass;
   protected readonly priorityColorClass = priorityColorClass;
+  protected readonly canManage = computed(() => canManageInfrastructure(this.auth.user()?.role));
   protected readonly canReview = computed(() => canReviewAnomalies(this.auth.user()?.role));
   protected readonly canOpenTicket = computed(() => canOpenMaintenance(this.auth.user()?.role));
 
-  protected formatAiSource(source?: string): string {
-    if (!source) return '—';
-    const s = source.toLowerCase();
-    if (s.includes('yolo') || s.includes('curated') || s.includes('ai') || s.includes('model') || s.includes('detect')) {
-      return 'Mô hình AI';
+  protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly formOpen = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly formError = signal('');
+  protected readonly statusConfirmOpen = signal(false);
+  protected readonly statusBusy = signal(false);
+  protected readonly statusError = signal('');
+  protected readonly isTowerActive = computed(() => this.tower()?.isActive !== false);
+
+  protected anomalyReviewerName(anomaly: TowerAnomaly): string {
+    if (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview') {
+      return '—';
     }
-    return source;
+    return anomaly.validatedByName?.trim() || '—';
+  }
+
+  protected cleanTicketDescription(description?: string | null): string {
+    const cleaned = (description ?? '').replace(/\[AI\s*Review\]\s*[-:–]?\s*/gi, '').trim();
+    return cleaned || '—';
   }
 
   protected readonly history = signal<TowerHistory | null>(null);
@@ -118,13 +138,6 @@ export class TowerDetail {
       return false;
     });
 
-    const activeAlerts = this.alertsApi.activeAlerts();
-    const matchingAlerts = activeAlerts.filter((alert) => {
-      if (alert.towerId && (alert.towerId === towerId || norm(alert.towerId) === targetNormId)) return true;
-      if (alert.towerCode && targetNormCode && norm(alert.towerCode) === targetNormCode) return true;
-      return false;
-    });
-
     const map = new Map<string, TowerAnomaly>();
 
     for (const anom of serverAnomalies) {
@@ -139,30 +152,11 @@ export class TowerDetail {
           missionId: it.missionCode ?? '',
           categoryCode: it.categoryCode ?? undefined,
           categoryName: it.categoryName,
-          confidenceScore: it.confidenceScore,
           validationStatus: it.validationStatus,
           aiSource: it.aiSource,
           imageUrl: it.mediaUrl,
           detectedAt: it.createdAt,
           validatedAt: it.validationStatus !== 'Pending' && it.validationStatus !== 'InReview' ? it.createdAt : undefined,
-        });
-      }
-    }
-
-    for (const alert of matchingAlerts) {
-      const alertId = alert.anomalyId || alert.id;
-      if (!map.has(alertId)) {
-        map.set(alertId, {
-          id: alertId,
-          mediaId: '',
-          missionId: '',
-          categoryCode: alert.alertType,
-          categoryName: alert.categoryName || alert.alertType || 'Sự cố khẩn cấp',
-          confidenceScore: alert.evidence?.confidenceScore ?? 85,
-          validationStatus: 'InReview',
-          aiSource: 'Cloud (Server)',
-          imageUrl: alert.evidence?.mediaUrl || '/images/defect-preview-frame.png',
-          detectedAt: alert.triggeredAt || new Date().toISOString(),
         });
       }
     }
@@ -225,7 +219,7 @@ export class TowerDetail {
     return list.filter((a) =>
       (a.categoryName && a.categoryName.toLowerCase().includes(q)) ||
       (a.categoryCode && a.categoryCode.toLowerCase().includes(q)) ||
-      (a.aiSource && a.aiSource.toLowerCase().includes(q)),
+      (a.validatedByName && a.validatedByName.toLowerCase().includes(q)),
     );
   });
 
@@ -297,11 +291,11 @@ export class TowerDetail {
 
   protected onFromDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.fromDateInput.set(formatted);
-    if (target && target.value !== formatted) target.value = formatted;
-    const iso = parseVietnameseDateToIso(formatted);
-    if (!formatted || iso) {
+    // <input type="date"> trả về yyyy-MM-dd hoặc chuỗi rỗng khi người dùng xóa ngày.
+    const value = target?.value ?? '';
+    this.fromDateInput.set(value);
+    const iso = parseVietnameseDateToIso(value);
+    if (!value || iso) {
       this.filters.controls.from.setValue(iso, { emitEvent: false });
       this.applyFilters();
     }
@@ -309,11 +303,11 @@ export class TowerDetail {
 
   protected onToDateEvent(event: Event): void {
     const target = event.target as HTMLInputElement | null;
-    const formatted = formatVietnameseDateInput(target?.value ?? '');
-    this.toDateInput.set(formatted);
-    if (target && target.value !== formatted) target.value = formatted;
-    const iso = parseVietnameseDateToIso(formatted);
-    if (!formatted || iso) {
+    // <input type="date"> trả về yyyy-MM-dd hoặc chuỗi rỗng khi người dùng xóa ngày.
+    const value = target?.value ?? '';
+    this.toDateInput.set(value);
+    const iso = parseVietnameseDateToIso(value);
+    if (!value || iso) {
       this.filters.controls.to.setValue(iso, { emitEvent: false });
       this.applyFilters();
     }
@@ -377,21 +371,72 @@ export class TowerDetail {
     this.maintenancePage.set(page);
     this.load();
   }
-}
 
-function formatVietnameseDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-}
+  protected openEdit(): void {
+    const current = this.tower();
+    if (!current || !this.canManage()) return;
+    if (!this.regions().length) {
+      if (current.regionId) {
+        this.regions.set([{ id: current.regionId, name: current.regionName || current.regionId }]);
+      }
+      this.regionsApi?.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (list) => {
+          if (list.length) this.regions.set(list);
+        },
+        error: () => undefined,
+      });
+    }
+    this.formError.set('');
+    this.formOpen.set(true);
+  }
 
-function parseVietnameseDateToIso(display: string): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(display.trim());
-  if (!match) return '';
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${year}-${match[2]}-${match[1]}`;
+  protected closeForm(): void {
+    this.formOpen.set(false);
+  }
+
+  protected save(request: TowerUpsertRequest): void {
+    const current = this.tower();
+    if (!current || !this.canManage()) return;
+    this.saving.set(true);
+    this.formError.set('');
+    this.api
+      .update(current.id, request)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: () => {
+          this.formOpen.set(false);
+          this.toast.success('Đã cập nhật cột điện thành công.');
+          this.load();
+        },
+        error: (error: unknown) => this.formError.set(apiErrorMessage(error, 'Không thể cập nhật cột điện.')),
+      });
+  }
+
+  protected askToggleStatus(): void {
+    if (!this.tower() || !this.canManage()) return;
+    this.statusError.set('');
+    this.statusConfirmOpen.set(true);
+  }
+
+  protected confirmToggleStatus(): void {
+    const current = this.tower();
+    if (!current || !this.canManage()) return;
+    const nextActive = current.isActive === false;
+    this.statusBusy.set(true);
+    this.statusError.set('');
+    this.api
+      .setStatus(current.id, nextActive)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.statusBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.statusConfirmOpen.set(false);
+          this.toast.success(nextActive ? 'Đã kích hoạt lại cột điện thành công.' : 'Đã ngừng hoạt động cột điện thành công.');
+          this.load();
+        },
+        error: (error: unknown) =>
+          this.statusError.set(
+            apiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại cột điện.' : 'Không thể ngừng hoạt động cột điện.'),
+          ),
+      });
+  }
 }

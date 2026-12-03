@@ -63,7 +63,6 @@ describe('MaintenanceApi', () => {
     });
     expect(ticket?.towerId).toBe('tw1');
     expect(ticket?.tower?.towerCode).toBe('T-01');
-    expect(ticket?.anomaly?.confidenceScore).toBeCloseTo(87);
     expect(ticket?.anomaly?.missionId).toBe('ms1');
     expect(ticket?.anomaly?.isEmergencyClass).toBe(true);
     expect(ticket?.anomaly?.boundingBox).toEqual(expect.objectContaining({ isNormalized: true }));
@@ -135,7 +134,10 @@ describe('MaintenanceApi', () => {
     expect(maintenanceErrorMessage(error(403, { errorCode: 'FORBIDDEN', message: 'Technician is not assigned to this ticket' }), 'f')).toBe('Bạn không được giao phiếu bảo trì này.');
     expect(maintenanceErrorMessage(error(403, null), 'f')).toBe('Bạn không có quyền thực hiện thao tác này.');
     expect(maintenanceErrorMessage(error(0, null), 'f')).toBe('Không thể kết nối đến máy chủ.');
-    expect(maintenanceErrorMessage(error(500, { errorCode: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' }), 'fallback')).toBe('fallback');
+    // Lỗi cụ thể từ BE chưa có bản dịch: hiện nguyên văn, không thay bằng câu chung chung.
+    expect(maintenanceErrorMessage(error(500, { errorCode: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' }), 'fallback')).toBe('An unexpected error occurred.');
+    expect(maintenanceErrorMessage(error(400, { errors: { Status: ['Technician cannot submit.'] } }), 'fallback')).toBe('Status: Technician cannot submit.');
+    expect(maintenanceErrorMessage(error(500, null), 'fallback')).toBe('fallback');
   });
 
   it('keeps ISO due dates as they are', () => {

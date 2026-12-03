@@ -7,7 +7,6 @@
         <strong>Nhật ký hệ thống</strong>
       </nav>
       <h1>Nhật ký hệ thống</h1>
-      <p>Theo dõi lịch sử thay đổi, kiểm tra và xác thực các thao tác dữ liệu trong toàn hệ thống UAV-PMS.</p>
     </div>
     <div class="head-actions">
       <button type="button" class="app-btn-secondary" (click)="fetchLogs()" [disabled]="loading()" aria-label="Tải lại nhật ký">
@@ -26,7 +25,7 @@
         type="search"
         formControlName="search"
         aria-label="Tìm kiếm nhật ký"
-        placeholder="Tìm theo email, IP, User Agent, giá trị thay đổi..."
+        placeholder="Tìm theo email, đối tượng, mã bản ghi, IP, giá trị thay đổi"
         (keydown.enter)="onSearchEnter($event)"
       />
     </div>
@@ -138,18 +137,29 @@
         </table>
       </div>
 
-      <app-pagination
-        [page]="pagination().page"
-        [totalPages]="pagination().totalPages"
-        [totalCount]="pagination().totalItems"
-        (pageChanged)="onPageChange($event)"
-      />
+      @if (pagination().totalItems > 0) {
+        <footer class="app-pagination-footer">
+          <app-pagination
+            [page]="pagination().page"
+            [totalPages]="pagination().totalPages"
+            [totalCount]="pagination().totalItems"
+            (pageChanged)="onPageChange($event)"
+          />
+        </footer>
+      }
     }
   </section>
 
   @if (selectedRecord(); as selected) {
-    <div class="audit-modal-backdrop" (click)="closeDetail()" role="dialog" aria-modal="true" aria-labelledby="audit-modal-title">
-      <div class="audit-modal" (click)="$event.stopPropagation()">
+    <div
+      class="audit-modal-backdrop"
+      tabindex="-1"
+      (keydown.escape)="closeDetail()"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audit-modal-title"
+    >
+      <div class="audit-modal">
         <header class="audit-modal-header">
           <div>
             <h2 id="audit-modal-title" class="modal-title">Chi tiết nhật ký hệ thống</h2>

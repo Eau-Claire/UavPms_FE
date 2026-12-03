@@ -8,11 +8,10 @@
         <strong>Đánh giá tiền nhiệm vụ</strong>
       </nav>
       <h1>Danh sách đánh giá tiền nhiệm vụ</h1>
-      <p>Thẩm định mặt bằng, nhân sự, thiết bị UAV và kỹ thuật trước khi lập nhiệm vụ bay</p>
     </div>
-    @if (canManage()) {
+    @if (canCreate()) {
       <div class="head-actions">
-        <a class="app-btn-primary" routerLink="/pre-mission/new">Tạo đánh giá mới</a>
+        <a class="app-btn-primary" routerLink="/pre-mission/new">Tạo đánh giá tiền nhiệm vụ</a>
       </div>
     }
   </header>
@@ -23,7 +22,7 @@
       <input
         type="search"
         aria-label="Tìm kiếm theo mã hồ sơ, khu vực, mã cột"
-        placeholder="Tìm theo mã, khu vực, cột..."
+        placeholder="Tìm theo mã hồ sơ, tên khu vực, mã cột điện"
         [value]="searchQuery()"
         (input)="onSearchEvent($event)"
       />
@@ -59,12 +58,9 @@
     <label class="filter-field">
       <span class="filter-label">Ngày dự kiến</span>
       <input
-        type="text"
-        inputmode="numeric"
-        maxlength="10"
+        type="date"
         class="filter-date-input"
-        placeholder="dd/MM/yyyy"
-        aria-label="Lọc theo ngày dự kiến (dd/MM/yyyy)"
+        aria-label="Lọc theo ngày dự kiến"
         [value]="dateInput()"
         (input)="onDateEvent($event)"
       />
@@ -87,10 +83,8 @@
 
   <!-- Inline Error Feedback -->
   @if (error()) {
-    <div class="assessment-error-banner" role="alert">
-      <span class="truncate">{{ error() }}</span>
-      <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
-    </div>
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
   }
 
   <!-- Quiet Chrome Data Table Card (Fixed Min-Height = 10 Rows, Zero Layout Shift) -->
@@ -153,7 +147,7 @@
           } @else {
             @for (item of filteredItems(); track item.id) {
               <tr>
-                <td>
+                <td class="management-code-cell">
                   <span class="cell-primary cell-truncate" [title]="item.assessmentCode">
                     {{ item.assessmentCode }}
                   </span>
@@ -166,9 +160,9 @@
                 <td class="tabular-nums cell-secondary">
                   <span
                     class="cell-truncate"
-                    [title]="item.plannedStart | date: 'dd/MM/yyyy HH:mm'"
+                    [title]="formatDateTime(item.plannedStart)"
                   >
-                    {{ item.plannedStart | date: 'dd/MM/yyyy HH:mm' }}
+                    {{ formatDateTime(item.plannedStart) }}
                   </span>
                 </td>
                 <td class="col-center">
@@ -215,9 +209,9 @@
                   @if (item.validUntil) {
                     <span
                       [class]="isExpiredTime(item) ? statusColorClass('EXPIRED') : 'cell-secondary'"
-                      [title]="item.validUntil | date: 'dd/MM/yyyy HH:mm'"
+                      [title]="formatDateTime(item.validUntil)"
                     >
-                      {{ item.validUntil | date: 'dd/MM/yyyy HH:mm' }}
+                      {{ formatDateTime(item.validUntil) }}
                     </span>
                   } @else {
                     <span class="cell-muted">—</span>
@@ -253,17 +247,19 @@
     </div>
 
     <!-- Table Footer with Pagination -->
-    <footer class="assessment-pagination-wrap">
-      <app-pagination
-        [page]="page()"
-        [totalPages]="totalPages()"
-        [totalCount]="totalCount()"
-        [pageSize]="pageSize()"
-        [totalKnown]="totalKnown()"
-        [itemCount]="items().length"
-        (pageChanged)="goToPage($event)"
-      />
-    </footer>
+    @if (totalCount() > 0 || items().length > 0) {
+      <footer class="assessment-pagination-wrap">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="totalPages()"
+          [totalCount]="totalCount()"
+          [pageSize]="pageSize()"
+          [totalKnown]="totalKnown()"
+          [itemCount]="items().length"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
   </section>
 
   <!-- Cancel Assessment Confirmation Modal (Clean Flat Style, No Icons) -->
@@ -271,7 +267,6 @@
     <div
       class="assessment-modal-backdrop"
       tabindex="-1"
-      (click)="closeCancelModal()"
       (keydown.escape)="closeCancelModal()"
       role="dialog"
       aria-modal="true"
@@ -280,7 +275,6 @@
       <div
         class="assessment-modal-dialog"
         tabindex="-1"
-        (click)="$event.stopPropagation()"
         (keydown.escape)="closeCancelModal()"
       >
         <div class="assessment-modal-header">

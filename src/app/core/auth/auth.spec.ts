@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { Auth } from './auth';
 import { TrustedDeviceService } from './trusted-device.service';
@@ -32,7 +32,11 @@ describe('Auth', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => { http.verify(); localStorage.clear(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+    localStorage.clear();
+  });
 
   it('routes tokenless login responses into OTP verification', () => {
     let result: { otpRequired: boolean; email?: string } | undefined;
@@ -40,6 +44,24 @@ describe('Auth', () => {
     http.expectOne(`${environment.apiBaseUrl}/auth/login`).flush({ data: { otpRequired: true, email: 'operator@evn.vn' } });
     expect(result).toEqual({ otpRequired: true, email: 'operator@evn.vn' });
     expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('reads the real OTP lifetime and resend cooldown returned by login', () => {
+    let result: { otpRequired: boolean; otpExpiresInSeconds?: number; resendCooldownSeconds?: number } | undefined;
+    auth.login({ username: 'operator@evn.vn', password: 'secret12' }).subscribe((value) => result = value);
+    http.expectOne(`${environment.apiBaseUrl}/auth/login`).flush({
+      data: { otpRequired: true, email: 'operator@evn.vn', otpExpiryMinutes: 5, cooldownSeconds: 45 },
+    });
+    expect(result).toEqual({ otpRequired: true, email: 'operator@evn.vn', otpExpiresInSeconds: 300, resendCooldownSeconds: 45 });
+  });
+
+  it('derives OTP lifetime from an absolute expiry timestamp and returns timing from sendOtp', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-30T10:00:00Z'));
+    let timing: { otpExpiresInSeconds?: number } | undefined;
+    auth.sendOtp({ email: 'operator@evn.vn', purpose: 'Login' }).subscribe((value) => timing = value);
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/send`).flush({ data: { expiresAt: '2026-11-30T10:05:00Z' } });
+    expect(timing).toEqual({ otpExpiresInSeconds: 300 });
   });
 
   it('normalizes login username email before sending credentials', () => {
@@ -61,6 +83,38 @@ describe('Auth', () => {
     http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({ data: { authResult: { accessToken: 'access', refreshToken: 'refresh', user: { id: 'u1', email: 'operator@evn.vn', fullName: 'Operator', role: 'Inspector' } } } });
     expect(auth.isAuthenticated()).toBe(true);
     expect(auth.user()?.role).toBe('Inspector');
+  });
+
+  it('reuses the OTP device token only for the bound account, device and expiry', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-11-30T10:00:00Z');
+    vi.setSystemTime(now);
+    const email = 'field@example.test';
+    const devices = TestBed.inject(TrustedDeviceService);
+    auth.verifyOtp({ email, otp: '654321', purpose: 'Login', trustDevice: true }).subscribe();
+    const verify = http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`);
+    const deviceId = devices.getDeviceId();
+    expect(verify.request.body).toMatchObject({ deviceId, trustDevice: true });
+    verify.flush({ data: {
+      trustedUntil: new Date(now + 60_000).toISOString(),
+      authResult: {
+        deviceTrustToken: 'synthetic-trust-proof', accessToken: 'access', refreshToken: 'refresh',
+        user: { id: 'u1', email, username: 'field-user', role: 'Inspector' },
+      },
+    } });
+    expect(devices.getTrustToken(email, 'different-device')).toBeUndefined();
+    for (const [identity, expected] of [[email, true], ['field-user', true], ['field@other.test', false]] as const) {
+      auth.login({ username: identity, password: 'fixture-password' }).subscribe();
+      const login = http.expectOne(`${environment.apiBaseUrl}/auth/login`);
+      expect(login.request.body.deviceTrustToken).toBe(expected ? 'synthetic-trust-proof' : undefined);
+      expect(login.request.body).toMatchObject({ deviceId, isTrustedDevice: expected });
+      login.flush({ data: { otpRequired: true, email: identity } });
+    }
+    vi.setSystemTime(now + 60_000);
+    auth.login({ username: email, password: 'fixture-password' }).subscribe();
+    const expired = http.expectOne(`${environment.apiBaseUrl}/auth/login`);
+    expect(expired.request.body).not.toHaveProperty('deviceTrustToken');
+    expired.flush({ data: { otpRequired: true, email } });
   });
 
   it('does not treat an expired JWT as an authenticated session', () => {
@@ -117,35 +171,148 @@ describe('Auth', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('automatically verifies OTP when device is already trusted', () => {
-    // 1. Trust the device first
+  it('never auto-submits hardcoded OTP even when device is trusted, removes loginDemo, and rejects bypass OTP 123456', () => {
+    expect('loginDemo' in auth).toBe(false);
+
     const trustedDevice = TestBed.inject(TrustedDeviceService);
-    trustedDevice.trustDevice('operator@evn.vn', 30);
+    trustedDevice.trustDevice('operator@evn.vn', trustedDevice.getDeviceId(), 'synthetic-trust-proof');
     expect(trustedDevice.isDeviceTrusted('operator@evn.vn')).toBe(true);
 
-    // 2. Perform login which asks for OTP from server
-    let result: any;
+    let result: { otpRequired?: boolean; email?: string } | undefined;
     auth.login({ username: 'operator@evn.vn', password: 'secret12' }).subscribe((val) => (result = val));
 
     const loginReq = http.expectOne(`${environment.apiBaseUrl}/auth/login`);
     expect(loginReq.request.body.isTrustedDevice).toBe(true);
     loginReq.flush({ data: { otpRequired: true, email: 'operator@evn.vn' } });
 
-    // 3. Since device is trusted, Auth automatically calls verifyOtp
-    const otpReq = http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`);
-    otpReq.flush({
+    http.expectNone(`${environment.apiBaseUrl}/auth/otp/verify`);
+    expect(result).toEqual({ otpRequired: true, email: 'operator@evn.vn' });
+    expect(auth.isAuthenticated()).toBe(false);
+
+    let verifyStatus = 0;
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '123456', purpose: 'Login' }).subscribe({
+      error: (err: { status: number }) => (verifyStatus = err.status),
+    });
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush(
+      { message: 'Invalid OTP' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    expect(verifyStatus).toBe(400);
+    expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('proactively refreshes token 60s before expiry and only logs out when refresh fails', () => {
+    vi.useFakeTimers();
+    const baseNow = new Date('2026-11-30T10:00:00Z').getTime();
+    vi.setSystemTime(baseNow);
+
+    const expSeconds = Math.floor((baseNow + 120_000) / 1000);
+    const nextExpSeconds = Math.floor((baseNow + 600_000) / 1000);
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '654321', purpose: 'Login' }).subscribe();
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({
       data: {
         authResult: {
-          accessToken: 'trusted-access-token',
-          refreshToken: 'trusted-refresh-token',
-          user: { id: 'u-trusted', email: 'operator@evn.vn', role: 'Inspector' },
+          accessToken: jwtWithExpiry(expSeconds),
+          refreshToken: 'refresh-1',
+          user: { id: 'u1', email: 'operator@evn.vn', role: 'Inspector' },
         },
       },
     });
 
-    expect(result.otpRequired).toBe(false);
+    vi.advanceTimersByTime(59_000);
+    http.expectNone(`${environment.apiBaseUrl}/auth/refresh-token`);
     expect(auth.isAuthenticated()).toBe(true);
-    expect(auth.user()?.id).toBe('u-trusted');
+
+    vi.advanceTimersByTime(1_000);
+    const firstRefresh = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    firstRefresh.flush({
+      data: { accessToken: jwtWithExpiry(nextExpSeconds), refreshToken: 'refresh-2' },
+    });
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.session()?.tokens.refreshToken).toBe('refresh-2');
+
+    // Khi refresh thất bại ở lần hết hạn kế tiếp, mới thực hiện logout().
+    vi.advanceTimersByTime(540_000);
+    const failingRefresh = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    failingRefresh.flush({ message: 'Refresh expired' }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.session()).toBeNull();
+  });
+
+  it('refreshes expiring token when tab becomes visible again', () => {
+    vi.useFakeTimers();
+    const baseNow = new Date('2026-11-30T10:00:00Z').getTime();
+    vi.setSystemTime(baseNow);
+
+    const expSeconds = Math.floor((baseNow + 180_000) / 1000);
+    const freshExpSeconds = Math.floor((baseNow + 900_000) / 1000);
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '654321', purpose: 'Login' }).subscribe();
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({
+      data: {
+        authResult: {
+          accessToken: jwtWithExpiry(expSeconds),
+          refreshToken: 'refresh-tab-1',
+          user: { id: 'u1', email: 'operator@evn.vn', role: 'Inspector' },
+        },
+      },
+    });
+
+    // Giả lập máy sleep quá hạn JWT rồi mở lại tab.
+    vi.setSystemTime(baseNow + 200_000);
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    const refreshReq = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    expect(refreshReq.request.body).toEqual({ refreshToken: 'refresh-tab-1' });
+    refreshReq.flush({
+      data: { accessToken: jwtWithExpiry(freshExpSeconds), refreshToken: 'refresh-tab-2' },
+    });
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.session()?.tokens.refreshToken).toBe('refresh-tab-2');
+  });
+
+  it('reads deviceTrustDays from login and sendOtp responses when provided by BE', () => {
+    let loginTiming: { otpRequired: boolean; deviceTrustDays?: number } | undefined;
+    auth.login({ username: 'operator@evn.vn', password: 'secret12' }).subscribe((v) => (loginTiming = v));
+    http.expectOne(`${environment.apiBaseUrl}/auth/login`).flush({
+      data: { otpRequired: true, email: 'operator@evn.vn', otpExpiryMinutes: 5, cooldownSeconds: 30, deviceTrustDays: 30 },
+    });
+    expect(loginTiming).toEqual({
+      otpRequired: true,
+      email: 'operator@evn.vn',
+      otpExpiresInSeconds: 300,
+      resendCooldownSeconds: 30,
+      deviceTrustDays: 30,
+    });
+
+    let sendTiming: { deviceTrustDays?: number } | undefined;
+    auth.sendOtp({ email: 'operator@evn.vn', purpose: 'Login' }).subscribe((v) => (sendTiming = v));
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/send`).flush({
+      data: { otpExpiresInSeconds: 300, resendCooldownSeconds: 30, trustedDeviceDays: 14 },
+    });
+    expect(sendTiming).toEqual({ otpExpiresInSeconds: 300, resendCooldownSeconds: 30, deviceTrustDays: 14 });
+  });
+
+  it('records manual vs expired logout reasons and resets the reason upon new login session', () => {
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '123456', purpose: 'Login' }).subscribe();
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({
+      data: { authResult: { accessToken: 'access', refreshToken: 'refresh', user: { id: 'u1', email: 'a@b.c', role: 'Inspector' } } },
+    });
+    expect(auth.lastLogoutReason()).toBeNull();
+
+    auth.logout('manual');
+    expect(auth.lastLogoutReason()).toBe('manual');
+    expect(auth.isAuthenticated()).toBe(false);
+
+    auth.verifyOtp({ email: 'operator@evn.vn', otp: '654321', purpose: 'Login' }).subscribe();
+    http.expectOne(`${environment.apiBaseUrl}/auth/otp/verify`).flush({
+      data: { authResult: { accessToken: 'access-2', refreshToken: 'refresh-2', user: { id: 'u1', email: 'a@b.c', role: 'Inspector' } } },
+    });
+    expect(auth.lastLogoutReason()).toBeNull();
+
+    auth.refresh().subscribe({ error: () => undefined });
+    http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`).flush({ message: 'Expired' }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.lastLogoutReason()).toBe('expired');
   });
 });
 

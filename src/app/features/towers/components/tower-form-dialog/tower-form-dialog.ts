@@ -91,21 +91,6 @@ export class TowerFormDialog implements OnInit {
     this.close();
   }
 
-  /** Clicking the modal backdrop outside the dialog box dismisses it. */
-  protected onBackdropClick(event: MouseEvent): void {
-    if (this.busy()) return;
-    const dlg = this.dialog().nativeElement;
-    const rect = dlg.getBoundingClientRect();
-    const isInDialog =
-      rect.top <= event.clientY &&
-      event.clientY <= rect.top + rect.height &&
-      rect.left <= event.clientX &&
-      event.clientX <= rect.left + rect.width;
-    if (!isInDialog) {
-      this.close();
-    }
-  }
-
   protected close(): void {
     if (!this.busy()) {
       try {

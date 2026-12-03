@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { asRecord, formatGpsPair, parseGpsCoordinates, readArray, readFirstNumber, readFirstString, readOptionalNumber, readString } from '../../../shared/utils';
 
 export type AnalysisType =
   | 'DefectDetection'
@@ -26,8 +27,8 @@ export interface DetectionBoundingBox {
 
 export interface AiDetection {
   readonly id: string;
+  readonly mediaId?: string;
   readonly title: string;
-  readonly confidence: number;
   readonly categoryCode: string;
   readonly description: string;
   readonly mediaType: 'image' | 'video';
@@ -35,13 +36,15 @@ export interface AiDetection {
   readonly timestampLabel: string;
   readonly frameIndex: number | null;
   readonly gps: string;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly tower: string;
   readonly missionName: string;
   readonly imageUrl: string;
   readonly sourceUrl?: string;
   readonly cropImageUrl?: string;
   readonly boundingBox?: DetectionBoundingBox;
-  readonly severityWeight: number;
+  readonly severityWeight: number | null;
   readonly isEmergency: boolean;
   readonly status: 'Pending' | 'Evaluating' | 'Approved' | 'Confirmed' | 'Rejected' | string;
   readonly analystNotes?: string;
@@ -55,13 +58,15 @@ export interface VideoTimelineMarker {
   readonly timestampLabel: string;
   readonly percent: number;
   readonly title: string;
-  readonly confidence: number;
   readonly isEmergency: boolean;
 }
 
 export interface AnalysisSessionResult {
   readonly id: string;
+  readonly missionId?: string;
+  readonly mediaId?: string;
   readonly status: string;
+  readonly errorMessage?: string | null;
   readonly analysisType: AnalysisType;
   readonly notes?: string;
   readonly createdAt: string;
@@ -97,6 +102,32 @@ export class AiAnalysisApi {
       .pipe(map((response) => normalizeAnalysisResult(unwrapApiData(response), id)));
   }
 
+  /** Lấy danh sách phát hiện khuyết tật thật của mission và lọc chặt theo mediaId của đợt tải lên. */
+  getMissionDetections(
+    missionId: string,
+    mediaIds?: string | readonly string[],
+    userMediaUrl?: string,
+  ): Observable<readonly AiDetection[]> {
+    const rawTargetIds = Array.isArray(mediaIds) ? mediaIds : mediaIds ? [mediaIds] : [];
+    const targetIds = new Set(rawTargetIds.map((id) => String(id).trim()).filter(Boolean));
+
+    return this.http.get<unknown>(`${this.apiBaseUrl}/missions/${missionId}/detections`).pipe(
+      map((response) => {
+        const unwrapped = unwrapApiData(response);
+        const rec = Array.isArray(unwrapped) ? null : asRecord(unwrapped);
+        const rawList = Array.isArray(unwrapped)
+          ? unwrapped
+          : readArray(pick(rec, 'items', 'detections', 'results', 'anomalies'));
+        const flattened = flattenDetectionItems(rawList);
+        const normalized = flattened.map((item, idx) => normalizeDetectionItem(item, idx, userMediaUrl));
+        if (targetIds.size > 0) {
+          return normalized.filter((det) => Boolean(det.mediaId) && targetIds.has(det.mediaId!));
+        }
+        return normalized;
+      }),
+    );
+  }
+
   /**
    * Re-analyze an existing mission media on Cloud (`POST /missions/{missionId}/ai-analysis/from-media/{mediaId}`).
    */
@@ -117,27 +148,22 @@ export class AiAnalysisApi {
   }
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+const pick = (source: Record<string, unknown> | null, ...keys: string[]) =>
+  keys.map((key) => source?.[key]).find((value) => value !== undefined && value !== null);
 
-const pick = (source: Record<string, unknown>, ...keys: string[]) =>
-  keys.map((key) => source[key]).find((value) => value !== undefined && value !== null);
-
-const stringValue = (value: unknown, fallback = '') =>
-  value === undefined || value === null ? fallback : String(value);
-
-const numberValue = (value: unknown) => Number(value ?? 0) || 0;
-
-const nullableNumber = (value: unknown): number | null => {
-  if (value === undefined || value === null || value === '') return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+const parseFiniteNumber = (value: unknown): number | null => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 };
 
 const parseTimestampSeconds = (value: unknown): number | null => {
-  const direct = nullableNumber(value);
+  const direct = parseFiniteNumber(value);
   if (direct !== null) return direct;
-  const text = stringValue(value);
+  const text = typeof value === 'string' ? value : '';
   const match = /(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/.exec(text);
   if (!match) return null;
   const hours = Number(match[1] ?? 0);
@@ -153,37 +179,112 @@ const formatTime = (seconds: number): string => {
   return `${minutes.toString().padStart(2, '0')}:${remaining.toString().padStart(2, '0')}`;
 };
 
+const hasDetectionSignal = (rec: Record<string, unknown>): boolean =>
+  Boolean(
+    pick(
+      rec,
+      'confidence',
+      'score',
+      'confidenceScore',
+      'conf',
+      'boundingBox',
+      'boundingBoxJson',
+      'box',
+      'bbox',
+      'rawBoundingBox',
+      'categoryCode',
+      'defectType',
+      'categoryName',
+      'className',
+      'label',
+      'title',
+    ),
+  );
+
+/** Làm phẳng danh sách nếu BE trả lồng anomalies/detections trong từng item và loại bỏ wrapper run rỗng. */
+const flattenDetectionItems = (items: readonly unknown[]): readonly Record<string, unknown>[] => {
+  const result: Record<string, unknown>[] = [];
+  for (const item of items) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+
+    const nested = Array.isArray(rec['anomalies'])
+      ? rec['anomalies']
+      : Array.isArray(rec['detections'])
+        ? rec['detections']
+        : null;
+
+    if (nested) {
+      const parentMediaId = pick(rec, 'mediaId', 'uavMediaId');
+      for (const child of nested) {
+        const childRec = asRecord(child);
+        if (!childRec) continue;
+        result.push({
+          ...childRec,
+          mediaId: childRec['mediaId'] ?? childRec['uavMediaId'] ?? parentMediaId,
+        });
+      }
+      continue;
+    }
+
+    const isRunWrapperWithoutDetection =
+      ('runId' in rec || 'executionLocation' in rec || 'analysisType' in rec) &&
+      !hasDetectionSignal(rec);
+    if (!isRunWrapperWithoutDetection) {
+      result.push(rec);
+    }
+  }
+  return result;
+};
+
 export const normalizeBoundingBox = (value: unknown): DetectionBoundingBox | undefined => {
   if (typeof value === 'string' && value.trim()) {
     try {
       value = JSON.parse(value);
     } catch {
-      // not JSON
+      return undefined;
     }
   }
-  if (Array.isArray(value) && value.length >= 4) {
-    let [x, y, width, height] = value.map(numberValue);
-    if (x <= 1 && y <= 1 && width <= 1 && height <= 1) {
-      x *= 100;
-      y *= 100;
-      width *= 100;
-      height *= 100;
-    }
-    return { x, y, width, height };
+
+  let coords: [number, number, number, number];
+  if (Array.isArray(value)) {
+    if (value.length < 4) return undefined;
+    coords = [
+      parseFiniteNumber(value[0]) ?? 0,
+      parseFiniteNumber(value[1]) ?? 0,
+      parseFiniteNumber(value[2]) ?? 0,
+      parseFiniteNumber(value[3]) ?? 0,
+    ];
+  } else {
+    const source = asRecord(value);
+    if (!source) return undefined;
+    coords = [
+      readFirstNumber(source, ['x', 'left']),
+      readFirstNumber(source, ['y', 'top']),
+      readFirstNumber(source, ['width', 'w']),
+      readFirstNumber(source, ['height', 'h']),
+    ];
   }
-  if (!value || typeof value !== 'object') return undefined;
-  const source = record(value);
-  let x = numberValue(source['x'] ?? source['left']);
-  let y = numberValue(source['y'] ?? source['top']);
-  let width = numberValue(source['width'] ?? source['w']);
-  let height = numberValue(source['height'] ?? source['h']);
+
+  let [x, y, width, height] = coords;
+
+  if (width <= 0 || height <= 0) return undefined;
+
   if (x <= 1 && y <= 1 && width <= 1 && height <= 1) {
     x *= 100;
     y *= 100;
     width *= 100;
     height *= 100;
   }
-  return { x, y, width, height };
+
+  const clampPercent = (n: number): number => Math.max(0, Math.min(100, n));
+  const clampedX = clampPercent(x);
+  const clampedY = clampPercent(y);
+  const clampedWidth = Math.min(100 - clampedX, clampPercent(width));
+  const clampedHeight = Math.min(100 - clampedY, clampPercent(height));
+  if (clampedWidth <= 0 || clampedHeight <= 0) return undefined;
+
+  return { x: clampedX, y: clampedY, width: clampedWidth, height: clampedHeight };
 };
 
 export function extractCropDataUrl(
@@ -253,58 +354,71 @@ export function captureVideoFrameAtTime(videoUrl: string, seconds: number): Prom
   });
 }
 
-export const normalizeDetectionItem = (item: unknown, index: number, userMediaUrl?: string): AiDetection => {
-  const source = record(item);
-  const confidence = numberValue(pick(source, 'confidence', 'score', 'confidenceScore', 'conf'));
-  const timestampSec = parseTimestampSeconds(pick(source, 'timestampSeconds', 'timestamp', 'timeOffset', 'videoTimestamp'));
-  const rawMediaType = stringValue(pick(source, 'mediaType', 'kind', 'type'), 'image').toLowerCase();
-  const mediaType: 'image' | 'video' = rawMediaType.includes('video') ? 'video' : 'image';
-  const imgUrl = stringValue(pick(source, 'imageUrl', 'thumbnailUrl', 'fileUrl', 'mediaUrl'), userMediaUrl || '');
+const VIDEO_URL_RE = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i;
 
-  const rawPriority = stringValue(pick(source, 'priority', 'severity', 'severityWeight')).toLowerCase();
+export const normalizeDetectionItem = (item: unknown, _index: number, userMediaUrl?: string): AiDetection => {
+  const source = asRecord(item);
+  const timestampSec = parseTimestampSeconds(pick(source, 'timestampSeconds', 'timestamp', 'timeOffset', 'videoTimestamp'));
+  const rawMediaType = readFirstString(source, ['mediaType', 'kind', 'type']).toLowerCase();
+  const sourceUrl = readFirstString(source, ['sourceUrl', 'fileUrl', 'mediaUrl'], userMediaUrl ?? '');
+  const mediaType: 'image' | 'video' =
+    rawMediaType.includes('video') || timestampSec !== null || VIDEO_URL_RE.test(sourceUrl) ? 'video' : 'image';
+  const rawImgUrl = readFirstString(source, ['frameImageUrl', 'frameUrl', 'imageUrl', 'thumbnailUrl', 'fileUrl', 'mediaUrl'], userMediaUrl || '');
+  const imgUrl = VIDEO_URL_RE.test(rawImgUrl) ? '' : rawImgUrl;
+
+  const rawPriority = readFirstString(source, ['priority', 'severity', 'severityWeight']).toLowerCase();
   const isEmergency = Boolean(pick(source, 'isEmergency', 'isEmergencyClass')) || rawPriority === 'critical' || rawPriority === 'high';
+  const frameIdx = readOptionalNumber(source, 'frameIndex') ?? readOptionalNumber(source, 'frameNumber');
+  const explicitTsLabel = readFirstString(source, ['timestampLabel']);
+  const timestampLabel = explicitTsLabel || (timestampSec !== null ? formatTime(timestampSec) : '');
+  const coords = parseGpsCoordinates(
+    pick(source, 'gps', 'coordinates', 'location'),
+    pick(source, 'latitude', 'captureLatitude', 'lat'),
+    pick(source, 'longitude', 'captureLongitude', 'lng'),
+  );
 
   return {
-    id: stringValue(pick(source, 'id', 'detectionId', 'trackId', 'anomalyId'), `det-${index + 1}`),
-    title: stringValue(pick(source, 'title', 'defectType', 'categoryName', 'className', 'label', 'name'), 'Khuyết tật phát hiện'),
-    confidence: confidence > 1 ? Math.round(confidence) : confidence > 0 ? Math.round(confidence * 100) : 0,
-    categoryCode: stringValue(pick(source, 'categoryCode', 'code', 'alertType'), '-'),
-    description: stringValue(pick(source, 'description', 'categoryDescription')),
+    id: readFirstString(source, ['id', 'detectionId', 'trackId', 'anomalyId']),
+    mediaId: readFirstString(source, ['mediaId', 'uavMediaId']) || undefined,
+    title: readFirstString(source, ['title', 'defectType', 'categoryName', 'className', 'label', 'name']),
+    categoryCode: readFirstString(source, ['categoryCode', 'code', 'alertType']),
+    description: readFirstString(source, ['description', 'categoryDescription']),
     mediaType,
     timestampSeconds: timestampSec,
-    timestampLabel: timestampSec !== null ? formatTime(timestampSec) : `Frame ${index + 1}`,
-    frameIndex: nullableNumber(pick(source, 'frameIndex', 'frameNumber')) ?? index + 1,
-    gps: stringValue(pick(source, 'gps', 'coordinates', 'location'), '-'),
-    tower: stringValue(pick(source, 'tower', 'towerCode', 'poleId'), '-'),
-    missionName: stringValue(pick(source, 'missionName', 'missionCode'), 'Phân tích độc lập'),
+    timestampLabel,
+    frameIndex: frameIdx ?? null,
+    gps: formatGpsPair(coords),
+    latitude: coords?.lat ?? null,
+    longitude: coords?.lng ?? null,
+    tower: readFirstString(source, ['tower', 'towerCode', 'poleId']),
+    missionName: readFirstString(source, ['missionName', 'missionCode']),
     imageUrl: imgUrl,
-    sourceUrl: stringValue(pick(source, 'sourceUrl', 'fileUrl', 'mediaUrl'), userMediaUrl),
-    cropImageUrl: stringValue(pick(source, 'cropImageUrl', 'cropUrl'), imgUrl),
-    boundingBox: normalizeBoundingBox(pick(source, 'boundingBox', 'box', 'rawBoundingBox', 'bbox')),
-    severityWeight: numberValue(pick(source, 'severityWeight', 'severity')) || (isEmergency ? 5 : 1),
+    sourceUrl: sourceUrl || undefined,
+    cropImageUrl: readFirstString(source, ['cropImageUrl', 'cropUrl'], imgUrl),
+    boundingBox: normalizeBoundingBox(pick(source, 'boundingBox', 'boundingBoxJson', 'box', 'rawBoundingBox', 'bbox')),
+    severityWeight: readOptionalNumber(source, 'severityWeight') ?? readOptionalNumber(source, 'severity'),
     isEmergency,
-    status: (stringValue(pick(source, 'status', 'reviewStatus', 'validationStatus'), 'Pending')) as 'Pending' | 'Approved' | 'Rejected',
-    analystNotes: stringValue(source['analystNotes']),
-    detectedAt: stringValue(pick(source, 'detectedAt', 'createdAt', 'timestamp', 'triggeredAt'), new Date().toISOString()),
+    status: readFirstString(source, ['status', 'reviewStatus', 'validationStatus']),
+    analystNotes: readString(source, 'analystNotes'),
+    detectedAt: readFirstString(source, ['detectedAt', 'createdAt', 'timestamp', 'triggeredAt']),
   };
 };
 
 export const normalizeAnalysisResult = (value: unknown, fallbackId: string): AnalysisSessionResult => {
-  const source = record(value);
+  const source = asRecord(value);
   const detectionsRaw = pick(source, 'detections', 'items', 'results', 'anomalies', 'defects', 'predictions');
-  const rawList = Array.isArray(detectionsRaw) ? detectionsRaw : [];
-  const detections = rawList.map((item, idx) => normalizeDetectionItem(item, idx));
+  const detections = readArray(detectionsRaw).map((item, idx) => normalizeDetectionItem(item, idx));
 
   return {
-    id: stringValue(pick(source, 'id', 'sessionId', 'analysisId'), fallbackId),
-    status: stringValue(pick(source, 'status', 'state'), 'Processing'),
-    analysisType: (stringValue(pick(source, 'analysisType', 'type'), 'DefectDetection')) as AnalysisType,
-    notes: stringValue(pick(source, 'notes', 'description')),
-    createdAt: stringValue(
-      pick(source, 'createdAt', 'timestamp', 'date'),
-      new Date().toISOString(),
-    ),
-    filesCount: Array.isArray(source['files']) ? source['files'].length : Math.max(1, detections.length),
+    id: readFirstString(source, ['id', 'sessionId', 'analysisId'], fallbackId),
+    missionId: readFirstString(source, ['missionId']) || undefined,
+    mediaId: readFirstString(source, ['mediaId']) || undefined,
+    status: readFirstString(source, ['status', 'state']),
+    errorMessage: readFirstString(source, ['errorMessage']) || null,
+    analysisType: readFirstString(source, ['analysisType', 'type']) as AnalysisType,
+    notes: readFirstString(source, ['notes', 'description']),
+    createdAt: readFirstString(source, ['createdAt', 'timestamp', 'date']),
+    filesCount: Array.isArray(source?.['files']) ? source['files'].length : (readOptionalNumber(source, 'filesCount') ?? 0),
     detections,
     raw: value,
   };

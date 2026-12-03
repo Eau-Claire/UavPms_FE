@@ -157,6 +157,51 @@ const MSP_BOARD_INFO = 4;
 const MSP_NAME = 11;
 const MSP_UID = 160;
 
+const MAVLINK_STX_V1 = 0xfe;
+const MAVLINK_STX_V2 = 0xfd;
+const MAVLINK_MSG_HEARTBEAT = 0;
+const MAVLINK_MSG_COMMAND_LONG = 76;
+const MAVLINK_MSG_AUTOPILOT_VERSION = 148;
+const MAV_CMD_REQUEST_MESSAGE = 512;
+const MAV_CMD_REQUEST_AUTOPILOT_CAPABILITIES = 520;
+const MAVLINK_CRC_EXTRA: Readonly<Record<number, number>> = {
+  [MAVLINK_MSG_HEARTBEAT]: 50,
+  [MAVLINK_MSG_COMMAND_LONG]: 152,
+  [MAVLINK_MSG_AUTOPILOT_VERSION]: 178,
+};
+const MAV_AUTOPILOT_ARDUPILOT = 3;
+const MAV_AUTOPILOT_PX4 = 12;
+
+interface ParsedMavlinkFrame {
+  readonly version: 1 | 2;
+  readonly sysid: number;
+  readonly compid: number;
+  readonly msgid: number;
+  readonly payload: Uint8Array;
+  readonly nextOffset: number;
+}
+
+interface MavlinkHeartbeatInfo {
+  readonly sysid: number;
+  readonly compid: number;
+  readonly autopilot: number;
+  readonly version: 1 | 2;
+}
+
+interface WebSerialPort {
+  open(options: { baudRate: number }): Promise<void>;
+  close(): Promise<void>;
+  getInfo?: () => { usbVendorId?: number; usbProductId?: number };
+  writable: WritableStream<Uint8Array>;
+  readable: ReadableStream<Uint8Array>;
+}
+
+interface WebSerialNavigator {
+  serial: {
+    requestPort(options?: { filters?: { usbVendorId: number }[] }): Promise<WebSerialPort>;
+  };
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -166,9 +211,11 @@ export class BetaflightSerialService {
   readonly isSimulated = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
 
-  private port: any = null;
-  private reader: any = null;
-  private writer: any = null;
+  private port: WebSerialPort | null = null;
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private pendingRead: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
+  private rxBuffer: number[] = [];
 
   isWebSerialSupported(): boolean {
     return typeof navigator !== 'undefined' && 'serial' in navigator;
@@ -186,26 +233,26 @@ export class BetaflightSerialService {
       this.connectionState.set('connecting');
       this.errorMessage.set(null);
       this.isSimulated.set(false);
+      this.rxBuffer = [];
+      this.pendingRead = null;
 
-      const nav = navigator as any;
-      this.port = await nav.serial.requestPort({
-        filters: [
-          { usbVendorId: 0x0483 }, // STMicroelectronics
-          { usbVendorId: 0x2e3c }, // USB-VCP
-          { usbVendorId: 0x1209 }, // pid.codes open-source hardware
-        ],
-      });
+      const nav = navigator as unknown as WebSerialNavigator;
+      // Không lọc usbVendorId để hiển thị mọi cổng COM Type-C (Pixhawk 6C, CP210x, CH340, FTDI, STM32...).
+      this.port = await nav.serial.requestPort();
 
       await this.port.open({ baudRate: 115200 });
       this.writer = this.port.writable.getWriter();
       this.reader = this.port.readable.getReader();
 
-      const metadata = await this.readBetaflightMetadataOverMsp();
+      const metadata = await this.detectAndReadControllerMetadata();
       this.activeMetadata.set(metadata);
       this.connectionState.set('connected');
       return metadata;
-    } catch (err: any) {
-      const message = err?.message || 'Không thể kết nối đến cổng Serial của Flight Controller.';
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể kết nối đến cổng Serial của Flight Controller.';
       this.errorMessage.set(message);
       this.connectionState.set('error');
       await this.disconnect();
@@ -254,8 +301,10 @@ export class BetaflightSerialService {
 
   async disconnect(): Promise<void> {
     try {
+      this.pendingRead = null;
+      this.rxBuffer = [];
       if (this.reader) {
-        await this.reader.cancel().catch(() => {});
+        await this.reader.cancel().catch(() => undefined);
         this.reader.releaseLock?.();
         this.reader = null;
       }
@@ -264,7 +313,7 @@ export class BetaflightSerialService {
         this.writer = null;
       }
       if (this.port) {
-        await this.port.close().catch(() => {});
+        await this.port.close().catch(() => undefined);
         this.port = null;
       }
     } catch {
@@ -277,11 +326,218 @@ export class BetaflightSerialService {
     }
   }
 
+  private async detectAndReadControllerMetadata(): Promise<FlightControllerMetadata> {
+    // Pixhawk / PX4 / ArduPilot tự phát HEARTBEAT qua MAVLink; nghe nhanh trước, rồi chủ động hỏi AUTOPILOT_VERSION.
+    const heartbeat = await this.listenForMavlinkHeartbeat(900);
+    if (heartbeat) {
+      return await this.readMavlinkMetadata(heartbeat);
+    }
+
+    // Thử gửi yêu cầu MAVLink AUTOPILOT_VERSION phòng trường hợp FC chỉ trả lời theo yêu cầu.
+    const mavResult = await this.requestMavlinkAutopilotVersion(1, 1, 800);
+    if (mavResult) {
+      return mavResult;
+    }
+
+    // Nếu không có MAVLink, chuyển sang giao thức Betaflight / INAV MSP.
+    return await this.readBetaflightMetadataOverMsp();
+  }
+
+  private async listenForMavlinkHeartbeat(timeoutMs: number): Promise<MavlinkHeartbeatInfo | null> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const frame = this.consumeNextMavlinkFrame();
+      if (frame) {
+        if (frame.msgid === MAVLINK_MSG_HEARTBEAT && frame.payload.length >= 6) {
+          return {
+            sysid: frame.sysid,
+            compid: frame.compid,
+            autopilot: frame.payload[5],
+            version: frame.version,
+          };
+        }
+        continue;
+      }
+      const gotBytes = await this.fillRxBuffer(Math.min(250, Math.max(10, deadline - Date.now())));
+      if (!gotBytes && Date.now() >= deadline) break;
+    }
+    return null;
+  }
+
+  private async readMavlinkMetadata(heartbeat: MavlinkHeartbeatInfo): Promise<FlightControllerMetadata> {
+    const requested = await this.requestMavlinkAutopilotVersion(heartbeat.sysid, heartbeat.compid, 1800, heartbeat);
+    if (requested) return requested;
+    throw new Error(
+      'Đã phát hiện tín hiệu MAVLink từ Flight Controller nhưng thiết bị không phản hồi UID phần cứng (AUTOPILOT_VERSION). Hãy thử chọn cổng COM còn lại của Pixhawk hoặc nhập UID thủ công.',
+    );
+  }
+
+  private async requestMavlinkAutopilotVersion(
+    sysid: number,
+    compid: number,
+    timeoutMs: number,
+    heartbeatHint: MavlinkHeartbeatInfo | null = null,
+  ): Promise<FlightControllerMetadata | null> {
+    if (!this.writer) return null;
+
+    await this.writer.write(buildMavlinkCommandLong(sysid, compid, MAV_CMD_REQUEST_MESSAGE, MAVLINK_MSG_AUTOPILOT_VERSION, 1));
+    await this.writer.write(buildMavlinkCommandLong(sysid, compid, MAV_CMD_REQUEST_AUTOPILOT_CAPABILITIES, 1, 2));
+
+    let latestHeartbeat = heartbeatHint;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const frame = this.consumeNextMavlinkFrame();
+      if (frame) {
+        if (frame.msgid === MAVLINK_MSG_HEARTBEAT && frame.payload.length >= 6) {
+          latestHeartbeat = {
+            sysid: frame.sysid,
+            compid: frame.compid,
+            autopilot: frame.payload[5],
+            version: frame.version,
+          };
+        } else if (frame.msgid === MAVLINK_MSG_AUTOPILOT_VERSION) {
+          const parsed = this.parseMavlinkAutopilotVersion(frame, latestHeartbeat);
+          if (parsed) return parsed;
+        }
+        continue;
+      }
+      const gotBytes = await this.fillRxBuffer(Math.min(300, Math.max(10, deadline - Date.now())));
+      if (!gotBytes && Date.now() >= deadline) break;
+    }
+    return null;
+  }
+
+  private parseMavlinkAutopilotVersion(
+    frame: ParsedMavlinkFrame,
+    heartbeat: MavlinkHeartbeatInfo | null,
+  ): FlightControllerMetadata | null {
+    const padded = new Uint8Array(78);
+    padded.set(frame.payload.subarray(0, 78));
+    const view = new DataView(padded.buffer);
+
+    const uid2Hex = formatMavlinkUid2(padded.subarray(60, 78));
+    const uid64Hex = formatMavlinkUid64(padded.subarray(8, 16));
+    const uid = uid2Hex || uid64Hex;
+    if (!uid) return null;
+
+    const flightSw = view.getUint32(16, true);
+    const firmwareVersion = flightSw > 0
+      ? `${(flightSw >>> 24) & 0xff}.${(flightSw >>> 16) & 0xff}.${(flightSw >>> 8) & 0xff}`
+      : undefined;
+
+    const vendorId = view.getUint16(32, true);
+    const productId = view.getUint16(34, true);
+    const boardIdentifier = resolveMavlinkBoardLabel(vendorId, productId, this.port?.getInfo?.());
+
+    const autopilot = heartbeat?.autopilot;
+    let firmwareName = 'MAVLink';
+    if (autopilot === MAV_AUTOPILOT_PX4) firmwareName = 'PX4';
+    else if (autopilot === MAV_AUTOPILOT_ARDUPILOT) firmwareName = 'ArduPilot';
+
+    return {
+      uid,
+      boardIdentifier,
+      firmwareName,
+      firmwareVersion,
+      apiVersion: `MAVLink v${frame.version}`,
+    };
+  }
+
+  private consumeNextMavlinkFrame(): ParsedMavlinkFrame | null {
+    while (this.rxBuffer.length > 0) {
+      const stxIdx = this.rxBuffer.findIndex((b) => b === MAVLINK_STX_V1 || b === MAVLINK_STX_V2);
+      if (stxIdx < 0) {
+        this.rxBuffer = [];
+        return null;
+      }
+      if (stxIdx > 0) {
+        this.rxBuffer.splice(0, stxIdx);
+      }
+
+      const stx = this.rxBuffer[0];
+      if (stx === MAVLINK_STX_V1) {
+        if (this.rxBuffer.length < 8) return null;
+        const len = this.rxBuffer[1];
+        const total = 8 + len;
+        if (this.rxBuffer.length < total) return null;
+
+        const frame = this.rxBuffer.slice(0, total);
+        const msgid = frame[5];
+        if (!verifyMavlinkCrc(frame, msgid, 6 + len)) {
+          this.rxBuffer.shift();
+          continue;
+        }
+        this.rxBuffer.splice(0, total);
+        return {
+          version: 1,
+          sysid: frame[3],
+          compid: frame[4],
+          msgid,
+          payload: new Uint8Array(frame.slice(6, 6 + len)),
+          nextOffset: total,
+        };
+      }
+
+      if (this.rxBuffer.length < 12) return null;
+      const len = this.rxBuffer[1];
+      const incompat = this.rxBuffer[2];
+      const signed = (incompat & 0x01) !== 0;
+      const total = 12 + len + (signed ? 13 : 0);
+      if (this.rxBuffer.length < total) return null;
+
+      const frame = this.rxBuffer.slice(0, total);
+      const msgid = frame[7] | (frame[8] << 8) | (frame[9] << 16);
+      if (!verifyMavlinkCrc(frame, msgid, 10 + len)) {
+        this.rxBuffer.shift();
+        continue;
+      }
+      this.rxBuffer.splice(0, total);
+      return {
+        version: 2,
+        sysid: frame[5],
+        compid: frame[6],
+        msgid,
+        payload: new Uint8Array(frame.slice(10, 10 + len)),
+        nextOffset: total,
+      };
+    }
+    return null;
+  }
+
+  private async fillRxBuffer(timeoutMs: number): Promise<boolean> {
+    const reader = this.reader;
+    if (!reader || timeoutMs <= 0) return false;
+
+    if (!this.pendingRead) {
+      this.pendingRead = reader.read();
+    }
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timeoutPromise = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), timeoutMs);
+    });
+
+    try {
+      const outcome = await Promise.race([this.pendingRead, timeoutPromise]);
+      if (outcome === 'timeout') {
+        return false;
+      }
+      this.pendingRead = null;
+      if (outcome.done || !outcome.value) return false;
+      for (const byte of outcome.value) {
+        this.rxBuffer.push(byte);
+      }
+      return true;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
   private async readBetaflightMetadataOverMsp(): Promise<FlightControllerMetadata> {
     const uidResponse = await this.sendMspCommand(MSP_UID);
     const uid = this.parseMspUid(uidResponse);
 
-    let firmwareName = 'Betaflight';
+    let firmwareName: string | undefined;
     try {
       const variantResp = await this.sendMspCommand(MSP_FC_VARIANT);
       if (variantResp && variantResp.length >= 4) {
@@ -289,31 +545,39 @@ export class BetaflightSerialService {
         if (variantStr === 'BTFL') firmwareName = 'Betaflight';
         else if (variantStr === 'INAV') firmwareName = 'INAV';
       }
-    } catch {}
+    } catch {
+      // Thiếu phản hồi MSP_FC_VARIANT thì để trống firmware.
+    }
 
-    let firmwareVersion = '4.5.0';
+    let firmwareVersion: string | undefined;
     try {
       const versionResp = await this.sendMspCommand(MSP_FC_VERSION);
       if (versionResp && versionResp.length >= 3) {
         firmwareVersion = `${versionResp[0]}.${versionResp[1]}.${versionResp[2]}`;
       }
-    } catch {}
+    } catch {
+      // Phiên bản firmware là thông tin tùy chọn.
+    }
 
-    let boardIdentifier = 'STM32F405';
+    let boardIdentifier: string | undefined;
     try {
       const boardResp = await this.sendMspCommand(MSP_BOARD_INFO);
       if (boardResp && boardResp.length >= 4) {
-        boardIdentifier = String.fromCharCode(...boardResp.slice(0, 4)).trim() || 'STM32F405';
+        boardIdentifier = String.fromCharCode(...boardResp.slice(0, 4)).trim() || undefined;
       }
-    } catch {}
+    } catch {
+      // Mã bo mạch là thông tin tùy chọn.
+    }
 
-    let deviceName = 'Betaflight-Drone';
+    let deviceName: string | undefined;
     try {
       const nameResp = await this.sendMspCommand(MSP_NAME);
       if (nameResp && nameResp.length > 0) {
-        deviceName = String.fromCharCode(...nameResp).trim() || 'Betaflight-Drone';
+        deviceName = String.fromCharCode(...nameResp).trim() || undefined;
       }
-    } catch {}
+    } catch {
+      // Tên thiết bị là thông tin tùy chọn.
+    }
 
     return {
       uid,
@@ -321,13 +585,12 @@ export class BetaflightSerialService {
       firmwareName,
       firmwareVersion,
       deviceName,
-      apiVersion: 'MSP v1.45',
     };
   }
 
   private parseMspUid(payload: Uint8Array): string {
-    if (!payload || payload.length < 12) {
-      return 'BF-UID-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+    if (payload.length !== 12) {
+      throw new Error('Không đọc được UID hợp lệ của Flight Controller.');
     }
     return Array.from(payload)
       .map((b) => b.toString(16).padStart(2, '0'))
@@ -345,29 +608,114 @@ export class BetaflightSerialService {
   }
 
   private async readMspResponse(expectedCode: number, timeoutMs = 800): Promise<Uint8Array> {
-    const start = Date.now();
-    const buffer: number[] = [];
+    if (!this.reader) {
+      throw new Error('Cổng Serial chưa được mở hoặc không khả dụng.');
+    }
+    const deadline = Date.now() + timeoutMs;
 
-    while (Date.now() - start < timeoutMs) {
-      const { value, done } = await this.reader.read();
-      if (done) break;
-      if (value) {
-        for (let i = 0; i < value.length; i++) {
-          buffer.push(value[i]);
-        }
-        for (let i = 0; i <= buffer.length - 6; i++) {
-          if (buffer[i] === 36 && buffer[i + 1] === 77 && buffer[i + 2] === 62) {
-            const size = buffer[i + 3];
-            const code = buffer[i + 4];
-            const packetEnd = i + 5 + size + 1;
-            if (buffer.length >= packetEnd && code === expectedCode) {
-              return new Uint8Array(buffer.slice(i + 5, i + 5 + size));
-            }
+    while (Date.now() < deadline) {
+      for (let i = 0; i <= this.rxBuffer.length - 6; i++) {
+        if (this.rxBuffer[i] === 36 && this.rxBuffer[i + 1] === 77 && this.rxBuffer[i + 2] === 62) {
+          const size = this.rxBuffer[i + 3];
+          const code = this.rxBuffer[i + 4];
+          const packetEnd = i + 5 + size + 1;
+          if (this.rxBuffer.length >= packetEnd && code === expectedCode) {
+            const payload = new Uint8Array(this.rxBuffer.slice(i + 5, i + 5 + size));
+            this.rxBuffer.splice(0, packetEnd);
+            return payload;
           }
         }
       }
+      const gotBytes = await this.fillRxBuffer(Math.max(10, deadline - Date.now()));
+      if (!gotBytes) break;
     }
 
-    throw new Error(`Hết thời gian chờ phản hồi MSP (Mã lệnh: ${expectedCode}).`);
+    throw new Error(
+      'Không nhận được phản hồi MAVLink hoặc Betaflight MSP từ cổng COM đã chọn. Với Pixhawk 6C, hãy thử cổng COM còn lại (cổng MAVLink) hoặc kiểm tra cáp USB.',
+    );
   }
+}
+
+function accumulateMavlinkCrc(crc: number, byte: number): number {
+  let tmp = byte ^ (crc & 0xff);
+  tmp ^= (tmp << 4) & 0xff;
+  return ((crc >> 8) ^ (tmp << 8) ^ (tmp << 3) ^ (tmp >> 4)) & 0xffff;
+}
+
+function verifyMavlinkCrc(frame: readonly number[], msgid: number, crcOffset: number): boolean {
+  const crcExtra = MAVLINK_CRC_EXTRA[msgid];
+  if (crcExtra === undefined) return true;
+  let crc = 0xffff;
+  for (let i = 1; i < crcOffset; i++) {
+    crc = accumulateMavlinkCrc(crc, frame[i]);
+  }
+  crc = accumulateMavlinkCrc(crc, crcExtra);
+  const expectedLo = crc & 0xff;
+  const expectedHi = (crc >> 8) & 0xff;
+  return frame[crcOffset] === expectedLo && frame[crcOffset + 1] === expectedHi;
+}
+
+function buildMavlinkCommandLong(
+  targetSys: number,
+  targetComp: number,
+  command: number,
+  param1: number,
+  seq: number,
+): Uint8Array {
+  const frame = new Uint8Array(12 + 33);
+  frame[0] = MAVLINK_STX_V2;
+  frame[1] = 33;
+  frame[4] = seq & 0xff;
+  frame[5] = 255;
+  frame[6] = 190;
+  frame[7] = MAVLINK_MSG_COMMAND_LONG;
+
+  const view = new DataView(frame.buffer);
+  view.setFloat32(10, param1, true);
+  view.setUint16(38, command, true);
+  frame[40] = targetSys & 0xff;
+  frame[41] = targetComp & 0xff;
+  frame[42] = 0;
+
+  let crc = 0xffff;
+  for (let i = 1; i < 43; i++) {
+    crc = accumulateMavlinkCrc(crc, frame[i]);
+  }
+  crc = accumulateMavlinkCrc(crc, MAVLINK_CRC_EXTRA[MAVLINK_MSG_COMMAND_LONG]);
+  frame[43] = crc & 0xff;
+  frame[44] = (crc >> 8) & 0xff;
+  return frame;
+}
+
+function formatMavlinkUid2(uid2: Uint8Array): string {
+  const hasNonZero = uid2.some((b) => b !== 0);
+  if (!hasNonZero) return '';
+  const tailIsZero = uid2.slice(12).every((b) => b === 0);
+  const bytes = tailIsZero ? uid2.slice(0, 12) : uid2;
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+}
+
+function formatMavlinkUid64(uid8: Uint8Array): string {
+  if (!uid8.some((b) => b !== 0)) return '';
+  return Array.from(uid8)
+    .reverse()
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+}
+
+function resolveMavlinkBoardLabel(
+  vendorId: number,
+  productId: number,
+  usbInfo?: { usbVendorId?: number; usbProductId?: number },
+): string | undefined {
+  const vid = vendorId || usbInfo?.usbVendorId || 0;
+  const pid = productId || usbInfo?.usbProductId || 0;
+  if (vid === 0x3162) return 'Pixhawk (Holybro)';
+  if (vid === 0x26ac) return 'Pixhawk (PX4)';
+  if (!vid && !pid) return undefined;
+  return `FC-${vid.toString(16).toUpperCase()}:${pid.toString(16).toUpperCase()}`;
 }

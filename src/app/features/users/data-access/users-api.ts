@@ -1,10 +1,11 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { EMPTY, expand, map, Observable, reduce } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
-import { CreateUserRequest, UserGeographicScopes, UserRecord, UserStatus } from '../../../models/users.models';
+import { CreateUserRequest, TrustedDevice, UserGeographicScopes, UserRecord, UserStatus } from '../../../models/users.models';
 import { UserRole } from '../../../models/auth.models';
+import { asRecord, readArray, readBoolean, readOptionalString, readString } from '../../../shared/utils';
 
 const MAX_PAGE_SIZE = 100;
 
@@ -27,21 +28,24 @@ function normalizeScopes(value: unknown, userId: string): UserGeographicScopes {
   };
 }
 
-function normalizeRole(rawRole?: string): UserRole {
-  if (!rawRole) return 'Inspector';
-  if (rawRole === 'SystemAdmin') return 'Admin';
-  if (rawRole === 'Viewer') return 'Inspector';
-  return rawRole as UserRole;
+function normalizeRole(rawRole?: string): UserRole | 'Unknown' {
+  const trimmed = rawRole?.trim();
+  if (!trimmed) return 'Unknown';
+  if (trimmed === 'SystemAdmin') return 'Admin';
+  if (trimmed === 'Viewer') return 'Inspector';
+  return trimmed as UserRole;
 }
 
 function mapBackendUser(raw: unknown): UserRecord {
   const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  let role: UserRole = 'Inspector';
+  let role: UserRole | 'Unknown' = 'Unknown';
   if (Array.isArray(item['roles']) && item['roles'].length > 0) {
     role = normalizeRole(String(item['roles'][0]));
   } else if (item['role']) {
     role = normalizeRole(String(item['role']));
   }
+
+  const rawStatus = item['status'] !== undefined && item['status'] !== null ? String(item['status']).trim() : '';
 
   return {
     id: String(item['id'] ?? ''),
@@ -50,15 +54,41 @@ function mapBackendUser(raw: unknown): UserRecord {
     email: String(item['email'] ?? ''),
     phone: String(item['phone'] ?? ''),
     role,
-    status: (item['status'] ?? 'Active') as UserStatus,
+    status: (rawStatus || 'Unknown') as UserStatus,
     createdAt: item['createdAt'] ? String(item['createdAt']) : undefined,
   };
+}
+
+function normalizeTrustedDevices(raw: unknown): readonly TrustedDevice[] {
+  const data = unwrapApiData<unknown>(raw);
+  const record = asRecord(data);
+  const list = Array.isArray(data) ? data : readArray(record?.['items'] ?? record?.['devices']);
+  return list
+    .map((entry): TrustedDevice => {
+      const item = asRecord(entry);
+      return {
+        id: readString(item, 'id'),
+        deviceName: readString(item, 'deviceName'),
+        userAgent: readString(item, 'userAgent'),
+        ipAddress: readString(item, 'ipAddress'),
+        lastUsedAt: readOptionalString(item, 'lastUsedAt'),
+        createdAt: readOptionalString(item, 'createdAt'),
+        isCurrentDevice: readBoolean(item, 'isCurrentDevice'),
+      };
+    })
+    .filter((device) => device.id.length > 0);
+}
+
+/** Returns true when the backend has not implemented trusted-device endpoints yet. */
+export function isTrustedDeviceEndpointUnavailable(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 404 || error.status === 501);
 }
 
 @Injectable({ providedIn: 'root' })
 export class UsersApi {
   private readonly http = inject(HttpClient);
   private readonly url = `${environment.apiBaseUrl}/users`;
+  private readonly authUrl = `${environment.apiBaseUrl}/auth`;
 
   /** Every user (GET /users is paged, max 100 per page; SystemAdmin only). */
   getAll(): Observable<readonly UserRecord[]> {
@@ -114,18 +144,7 @@ export class UsersApi {
           : Array.isArray(data?.['items'])
             ? (data['items'] as unknown[])
             : [];
-        return list.map((raw) => {
-          const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-          return {
-            id: String(item['id'] ?? ''),
-            username: String(item['username'] ?? item['email'] ?? ''),
-            fullName: String(item['fullName'] ?? ''),
-            email: String(item['email'] ?? ''),
-            phone: String(item['phone'] ?? ''),
-            role: 'Inspector' as UserRole,
-            status: 'Active' as UserStatus,
-          };
-        });
+        return list.map(mapBackendUser);
       }),
     );
   }
@@ -182,5 +201,43 @@ export class UsersApi {
 
   delete(id: string): Observable<unknown> {
     return this.http.delete(`${this.url}/${id}`);
+  }
+
+  /** GET /api/v1/auth/trusted-devices — danh sách thiết bị tin cậy của người dùng đang đăng nhập. */
+  getMyTrustedDevices(): Observable<readonly TrustedDevice[]> {
+    return this.http.get<unknown>(`${this.authUrl}/trusted-devices`).pipe(map(normalizeTrustedDevices));
+  }
+
+  /** DELETE /api/v1/auth/trusted-devices/{deviceId} — thu hồi thiết bị tin cậy và phiên đăng nhập tương ứng. */
+  revokeMyTrustedDevice(deviceId: string): Observable<void> {
+    return this.http
+      .delete<unknown>(`${this.authUrl}/trusted-devices/${encodeURIComponent(deviceId)}`)
+      .pipe(map(() => undefined));
+  }
+
+  /** DELETE /api/v1/auth/trusted-devices — đăng xuất tất cả thiết bị khác. */
+  revokeAllOtherMyTrustedDevices(): Observable<void> {
+    return this.http.delete<unknown>(`${this.authUrl}/trusted-devices`).pipe(map(() => undefined));
+  }
+
+  /** GET /api/v1/users/{id}/trusted-devices (SystemAdmin). */
+  getUserTrustedDevices(userId: string): Observable<readonly TrustedDevice[]> {
+    return this.http
+      .get<unknown>(`${this.url}/${encodeURIComponent(userId)}/trusted-devices`)
+      .pipe(map(normalizeTrustedDevices));
+  }
+
+  /** DELETE /api/v1/users/{id}/trusted-devices/{deviceId} (SystemAdmin). */
+  revokeUserTrustedDevice(userId: string, deviceId: string): Observable<void> {
+    return this.http
+      .delete<unknown>(`${this.url}/${encodeURIComponent(userId)}/trusted-devices/${encodeURIComponent(deviceId)}`)
+      .pipe(map(() => undefined));
+  }
+
+  /** DELETE /api/v1/users/{id}/trusted-devices (SystemAdmin). */
+  revokeAllUserTrustedDevices(userId: string): Observable<void> {
+    return this.http
+      .delete<unknown>(`${this.url}/${encodeURIComponent(userId)}/trusted-devices`)
+      .pipe(map(() => undefined));
   }
 }

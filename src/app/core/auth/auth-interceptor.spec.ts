@@ -1,8 +1,9 @@
 import '@angular/compiler';
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { provideRouter, Router } from '@angular/router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { Auth } from './auth';
 import { authInterceptor } from './auth-interceptor';
@@ -37,6 +38,7 @@ describe('authInterceptor', () => {
     TestBed.configureTestingModule({
       providers: [
         Auth,
+        provideRouter([]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
@@ -59,11 +61,98 @@ describe('authInterceptor', () => {
     request.flush({ data: { otpRequired: true, email: 'operator@evn.vn' } });
   });
 
-  it('attaches bearer tokens to protected API requests', () => {
+  it('attaches bearer tokens to protected API requests including trusted-devices', () => {
     client.get(`${environment.apiBaseUrl}/monitor/summary`).subscribe();
+    const summaryReq = http.expectOne(`${environment.apiBaseUrl}/monitor/summary`);
+    expect(summaryReq.request.headers.get('Authorization')).toBe('Bearer stale-token');
+    summaryReq.flush({ data: {} });
 
-    const request = http.expectOne(`${environment.apiBaseUrl}/monitor/summary`);
-    expect(request.request.headers.get('Authorization')).toBe('Bearer stale-token');
-    request.flush({ data: {} });
+    client.get(`${environment.apiBaseUrl}/auth/trusted-devices`).subscribe();
+    const devicesReq = http.expectOne(`${environment.apiBaseUrl}/auth/trusted-devices`);
+    expect(devicesReq.request.headers.get('Authorization')).toBe('Bearer stale-token');
+    devicesReq.flush({ data: [] });
+  });
+
+  it('uses single-flight refresh for 3 concurrent 401 requests and retries all 3 with the new token', () => {
+    const results: string[] = [];
+    client.get<{ ok: string }>(`${environment.apiBaseUrl}/monitor/summary`).subscribe((r) => results.push(r.ok));
+    client.get<{ ok: string }>(`${environment.apiBaseUrl}/missions`).subscribe((r) => results.push(r.ok));
+    client.get<{ ok: string }>(`${environment.apiBaseUrl}/drones`).subscribe((r) => results.push(r.ok));
+
+    const req1 = http.expectOne(`${environment.apiBaseUrl}/monitor/summary`);
+    const req2 = http.expectOne(`${environment.apiBaseUrl}/missions`);
+    const req3 = http.expectOne(`${environment.apiBaseUrl}/drones`);
+
+    req1.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    req2.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    req3.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    const refreshReqs = http.match(`${environment.apiBaseUrl}/auth/refresh-token`);
+    expect(refreshReqs).toHaveLength(1);
+    refreshReqs[0].flush({
+      data: { accessToken: 'fresh-access-token', refreshToken: 'fresh-refresh-token' },
+    });
+
+    const retry1 = http.expectOne(`${environment.apiBaseUrl}/monitor/summary`);
+    const retry2 = http.expectOne(`${environment.apiBaseUrl}/missions`);
+    const retry3 = http.expectOne(`${environment.apiBaseUrl}/drones`);
+    expect(retry1.request.headers.get('Authorization')).toBe('Bearer fresh-access-token');
+    expect(retry2.request.headers.get('Authorization')).toBe('Bearer fresh-access-token');
+    expect(retry3.request.headers.get('Authorization')).toBe('Bearer fresh-access-token');
+
+    retry1.flush({ ok: 'summary' });
+    retry2.flush({ ok: 'missions' });
+    retry3.flush({ ok: 'drones' });
+
+    expect(results).toEqual(['summary', 'missions', 'drones']);
+  });
+
+  it('keeps the refreshed session when the retried request fails with a business 409 error', () => {
+    let capturedError: HttpErrorResponse | null = null;
+    client
+      .post(`${environment.apiBaseUrl}/missions/m1/check-in`, { latitude: 10.7, longitude: 106.6 })
+      .subscribe({
+        error: (err: HttpErrorResponse) => {
+          capturedError = err;
+        },
+      });
+
+    const initialReq = http.expectOne(`${environment.apiBaseUrl}/missions/m1/check-in`);
+    initialReq.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    const refreshReq = http.expectOne(`${environment.apiBaseUrl}/auth/refresh-token`);
+    refreshReq.flush({
+      data: { accessToken: 'fresh-access-token', refreshToken: 'fresh-refresh-token' },
+    });
+
+    const retriedReq = http.expectOne(`${environment.apiBaseUrl}/missions/m1/check-in`);
+    expect(retriedReq.request.headers.get('Authorization')).toBe('Bearer fresh-access-token');
+    retriedReq.flush(
+      { errorCode: 'CHECKIN_OUT_OF_RANGE', message: 'Cách Cột 1 quá 50m.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+
+    expect(capturedError).toBeTruthy();
+    expect((capturedError as HttpErrorResponse | null)?.status).toBe(409);
+    expect(TestBed.inject(Auth).session()?.tokens.accessToken).toBe('fresh-access-token');
+  });
+
+  it('ignores stale 401 responses after manual logout without redirecting to session_expired', () => {
+    const auth = TestBed.inject(Auth);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    let capturedStatus = 0;
+    client.get(`${environment.apiBaseUrl}/monitor/summary`).subscribe({
+      error: (err: HttpErrorResponse) => (capturedStatus = err.status),
+    });
+    const req = http.expectOne(`${environment.apiBaseUrl}/monitor/summary`);
+
+    auth.logout('manual');
+    req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    http.expectNone(`${environment.apiBaseUrl}/auth/refresh-token`);
+    expect(capturedStatus).toBe(401);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 });
