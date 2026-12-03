@@ -274,7 +274,7 @@
             type="search"
             class="ws-search-input"
             aria-label="Lọc nhân sự"
-            placeholder="Tìm theo tên, vai trò..."
+            placeholder="Tìm theo họ tên nhân sự, vai trò"
             [value]="personnelSearch()"
             (input)="onPersonnelSearch($event)"
           />
@@ -286,31 +286,25 @@
         </div>
 
         <div class="app-table-scroll">
-          <table class="app-data-table" style="min-width: 1020px;">
+          <table class="app-data-table" style="min-width: 720px;">
             <colgroup>
-              <col style="width: 16%" />
-              <col style="width: 13%" />
-              <col style="width: 14%" />
-              <col style="width: 9%" />
-              <col style="width: 11%" />
-              <col style="width: 11%" />
-              <col style="width: 26%" />
+              <col style="width: 34%" />
+              <col style="width: 24%" />
+              <col style="width: 21%" />
+              <col style="width: 21%" />
             </colgroup>
             <thead>
               <tr>
                 <th>Nhân sự</th>
                 <th>Vai trò</th>
-                <th>Khu vực</th>
-                <th class="col-center">Ca trực</th>
                 <th class="col-center">Lịch trình</th>
                 <th class="col-center">Đủ điều kiện</th>
-                <th>Chứng chỉ &amp; Căn cứ</th>
               </tr>
             </thead>
             <tbody>
               @if (!filteredPersonnel().length) {
                 <tr>
-                  <td colspan="7" class="app-empty-cell">Chưa tìm thấy ứng viên nhân sự phù hợp điều kiện lọc.</td>
+                  <td colspan="4" class="app-empty-cell">Chưa tìm thấy ứng viên nhân sự phù hợp điều kiện lọc.</td>
                 </tr>
               } @else {
                 @for (person of filteredPersonnel(); track person.id) {
@@ -319,12 +313,6 @@
                       <span class="cell-primary cell-truncate" [title]="person.name">{{ formatCandidateName(person.name) }}</span>
                     </td>
                     <td class="cell-secondary">{{ roleVietnamese(person.role) }}</td>
-                    <td class="cell-secondary"><span class="cell-truncate" [title]="a.regionName">{{ a.regionName }}</span></td>
-                    <td class="col-center">
-                      <span [class]="person.isEligible ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
-                        {{ person.isEligible ? 'Đang trực' : 'Nghỉ ca' }}
-                      </span>
-                    </td>
                     <td class="col-center">
                       <span [class]="statusColorClass(person.availabilityStatus)">
                         {{ statusLabel(person.availabilityStatus) }}
@@ -334,12 +322,6 @@
                       <span [class]="statusColorClass(person.eligibilityStatus)">
                         {{ statusLabel(person.eligibilityStatus) }}
                       </span>
-                    </td>
-                    <td class="cell-secondary ws-cell-wrap">
-                      @let items = findingsSummaryList(parseFindings(person.findings, person.role), person.role);
-                      @for (entry of items; track entry.text; let last = $last) {
-                        <span [class]="entry.ok ? 'text-slate-700' : 'text-rose-600 font-medium'">{{ entry.text }}</span>@if (!last) {<span class="ws-sep"> · </span>}
-                      }
                     </td>
                   </tr>
                 }
@@ -354,17 +336,16 @@
     @if (activeTab() === 'uav') {
       <section class="ws-card">
         <div class="app-table-scroll">
-          <table class="app-data-table" style="min-width: 1080px;">
+          <table class="app-data-table" style="min-width: 980px;">
             <colgroup>
-              <col style="width: 10%" />
               <col style="width: 11%" />
-              <col style="width: 11%" />
+              <col style="width: 12%" />
+              <col style="width: 12%" />
               <col style="width: 15%" />
-              <col style="width: 14%" />
-              <col style="width: 6%" />
-              <col style="width: 17%" />
+              <col style="width: 15%" />
+              <col style="width: 18%" />
               <col style="width: 8%" />
-              <col style="width: 8%" />
+              <col style="width: 9%" />
             </colgroup>
             <thead>
               <tr>
@@ -373,7 +354,6 @@
                 <th class="col-center">Vận hành</th>
                 <th class="col-center">Kiểm định</th>
                 <th class="col-center">Phạm vi bay</th>
-                <th class="col-center">Pin</th>
                 <th>Lý do</th>
                 <th class="col-center">Điều kiện</th>
                 <th class="col-center col-sticky-right">Thao tác</th>
@@ -382,7 +362,7 @@
             <tbody>
               @if (!a.uavCandidates.length) {
                 <tr>
-                  <td colspan="9" class="app-empty-cell">Chưa tìm thấy UAV nào trong lần đánh giá gần nhất.</td>
+                  <td colspan="8" class="app-empty-cell">Chưa tìm thấy UAV nào trong lần đánh giá gần nhất.</td>
                 </tr>
               } @else {
                 @for (uav of a.uavCandidates; track uav.id) {
@@ -402,7 +382,6 @@
                     <td class="col-center">
                       <span [class]="suitabilityColorClass(uav.suitability)" [title]="uav.suitabilityReason || ''">{{ suitabilityText(uav) }}</span>
                     </td>
-                    <td class="col-center tabular-nums cell-secondary">{{ uav.batteryLevel }}%</td>
                     <td class="cell-secondary">
                       <span class="cell-truncate" [title]="uav.reasonCode ? uavReason(uav.reasonCode) : 'Đạt mọi điều kiện'">
                         {{ uav.reasonCode ? uavReason(uav.reasonCode) : 'Đạt mọi điều kiện' }}

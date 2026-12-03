@@ -65,6 +65,7 @@ export class TowerList implements OnDestroy {
 
   protected readonly search = signal('');
   protected readonly regionId = signal('');
+  protected readonly statusFilter = signal<'' | 'active' | 'inactive'>('');
 
   protected readonly formOpen = signal(false);
   protected readonly editing = signal<TowerSummary | null>(null);
@@ -92,8 +93,16 @@ export class TowerList implements OnDestroy {
   );
 
   protected readonly hasActiveFilters = computed(() =>
-    Boolean(this.search().trim() || this.regionId()),
+    Boolean(this.search().trim() || this.regionId() || this.statusFilter()),
   );
+
+  protected readonly displayedItems = computed<readonly TowerSummary[]>(() => {
+    const items = this.result().items;
+    const status = this.statusFilter();
+    if (!status) return items;
+    const expectActive = status === 'active';
+    return items.filter((t) => (t.isActive !== false) === expectActive);
+  });
 
   private readonly regionNames = computed(() => new Map(this.regions().map((region) => [region.id, region.name])));
 
@@ -114,7 +123,15 @@ export class TowerList implements OnDestroy {
   }
 
   private getCacheKey(targetPage: number): string {
-    return `${this.regionId()}|${this.search().trim().toLowerCase()}|${targetPage}|${this.pageSize()}`;
+    return `${this.regionId()}|${this.statusFilter()}|${this.search().trim().toLowerCase()}|${targetPage}|${this.pageSize()}`;
+  }
+
+  protected towerStatusLabel(tower: TowerSummary): string {
+    return tower.isActive === false ? 'Ngừng hoạt động' : 'Hoạt động';
+  }
+
+  protected towerStatusClass(tower: TowerSummary): string {
+    return tower.isActive === false ? 'text-amber-700 font-medium' : 'text-emerald-600 font-medium';
   }
 
   protected regionName(tower: TowerSummary): string {
@@ -165,12 +182,17 @@ export class TowerList implements OnDestroy {
     this.fetching.set(true);
     this.loadError.set('');
 
+    const status = this.statusFilter();
+    const isActiveParam = status === 'active' ? true : status === 'inactive' ? false : undefined;
+
     this.activeLoadSub = this.api
       .list({
         page: targetPage,
         pageSize: this.pageSize(),
         regionId: this.regionId() || undefined,
         search: this.search().trim() || undefined,
+        includeInactive: true,
+        isActive: isActiveParam,
       })
       .subscribe({
         next: (data) => {
@@ -209,6 +231,12 @@ export class TowerList implements OnDestroy {
     this.load(1);
   }
 
+  protected onStatusEvent(event: Event): void {
+    const target = event.target as HTMLSelectElement | null;
+    this.statusFilter.set((target?.value ?? '') as '' | 'active' | 'inactive');
+    this.load(1);
+  }
+
   protected goToPage(targetPage: number): void {
     const clamped = Math.max(1, targetPage);
     if (clamped === this.page()) return;
@@ -222,6 +250,7 @@ export class TowerList implements OnDestroy {
     }
     this.search.set('');
     this.regionId.set('');
+    this.statusFilter.set('');
     this.load(1);
   }
 
@@ -373,7 +402,7 @@ export class TowerList implements OnDestroy {
   private async loadExistingTowerCodes(): Promise<ReadonlySet<string>> {
     const fallbackCodes = new Set(this.result().items.map((item) => item.towerCode));
     try {
-      const fullPage = await firstValueFrom(this.api.list({ page: 1, pageSize: 500 }));
+      const fullPage = await firstValueFrom(this.api.list({ page: 1, pageSize: 500, includeInactive: true }));
       return new Set(fullPage.items.map((item) => item.towerCode));
     } catch {
       return fallbackCodes;

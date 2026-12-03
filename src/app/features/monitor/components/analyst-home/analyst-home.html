@@ -12,6 +12,24 @@
         <strong class="tile-value">{{ pendingTotal() }}</strong>
       </a>
     </li>
+    <li class="count-tile tone-blue">
+      <a routerLink="/missions">
+        <span class="tile-label">Nhiệm vụ của tôi</span>
+        <strong class="tile-value">{{ myMissionsTotal() }}</strong>
+      </a>
+    </li>
+    <li class="count-tile tone-green">
+      <a routerLink="/missions">
+        <span class="tile-label">Nhiệm vụ đang vận hành</span>
+        <strong class="tile-value">{{ activeMissionsCount() }}</strong>
+      </a>
+    </li>
+    <li class="count-tile tone-red">
+      <div>
+        <span class="tile-label">Sự cố ghi nhận hệ thống</span>
+        <strong class="tile-value">{{ recentDefectsTotal() }}</strong>
+      </div>
+    </li>
   </ul>
 
   <div class="home-main">
@@ -57,6 +75,55 @@
           }
         } @else {
           <p class="panel-empty">Không còn phát hiện AI nào chờ duyệt.</p>
+        }
+      </section>
+
+      <!-- My assigned missions -->
+      <section class="panel" aria-labelledby="analyst-missions-title">
+        <header>
+          <h2 id="analyst-missions-title">
+            Nhiệm vụ của tôi <span class="group-count">{{ myMissionsTotal() }}</span>
+          </h2>
+          <a routerLink="/missions">Xem tất cả →</a>
+        </header>
+
+        @if (missions.loading() && !missions.value()) {
+          <app-data-state kind="loading" title="Đang tải nhiệm vụ của bạn" />
+        } @else if (missions.error() && !missions.value()) {
+          <app-data-state kind="error" [message]="missions.error() || ''" (retry)="missions.refresh()" />
+        } @else if (!myMissionsPreview().length) {
+          <p class="panel-empty">Bạn chưa được phân công nhiệm vụ nào.</p>
+        } @else {
+          <ul class="item-list">
+            @for (mission of myMissionsPreview(); track mission.id) {
+              <li class="item">
+                <div class="item-body">
+                  <p class="item-title">
+                    {{ mission.title || mission.missionCode || 'Nhiệm vụ' }}
+                    <span [class]="'badge tone-' + statusTone(mission.status)">{{ statusLabel(mission.status) }}</span>
+                  </p>
+                  <p class="item-meta">
+                    @if (mission.missionCode) {
+                      <span class="code">{{ mission.missionCode }}</span>
+                    }
+                    @if (mission.regionName) {
+                      <span>Khu vực: {{ mission.regionName }}</span>
+                    }
+                    @if (missionPlannedAt(mission); as planned) {
+                      <span>Kế hoạch: {{ planned | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    }
+                  </p>
+                </div>
+                <a class="action-link secondary" [routerLink]="missionLink(mission)">Chi tiết</a>
+              </li>
+            }
+          </ul>
+          @if (myMissionsTotal() > myMissionsPreview().length) {
+            <p class="panel-empty">
+              Còn {{ myMissionsTotal() - myMissionsPreview().length }} nhiệm vụ khác.
+              <a routerLink="/missions">Mở danh sách nhiệm vụ</a>
+            </p>
+          }
         }
       </section>
     </div>

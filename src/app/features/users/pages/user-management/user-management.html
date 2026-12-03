@@ -32,7 +32,7 @@
       <input
         type="search"
         aria-label="Tìm kiếm người dùng"
-        placeholder="Tìm theo họ tên, email, tên đăng nhập..."
+        placeholder="Tìm theo họ tên, email, tên đăng nhập, số điện thoại"
         [value]="search()"
         (input)="onSearchEvent($event)"
       />
@@ -168,15 +168,17 @@
       </table>
     </div>
 
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="page()"
-        [totalPages]="totalPages()"
-        [totalCount]="filteredUsers().length"
-        [pageSize]="pageSize()"
-        (pageChanged)="page.set($event)"
-      />
-    </footer>
+    @if (filteredUsers().length > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="totalPages()"
+          [totalCount]="filteredUsers().length"
+          [pageSize]="pageSize()"
+          (pageChanged)="page.set($event)"
+        />
+      </footer>
+    }
   </section>
 
   <!-- User Detail & Actions Card Modal (Quiet Chrome, 0 Icons) -->

@@ -16,9 +16,8 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
-import { finalize, Subscription } from 'rxjs';
+import { finalize } from 'rxjs';
 import { AssessmentTowerOption, PreMissionAssessment, RegionOption } from '../../../../models/pre-mission.models';
-import { RegionDroneOption, uavInspectionLabel } from '../../data-access/candidate-labels';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
 import { isValidGuid, PreMissionApi } from '../../data-access/pre-mission-api';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
@@ -78,7 +77,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
-  private regionDronesRequest?: Subscription;
 
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('createMapContainer');
   private map: MapLibreMap | null = null;
@@ -93,7 +91,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   protected readonly busy = signal(false);
   protected readonly loadingTowers = signal(false);
-  protected readonly loadingDrones = signal(false);
   protected readonly error = signal('');
   protected readonly editId = this.route.snapshot.queryParamMap.get('editId');
   protected readonly editAssessment = signal<PreMissionAssessment | null>(null);
@@ -101,14 +98,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly regions = signal<readonly RegionOption[]>([]);
   protected readonly towers = signal<readonly AssessmentTowerOption[]>([]);
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
-  protected readonly regionDrones = signal<readonly RegionDroneOption[]>([]);
-  protected readonly regionDronesError = signal('');
-  protected readonly selectedDroneIds = signal<readonly string[]>([]);
-  protected readonly missingSelectedDroneIds = computed(() => {
-    if (!this.editAssessment() || this.loadingDrones()) return [];
-    const availableIds = new Set(this.regionDrones().map((drone) => drone.id));
-    return this.selectedDroneIds().filter((id) => !availableIds.has(id));
-  });
   protected readonly towerSearch = signal('');
 
   /**
@@ -135,10 +124,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly cleanInspectors = computed(() => positiveQuota(this.formValue().inspectorCount));
   protected readonly cleanAnalysts = computed(() => positiveQuota(this.formValue().analystCount));
   protected readonly cleanTechnicians = computed(() => positiveQuota(this.formValue().technicianCount));
-  protected readonly cleanMaxDrones = computed(() => {
-    const limit = this.editId ? this.editAssessment()?.maxDronesLimit : this.formValue().maxDronesLimit;
-    return positiveQuota(limit);
-  });
+  protected readonly cleanMaxDrones = computed(() => positiveQuota(this.formValue().maxDronesLimit));
 
   protected readonly totalRequiredPersonnel = computed(() => {
     return this.cleanInspectors() + this.cleanAnalysts() + this.cleanTechnicians();
@@ -190,7 +176,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       if (gisRegionId) {
         this.form.controls.regionId.setValue(gisRegionId);
         this.loadTowers(gisRegionId);
-        this.loadRegionDrones(gisRegionId);
       }
     }
   }
@@ -208,42 +193,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.form.controls.regionId.setValue(regionId);
     this.form.controls.regionId.markAsTouched();
     this.selectedTowerIds.set([]);
-    this.selectedDroneIds.set([]);
     this.loadTowers(regionId);
-    this.loadRegionDrones(regionId);
-  }
-
-  protected isDroneSelected(id: string): boolean {
-    return this.selectedDroneIds().includes(id);
-  }
-
-  protected toggleDrone(drone: RegionDroneOption): void {
-    if (this.isDroneSelected(drone.id)) {
-      this.removeDrone(drone.id);
-      return;
-    }
-    if (!this.isRegionDroneReady(drone) || drone.regionId !== this.form.controls.regionId.value) return;
-    this.selectedDroneIds.update((ids) => [...ids, drone.id]);
-  }
-
-  protected removeDrone(id: string): void {
-    this.selectedDroneIds.update((ids) => ids.filter((selected) => selected !== id));
-  }
-
-  protected droneReadinessText(drone: RegionDroneOption): string {
-    if (this.isRegionDroneReady(drone)) return 'Đạt chuẩn kỹ thuật · Chờ kiểm tra lịch';
-    const expired = this.inspectionExpiresBeforeFlight(drone);
-    return uavInspectionLabel(expired ? 'NO_VALID_TECHNICAL_INSPECTION' : drone.reasonCode);
-  }
-
-  protected isRegionDroneReady(drone: RegionDroneOption): boolean {
-    return drone.readiness === 'Ready' && !this.inspectionExpiresBeforeFlight(drone);
-  }
-
-  private inspectionExpiresBeforeFlight(drone: RegionDroneOption): boolean {
-    const plannedStart = this.formValue().plannedStart;
-    return Boolean(plannedStart && drone.inspectionValidUntil &&
-      Date.parse(drone.inspectionValidUntil) <= Date.parse(plannedStart));
   }
 
   protected onTowerSearch(event: Event): void {
@@ -373,18 +323,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       return;
     }
     const raw = this.form.getRawValue();
-    const selectedDroneIds = [...this.selectedDroneIds()];
-    if (this.regionDrones().some((drone) => selectedDroneIds.includes(drone.id) && !this.isRegionDroneReady(drone))) {
-      this.showSubmitError('Có UAV đã chọn chưa đủ điều kiện. Vui lòng kiểm tra lại danh sách UAV.');
-      return;
-    }
-    const savedDroneIds = this.editAssessment()?.selectedDroneIds ?? [];
-    const droneSelectionChanged = selectedDroneIds.length !== savedDroneIds.length ||
-      selectedDroneIds.some((id) => !savedDroneIds.includes(id));
-    if (this.editId && droneSelectionChanged && !selectedDroneIds.length) {
-      this.showSubmitError('Hãy chọn ít nhất một UAV để thay danh sách đã lưu.');
-      return;
-    }
     // `datetime-local` values are local time; the API sends them as ISO-8601 UTC (`toISOString()`, with `Z`).
     const scope = {
       regionId: raw.regionId,
@@ -394,7 +332,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       inspectorCount: raw.inspectorCount,
       analystCount: raw.analystCount,
       technicianCount: raw.technicianCount,
-      droneIds: selectedDroneIds,
       maxDronesLimit: raw.maxDronesLimit,
     };
     this.busy.set(true);
@@ -405,7 +342,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           inspectorCount: raw.inspectorCount,
           analystCount: raw.analystCount,
           technicianCount: raw.technicianCount,
-          ...(droneSelectionChanged ? { droneIds: selectedDroneIds } : {}),
+          maxDronesLimit: raw.maxDronesLimit,
         })
       : this.api.create({ ...scope, idempotencyKey: this.idempotency.keyFor(scope) });
     request
@@ -495,29 +432,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       });
   }
 
-  private loadRegionDrones(regionId: string): void {
-    this.regionDronesRequest?.unsubscribe();
-    this.regionDronesError.set('');
-    this.regionDrones.set([]);
-    if (!regionId || typeof this.api.getRegionDrones !== 'function') return;
-    this.loadingDrones.set(true);
-    this.regionDronesRequest = this.api
-      .getRegionDrones(regionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loadingDrones.set(false)),
-      )
-      .subscribe({
-        next: (list) => {
-          const matchingRegion = list.filter((drone) => drone.regionId === regionId);
-          this.regionDrones.set(matchingRegion);
-        },
-        error: (err: unknown) => {
-          this.regionDronesError.set(describeHttpError(err, 'Không thể tải danh sách UAV của khu vực.'));
-        },
-      });
-  }
-
   /** Tạo lại hồ sơ từ một hồ sơ cũ (ví dụ hồ sơ đã hết hạn): kế thừa khu vực và danh sách cột. */
   private prefillFromAssessment(id: string): void {
     this.api
@@ -539,8 +453,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
             });
             this.form.controls.plannedStart.disable();
             this.form.controls.plannedEnd.disable();
-            this.form.controls.maxDronesLimit.disable();
-            this.selectedDroneIds.set(a.selectedDroneIds ?? []);
           }
           this.form.controls.regionId.setValue(a.regionId);
           if (typeof a.inspectorCount === 'number' && a.inspectorCount >= 1) {
@@ -556,7 +468,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
             a.regionId,
             a.towers.map((t) => t.towerId),
           );
-          this.loadRegionDrones(a.regionId);
         },
         error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải hồ sơ đánh giá.')),
       });

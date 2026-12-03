@@ -1,10 +1,8 @@
 import { DestroyRef, Signal, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Observable, Subject, catchError, finalize, fromEvent, map, merge, of, startWith, switchMap, throttleTime, timer } from 'rxjs';
+import { Observable, Subject, auditTime, catchError, finalize, map, merge, of, startWith, switchMap } from 'rxjs';
+import { RealtimeRefreshService } from '../../../core/services/realtime-refresh.service';
 import { describeHttpError, readBackendError } from '../../../shared/errors/business-error-messages';
-
-/** Field-role dashboards refresh their own data every minute (and when the browser tab regains focus). */
-export const FIELD_DASHBOARD_POLL_MS = 60_000;
 
 export interface PolledResource<T> {
   readonly value: Signal<T | undefined>;
@@ -17,26 +15,25 @@ export interface PolledResource<T> {
 
 export interface PollOptions {
   readonly errorMessage: string;
-  readonly intervalMs?: number;
 }
 
 type LoadResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
 
 /**
- * Loads `load()` immediately, then every `intervalMs`, whenever the window regains focus and on `refresh()`.
- * A newer load cancels a pending one; on error the last good value is kept. Must run in an injection context.
+ * Tải dữ liệu một lần khi khởi tạo, khi có sự kiện SignalR từ RealtimeRefreshService và khi người dùng bấm Làm mới.
+ * Không tự động poll theo chu kỳ hay focus cửa sổ để tránh làm gián đoạn thao tác nhập liệu.
  */
 export function pollResource<T>(load: () => Observable<T>, options: PollOptions): PolledResource<T> {
   const destroyRef = inject(DestroyRef);
+  const refreshBus = inject(RealtimeRefreshService);
   const value = signal<T | undefined>(undefined);
   const loading = signal(false);
   const error = signal<string | null>(null);
   const loadedAt = signal<number | null>(null);
   const manual = new Subject<void>();
-  const intervalMs = options.intervalMs ?? FIELD_DASHBOARD_POLL_MS;
-  const focus$ = typeof window === 'undefined' ? EMPTY : fromEvent(window, 'focus').pipe(throttleTime(10_000));
+  const realtime$ = refreshBus.events$.pipe(auditTime(300));
 
-  merge(timer(intervalMs, intervalMs), focus$, manual)
+  merge(realtime$, manual)
     .pipe(
       startWith(null),
       switchMap(() => {

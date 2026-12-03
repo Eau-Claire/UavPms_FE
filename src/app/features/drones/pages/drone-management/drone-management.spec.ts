@@ -298,4 +298,24 @@ describe('DroneManagement Component', () => {
     expect(harness.filteredDrones().length).toBe(1);
     expect(harness.filteredDrones()[0].technicalHealth).toBe('Critical');
   });
+
+  it('loads with includeInactive and filters active vs inactive drones cleanly', () => {
+    expect(apiMock.getDrones).toHaveBeenCalledWith({ includeInactive: true });
+    apiMock.getDrones.mockReturnValueOnce(of([
+      ...mockDrones,
+      { ...mockDrones[1], id: 'd-003', code: 'UAV-INACTIVE', isActive: false },
+    ]));
+    (component as unknown as { loadDrones(): void }).loadDrones();
+    fixture.detectChanges();
+
+    const activeSelect = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      'select[aria-label="Lọc theo trạng thái hoạt động UAV"]',
+    )!;
+    activeSelect.value = 'inactive';
+    activeSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(harness.filteredDrones().map((d) => d.code)).toEqual(['UAV-INACTIVE']);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Ngừng hoạt động');
+  });
 });

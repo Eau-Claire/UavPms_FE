@@ -215,4 +215,79 @@ describe('AssessmentWorkspace unit & local GIS', () => {
     expect(el.querySelector('script')).toBeNull();
     expect(el.textContent).toContain('1. <script>alert(1)</script> (Bắt đầu)');
   });
+
+  it('filters out OUTSIDE_MANAGEMENT_SCOPE personnel', () => {
+    const c = create();
+    const itemSignal = c['item'] as unknown as { set: (v: PreMissionAssessment) => void };
+    itemSignal.set({
+      ...assessment(),
+      personnelCandidates: [
+        {
+          id: 'p-in',
+          candidateId: 'c-in',
+          name: 'Nguyễn Văn Trong Vùng',
+          role: 'INSPECTOR',
+          rawRole: 'Inspector',
+          isEligible: true,
+          eligibilityStatus: 'Eligible',
+          availabilityStatus: 'Available',
+          reasonCode: null,
+          regionName: 'Hải Phòng',
+          findings: 'Đạt',
+        },
+        {
+          id: 'p-out',
+          candidateId: 'c-out',
+          name: 'Trần Văn Ngoài Vùng',
+          role: 'INSPECTOR',
+          rawRole: 'Inspector',
+          isEligible: false,
+          eligibilityStatus: 'Ineligible',
+          availabilityStatus: 'Available',
+          reasonCode: 'OUTSIDE_MANAGEMENT_SCOPE',
+          regionName: 'Quảng Ninh',
+          findings: 'Ngoài phạm vi',
+        },
+      ],
+    });
+    const visible = (c['filteredPersonnel'] as () => readonly { id: string }[])();
+    expect(visible.map((p) => p.id)).toEqual(['p-in']);
+  });
+
+  it('omits Region, Certificate, Shift and static Battery columns from Personnel and UAV tables', () => {
+    TestBed.configureTestingModule({
+      imports: [AssessmentWorkspace],
+      providers: [
+        provideRouter([]),
+        {
+          provide: PreMissionApi,
+          useValue: {
+            get: vi.fn(() => of(assessment())),
+            getRegionTowers: vi.fn(() => of([])),
+            reEvaluate: vi.fn(() => of(assessment())),
+            cancel: vi.fn(),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: ID }), queryParamMap: convertToParamMap({}) } } },
+        { provide: Auth, useValue: { user: signal({ id: 'u1', role: 'Manager', mustChangePassword: false }) } },
+        {
+          provide: NotificationsRealtime,
+          useValue: { assessmentEvents$: new Subject(), joinAssessment: vi.fn(), leaveAssessment: vi.fn() },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AssessmentWorkspace);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    host.querySelector<HTMLButtonElement>('[data-testid="tab-personnel"]')?.click();
+    fixture.detectChanges();
+    const personnelHeaders = Array.from(host.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+    expect(personnelHeaders).toEqual(['Nhân sự', 'Vai trò', 'Lịch trình', 'Đủ điều kiện']);
+
+    host.querySelector<HTMLButtonElement>('[data-testid="tab-uav"]')?.click();
+    fixture.detectChanges();
+    const uavHeaders = Array.from(host.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+    expect(uavHeaders).not.toContain('Pin');
+  });
 });

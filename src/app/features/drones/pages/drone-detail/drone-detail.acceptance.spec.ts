@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
@@ -118,6 +118,7 @@ function setupDroneDetail(options: SetupOptions) {
       ]),
     ),
     updateDrone: vi.fn(() => of(makeDrone({ assignedRegionId: 'syn-reg-2', assignedRegionName: 'Khu vực Miền Nam' }))),
+    setDroneStatus: vi.fn((_id: string, isActive: boolean) => of(makeDrone({ isActive }))),
     deleteDrone: vi.fn(() => of(undefined)),
   };
 
@@ -196,29 +197,31 @@ describe('DroneDetail Acceptance (FE-REQ-101)', () => {
     const technician = setupDroneDetail({ user: { id: 'u-tech', role: 'Technician' } });
     let el = technician.fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="edit-drone-btn"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="delete-drone-btn"]')).toBeNull();
+    expect(el.querySelector('[data-testid="toggle-drone-status-btn"]')).toBeNull();
 
     TestBed.resetTestingModule();
     const inspector = setupDroneDetail({ user: { id: 'u-inspector', role: 'Inspector' } });
     el = inspector.fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="edit-drone-btn"]')).toBeNull();
-    expect(el.querySelector('[data-testid="delete-drone-btn"]')).toBeNull();
+    expect(el.querySelector('[data-testid="toggle-drone-status-btn"]')).toBeNull();
   });
 
-  it('BRL-11: confirms Manager deletion and returns to /drones after the API succeeds', () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('BRL-11: toggles Manager Active/Inactive drone status via confirm dialog and reloads detail in place', () => {
     const { fixture, api } = setupDroneDetail({ user: { id: 'u-manager', role: 'Manager' } });
-    const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const el = fixture.nativeElement as HTMLElement;
 
-    el.querySelector<HTMLButtonElement>('[data-testid="delete-drone-btn"]')!.click();
+    const toggleBtn = el.querySelector<HTMLButtonElement>('[data-testid="toggle-drone-status-btn"]')!;
+    expect(toggleBtn.textContent?.trim()).toBe('Ngừng hoạt động');
+    toggleBtn.click();
     fixture.detectChanges();
 
-    expect(confirmSpy).toHaveBeenCalled();
-    expect(api.deleteDrone).toHaveBeenCalledWith(DRONE_ID);
-    expect(navigateSpy).toHaveBeenCalledWith(['/drones']);
-    confirmSpy.mockRestore();
+    const confirmBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('app-tower-confirm-dialog button'))
+      .find((btn) => btn.textContent?.trim() === 'Ngừng hoạt động')!;
+    confirmBtn.click();
+    fixture.detectChanges();
+
+    expect(api.setDroneStatus).toHaveBeenCalledWith(DRONE_ID, false);
+    expect(api.getDrone).toHaveBeenCalledTimes(2);
   });
 
   it('FR-001: allows Technician to save manual BIST, updates readiness label and prepends newest record in UTC+7', () => {

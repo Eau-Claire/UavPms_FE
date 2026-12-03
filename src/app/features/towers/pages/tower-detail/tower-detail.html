@@ -28,9 +28,15 @@
         <button type="button" class="app-btn-primary" (click)="openEdit()">
           Chỉnh sửa
         </button>
-        <button type="button" class="app-btn-danger" (click)="askDelete()">
-          Xóa cột điện
-        </button>
+        @if (isTowerActive()) {
+          <button type="button" class="app-btn-danger" data-testid="toggle-tower-status-btn" (click)="askToggleStatus()">
+            Ngừng hoạt động
+          </button>
+        } @else {
+          <button type="button" class="app-btn-secondary" data-testid="toggle-tower-status-btn" (click)="askToggleStatus()">
+            Kích hoạt lại
+          </button>
+        }
       }
     </div>
   </header>
@@ -81,6 +87,12 @@
           <span class="meta-label">Lần kiểm tra gần nhất</span>
           <span class="meta-val tabular-nums">{{ data.stats.lastInspectedAt ? (data.stats.lastInspectedAt | date: 'dd/MM/yyyy HH:mm') : 'Chưa kiểm tra' }}</span>
         </div>
+        <div class="meta-item">
+          <span class="meta-label">Trạng thái</span>
+          <span class="meta-val" [class]="isTowerActive() ? 'text-emerald-600 font-medium' : 'text-amber-700 font-medium'">
+            {{ isTowerActive() ? 'Hoạt động' : 'Ngừng hoạt động' }}
+          </span>
+        </div>
       </div>
     </section>
 
@@ -125,7 +137,7 @@
           id="history-search"
           type="search"
           aria-label="Tìm theo sự cố, nội dung"
-          placeholder="Tìm theo sự cố, mã phiếu, nội dung..."
+          placeholder="Tìm theo loại khuyết tật, người duyệt, mã phiếu, mô tả"
           [value]="historySearch()"
           (input)="onSearchEvent($event)"
         />
@@ -369,20 +381,23 @@
       [busy]="saving()"
       [errorMessage]="formError()"
       (submitted)="save($event)"
-      (requestDelete)="closeForm(); askDelete()"
       (closed)="closeForm()"
     />
   }
 
-  @if (deleteConfirmOpen() && tower(); as t) {
+  @if (statusConfirmOpen() && tower(); as t) {
     <app-tower-confirm-dialog
-      title="Xóa cột điện"
-      [message]="'Xóa mềm (ngừng hoạt động) cột điện ' + t.towerCode + '? Cột điện sẽ không còn xuất hiện trong danh sách chọn nhiệm vụ mới nhưng lịch sử kiểm tra và bảo trì vẫn được giữ lại.'"
-      confirmLabel="Xóa cột điện"
-      [busy]="deleteBusy()"
-      [errorMessage]="deleteError()"
-      (confirmed)="confirmDelete()"
-      (closed)="deleteConfirmOpen.set(false)"
+      [title]="isTowerActive() ? 'Ngừng hoạt động cột điện' : 'Kích hoạt lại cột điện'"
+      [message]="
+        isTowerActive()
+          ? 'Ngừng hoạt động cột điện ' + t.towerCode + '? Cột điện sẽ chuyển sang trạng thái Ngừng hoạt động và không được chọn trong nhiệm vụ mới, nhưng vẫn xem lại được trong danh sách.'
+          : 'Kích hoạt lại cột điện ' + t.towerCode + ' để tiếp tục đưa vào kế hoạch kiểm tra và nhiệm vụ mới?'
+      "
+      [confirmLabel]="isTowerActive() ? 'Ngừng hoạt động' : 'Kích hoạt lại'"
+      [busy]="statusBusy()"
+      [errorMessage]="statusError()"
+      (confirmed)="confirmToggleStatus()"
+      (closed)="statusConfirmOpen.set(false)"
     />
   }
 </div>

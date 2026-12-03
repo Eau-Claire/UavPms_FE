@@ -450,4 +450,31 @@ describe('MissionCreate', () => {
     expect(createMission).toHaveBeenCalledTimes(1);
     expect(createMission.mock.calls[0][0].objective).toBe('PERIODIC_INSPECTION');
   });
+
+  it('omits static battery percentage from UAV dropdown label and unifies healthy label', () => {
+    setup(ASSESSMENT_ID);
+    const label100 = component['formatDroneOption']({
+      id: 'd1',
+      candidateId: 'dc1',
+      code: 'UAV-01',
+      model: 'M300',
+      isEligible: true,
+      operationalStatus: 'Available',
+      technicalHealth: 'Healthy',
+      batteryLevel: 100,
+    });
+    const label80 = component['formatDroneOption']({
+      id: 'd2',
+      candidateId: 'dc2',
+      code: 'UAV-02',
+      model: 'M300',
+      isEligible: true,
+      operationalStatus: 'Available',
+      technicalHealth: 'Warning',
+      batteryLevel: 80,
+    });
+    expect(label100).toBe('UAV-01 · M300 · Đạt chuẩn');
+    expect(label100).not.toContain('Pin');
+    expect(label80).not.toContain('Pin');
+  });
 });

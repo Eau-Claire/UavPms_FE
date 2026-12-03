@@ -77,14 +77,14 @@ describe('InspectorHome', () => {
     expect(section(el, 'check-in')).toBeNull();
     const confirmed = { ...missions[0], status: 'Confirmed' as const, team: normalizeMission({ team: team('Accepted') }).team };
     missionsApi.my.mockReturnValue(of([confirmed]));
-    el.querySelector<HTMLButtonElement>('app-field-home-header button')!.click();
+    (fixture.componentInstance as unknown as { missions: { refresh(): void } }).missions.refresh();
     fixture.detectChanges();
     expect(section(el, 'awaiting')).toBeNull();
     expect(section(el, 'check-in').querySelector('a.action-link')?.getAttribute('href')).toBe('/missions/m-pending');
     expect(section(el, 'check-in').textContent).toContain('Check-in ngay');
 
     missionsApi.my.mockReturnValue(of([{ ...confirmed, team: normalizeMission({ team: team('Accepted', '2026-11-30T11:00:00Z') }).team }]));
-    el.querySelector<HTMLButtonElement>('app-field-home-header button')!.click();
+    (fixture.componentInstance as unknown as { missions: { refresh(): void } }).missions.refresh();
     fixture.detectChanges();
     expect(section(el, 'awaiting')).toBeNull();
     expect(section(el, 'check-in')).toBeNull();

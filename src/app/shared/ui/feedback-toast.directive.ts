@@ -1,10 +1,10 @@
 import { Directive, effect, inject, input, untracked } from '@angular/core';
-import { ToastService } from '../../core/toast/toast.service';
+import { ToastService, ToastType } from '../../core/toast/toast.service';
 
 @Directive({ selector: 'ng-container[appFeedbackToast]' })
 export class FeedbackToast {
   readonly appFeedbackToast = input.required<string>();
-  readonly toastTone = input<'error' | 'warning' | 'info'>('error');
+  readonly toastTone = input<ToastType>('error');
   private readonly toast = inject(ToastService);
 
   constructor() {

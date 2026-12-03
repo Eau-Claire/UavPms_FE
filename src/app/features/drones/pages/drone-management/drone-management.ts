@@ -79,8 +79,9 @@ export class DroneManagement {
   protected readonly search = signal('');
   protected readonly statusFilter = signal<UavOperationalStatus | ''>('');
   protected readonly healthFilter = signal<UavTechnicalHealth | ''>('');
+  protected readonly activeFilter = signal<'' | 'active' | 'inactive'>('');
   protected readonly hasActiveFilters = computed(() =>
-    Boolean(this.search().trim() || this.statusFilter() || this.healthFilter()),
+    Boolean(this.search().trim() || this.statusFilter() || this.healthFilter() || this.activeFilter()),
   );
 
   // Pagination
@@ -130,6 +131,8 @@ export class DroneManagement {
     const st = norm(this.statusFilter());
     const hl = norm(this.healthFilter());
 
+    const af = this.activeFilter();
+
     const matching = this.drones().filter((drone) => {
       const matchTerm =
         !term ||
@@ -138,7 +141,8 @@ export class DroneManagement {
           .includes(term);
       const matchStatus = !st || norm(drone.operationalStatus) === st;
       const matchHealth = hl === 'HEALTHY' ? this.technicalState(drone).ready : !hl || norm(drone.technicalHealth) === hl;
-      return matchTerm && matchStatus && matchHealth;
+      const matchActive = !af || (drone.isActive !== false) === (af === 'active');
+      return matchTerm && matchStatus && matchHealth && matchActive;
     });
 
     // Mặc định mới nhất lên đầu: (updatedAt || createdAt) giảm dần, đồng hạng thì createdAt giảm dần.
@@ -195,7 +199,7 @@ export class DroneManagement {
     this.fetching.set(true);
     this.error.set('');
     this.api
-      .getDrones()
+      .getDrones({ includeInactive: true })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -227,10 +231,17 @@ export class DroneManagement {
     this.page.set(1);
   }
 
+  protected onActiveFilterEvent(event: Event): void {
+    const target = event.target as HTMLSelectElement | null;
+    this.activeFilter.set((target?.value ?? '') as '' | 'active' | 'inactive');
+    this.page.set(1);
+  }
+
   protected resetFilters(): void {
     this.search.set('');
     this.statusFilter.set('');
     this.healthFilter.set('');
+    this.activeFilter.set('');
     this.page.set(1);
   }
 
@@ -283,8 +294,9 @@ export class DroneManagement {
         firmwareVersion: metadata.firmwareVersion ?? '',
       });
       this.bistForm.controls.sourceType.setValue('fc');
-    } catch {
-      this.createError.set('Không thể đọc thông tin Flight Controller qua cổng Serial.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error && err.message ? err.message : '';
+      this.createError.set(msg || 'Không thể đọc thông tin Flight Controller qua cổng Serial.');
     } finally {
       this.readingSerial.set(false);
     }

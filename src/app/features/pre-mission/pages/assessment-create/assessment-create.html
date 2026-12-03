@@ -10,7 +10,7 @@
       </nav>
       <h1>{{ editId ? 'Chỉnh sửa đánh giá tiền nhiệm vụ' : 'Khởi tạo đánh giá tiền nhiệm vụ' }}</h1>
       @if (editAssessment(); as assessment) {
-        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể sửa định mức nhân sự và danh sách UAV.</p>
+        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể sửa định mức nhân sự và số lượng UAV cần dùng.</p>
       }
     </div>
     <div class="head-actions">
@@ -104,7 +104,7 @@
               aria-label="Tìm cột theo mã hoặc địa chỉ"
               [value]="towerSearch()"
               (input)="onTowerSearch($event)"
-              placeholder="Tìm cột theo mã hoặc địa chỉ..."
+              placeholder="Tìm theo mã cột điện, địa chỉ"
               autocomplete="off"
             />
           </div>
@@ -132,10 +132,10 @@
         }
       </div>
 
-      <!-- Phần 3: Định mức nhân sự (chỉ nhập 3 số lượng, không chọn đích danh) -->
+      <!-- Phần 3: Định mức nhân sự và số lượng UAV cần dùng -->
       <div class="form-section">
         <div class="section-head">
-          <h2 id="quotas-title">3. Định mức nhân sự &amp; Chọn UAV sẵn sàng</h2>
+          <h2 id="quotas-title">3. Định mức nhân sự &amp; Số lượng UAV</h2>
         </div>
         <div class="quota-grid">
           <div class="quota-row">
@@ -194,12 +194,10 @@
 
           <div class="quota-row">
             <div class="quota-info">
-              <label for="maxDronesLimit" class="quota-role-title">Giới hạn UAV tối đa</label>
+              <label for="maxDronesLimit" class="quota-role-title">Số lượng UAV cần dùng</label>
             </div>
             <div class="quota-stepper">
-              @if (!editId) {
-                <button type="button" class="quota-stepper-btn" (click)="decrementQuota('maxDronesLimit')" aria-label="Giảm giới hạn UAV">-</button>
-              }
+              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('maxDronesLimit')" aria-label="Giảm số lượng UAV">-</button>
               <input
                 id="maxDronesLimit"
                 type="number"
@@ -207,54 +205,10 @@
                 formControlName="maxDronesLimit"
                 (blur)="normalizeQuota('maxDronesLimit')"
               />
-              @if (!editId) {
-                <button type="button" class="quota-stepper-btn" (click)="incrementQuota('maxDronesLimit')" aria-label="Tăng giới hạn UAV">+</button>
-              }
+              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('maxDronesLimit')" aria-label="Tăng số lượng UAV">+</button>
               <span class="unit-suffix">UAV</span>
             </div>
           </div>
-        </div>
-
-        <div class="drone-selection-block">
-          <h3>Danh sách UAV trong khu vực</h3>
-          @if (!form.controls.regionId.value) {
-            <p class="muted">Chọn khu vực ở mục 1 để xem danh sách UAV sẵn sàng.</p>
-          } @else if (loadingDrones()) {
-            <p class="muted" role="status">Đang tải danh sách UAV...</p>
-          } @else if (regionDronesError()) {
-            <p class="muted" role="alert">{{ regionDronesError() }}</p>
-            <ng-container [appFeedbackToast]="regionDronesError()" />
-          } @else {
-            <ul class="tower-pick-list" aria-label="Danh sách UAV theo khu vực">
-              @for (d of regionDrones(); track d.id) {
-                <li>
-                  <label class="tower-pick-item" [class.selected]="isDroneSelected(d.id)">
-                    <input
-                      type="checkbox"
-                      [attr.data-testid]="'drone-option-' + d.id"
-                      [checked]="isDroneSelected(d.id)"
-                      [disabled]="!isRegionDroneReady(d) && !isDroneSelected(d.id)"
-                      (change)="toggleDrone(d)"
-                    />
-                    <span class="tower-code">{{ d.code }}</span>
-                    <span class="tower-meta">{{ d.name }} · {{ d.model }}</span>
-                    <span class="tower-meta">{{ droneReadinessText(d) }}</span>
-                    @if (!isRegionDroneReady(d)) {
-                      <a [routerLink]="['/drones', d.id]">Kiểm định tại Chi tiết UAV</a>
-                    }
-                  </label>
-                </li>
-              } @empty {
-                <li class="muted">Chưa có UAV nào được gán cho khu vực này.</li>
-              }
-              @for (id of missingSelectedDroneIds(); track id; let index = $index) {
-                <li class="tower-pick-item">
-                  <span>UAV đã lưu {{ index + 1 }} không còn trong khu vực.</span>
-                  <button class="app-btn-action" type="button" (click)="removeDrone(id)">Bỏ chọn</button>
-                </li>
-              }
-            </ul>
-          }
         </div>
       </div>
 
@@ -272,7 +226,7 @@
       <footer class="card-footer-actions">
         <a class="app-btn-secondary" [routerLink]="editAssessment() ? ['/pre-mission', editId] : ['/pre-mission']">Hủy</a>
         <button type="submit" class="app-btn-primary"
-          [disabled]="busy() || (editId ? !editAssessment() || loadingDrones() : !selectedTowerIds().length)">
+          [disabled]="busy() || (editId ? !editAssessment() : !selectedTowerIds().length)">
           @if (busy()) { Đang lưu... } @else if (editId) { Lưu và đánh giá lại } @else { Tạo hồ sơ đánh giá }
         </button>
       </footer>

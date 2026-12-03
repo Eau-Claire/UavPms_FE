@@ -96,6 +96,16 @@ describe('TowersApi', () => {
     expect(result?.anomaliesPagination.totalPages).toBe(1);
   });
 
+  it('updates tower active status via PATCH /towers/{id}/status', () => {
+    let result: unknown;
+    api.setStatus('t1', false).subscribe((value) => (result = value));
+    const request = http.expectOne(`${url}/t1/status`);
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ isActive: false });
+    request.flush({ data: { id: 't1', regionId: 'r1', towerCode: 'T-01', latitude: 21, longitude: 105, isActive: false } });
+    expect(result).toEqual(expect.objectContaining({ id: 't1', isActive: false }));
+  });
+
   it('extracts the backend ApiResponse message from errors', () => {
     expect(apiErrorMessage({ status: 400, error: { success: false, message: 'Mã cột đã tồn tại' } }, 'fallback')).toBe('Mã cột đã tồn tại');
     expect(apiErrorMessage({ status: 500, error: null }, 'fallback')).toBe('fallback');

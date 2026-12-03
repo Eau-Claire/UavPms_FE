@@ -4,7 +4,7 @@ import { map, Observable, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
-import { asRecord, readArray, readBoolean, readFirstNumber, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
+import { asRecord, formatGpsPair, parseGpsCoordinates, readArray, readBoolean, readFirstNumber, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
 import {
   AssignmentResponseStatus,
   IncidentReport,
@@ -353,6 +353,24 @@ export class MissionsApi {
     return this.http.post<unknown>(`${this.url}/${missionId}/detections/${detectionId}/review`, payload);
   }
 
+  assignDetectionTower(
+    detectionId: string,
+    towerId: string,
+  ): Observable<{ readonly anomalyId: string; readonly towerId: string; readonly towerCode: string }> {
+    return this.http
+      .put<unknown>(`${environment.apiBaseUrl}/anomalies/${encodeURIComponent(detectionId)}/tower`, { towerId })
+      .pipe(
+        map((res) => {
+          const data = asRecord(unwrapApiData(res));
+          return {
+            anomalyId: readFirstString(data, ['anomalyId', 'id'], detectionId),
+            towerId: readFirstString(data, ['towerId'], towerId),
+            towerCode: readFirstString(data, ['towerCode']),
+          };
+        }),
+      );
+  }
+
   getMissionMaintenanceTasks(missionId: string): Observable<readonly MissionBackendMaintenanceTask[]> {
     return this.http
       .get<unknown>(`${this.url}/${missionId}/maintenance-tasks`)
@@ -551,6 +569,8 @@ export const normalizePage = (source: unknown, filters: MissionFilters): Mission
 export const itemsValue = (source: unknown): unknown[] =>
   Array.isArray(source) ? source : readArray(asRecord(source)?.['items']);
 
+const VIDEO_URL_RE = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i;
+
 export function normalizeBackendDetection(raw: unknown): MissionBackendDetection {
   const r = asRecord(raw);
   const box = asRecord(r?.['boundingBox']);
@@ -560,6 +580,17 @@ export function normalizeBackendDetection(raw: unknown): MissionBackendDetection
     box && boxWidth > 0 && boxHeight > 0
       ? { x: readNumber(box, 'x'), y: readNumber(box, 'y'), width: boxWidth, height: boxHeight }
       : undefined;
+  const coords = parseGpsCoordinates(
+    r?.['gps'] ?? r?.['coordinates'] ?? r?.['location'],
+    r?.['latitude'] ?? r?.['captureLatitude'] ?? r?.['lat'],
+    r?.['longitude'] ?? r?.['captureLongitude'] ?? r?.['lng'],
+  );
+  const rawFrameOrImage =
+    optionalText(r, 'frameImageUrl') ??
+    optionalText(r, 'frameUrl') ??
+    optionalText(r, 'imageUrl') ??
+    optionalText(r, 'thumbnailUrl');
+  const imageUrl = rawFrameOrImage && !VIDEO_URL_RE.test(rawFrameOrImage) ? rawFrameOrImage : undefined;
 
   return {
     id: readString(r, 'id'),
@@ -567,7 +598,9 @@ export function normalizeBackendDetection(raw: unknown): MissionBackendDetection
     mediaId: optionalText(r, 'mediaId'),
     towerId: optionalText(r, 'towerId'),
     tower: optionalText(r, 'tower'),
-    gps: optionalText(r, 'gps'),
+    gps: formatGpsPair(coords) || undefined,
+    latitude: coords?.lat ?? null,
+    longitude: coords?.lng ?? null,
     title: readString(r, 'title'),
     categoryCode: optionalText(r, 'categoryCode'),
     severityWeight: optionalNum(r, 'severityWeight'),
@@ -577,7 +610,7 @@ export function normalizeBackendDetection(raw: unknown): MissionBackendDetection
     timestampSeconds: readOptionalNumber(r, 'timestampSeconds'),
     timestampLabel: optionalText(r, 'timestampLabel'),
     frameIndex: readOptionalNumber(r, 'frameIndex'),
-    imageUrl: optionalText(r, 'imageUrl'),
+    imageUrl,
     sourceUrl: optionalText(r, 'sourceUrl'),
     description: humanReviewNote(optionalText(r, 'description')) || undefined,
     detectedAt: optionalText(r, 'detectedAt'),

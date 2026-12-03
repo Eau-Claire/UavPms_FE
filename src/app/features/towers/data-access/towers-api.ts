@@ -28,6 +28,8 @@ export class TowersApi {
     let params = new HttpParams().set('page', filters.page).set('pageSize', filters.pageSize);
     if (filters.regionId) params = params.set('regionId', filters.regionId);
     if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.includeInactive) params = params.set('includeInactive', 'true');
+    if (typeof filters.isActive === 'boolean') params = params.set('isActive', String(filters.isActive));
     return this.http.get<unknown>(this.url, { params }).pipe(
       map((response) => {
         const data = asRecord(unwrapApiData(response));
@@ -39,6 +41,12 @@ export class TowersApi {
 
   get(id: string): Observable<TowerSummary> {
     return this.http.get<unknown>(`${this.url}/${id}`).pipe(map((response) => normalizeTower(unwrapApiData(response))));
+  }
+
+  setStatus(id: string, isActive: boolean): Observable<TowerSummary> {
+    return this.http
+      .patch<unknown>(`${this.url}/${id}/status`, { isActive })
+      .pipe(map((response) => normalizeTower(unwrapApiData(response))));
   }
 
   history(id: string, filters: TowerHistoryFilters): Observable<TowerHistory> {
@@ -109,6 +117,10 @@ const cleanRequest = (request: TowerUpsertRequest): TowerUpsertRequest => ({
 
 export const normalizeTower = (value: unknown): TowerSummary => {
   const source = asRecord(value);
+  let isActive: boolean | undefined;
+  if (source && ('isActive' in source || 'isDeleted' in source)) {
+    isActive = !(source['isActive'] === false || source['isDeleted'] === true);
+  }
   return {
     id: readString(source, 'id'),
     regionId: readString(source, 'regionId'),
@@ -118,6 +130,7 @@ export const normalizeTower = (value: unknown): TowerSummary => {
     address: optionalText(source, 'address'),
     latitude: readNumber(source, 'latitude'),
     longitude: readNumber(source, 'longitude'),
+    ...(isActive !== undefined ? { isActive } : {}),
   };
 };
 

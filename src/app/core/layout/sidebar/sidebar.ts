@@ -29,6 +29,7 @@ export const PRIMARY_LINKS: Record<RoleFamily, readonly NavLinkItem[]> = {
     { path: '/maintenance', icon: 'tool', label: 'Phiếu bảo trì' },
     { path: '/reports', icon: 'file-text', label: 'Báo cáo' },
     { path: '/admin/users', icon: 'team', label: 'Người dùng' },
+    { path: '/admin/regions', icon: 'environment', label: 'Khu vực' },
   ],
   manager: [
     { path: '/dashboard', icon: 'dashboard', label: 'Trang chủ' },

@@ -1,0 +1,296 @@
+<div class="ops-page region-management-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <strong>Quản lý khu vực</strong>
+      </nav>
+      <h1>Quản lý khu vực quản lý lưới điện</h1>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="app-btn-primary" data-testid="add-region-btn" (click)="openCreate()">
+        Thêm khu vực
+      </button>
+    </div>
+  </header>
+
+  @if (error()) {
+    <ng-container [appFeedbackToast]="error()" />
+    <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
+  }
+
+  <section class="app-filter-bar" role="search" aria-label="Bộ lọc khu vực">
+    <div class="filter-search">
+      <input
+        type="search"
+        aria-label="Tìm kiếm khu vực"
+        placeholder="Tìm theo mã khu vực, tên khu vực, mô tả"
+        [value]="search()"
+        (input)="onSearchEvent($event)"
+      />
+    </div>
+
+    <label class="filter-field">
+      <span class="filter-label">Trạng thái</span>
+      <select aria-label="Lọc theo trạng thái khu vực" [value]="statusFilter()" (change)="onStatusEvent($event)">
+        <option value="">Tất cả trạng thái</option>
+        <option value="active">Hoạt động</option>
+        <option value="inactive">Ngừng hoạt động</option>
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button
+        type="button"
+        class="app-btn-secondary"
+        [disabled]="!hasActiveFilters()"
+        (click)="clearFilters()"
+      >
+        Xóa lọc
+      </button>
+      <button type="button" class="app-btn-secondary" style="min-width: 90px;" (click)="load()">
+        {{ fetching() ? 'Đang tải...' : 'Làm mới' }}
+      </button>
+    </div>
+  </section>
+
+  <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
+    <div class="app-table-scroll app-table-stage">
+      <table class="app-data-table">
+        <colgroup>
+          <col style="width: 16%" />
+          <col style="width: 30%" />
+          <col style="width: 32%" />
+          <col style="width: 12%" />
+          <col style="width: 10%" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Mã khu vực</th>
+            <th>Tên khu vực</th>
+            <th>Mô tả</th>
+            <th class="col-center">Trạng thái</th>
+            <th class="col-center col-sticky-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody [class.is-fetching]="fetching() && !initialLoading()">
+          @if (initialLoading()) {
+            @for (row of skeletonRows; track row) {
+              <tr aria-hidden="true">
+                <td><span class="app-skeleton-bar w-20"></span></td>
+                <td><span class="app-skeleton-bar w-40"></span></td>
+                <td><span class="app-skeleton-bar w-48"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-20"></span></td>
+                <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
+              </tr>
+            }
+          } @else if (!filteredRegions().length) {
+            <tr>
+              <td colspan="5" class="app-empty-cell">
+                Không tìm thấy khu vực nào phù hợp điều kiện lọc.
+              </td>
+            </tr>
+          } @else {
+            @for (region of paginatedRegions(); track region.id) {
+              <tr>
+                <td>
+                  <span class="cell-primary cell-truncate font-mono" [title]="region.code || '—'">
+                    {{ region.code || '—' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-primary cell-truncate" [title]="region.name">
+                    {{ region.name }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-secondary cell-truncate" [title]="region.description || '—'">
+                    {{ region.description || '—' }}
+                  </span>
+                </td>
+                <td class="col-center">
+                  <span [class]="statusColorClass(region)">{{ statusLabel(region) }}</span>
+                </td>
+                <td class="col-center col-sticky-right">
+                  <button
+                    type="button"
+                    class="app-btn-action"
+                    [attr.aria-label]="'Chi tiết khu vực ' + region.name"
+                    (click)="openDetail(region)"
+                  >
+                    Chi tiết
+                  </button>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (filteredRegions().length > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="totalPages()"
+          [totalCount]="filteredRegions().length"
+          [pageSize]="pageSize()"
+          (pageChanged)="page.set($event)"
+        />
+      </footer>
+    }
+  </section>
+
+  <!-- Detail Modal (Quiet Chrome) -->
+  @if (detailRegion(); as current) {
+    <div
+      class="region-modal-backdrop"
+      tabindex="-1"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="region-detail-title"
+      (keydown.escape)="closeDetail()"
+    >
+      <div class="region-detail-dialog" tabindex="-1" (keydown.escape)="closeDetail()">
+        <div class="region-modal-header">
+          <h3 id="region-detail-title">Chi tiết khu vực: {{ current.name }}</h3>
+          <button type="button" class="app-btn-action" (click)="closeDetail()">Đóng</button>
+        </div>
+
+        <div class="region-detail-body">
+          <div class="region-detail-specs">
+            <div class="spec-item">
+              <span class="spec-label">Mã khu vực</span>
+              <span class="spec-value font-mono">{{ current.code || '—' }}</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Trạng thái</span>
+              <span class="spec-value" [class]="statusColorClass(current)">{{ statusLabel(current) }}</span>
+            </div>
+            <div class="spec-item full-width">
+              <span class="spec-label">Tên khu vực</span>
+              <span class="spec-value">{{ current.name }}</span>
+            </div>
+            <div class="spec-item full-width">
+              <span class="spec-label">Mô tả</span>
+              <span class="spec-value spec-wrap">{{ current.description || '—' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="region-detail-footer">
+          <div class="footer-group-left">
+            @if (isRegionActive(current)) {
+              <button
+                type="button"
+                class="app-btn-danger"
+                data-testid="toggle-region-status-btn"
+                [disabled]="statusBusy()"
+                (click)="toggleStatus(current)"
+              >
+                Ngừng hoạt động
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="app-btn-secondary"
+                data-testid="toggle-region-status-btn"
+                [disabled]="statusBusy()"
+                (click)="toggleStatus(current)"
+              >
+                Kích hoạt lại
+              </button>
+            }
+          </div>
+
+          <div class="footer-group-right">
+            <button
+              type="button"
+              class="app-btn-primary"
+              data-testid="edit-region-btn"
+              (click)="closeDetail(); openEdit(current)"
+            >
+              Chỉnh sửa
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Create / Edit Modal -->
+  @if (modalOpen()) {
+    <div
+      class="region-modal-backdrop"
+      tabindex="-1"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="region-form-title"
+      (keydown.escape)="closeModal()"
+    >
+      <section class="region-form-modal">
+        <header class="region-modal-header">
+          <div>
+            <h2 id="region-form-title">{{ editing() ? 'Cập nhật khu vực' : 'Thêm khu vực mới' }}</h2>
+            <p class="modal-subtitle">
+              {{ editing() ? 'Cập nhật mã, tên và mô tả khu vực quản lý' : 'Khai báo khu vực quản lý mới trong hệ thống UAV-PMS' }}
+            </p>
+          </div>
+          <button type="button" class="app-btn-action" aria-label="Đóng" (click)="closeModal()">Đóng</button>
+        </header>
+
+        <form [formGroup]="form" (ngSubmit)="save()" class="region-form-body" novalidate>
+          @if (formError()) {
+            <ng-container [appFeedbackToast]="formError()" />
+          }
+
+          <label class="form-field">
+            <span class="field-label">Mã khu vực <span class="required">*</span></span>
+            <input
+              id="region-code"
+              type="text"
+              formControlName="code"
+              placeholder="Ví dụ: HCM-TD"
+              autocomplete="off"
+            />
+            @if (form.controls.code.touched && form.controls.code.invalid) {
+              <small class="text-rose-600" style="font-size: 12px;">Mã khu vực là bắt buộc (tối đa 50 ký tự).</small>
+            }
+          </label>
+
+          <label class="form-field">
+            <span class="field-label">Tên khu vực <span class="required">*</span></span>
+            <input
+              id="region-name"
+              type="text"
+              formControlName="name"
+              placeholder="Ví dụ: Khu vực Thủ Đức"
+              autocomplete="off"
+            />
+            @if (form.controls.name.touched && form.controls.name.invalid) {
+              <small class="text-rose-600" style="font-size: 12px;">Tên khu vực là bắt buộc (tối đa 200 ký tự).</small>
+            }
+          </label>
+
+          <label class="form-field">
+            <span class="field-label">Mô tả</span>
+            <textarea
+              id="region-description"
+              rows="3"
+              formControlName="description"
+              placeholder="Ghi chú phạm vi tuyến dây hoặc địa bàn quản lý"
+            ></textarea>
+          </label>
+
+          <footer class="region-modal-footer">
+            <button type="button" class="app-btn-secondary" [disabled]="busy()" (click)="closeModal()">Hủy bỏ</button>
+            <button type="submit" class="app-btn-primary" data-testid="save-region-btn" [disabled]="busy()">
+              {{ busy() ? 'Đang lưu...' : (editing() ? 'Lưu thay đổi' : 'Tạo khu vực') }}
+            </button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  }
+</div>

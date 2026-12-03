@@ -27,6 +27,8 @@ export interface DroneListFilters {
   readonly operationalStatus?: string;
   readonly technicalHealth?: string;
   readonly regionId?: string;
+  readonly includeInactive?: boolean;
+  readonly isActive?: boolean;
 }
 
 function timestampOf(iso?: string | null): number {
@@ -128,6 +130,8 @@ export class DroneManagementApi {
     if (filters.operationalStatus) params = params.set('operationalStatus', filters.operationalStatus);
     if (filters.technicalHealth) params = params.set('technicalHealth', filters.technicalHealth);
     if (filters.regionId) params = params.set('regionId', filters.regionId);
+    if (filters.includeInactive) params = params.set('includeInactive', 'true');
+    if (typeof filters.isActive === 'boolean') params = params.set('isActive', String(filters.isActive));
 
     return this.http.get<unknown>(this.baseUrl, { params }).pipe(
       map((res) => {
@@ -139,6 +143,12 @@ export class DroneManagementApi {
 
   getDrone(droneId: string): Observable<UavRecord> {
     return this.http.get<unknown>(`${this.baseUrl}/${droneId}`).pipe(map((res) => unwrapApiData<UavRecord>(res)));
+  }
+
+  setDroneStatus(droneId: string, isActive: boolean): Observable<UavRecord> {
+    return this.http
+      .patch<unknown>(`${this.baseUrl}/${droneId}/status`, { isActive })
+      .pipe(map((res) => unwrapApiData<UavRecord>(res)));
   }
 
   createDrone(payload: CreateUavRequest): Observable<UavRecord> {

@@ -128,8 +128,8 @@ export class PreMissionApi {
       inspectorCount,
       analystCount,
       technicianCount,
-      droneIds: request.droneIds ? [...request.droneIds] : [],
       maxDronesLimit: request.maxDronesLimit ?? Math.max(1, request.droneIds?.length ?? 1),
+      ...(request.droneIds?.length ? { droneIds: [...request.droneIds] } : {}),
     };
     return this.http
       .post<unknown>(this.url, payload)
@@ -531,6 +531,7 @@ const normalizePersonnel = (value: unknown): PersonnelCandidate => {
     eligibilityStatus: stringOf(c['eligibilityStatus'], 'Unknown'),
     availabilityStatus: stringOf(c['availabilityStatus'], 'Unknown'),
     reasonCode: optionalStringOf(c['reasonCode']),
+    regionName: optionalStringOf(c['regionName'] ?? c['assignedRegionName'] ?? c['scopeName']),
     findings: stringOf(c['findings']),
   };
 };
@@ -579,6 +580,27 @@ function technicalEligibilityOf(
   if (!d['technicalInspectionId']) return 'REQUIRES_INSPECTION';
   return 'UNKNOWN';
 }
+
+const realBatteryLevelOf = (
+  d: Record<string, unknown>,
+  inspection: Record<string, unknown> | null,
+): number | null => {
+  const metrics = arrayOf(inspection?.['metrics']);
+  for (const item of metrics) {
+    const m = objectOf(item);
+    const metricKey = stringOf(m['metricType'] ?? m['type'] ?? m['key'])
+      .trim()
+      .toUpperCase();
+    if (metricKey === 'BATTERY_PERCENT') {
+      const val = optionalNumberOf(m['value'] ?? m['measuredValue']);
+      if (val !== null && val >= 0 && val <= 100) return val;
+    }
+  }
+  const raw = optionalNumberOf(d['batteryLevel'] ?? d['batteryPercent']);
+  // Tránh hiển thị 100% giả khi BE không có dữ liệu pin thật hoặc mặc định 100.
+  if (raw !== null && raw > 0 && raw < 100) return raw;
+  return null;
+};
 
 const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => {
   const d = objectOf(value);
@@ -633,7 +655,7 @@ const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => 
     technicalHealth: rawHealth,
     technicalInspectionId: rawInspectionId,
     reasonCode: isCritical && !rawReasonCode ? 'TECHNICAL_HEALTH_CRITICAL' : rawReasonCode,
-    batteryLevel: Number(d['batteryLevel'] ?? 0),
+    batteryLevel: realBatteryLevelOf(d, inspection),
     suitability: normalizeSuitability(d['suitability']),
     estimatedFlightsNeeded: optionalNumberOf(d['estimatedFlightsNeeded']),
     coverageDistanceKm: optionalNumberOf(d['coverageDistanceKm']),

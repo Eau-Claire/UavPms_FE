@@ -61,6 +61,27 @@ describe('PreMissionApi (FE-REQ-101)', () => {
     req.flush(assessmentDto());
   });
 
+  it('omits droneIds when not provided and sends maxDronesLimit on POST /pre-mission-assessments', () => {
+    api
+      .create({
+        regionId: 'r1',
+        plannedStart: '2099-01-01T08:00',
+        plannedEnd: '2099-01-01T10:00',
+        towerIds: ['t1'],
+        inspectorCount: 1,
+        analystCount: 1,
+        technicianCount: 1,
+        maxDronesLimit: 2,
+      })
+      .subscribe();
+
+    const req = http.expectOne(URL);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.maxDronesLimit).toBe(2);
+    expect('droneIds' in req.request.body).toBe(false);
+    req.flush(assessmentDto());
+  });
+
   it('refreshes assessment with POST /{id}/re-evaluate and forwards optional headcount/droneIds payload', () => {
     let status = '';
     api

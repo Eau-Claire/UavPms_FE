@@ -30,3 +30,9 @@ export {
   extractRoleFamilies,
   hasAnyRoleFamily,
 } from './role-access.util';
+
+export {
+  type ParsedGpsCoordinates,
+  formatGpsPair,
+  parseGpsCoordinates,
+} from './gps-parse.util';

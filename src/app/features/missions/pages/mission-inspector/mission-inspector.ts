@@ -141,8 +141,15 @@ export class MissionInspector {
   );
 
   protected readonly isReadyToFly = computed(() => {
-    const status = normalizeMissionStatus(this.mission()?.status);
-    return status === 'Confirmed' || status === 'Ready' || status === 'Assigned' || status === 'Preparing';
+    const m = this.mission();
+    const status = normalizeMissionStatus(m?.status);
+    return (
+      status === 'Confirmed' ||
+      status === 'Ready' ||
+      status === 'Assigned' ||
+      status === 'Preparing' ||
+      (status === 'PendingAcceptance' && Boolean(m?.allConfirmed))
+    );
   });
 
   protected readonly confirmationDeadlineDate = computed(() => {
@@ -196,10 +203,8 @@ export class MissionInspector {
 
   constructor() {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
-    const timer = setInterval(() => this.currentTime.set(Date.now()), 1000);
 
     this.destroyRef.onDestroy(() => {
-      clearInterval(timer);
       this.realtime.leaveMission(id);
       this.cleanupMap();
     });
@@ -276,6 +281,7 @@ export class MissionInspector {
   private showAuthorizedMission(mission: Mission): boolean {
     const user = this.currentUser();
     if (canViewMission(mission, user?.role, user?.id)) {
+      this.currentTime.set(Date.now());
       this.mission.set(mission);
       return true;
     }

@@ -1,6 +1,5 @@
-import { InjectionToken, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { interval, map, Observable } from 'rxjs';
+import { InjectionToken, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 import { MaintenanceTicket } from '../../../models/maintenance.models';
 import { Mission, normalizeMissionStatus } from '../../../models/missions.models';
 import { UavRecord } from '../../../models/drone-management.models';
@@ -13,9 +12,7 @@ export function pollFieldMissions() {
   return pollResource(() => api.my(), { errorMessage: 'Không thể tải danh sách nhiệm vụ của bạn.' });
 }
 
-export const confirmationClock = () => toSignal(interval(1000).pipe(map(() => Date.now())), {
-  initialValue: Date.now(),
-});
+export const confirmationClock = () => signal(Date.now()).asReadonly();
 
 // ---------------------------------------------------------------------------
 // Inspector: GET /missions/my

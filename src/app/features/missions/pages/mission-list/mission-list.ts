@@ -7,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { isManagerRole } from '../../../../core/auth/roles';
+import { RegionsApi } from '../../../../core/services/regions-api';
 import {
   MISSION_STATUSES,
   Mission,
@@ -52,6 +53,7 @@ export class MissionList implements OnDestroy {
   private readonly realtime = inject(NotificationsRealtime);
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly regionsApi = inject(RegionsApi, { optional: true });
 
   private activeLoadSub: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,6 +77,7 @@ export class MissionList implements OnDestroy {
   protected readonly sortOption = signal<string>('priority_desc');
   protected readonly scope = signal<MissionListScope>(isManagerRole(this.auth.user()?.role) ? 'all' : 'my');
   protected readonly response = signal<MissionPage>({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 });
+  private readonly regionNameById = signal<ReadonlyMap<string, string>>(new Map());
 
   protected readonly skeletonRows = readonlyRange(10);
   protected readonly statuses = MISSION_STATUSES;
@@ -115,6 +118,24 @@ export class MissionList implements OnDestroy {
           newItems[index] = { ...target, status: liveStatus(event, target.status) };
           return { ...curr, items: newItems };
         });
+      });
+
+    this.regionsApi
+      ?.getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (regions) => {
+          const map = new Map<string, string>();
+          for (const region of regions) {
+            const id = (region.id || '').trim().toLowerCase();
+            const name = (region.name || '').trim();
+            if (id && name) map.set(id, name);
+          }
+          this.regionNameById.set(map);
+        },
+        error: () => {
+          // Không tự bịa tên khu vực khi danh sách khu vực chưa truy cập được.
+        },
       });
 
     this.load(1);
@@ -330,7 +351,13 @@ export class MissionList implements OnDestroy {
   }
 
   protected regionLabel(mission: Mission): string {
-    return mission.regionName?.trim() || '—';
+    const directName = mission.regionName?.trim();
+    if (directName) return directName;
+    const regionId = mission.regionId?.trim().toLowerCase();
+    if (regionId) {
+      return this.regionNameById().get(regionId) || '—';
+    }
+    return '—';
   }
 
   protected assigneeLabel(mission: Mission): string {

@@ -141,6 +141,7 @@ export interface UavRecord extends BaseAuditableEntity {
   readonly operationalRangeKm: number;
   readonly cameraPayloadInfo?: string | null;
   readonly batteryLevel: number;
+  readonly isActive?: boolean;
   readonly lastMaintenanceAt?: string | null;
   readonly technicalHealthUpdatedAt?: string | null;
   readonly activeFlightController?: ActiveFlightControllerDto | null;

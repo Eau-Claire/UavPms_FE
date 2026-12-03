@@ -23,7 +23,7 @@
     <div class="filter-search">
       <input
         type="search"
-        placeholder="Tìm theo mã UAV, model, serial, FC UID..."
+        placeholder="Tìm theo mã UAV, tên UAV, model, số serial, mã FC UID"
         [value]="search()"
         (input)="onSearchEvent($event)"
         aria-label="Tìm kiếm UAV"
@@ -55,6 +55,19 @@
         @for (opt of technicalHealths; track opt.value) {
           <option [value]="opt.value">{{ opt.label }}</option>
         }
+      </select>
+    </label>
+
+    <label class="filter-field">
+      <span class="filter-label">Hồ sơ</span>
+      <select
+        [value]="activeFilter()"
+        (change)="onActiveFilterEvent($event)"
+        aria-label="Lọc theo trạng thái hoạt động UAV"
+      >
+        <option value="">Tất cả</option>
+        <option value="active">Hoạt động</option>
+        <option value="inactive">Ngừng hoạt động</option>
       </select>
     </label>
 
@@ -137,9 +150,13 @@
                   </span>
                 </td>
                 <td class="col-center">
-                  <span [class]="statusColorClass(drone.operationalStatus)" [title]="statusLabel(drone.operationalStatus)">
-                    {{ statusLabel(drone.operationalStatus) }}
-                  </span>
+                  @if (drone.isActive === false) {
+                    <span class="text-amber-700 font-medium" title="UAV đã ngừng hoạt động">Ngừng hoạt động</span>
+                  } @else {
+                    <span [class]="statusColorClass(drone.operationalStatus)" [title]="statusLabel(drone.operationalStatus)">
+                      {{ statusLabel(drone.operationalStatus) }}
+                    </span>
+                  }
                 </td>
                 <td class="col-center">
                   @let technical = technicalState(drone);
@@ -173,15 +190,17 @@
       </table>
     </div>
 
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="page()"
-        [totalPages]="totalPages()"
-        [totalCount]="filteredDrones().length"
-        [pageSize]="pageSize()"
-        (pageChanged)="page.set($event)"
-      />
-    </footer>
+    @if (filteredDrones().length > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="totalPages()"
+          [totalCount]="filteredDrones().length"
+          [pageSize]="pageSize()"
+          (pageChanged)="page.set($event)"
+        />
+      </footer>
+    }
   </section>
 </div>
 
