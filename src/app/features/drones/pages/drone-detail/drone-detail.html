@@ -19,15 +19,27 @@
           </button>
         }
         @if (canDeleteDrone()) {
-          <button
-            type="button"
-            class="app-btn-danger"
-            data-testid="delete-drone-btn"
-            (click)="deleteDrone()"
-            [disabled]="actionBusy()"
-          >
-            Xóa UAV
-          </button>
+          @if (isDroneActive()) {
+            <button
+              type="button"
+              class="app-btn-danger"
+              data-testid="toggle-drone-status-btn"
+              (click)="askToggleDroneStatus()"
+              [disabled]="actionBusy()"
+            >
+              Ngừng hoạt động
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="app-btn-secondary"
+              data-testid="toggle-drone-status-btn"
+              (click)="askToggleDroneStatus()"
+              [disabled]="actionBusy()"
+            >
+              Kích hoạt lại
+            </button>
+          }
         }
       }
       <button type="button" class="app-btn-secondary" (click)="loadDroneDetail()" [disabled]="loading()">
@@ -44,7 +56,7 @@
     <ng-container [appFeedbackToast]="actionError()" />
   }
   @if (actionSuccess()) {
-    <div class="success-banner" role="status">{{ actionSuccess() }}</div>
+    <ng-container [appFeedbackToast]="actionSuccess()" toastTone="success" />
   }
 
   @if (loading()) {
@@ -89,13 +101,9 @@
           <dd>{{ current.flightEnduranceMinutes }} phút · {{ current.operationalRangeKm }} km</dd>
         </div>
         <div>
-          <dt>Mức pin hiện tại</dt>
-          <dd>
-            @if (current.batteryLevel !== null && current.batteryLevel !== undefined) {
-              {{ current.batteryLevel }}%
-            } @else {
-              Chưa có số đo
-            }
+          <dt>Trạng thái hồ sơ</dt>
+          <dd [class]="isDroneActive() ? 'text-emerald-600 font-medium' : 'text-amber-700 font-medium'">
+            {{ isDroneActive() ? 'Hoạt động' : 'Ngừng hoạt động' }}
           </dd>
         </div>
         <div>
@@ -119,7 +127,7 @@
           <ng-container [appFeedbackToast]="fcError()" />
         }
         @if (fcSuccess()) {
-          <div class="success-banner" role="status">{{ fcSuccess() }}</div>
+          <ng-container [appFeedbackToast]="fcSuccess()" toastTone="success" />
         }
 
         @if (current.activeFlightController?.isActive && current.activeFlightController; as fc) {
@@ -223,7 +231,7 @@
             <ng-container [appFeedbackToast]="bistError()" />
           }
           @if (bistSuccess()) {
-            <div class="success-banner" role="status">{{ bistSuccess() }}</div>
+            <ng-container [appFeedbackToast]="bistSuccess()" toastTone="success" />
           }
 
           <form
@@ -451,10 +459,6 @@
               <input id="edit-drone-range" type="number" min="1" formControlName="operationalRangeKm" />
             </div>
             <div class="form-row">
-              <label for="edit-drone-battery">Mức pin (%)</label>
-              <input id="edit-drone-battery" type="number" min="0" max="100" formControlName="batteryLevel" />
-            </div>
-            <div class="form-row">
               <label for="edit-drone-status">Trạng thái vận hành</label>
               <select id="edit-drone-status" formControlName="operationalStatus">
                 @for (option of operationalStatuses; track option.value) {
@@ -495,5 +499,21 @@
     confirmLabel="Hủy ghép nối"
     (confirmed)="confirmUnpair()"
     (closed)="cancelUnpair()"
+  />
+}
+
+@if (statusConfirmOpen() && drone(); as current) {
+  <app-tower-confirm-dialog
+    [title]="isDroneActive() ? 'Ngừng hoạt động UAV' : 'Kích hoạt lại UAV'"
+    [message]="
+      isDroneActive()
+        ? 'Ngừng hoạt động UAV ' + current.code + ' (' + current.name + ')? UAV sẽ không được chọn trong nhiệm vụ mới nhưng vẫn xem lại và kích hoạt lại được.'
+        : 'Kích hoạt lại UAV ' + current.code + ' (' + current.name + ') để tiếp tục khai thác và kiểm định?'
+    "
+    [confirmLabel]="isDroneActive() ? 'Ngừng hoạt động' : 'Kích hoạt lại'"
+    [busy]="actionBusy()"
+    [errorMessage]="statusDialogError()"
+    (confirmed)="confirmToggleDroneStatus()"
+    (closed)="statusConfirmOpen.set(false)"
   />
 }

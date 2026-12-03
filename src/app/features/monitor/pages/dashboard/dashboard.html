@@ -19,16 +19,6 @@
           </nav>
           <h1>Tổng quan vận hành &amp; Giám sát lưới điện</h1>
         </div>
-        <div class="head-actions">
-          @if (loadedAt(); as at) {
-            <span class="dash-updated tabular-nums" role="status" aria-live="polite">
-              Cập nhật {{ at | date: 'HH:mm' }} · tự làm mới 30 giây
-            </span>
-          }
-          <button type="button" class="app-btn-secondary" (click)="refreshManagerDashboard()" [disabled]="store.loading()">
-            {{ store.loading() ? 'Đang tải...' : 'Làm mới' }}
-          </button>
-        </div>
       </header>
 
       @if (store.error() && !store.dashboard()) {

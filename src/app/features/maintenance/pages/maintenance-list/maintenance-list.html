@@ -100,14 +100,14 @@
                 <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
               </tr>
             }
-          } @else if (!rows().length) {
+          } @else if (!pagedRows().length) {
             <tr>
               <td colspan="8" class="app-empty-cell">
                 {{ hasFilters() ? 'Không có phiếu phù hợp với bộ lọc.' : isManager() ? 'Chưa có phiếu bảo trì nào.' : 'Bạn chưa được giao phiếu bảo trì nào.' }}
               </td>
             </tr>
           } @else {
-            @for (ticket of rows(); track ticket.id) {
+            @for (ticket of pagedRows(); track ticket.id) {
               <tr>
                 <td>
                   <span class="cell-primary cell-truncate" [title]="ticket.ticketCode || 'Phiếu'">
@@ -171,12 +171,12 @@
         </tbody>
       </table>
     </div>
-    @if (isManager()) {
+    @if (totalRecords() > 0) {
       <footer class="app-pagination-footer">
         <app-pagination
           [page]="pageIndex() + 1"
           [totalPages]="totalPages()"
-          [totalCount]="page().totalCount"
+          [totalCount]="totalRecords()"
           [pageSize]="pageSize()"
           (pageChanged)="goToPage($event - 1)"
         />

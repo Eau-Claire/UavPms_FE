@@ -266,6 +266,7 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
             status$: new Subject(),
             aiAnalysisStatus$: new Subject(),
             missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
             notifications$: new Subject(),
             connect: vi.fn(),
             joinMission: vi.fn(),
@@ -344,6 +345,7 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
             status$: new Subject(),
             aiAnalysisStatus$: new Subject(),
             missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
             notifications$: new Subject(),
             connect: vi.fn(),
             joinMission: vi.fn(),
@@ -582,7 +584,6 @@ describe('MissionDetail AI upload pipeline guard', () => {
   });
 
   it('hides the premature NORMAL row and updates only the matching media from persisted worker status', () => {
-    vi.useFakeTimers();
     let mediaStatus = 'pending';
     setupUploadTest(
       () => of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })),
@@ -598,7 +599,9 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(false);
 
     mediaStatus = 'pendingreview';
-    vi.advanceTimersByTime(5000);
+    const processingTab = Array.from(host.querySelectorAll('button'))
+      .find((btn) => btn.textContent?.includes('Xử lý dữ liệu'));
+    processingTab?.click();
     fixture.detectChanges();
     expect(host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done')).toBe(true);
     expect(host.querySelector('.mission-processing-media small')?.textContent).toBe('Đã phân tích');
@@ -648,7 +651,6 @@ describe('MissionDetail AI upload pipeline guard', () => {
   });
 
   it('continues following an accepted file if a later upload fails without a realtime event', () => {
-    vi.useFakeTimers();
     const upload = vi.fn<() => unknown>()
       .mockReturnValueOnce(of(new HttpResponse({ body: { accepted: true, duplicate: false, mediaId: 'media-new' } })))
       .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
@@ -657,7 +659,6 @@ describe('MissionDetail AI upload pipeline guard', () => {
     const processingTab = Array.from(host.querySelectorAll('button'))
       .find((btn) => btn.textContent.includes('Xử lý dữ liệu'));
     processingTab?.click();
-    vi.advanceTimersByTime(5000);
     fixture.detectChanges();
     expect(host.querySelector('.proc-pipeline-flow .step:first-child')?.classList.contains('error')).toBe(true);
     expect(host.textContent).toContain('Đã phân tích');
@@ -771,6 +772,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
             status$: new Subject(),
             aiAnalysisStatus$: new Subject(),
             missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
             notifications$: new Subject(),
             connect: vi.fn(),
             joinMission: vi.fn(),
@@ -1025,6 +1027,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
             status$: new Subject(),
             aiAnalysisStatus$: new Subject(),
             missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
             notifications$: new Subject(),
             connect: vi.fn(),
             joinMission: vi.fn(),
@@ -1243,7 +1246,10 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       (host.querySelector('.detection-card .app-btn-action') as HTMLButtonElement | null)?.click();
       expect(navigateSpy).toHaveBeenCalledWith(['/ai-review', 'det-1'], {
         queryParams: { returnUrl: '/missions/mission-1?tab=results' },
-        state: { missionQueueIds: ['det-1', 'det-2'] },
+        state: expect.objectContaining({
+          missionQueueIds: ['det-1', 'det-2'],
+          missionId: 'mission-1',
+        }),
       });
 
       fixture.destroy();
@@ -1508,6 +1514,7 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
             status$: new Subject(),
             aiAnalysisStatus$: new Subject(),
             missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
             notifications$: new Subject(),
             connect: vi.fn(),
             joinMission: vi.fn(),
@@ -1651,5 +1658,77 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
     const { host } = setupPage('Inspector', { status: 'PendingAcceptance' }, 'upload');
     expect(host.querySelector('.linear-state-guard-alert')).toBeNull();
     expect(host.textContent).not.toContain('Khóa Nạp Dữ Liệu UAV');
+  });
+
+  it('shows Check-in button immediately for Inspector once 3/3 confirmed even if status was PendingAcceptance', () => {
+    const team: MissionAssignment[] = [
+      { ...assignment('a1', 'user-1', 'ACCEPTED'), assignmentRole: 'INSPECTOR', checkedInAt: null },
+      { ...assignment('a2', 'user-2', 'ACCEPTED'), assignmentRole: 'ANALYST' },
+      { ...assignment('a3', 'user-3', 'ACCEPTED'), assignmentRole: 'TECHNICIAN' },
+    ];
+    const { host } = setupPage('Inspector', {
+      status: 'PendingAcceptance',
+      allConfirmed: true,
+      confirmedCount: 3,
+      totalRequiredCount: 3,
+      team,
+    });
+    const checkInBtn = Array.from(host.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes('Check-in tại điểm bay'),
+    );
+    expect(checkInBtn).toBeTruthy();
+  });
+
+  it('renders video detection in drawer with extracted frame image, 2-row GPS, and no <video> scrubber', () => {
+    const { host } = setupPage(
+      'Inspector',
+      {
+        status: 'Completed',
+        targets: [{ id: 'mt-1', towerId: 'tw-1', towerCode: 'COT-01', sequence: 1, inspectionStatus: 'Pending' }],
+      },
+      'results',
+    );
+    const component = fixture.componentInstance as unknown as {
+      jumpToDetection: (d: unknown) => void;
+    };
+    component.jumpToDetection({
+      id: 'det-v1',
+      mediaId: 'm-1',
+      title: 'Cách điện nứt',
+      timestampLabel: '00:45',
+      timestampSeconds: 45,
+      frameIndex: 1350,
+      videoDurationLabel: '00:45',
+      status: 'Pending',
+      mediaStatus: 'Analyzed',
+      categoryCode: 'INSULATOR',
+      severityWeight: 3,
+      isEmergency: false,
+      aiSource: 'Cloud',
+      mediaType: 'video',
+      sourceUrl: 'https://cdn.example.com/flight.mp4',
+      imageUrl: 'https://cdn.example.com/frame-45.jpg',
+      cropImageUrl: 'https://cdn.example.com/frame-45.jpg',
+      missionId: 'mission-1',
+      towerId: 'tw-1',
+      tower: 'COT-01',
+      gps: '{"lat":20.844912,"lng":106.688084}',
+      latitude: 20.844912,
+      longitude: 106.688084,
+      description: 'Phát hiện từ khung hình video',
+      notes: '',
+      detectedAt: '',
+      validatedAt: '',
+    });
+    fixture.detectChanges();
+
+    expect(host.querySelector('.review-detail video')).toBeNull();
+    expect(host.querySelector('.mission-timeline-track-wrap')).toBeNull();
+    expect(host.textContent).toContain('Vĩ độ (Lat)');
+    expect(host.textContent).toContain('20.844912');
+    expect(host.textContent).toContain('Kinh độ (Lng)');
+    expect(host.textContent).toContain('106.688084');
+    expect(host.textContent).toContain('Thời điểm trong video');
+    expect(host.textContent).toContain('00:45');
   });
 });

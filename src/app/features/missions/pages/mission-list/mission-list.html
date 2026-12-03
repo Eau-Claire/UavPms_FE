@@ -43,7 +43,7 @@
       <input
         type="search"
         aria-label="Tìm kiếm nhiệm vụ"
-        placeholder="Tìm theo mã, tên nhiệm vụ..."
+        placeholder="Tìm theo mã nhiệm vụ, tên nhiệm vụ"
         [value]="search()"
         (input)="onSearchEvent($event)"
       />
@@ -196,14 +196,16 @@
         </tbody>
       </table>
     </div>
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="page()"
-        [totalPages]="response().totalPages"
-        [totalCount]="response().totalCount"
-        [pageSize]="pageSize()"
-        (pageChanged)="goToPage($event)"
-      />
-    </footer>
+    @if (response().totalCount > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="response().totalPages"
+          [totalCount]="response().totalCount"
+          [pageSize]="pageSize()"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
   </section>
 </div>

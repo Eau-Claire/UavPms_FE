@@ -1,9 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { forkJoin, map, Observable, of, tap } from 'rxjs';
+import { forkJoin, map, Observable, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { TowerSummary } from '../../../models/assets.models';
+import { MissionTarget } from '../../../models/missions.models';
+import { parseGpsCoordinates } from '../../../shared/utils';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
@@ -26,9 +28,12 @@ export interface AnomalyItem {
   readonly mediaUrl: string;
   readonly towerId: string | null;
   readonly towerCode: string | null;
+  readonly missionId?: string | null;
   /** `missionCode` from the backend: currently the mission GUID of the media, or empty. */
   readonly missionCode: string | null;
   readonly missionName: string | null;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly categoryName: string;
   readonly categoryCode: string | null;
   readonly boundingBox?: AnomalyBoundingBox;
@@ -48,6 +53,7 @@ export interface AnomalyItem {
   readonly mediaId?: string | null;
   readonly frameIndex?: number | null;
   readonly timestampSeconds?: number | null;
+  readonly timestampLabel?: string | null;
   readonly frameImageUrl?: string | null;
   readonly labelStatus?: 'FullyReviewed' | 'Draft' | null;
 }
@@ -363,6 +369,38 @@ export class AnomalyApi {
       .pipe(map((response) => itemsOf(unwrapApiData(response)).map(normalizeTower)));
   }
 
+  /** Tải danh sách cột điện thuộc phạm vi nhiệm vụ (`MissionTargets`) để chọn gán cột khi thẩm định. */
+  getMissionTargets(missionIdOrCode: string): Observable<readonly MissionTarget[]> {
+    const clean = missionIdOrCode.trim();
+    if (!clean) return of([]);
+    if (GUID_RE.test(clean)) {
+      return this.http
+        .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(clean)}`)
+        .pipe(map((response) => normalizeMissionTargets(unwrapApiData(response))));
+    }
+    return this.http
+      .get<unknown>(`${this.baseUrl}/missions`, { params: { search: clean, page: 1, pageSize: 10 } })
+      .pipe(
+        switchMap((response) => {
+          const items = itemsOf(unwrapApiData(response));
+          const matched = items.find((item) => {
+            const rec = record(item);
+            const code = stringValue(rec['missionCode']).trim().toLowerCase();
+            const id = stringValue(rec['id']).trim().toLowerCase();
+            return code === clean.toLowerCase() || id === clean.toLowerCase();
+          });
+          if (!matched) return of([] as readonly MissionTarget[]);
+          const directTargets = normalizeMissionTargets(matched);
+          if (directTargets.length > 0) return of(directTargets);
+          const matchedId = stringValue(record(matched)['id']).trim();
+          if (!matchedId) return of([] as readonly MissionTarget[]);
+          return this.http
+            .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(matchedId)}`)
+            .pipe(map((detail) => normalizeMissionTargets(unwrapApiData(detail))));
+        }),
+      );
+  }
+
   /** Reads the AI run behind an anomaly to show where it executed. */
   getAnalysisRun(runId: string): Observable<AnalysisRunInfo | null> {
     return this.http
@@ -523,10 +561,45 @@ const toValidationStatus = (value: unknown): AnomalyValidationStatus => {
   return 'Unknown';
 };
 
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i;
+
+const normalizeMissionTargets = (value: unknown): readonly MissionTarget[] => {
+  const root = record(value);
+  const rawTargets = Array.isArray(root['targets']) ? (root['targets'] as unknown[]) : [];
+  return rawTargets
+    .map((entry, idx): MissionTarget | null => {
+      const t = record(entry);
+      const towerId = stringValue(pick(t, 'towerId', 'id')).trim();
+      if (!towerId) return null;
+      const latRaw = t['latitude'];
+      const lngRaw = t['longitude'];
+      const lat = typeof latRaw === 'number' && Number.isFinite(latRaw) ? latRaw : undefined;
+      const lng = typeof lngRaw === 'number' && Number.isFinite(lngRaw) ? lngRaw : undefined;
+      const seqRaw = t['sequence'];
+      const sequence = typeof seqRaw === 'number' && Number.isFinite(seqRaw) ? seqRaw : idx + 1;
+      return {
+        id: stringValue(pick(t, 'id', 'towerId'), towerId),
+        towerId,
+        towerCode: stringValue(pick(t, 'towerCode', 'code'), towerId),
+        sequence,
+        inspectionStatus: stringValue(t['inspectionStatus']),
+        latitude: lat,
+        longitude: lng,
+        regionId: optionalString(t['regionId']) ?? undefined,
+      };
+    })
+    .filter((item): item is MissionTarget => item !== null)
+    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+};
+
 export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
   const source = record(item);
   const rawUrl = stringValue(pick(source, 'mediaUrl', 'imageUrl', 'fileUrl'));
-  const mediaUrl = !rawUrl || /^(https?:|blob:|data:|\/)/.test(rawUrl) ? rawUrl : `/${rawUrl}`;
+  const normalizedRawUrl = !rawUrl || /^(https?:|blob:|data:|\/)/.test(rawUrl) ? rawUrl : `/${rawUrl}`;
+  const rawFrameUrl = optionalString(pick(source, 'frameImageUrl', 'frameUrl', 'thumbnailUrl'));
+  const frameImageUrl = rawFrameUrl && !/^(https?:|blob:|data:|\/)/.test(rawFrameUrl) ? `/${rawFrameUrl}` : rawFrameUrl;
+  const mediaUrl = frameImageUrl && VIDEO_EXT_RE.test(normalizedRawUrl) ? frameImageUrl : normalizedRawUrl;
 
   const aiSource = stringValue(pick(source, 'aiSource', 'aiModelName'));
   const analysisRunId = optionalString(source['analysisRunId']);
@@ -534,15 +607,26 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
   // The backend falls back to the tower GUID when the code is unknown; do not show a GUID as a code.
   const rawTowerCode = optionalString(source['towerCode']);
   const towerCode = rawTowerCode && rawTowerCode !== towerId ? rawTowerCode : null;
+  const missionCode = optionalString(source['missionCode']);
+  const explicitMissionId = optionalString(source['missionId']);
+  const missionId = explicitMissionId ?? (missionCode && GUID_RE.test(missionCode) ? missionCode : null);
   const severity = Number(pick(source, 'severity', 'severityWeight'));
+  const coords = parseGpsCoordinates(
+    pick(source, 'gps', 'coordinates', 'location'),
+    pick(source, 'latitude', 'captureLatitude', 'lat'),
+    pick(source, 'longitude', 'captureLongitude', 'lng'),
+  );
 
   return {
     id: stringValue(pick(source, 'id', 'anomalyId')),
     mediaUrl,
     towerId,
     towerCode,
-    missionCode: optionalString(source['missionCode']),
+    missionId,
+    missionCode,
     missionName: optionalString(source['missionName']),
+    latitude: coords?.lat ?? null,
+    longitude: coords?.lng ?? null,
     categoryName: stringValue(pick(source, 'categoryName', 'title')),
     categoryCode: optionalString(source['categoryCode']),
     boundingBox: parseBoundingBox(pick(source, 'boundingBox', 'rawBoundingBox')),
@@ -561,7 +645,8 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
       source['timestampSeconds'] !== undefined && source['timestampSeconds'] !== null
         ? numberValue(source['timestampSeconds'])
         : null,
-    frameImageUrl: optionalString(pick(source, 'frameImageUrl', 'frameUrl')),
+    timestampLabel: optionalString(pick(source, 'timestampLabel', 'videoTimestamp')),
+    frameImageUrl,
     labelStatus:
       source['labelStatus'] === 'FullyReviewed' || source['labelStatus'] === 'Draft'
         ? source['labelStatus']

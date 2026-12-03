@@ -327,6 +327,73 @@ paths:
           description: Kết quả import (`importedCount`, `skippedCount`).
         '400':
           description: File rỗng, sai định dạng `.xlsx`/`.csv`, hoặc lỗi dữ liệu đầu vào.
+  /api/v1/towers/{id}/status:
+    patch:
+      summary: Bật/tắt trạng thái Hoạt động / Ngừng hoạt động của cột điện (không xóa hẳn)
+      parameters:
+        - $ref: '#/components/parameters/TowerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive:
+                  type: boolean
+      responses:
+        '200':
+          description: Bản ghi Tower sau khi cập nhật `isActive` (khi `isActive=false` vẫn xem lại qua `GET /api/v1/towers?includeInactive=true`).
+  /api/v1/drones/{id}/status:
+    patch:
+      summary: Bật/tắt trạng thái Hoạt động / Ngừng hoạt động của phương tiện UAV (không xóa hẳn)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive:
+                  type: boolean
+      responses:
+        '200':
+          description: Bản ghi UAV sau khi cập nhật `isActive` (khi `isActive=false` vẫn xem lại qua `GET /api/v1/drones?includeInactive=true`).
+  /api/v1/regions:
+    get:
+      summary: Danh sách khu vực (hỗ trợ `?includeInactive=true` cho quản trị)
+      responses:
+        '200':
+          description: Danh sách khu vực kèm `code`, `name`, `description`, `isActive`.
+    post:
+      summary: Tạo khu vực quản lý mới (`SystemAdmin`)
+      responses:
+        '201':
+          description: Khu vực vừa tạo.
+  /api/v1/regions/{id}:
+    put:
+      summary: Cập nhật thông tin khu vực (`SystemAdmin`)
+      responses:
+        '200':
+          description: Khu vực sau cập nhật.
+  /api/v1/regions/{id}/status:
+    patch:
+      summary: Bật/tắt trạng thái Hoạt động / Ngừng hoạt động của khu vực (`SystemAdmin`)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive:
+                  type: boolean
+      responses:
+        '200':
+          description: Khu vực sau khi cập nhật `isActive`.
   /api/v1/towers/{id}/history:
     get:
       summary: Lấy lịch sử bất thường và phiếu bảo trì của cột điện

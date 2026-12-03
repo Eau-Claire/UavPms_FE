@@ -3,7 +3,7 @@ import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/conf
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { concatMap, finalize, Observable, of } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { BetaflightSerialService } from '../../../../core/services/betaflight-serial.service';
@@ -72,7 +72,6 @@ export class DroneDetail {
   private readonly fcSerial = inject(BetaflightSerialService);
   private readonly auth = inject(Auth);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -124,6 +123,9 @@ export class DroneDetail {
   protected readonly canDeleteDrone = computed(() =>
     canManageDroneFleet(this.auth.user() as MultiRolePrincipal | null),
   );
+  protected readonly isDroneActive = computed(() => this.drone()?.isActive !== false);
+  protected readonly statusConfirmOpen = signal(false);
+  protected readonly statusDialogError = signal('');
   protected readonly operationalStatuses = UAV_OPERATIONAL_STATUSES;
   protected readonly technicalState = computed(() => {
     const current = this.drone();
@@ -143,7 +145,6 @@ export class DroneDetail {
     flightEnduranceMinutes: [35, [Validators.required, Validators.min(5)]],
     operationalRangeKm: [15, [Validators.required, Validators.min(1)]],
     cameraPayloadInfo: [''],
-    batteryLevel: [100, [Validators.min(0), Validators.max(100)]],
     operationalStatus: ['Available' as UavOperationalStatus],
   });
 
@@ -198,7 +199,6 @@ export class DroneDetail {
       flightEnduranceMinutes: current.flightEnduranceMinutes,
       operationalRangeKm: current.operationalRangeKm,
       cameraPayloadInfo: current.cameraPayloadInfo ?? '',
-      batteryLevel: current.batteryLevel,
       operationalStatus: current.operationalStatus,
     });
     this.editModalOpen.set(true);
@@ -245,7 +245,6 @@ export class DroneDetail {
       flightEnduranceMinutes: Number(raw.flightEnduranceMinutes),
       operationalRangeKm: Number(raw.operationalRangeKm),
       cameraPayloadInfo: raw.cameraPayloadInfo.trim(),
-      batteryLevel: Number(raw.batteryLevel),
       operationalStatus: raw.operationalStatus,
     };
 
@@ -269,29 +268,39 @@ export class DroneDetail {
       });
   }
 
-  protected deleteDrone(): void {
+  protected askToggleDroneStatus(): void {
+    if (!this.drone() || !this.canDeleteDrone()) return;
+    this.statusDialogError.set('');
+    this.statusConfirmOpen.set(true);
+  }
+
+  protected confirmToggleDroneStatus(): void {
     const current = this.drone();
     if (!current || !this.canDeleteDrone()) return;
-    if (
-      !confirm(
-        `Xóa mềm (ngừng hoạt động) UAV ${current.code} (${current.name})? UAV sẽ không còn xuất hiện trong danh sách chọn nhiệm vụ mới nhưng lịch sử kiểm tra và bảo trì vẫn được giữ lại.`,
-      )
-    ) {
-      return;
-    }
+    const nextActive = current.isActive === false;
 
     this.actionBusy.set(true);
     this.actionError.set('');
+    this.statusDialogError.set('');
     this.api
-      .deleteDrone(this.droneId)
+      .setDroneStatus(this.droneId, nextActive)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.actionBusy.set(false)),
       )
       .subscribe({
-        next: () => void this.router.navigate(['/drones']),
+        next: () => {
+          this.statusConfirmOpen.set(false);
+          this.actionSuccess.set(nextActive ? 'Đã kích hoạt lại UAV.' : 'Đã ngừng hoạt động UAV.');
+          this.loadDroneDetail();
+        },
         error: (err: unknown) => {
-          this.actionError.set(describeHttpError(err, 'Không thể xóa UAV.'));
+          const msg = describeHttpError(
+            err,
+            nextActive ? 'Không thể kích hoạt lại UAV.' : 'Không thể ngừng hoạt động UAV.',
+          );
+          this.statusDialogError.set(msg);
+          this.actionError.set(msg);
         },
       });
   }
@@ -384,8 +393,9 @@ export class DroneDetail {
       this.fcForm.markAsDirty();
       this.bistForm.controls.sourceType.setValue('fc');
       this.fcSuccess.set(`Đã đọc Flight Controller: ${metadata.uid}`);
-    } catch {
-      this.fcError.set('Không thể kết nối cổng Serial của Flight Controller.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error && err.message ? err.message : '';
+      this.fcError.set(msg || 'Không thể kết nối cổng Serial của Flight Controller.');
     } finally {
       // Serial chỉ cung cấp nhận dạng FC. Các số đo chưa có vẫn cần bổ sung.
       this.reportedMissingMetrics.set(inspectionPayload(this.bistForm)?.missingMetricCodes ?? null);

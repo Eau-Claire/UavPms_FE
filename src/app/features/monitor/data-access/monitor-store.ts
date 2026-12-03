@@ -1,7 +1,7 @@
 import { DestroyRef, computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, catchError, finalize, timer } from 'rxjs';
-import { environment } from '../../../../environments/environment';
+import { EMPTY, auditTime, catchError, finalize } from 'rxjs';
+import { RealtimeRefreshService } from '../../../core/services/realtime-refresh.service';
 import { DashboardSnapshot, InspectionFilters, PagedResponse, InspectionRecord } from '../../../models/monitor.models';
 import { describeHttpError } from '../../../shared/errors/business-error-messages';
 import { NotificationsStore } from '../../notifications/data-access/notifications-store';
@@ -14,6 +14,7 @@ export class MonitorStore {
   private readonly api = inject(MonitorApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly notificationsStore = inject(NotificationsStore);
+  private readonly refreshBus = inject(RealtimeRefreshService);
   private readonly dashboardState = signal<DashboardSnapshot | null>(null);
   private readonly inspectionsState = signal<PagedResponse<InspectionRecord> | null>(null);
   private readonly loadingState = signal(false);
@@ -44,8 +45,9 @@ export class MonitorStore {
   });
 
   startDashboardPolling(): void {
-    timer(0, environment.dashboardPollIntervalMs)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    this.loadDashboard(this.recentPageState(), false);
+    this.refreshBus.events$
+      .pipe(auditTime(300), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.loadDashboard(this.recentPageState(), false));
   }
 

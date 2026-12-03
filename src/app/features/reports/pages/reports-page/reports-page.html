@@ -51,7 +51,7 @@
       <input
         id="report-search"
         type="search"
-        placeholder="Tìm theo tiêu đề, mã số báo cáo..."
+        placeholder="Tìm theo tiêu đề báo cáo, khu vực, người lập"
         [value]="searchQuery()"
         (input)="onSearchEvent($event)"
         aria-label="Tìm kiếm báo cáo"
@@ -178,15 +178,17 @@
       </table>
     </div>
 
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="currentPage()"
-        [totalPages]="totalPages()"
-        [totalCount]="totalItems()"
-        [pageSize]="pageSize()"
-        (pageChanged)="goToPage($event)"
-      />
-    </footer>
+    @if (totalItems() > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="currentPage()"
+          [totalPages]="totalPages()"
+          [totalCount]="totalItems()"
+          [pageSize]="pageSize()"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
   </section>
 
   @if (isDeleteConfirmOpen()) {

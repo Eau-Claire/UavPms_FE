@@ -22,7 +22,7 @@
       <input
         type="search"
         aria-label="Tìm kiếm theo mã hồ sơ, khu vực, mã cột"
-        placeholder="Tìm theo mã, khu vực, cột..."
+        placeholder="Tìm theo mã hồ sơ, tên khu vực, mã cột điện"
         [value]="searchQuery()"
         (input)="onSearchEvent($event)"
       />
@@ -247,17 +247,19 @@
     </div>
 
     <!-- Table Footer with Pagination -->
-    <footer class="assessment-pagination-wrap">
-      <app-pagination
-        [page]="page()"
-        [totalPages]="totalPages()"
-        [totalCount]="totalCount()"
-        [pageSize]="pageSize()"
-        [totalKnown]="totalKnown()"
-        [itemCount]="items().length"
-        (pageChanged)="goToPage($event)"
-      />
-    </footer>
+    @if (totalCount() > 0 || items().length > 0) {
+      <footer class="assessment-pagination-wrap">
+        <app-pagination
+          [page]="page()"
+          [totalPages]="totalPages()"
+          [totalCount]="totalCount()"
+          [pageSize]="pageSize()"
+          [totalKnown]="totalKnown()"
+          [itemCount]="items().length"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
   </section>
 
   <!-- Cancel Assessment Confirmation Modal (Clean Flat Style, No Icons) -->

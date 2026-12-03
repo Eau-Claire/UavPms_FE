@@ -103,7 +103,7 @@ export class MaintenanceDetail {
   protected readonly isAssignedTechnician = computed(() => {
     const ticket = this.ticket();
     const user = this.auth.user();
-    if (!ticket || !user) return false;
+    if (!ticket || !user || !this.isTechnician()) return false;
     const idMatch =
       Boolean(ticket.technicianId && user.id) &&
       String(ticket.technicianId).toLowerCase() === String(user.id).toLowerCase();
@@ -117,8 +117,8 @@ export class MaintenanceDetail {
   protected readonly isClosed = computed(() => isClosedStatus(this.status()));
   protected readonly isCancelled = computed(() => this.status() === 'Cancelled');
   protected readonly hasProof = computed(() => (this.ticket()?.proofs.length ?? 0) > 0);
-  /** Manager/Admin, or the technician assigned to this ticket. */
-  protected readonly canWork = computed(() => this.isManager() || this.isAssignedTechnician());
+  /** Chỉ duy nhất Technician được giao phiếu mới có quyền bắt đầu sửa chữa, tải minh chứng và gửi nghiệm thu. */
+  protected readonly canWork = computed(() => this.isAssignedTechnician());
   protected readonly canAssign = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
   protected readonly canStart = computed(() =>
     Boolean(this.ticket()?.technicianId) && this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
@@ -194,6 +194,11 @@ export class MaintenanceDetail {
     // Sự kiện bảo trì của đúng phiếu này, hoặc thông báo tham chiếu tới phiếu này: tải lại để khỏi cần F5.
     this.realtime.maintenanceEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (this.isThisTicket(event.ticketId) || this.isThisMission(event.missionId ?? '')) {
+        this.load();
+      }
+    });
+    this.realtime.missionEvents$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (this.isThisMission(event.missionId) || (event.taskId && this.isThisTicket(event.taskId))) {
         this.load();
       }
     });

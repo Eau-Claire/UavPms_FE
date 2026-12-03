@@ -149,7 +149,7 @@ const VIETNAMESE_STATUS_MAP: Readonly<Record<string, string>> = {
   PASS: 'Đạt',
   PASSED: 'Đạt',
   FEASIBLE: 'Đạt',
-  HEALTHY: 'Đạt an toàn',
+  HEALTHY: 'Đạt chuẩn',
   ELIGIBLE: 'Đạt',
   AVAILABLE: 'Sẵn sàng',
   FAIL: 'Không đạt',

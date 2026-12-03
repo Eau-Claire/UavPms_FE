@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import {
   AimOutline,
+  DownOutline,
   EnvironmentOutline,
   LoadingOutline,
   SearchOutline,
@@ -23,7 +24,7 @@ describe('DetectionReview', () => {
       imports: [DetectionReview],
       providers: [
         provideRouter([]),
-        provideNzIcons([AimOutline, EnvironmentOutline, LoadingOutline, SearchOutline, WarningOutline]),
+        provideNzIcons([AimOutline, DownOutline, EnvironmentOutline, LoadingOutline, SearchOutline, WarningOutline]),
         { provide: ActivatedRoute, useValue: { paramMap: of(paramMap), snapshot: { queryParamMap: convertToParamMap({}) } } },
         { provide: Auth, useValue: { user: signal({ role }) } },
         { provide: ActiveLearningGateway, useValue: { enabled: true, statusFor: () => null } },
@@ -33,9 +34,13 @@ describe('DetectionReview', () => {
             getAnomalyById: () => response,
             listPending: () => of({ items: [] }),
             validate: () => of(undefined),
-            getTowerSuggestions: () => of({ source: 'Anomaly', items: [] }),
-            searchTowers: () => of([]),
-            assignTower: () => of({ anomalyId: 'anomaly-1', towerId: 'tower-1', towerCode: 'COT-01' }),
+            getMissionTargets: () =>
+              of([
+                { id: 'mt-1', towerId: 'tower-1', towerCode: 'COT-01', sequence: 1, inspectionStatus: 'Pending' },
+                { id: 'mt-2', towerId: 'tower-2', towerCode: 'COT-02', sequence: 2, inspectionStatus: 'Pending' },
+              ]),
+            assignTower: (_id: string, towerId: string) =>
+              of({ anomalyId: 'anomaly-1', towerId, towerCode: towerId === 'tower-2' ? 'COT-02' : 'COT-01' }),
           },
         },
       ],
@@ -146,5 +151,59 @@ describe('DetectionReview', () => {
     const panel = host.querySelector('app-anomaly-tower-assignment');
     expect(panel).not.toBeNull();
     expect(panel?.textContent).toContain('Chưa gắn cột điện');
+    expect(panel?.textContent).not.toContain('Gợi ý cột gần nhất');
+  });
+
+  it('filters mission towers inside searchable dropdown and assigns immediately on click', () => {
+    const fixture = setup(of(item('Pending')), 'Analyst');
+    const assignSpy = vi.spyOn(TestBed.inject(AnomalyApi), 'assignTower');
+    const host = fixture.nativeElement as HTMLElement;
+
+    const trigger = host.querySelector('#tower-mission-select-trigger') as HTMLButtonElement | null;
+    expect(trigger).not.toBeNull();
+    trigger?.click();
+    fixture.detectChanges();
+
+    const searchInput = host.querySelector('#tower-mission-search-input') as HTMLInputElement | null;
+    expect(searchInput).not.toBeNull();
+    if (searchInput) {
+      searchInput.value = 'COT-02';
+      searchInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+
+    const options = host.querySelectorAll('.tower-dropdown-option');
+    expect(options.length).toBe(1);
+    expect(options[0].textContent).toContain('COT-02');
+    (options[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(assignSpy).toHaveBeenCalledWith('anomaly-1', 'tower-2');
+    expect(host.querySelector('.tower-current')?.textContent).toContain('COT-02');
+  });
+
+  it('renders separate latitude and longitude rows and extracted frame + timestamp for video anomaly without <video>', () => {
+    const videoAnomaly = normalizeAnomalyItem({
+      id: 'anomaly-1',
+      categoryName: 'Rỉ sét bulong',
+      missionCode: 'mission-1',
+      validationStatus: 'Pending',
+      mediaUrl: 'https://cdn.example.com/flight.mp4',
+      frameImageUrl: 'https://cdn.example.com/frame-12.jpg',
+      timestampSeconds: 75,
+      gps: '{"lat":20.844912,"lng":106.688084}',
+    });
+    const host = setup(of(videoAnomaly), 'Analyst').nativeElement as HTMLElement;
+
+    expect(host.querySelector('video')).toBeNull();
+    const img = host.querySelector('.image-canvas-wrapper img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toBe('https://cdn.example.com/frame-12.jpg');
+    expect(host.textContent).toContain('Vĩ độ (Lat):');
+    expect(host.textContent).toContain('20.844912');
+    expect(host.textContent).toContain('Kinh độ (Lng):');
+    expect(host.textContent).toContain('106.688084');
+    expect(host.textContent).toContain('Thời điểm trong video:');
+    expect(host.textContent).toContain('75 giây (01:15)');
+    expect(host.textContent).not.toContain('Mô hình AI');
   });
 });

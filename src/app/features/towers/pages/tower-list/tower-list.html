@@ -37,7 +37,7 @@
         id="tower-search"
         type="search"
         aria-label="Tìm kiếm cột điện"
-        placeholder="Tìm theo mã cột, địa chỉ..."
+        placeholder="Tìm theo mã cột điện, địa chỉ"
         autocomplete="off"
         [value]="search()"
         (input)="onSearchEvent($event)"
@@ -51,6 +51,15 @@
         @for (region of regions(); track region.id) {
           <option [value]="region.id">{{ region.name }}</option>
         }
+      </select>
+    </label>
+
+    <label class="filter-field" for="tower-status-filter">
+      <span class="filter-label">Trạng thái</span>
+      <select id="tower-status-filter" [value]="statusFilter()" (change)="onStatusEvent($event)">
+        <option value="">Tất cả trạng thái</option>
+        <option value="active">Hoạt động</option>
+        <option value="inactive">Ngừng hoạt động</option>
       </select>
     </label>
 
@@ -78,11 +87,12 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 14%" />
-          <col style="width: 20%" />
-          <col style="width: 14%" />
-          <col style="width: 26%" />
+          <col style="width: 13%" />
           <col style="width: 18%" />
+          <col style="width: 12%" />
+          <col style="width: 22%" />
+          <col style="width: 16%" />
+          <col style="width: 11%" />
           <col style="width: 8%" />
         </colgroup>
         <thead>
@@ -92,6 +102,7 @@
             <th>Loại cột</th>
             <th>Địa chỉ</th>
             <th>Tọa độ</th>
+            <th class="col-center">Trạng thái</th>
             <th class="col-center col-sticky-right">Thao tác</th>
           </tr>
         </thead>
@@ -104,15 +115,16 @@
                 <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-48"></span></td>
                 <td><span class="app-skeleton-bar w-32"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
                 <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
               </tr>
             }
-          } @else if (!result().items.length) {
+          } @else if (!displayedItems().length) {
             <tr>
-              <td colspan="6" class="app-empty-cell">Không tìm thấy cột điện nào phù hợp với bộ lọc.</td>
+              <td colspan="7" class="app-empty-cell">Không tìm thấy cột điện nào phù hợp với bộ lọc.</td>
             </tr>
           } @else {
-            @for (tower of result().items; track tower.id) {
+            @for (tower of displayedItems(); track tower.id) {
               <tr>
                 <td>
                   <span class="cell-primary cell-truncate" [title]="tower.towerCode">
@@ -139,6 +151,9 @@
                     {{ tower.latitude | number: '1.5-6' }}, {{ tower.longitude | number: '1.5-6' }}
                   </span>
                 </td>
+                <td class="col-center">
+                  <span [class]="towerStatusClass(tower)">{{ towerStatusLabel(tower) }}</span>
+                </td>
                 <td class="col-center col-sticky-right">
                   <a
                     class="app-btn-action"
@@ -154,15 +169,17 @@
         </tbody>
       </table>
     </div>
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="result().pagination.page"
-        [totalPages]="result().pagination.totalPages"
-        [totalCount]="result().pagination.totalItems"
-        [pageSize]="pageSize()"
-        (pageChanged)="goToPage($event)"
-      />
-    </footer>
+    @if (result().pagination.totalItems > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="result().pagination.page"
+          [totalPages]="result().pagination.totalPages"
+          [totalCount]="result().pagination.totalItems"
+          [pageSize]="pageSize()"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
   </section>
 
   @if (formOpen()) {

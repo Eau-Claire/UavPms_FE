@@ -1,5 +1,15 @@
 <nav class="pagination-container" aria-label="Phân trang dữ liệu">
-  @if (totalPages() > 1) {
+  @if (hasRecords()) {
+    @if (totalKnown() && totalCount() > 0) {
+      <span class="pagination-info tabular-nums">
+        Hiển thị <strong>{{ startIndex() }}–{{ endIndex() }}</strong> / <strong>{{ totalCount() }}</strong> bản ghi
+      </span>
+    } @else if (endIndex() > 0) {
+      <span class="pagination-info tabular-nums">
+        Hiển thị <strong>{{ startIndex() }}–{{ endIndex() }}</strong> bản ghi
+      </span>
+    }
+
     <div class="pagination-controls">
       <!-- Previous Button -->
       <button
@@ -34,7 +44,7 @@
       <button
         type="button"
         class="pagination-btn pagination-nav-btn"
-        [disabled]="page() >= totalPages()"
+        [disabled]="page() >= effectiveTotalPages()"
         (click)="nextPage()"
         aria-label="Trang sau"
       >

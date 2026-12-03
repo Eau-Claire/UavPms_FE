@@ -5,7 +5,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  ViewChild,
   computed,
   effect,
   inject,
@@ -34,6 +33,7 @@ import {
 import { Observable, Subscription, concatMap, finalize, from, switchMap, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { priorityColorClass, statusColorClass, statusLabel as globalStatusLabel } from '../../../../shared/status/status';
+import { parseGpsCoordinates } from '../../../../shared/utils';
 import {
   InspectionObjective,
   Mission,
@@ -41,6 +41,7 @@ import {
   MissionBackendDetection,
   MissionCommunicationLog,
   MissionPriority,
+  MissionTarget,
   PRIORITY_DEFECT_CATEGORIES,
   UpdateMissionPriorityRequest,
   normalizeMissionStatus,
@@ -317,20 +318,12 @@ export interface MissionDetectionView {
   readonly towerId: string;
   readonly tower: string;
   readonly gps: string;
+  readonly latitude: number | null;
+  readonly longitude: number | null;
   readonly description: string;
   readonly notes: string;
   readonly detectedAt: string;
   readonly validatedAt: string;
-}
-
-export interface MissionTimelineMarker {
-  readonly id: string;
-  readonly detectionId: string;
-  readonly timestampSeconds: number;
-  readonly timestampLabel: string;
-  readonly percent: number;
-  readonly title: string;
-  readonly isEmergency: boolean;
 }
 
 /** Cột điện của nhiệm vụ kèm số khuyết tật đã được duyệt. */
@@ -462,8 +455,6 @@ export class MissionDetail {
   private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
   private mapResizeTimers: ReturnType<typeof setTimeout>[] = [];
   protected readonly mapMode = signal<LocalMapMode>('pmtiles');
-
-  @ViewChild('resultVideo') private readonly resultVideo?: ElementRef<HTMLVideoElement>;
 
   protected readonly loading = signal(true);
   protected readonly error = signal('');
@@ -815,15 +806,26 @@ export class MissionDetail {
     () => this.detections().length - this.approvedDetectionCount() - this.rejectedDetectionCount(),
   );
 
-  protected readonly videoDetections = computed(() => {
-    return this.detections().filter((item) => this.isVideoDetection(item));
-  });
-
   protected readonly selectedDetection = signal<MissionDetectionView | null>(null);
   protected readonly reviewBusy = signal(false);
   protected readonly reviewNotes = signal('');
   protected readonly resultMessage = signal('');
   protected readonly detailPanelWidth = signal(400);
+  protected readonly drawerTowerDropdownOpen = signal(false);
+  protected readonly drawerTowerQuery = signal('');
+  protected readonly drawerAssigningTower = signal(false);
+  protected readonly filteredDrawerMissionTowers = computed<readonly MissionTarget[]>(() => {
+    const query = this.drawerTowerQuery().trim().toLowerCase();
+    const sorted = [...(this.mission()?.targets ?? [])].sort(
+      (a, b) => (a.sequence ?? 9999) - (b.sequence ?? 9999),
+    );
+    if (!query) return sorted;
+    return sorted.filter((target) => {
+      const code = (target.towerCode ?? '').toLowerCase();
+      const seq = target.sequence !== null && target.sequence !== undefined ? String(target.sequence) : '';
+      return code.includes(query) || seq.includes(query);
+    });
+  });
   private readonly missionMapEffect = effect(() => {
     const mission = this.mission();
     const tab = this.activeTab();
@@ -851,31 +853,6 @@ export class MissionDetail {
   private readonly telemetryMarkerEffect = effect(() => {
     const data = this.telemetryService.telemetry();
     this.updateDroneMarker(data);
-  });
-
-  // Video Inspection Playback State
-  protected readonly videoCurrentTime = signal<number>(0);
-  protected readonly videoDuration = signal<number>(60);
-  protected readonly hoveredMarker = signal<MissionTimelineMarker | null>(null);
-
-  // Video Timeline Markers
-  protected readonly videoTimelineMarkers = computed<readonly MissionTimelineMarker[]>(() => {
-    const dur = this.videoDuration() || 60;
-    return this.videoDetections()
-      .filter((d) => d.timestampSeconds !== null && d.timestampSeconds <= dur)
-      .map((d) => {
-        const ts = d.timestampSeconds!;
-        const pct = Math.min(100, Math.max(0, (ts / dur) * 100));
-        return {
-          id: `marker-${d.id}`,
-          detectionId: d.id,
-          timestampSeconds: ts,
-          timestampLabel: d.timestampLabel,
-          percent: pct,
-          title: d.title,
-          isEmergency: d.isEmergency,
-        };
-      });
   });
 
   /** Cột điện của nhiệm vụ kèm số khuyết tật đã duyệt. */
@@ -1008,6 +985,17 @@ export class MissionDetail {
     this.realtime.missionEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleMissionRealtimeEvent(event));
+    this.realtime.maintenanceEvents$
+      ?.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => {
+        const currentMission = this.mission();
+        if (!currentMission) return;
+        const belongsToMission =
+          !event.missionId || event.missionId === currentMission.id || event.missionId === currentMission.missionCode;
+        if (belongsToMission) {
+          this.loadMaintenanceTasks(currentMission.id);
+        }
+      });
     this.realtime.notifications$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((notif) => {
@@ -1019,31 +1007,21 @@ export class MissionDetail {
         ) {
           this.triggerEmergencySiren(notif.title, notif.body);
         }
-        // BE có thể chỉ đẩy ReceiveNotification (xác nhận / check-in / đổi trạng thái) mà không có sự kiện vòng đời.
+        // BE có thể chỉ đẩy ReceiveNotification (xác nhận / check-in / đổi trạng thái / bảo trì / phát hiện).
         const currentMission = this.mission();
-        if (currentMission && notif.referenceId && notif.referenceId === currentMission.id) {
+        if (!currentMission) return;
+        const refType = (notif.referenceType ?? '').trim().toLowerCase();
+        if (notif.referenceId && notif.referenceId === currentMission.id) {
           this.reloadMission(currentMission.id);
           this.loadAssignmentsOverview(currentMission.id);
+        } else if (refType.includes('maintenanceticket') || refType.includes('maintenance')) {
+          this.loadMaintenanceTasks(currentMission.id);
+        } else if (refType.includes('detection') || refType.includes('anomaly')) {
+          this.loadDetections(currentMission.id, true);
         }
       });
 
-    const timer = setInterval(() => this.currentTime.set(Date.now()), 1000);
-    const pollTimer = setInterval(() => {
-      const m = this.mission();
-      if (m && !m.allConfirmed && m.status === 'PendingAcceptance') {
-        this.loadAssignmentsOverview(m.id);
-      }
-      if (m && !this.uploadBusy()) {
-        const waitingForMedia = this.processingQueue().some((item) => item.aiPhase === 'waiting' || item.aiPhase === 'processing');
-        const needsMediaStatus = waitingForMedia ||
-          (this.activeTab() === 'results' && [...this.mediaReviewStatuses().values()].includes('pending'));
-        if (needsMediaStatus && !this.mediaStatusPollBlocked) this.loadMediaReviewStatuses(m.id);
-      }
-    }, 5000);
-
     this.destroyRef.onDestroy(() => {
-      clearInterval(timer);
-      clearInterval(pollTimer);
       if (this.sirenInterval) {
         clearInterval(this.sirenInterval);
         this.sirenInterval = null;
@@ -1085,6 +1063,7 @@ export class MissionDetail {
 
   private showAuthorizedMission(mission: Mission): boolean {
     if (canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
+      this.currentTime.set(Date.now());
       this.mission.set(mission);
       return true;
     }
@@ -1117,7 +1096,10 @@ export class MissionDetail {
 
     if (tab === 'results' || tab === 'processing') {
       this.loadDetections(missionId);
-      if (tab === 'processing' && this.isAiProcessing() && !this.mediaStatusPollBlocked) {
+      const hasAcceptedPending = this.processingQueue().some(
+        (item) => item.accepted && item.aiPhase !== 'completed' && item.aiPhase !== 'failed',
+      );
+      if (tab === 'processing' && (this.isAiProcessing() || hasAcceptedPending) && !this.mediaStatusPollBlocked) {
         this.loadMediaReviewStatuses(missionId);
       }
     } else if (tab === 'maintenance') {
@@ -1514,7 +1496,6 @@ export class MissionDetail {
     if (!media || media.kind !== 'video') return;
 
     const durSec = Math.round(video.duration || 60);
-    this.videoDuration.set(durSec);
     this.updateMedia(media.id, {
       resolution: video.videoWidth && video.videoHeight ? `${video.videoWidth} x ${video.videoHeight}` : '1920 x 1080',
       duration: Number.isFinite(video.duration) ? this.formatTime(video.duration) : '01:00',
@@ -1710,7 +1691,11 @@ export class MissionDetail {
         .filter((id) => Boolean(id));
       void this.router.navigate(['/ai-review', detection.id], {
         queryParams: { returnUrl },
-        state: { missionQueueIds },
+        state: {
+          missionQueueIds,
+          missionId: missionId ?? '',
+          missionTargets: this.mission()?.targets ?? [],
+        },
       });
       return;
     }
@@ -1722,61 +1707,71 @@ export class MissionDetail {
     this.selectedDetection.set(detection);
     this.reviewNotes.set(detection.notes);
     this.resultMessage.set('');
-
-    if (detection.timestampSeconds !== null) {
-      queueMicrotask(() => this.seekVideoDetection(detection));
-    }
+    this.drawerTowerDropdownOpen.set(false);
+    this.drawerTowerQuery.set('');
   }
 
-  protected seekVideoDetection(detection: MissionDetectionView, event?: Event): void {
-    event?.stopPropagation();
-    if (this.selectedDetection()?.id !== detection.id) {
-      this.selectedDetection.set(detection);
-      this.reviewNotes.set(detection.notes);
-      this.resultMessage.set('');
+  protected formatDetectionVideoTime(detection: MissionDetectionView | null): string {
+    if (!detection || !this.isVideoDetection(detection)) return '';
+    if (detection.timestampLabel && detection.timestampLabel !== '—') {
+      return detection.timestampLabel;
     }
-    if (detection.timestampSeconds === null) return;
-    const video = this.resultVideo?.nativeElement;
-    if (!video) return;
-    video.currentTime = detection.timestampSeconds;
-    this.videoCurrentTime.set(detection.timestampSeconds);
-    void video.play().catch(() => undefined);
+    if (typeof detection.timestampSeconds === 'number' && Number.isFinite(detection.timestampSeconds)) {
+      const sec = Math.max(0, Math.round(detection.timestampSeconds));
+      return `${sec} giây (${this.formatTime(sec)})`;
+    }
+    return '';
   }
 
-  protected onResultVideoTimeUpdate(): void {
-    const video = this.resultVideo?.nativeElement;
-    if (!video) return;
-    this.videoCurrentTime.set(video.currentTime);
-    if (!this.videoDuration() && Number.isFinite(video.duration)) {
-      this.videoDuration.set(video.duration);
-    }
+  protected toggleDrawerTowerDropdown(): void {
+    if (this.drawerAssigningTower()) return;
+    this.drawerTowerDropdownOpen.update((open) => !open);
   }
 
-  protected onTimelineTrackScrub(event: MouseEvent | Event): void {
-    if (!(event instanceof MouseEvent)) return;
-    const target = event.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const clickX = event.clientX - rect.left;
-    const percent = Math.max(0, Math.min(1, clickX / rect.width));
-    const duration = this.videoDuration() || 60;
-    const targetSeconds = percent * duration;
-
-    const video = this.resultVideo?.nativeElement;
-    if (video) {
-      video.currentTime = targetSeconds;
-      this.videoCurrentTime.set(targetSeconds);
-      void video.play().catch(() => undefined);
-    }
+  protected onDrawerTowerQueryInput(value: string): void {
+    this.drawerTowerQuery.set(value);
   }
 
-  protected setHoveredMarker(marker: MissionTimelineMarker | null): void {
-    this.hoveredMarker.set(marker);
+  protected assignTowerInDrawer(detection: MissionDetectionView, tower: MissionTarget): void {
+    if (!tower.towerId || this.drawerAssigningTower()) return;
+    this.drawerTowerDropdownOpen.set(false);
+    if (tower.towerId === detection.towerId) return;
+
+    this.drawerAssigningTower.set(true);
+    this.resultMessage.set('');
+    this.api
+      .assignDetectionTower(detection.id, tower.towerId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.drawerAssigningTower.set(false)),
+      )
+      .subscribe({
+        next: (result) => {
+          const nextTowerCode = result.towerCode || tower.towerCode || 'Đã gắn cột';
+          const updated: MissionDetectionView = {
+            ...detection,
+            towerId: result.towerId,
+            tower: nextTowerCode,
+          };
+          this.selectedDetection.set(updated);
+          this.detections.update((items) => items.map((it) => (it.id === updated.id ? updated : it)));
+          this.resultMessage.set(`Đã gán cột ${nextTowerCode} cho khuyết tật.`);
+          this.toast.success(`Đã gán cột ${nextTowerCode}.`);
+        },
+        error: (err: unknown) => {
+          const msg = this.errorMessage(err, 'Không thể gán cột điện cho khuyết tật.');
+          this.resultMessage.set(msg);
+          this.toast.error(msg);
+        },
+      });
   }
 
   protected closeDetectionDetail(): void {
     this.selectedDetection.set(null);
     this.reviewNotes.set('');
     this.resultMessage.set('');
+    this.drawerTowerDropdownOpen.set(false);
+    this.drawerTowerQuery.set('');
   }
 
   protected reviewDetection(decision: DetectionReviewDecision): void {
@@ -2548,6 +2543,12 @@ export class MissionDetail {
             curr
               ? {
                   ...curr,
+                  status:
+                    overview.allConfirmed && (curr.status === 'PendingAcceptance' || curr.status === 'Assigned')
+                      ? 'Confirmed'
+                      : curr.status,
+                  confirmedAt:
+                    overview.allConfirmed && !curr.confirmedAt ? new Date().toISOString() : curr.confirmedAt,
                   team: overview.assignments.length ? overview.assignments : curr.team,
                   totalRequiredCount: overview.totalRequiredCount,
                   confirmedCount: overview.confirmedCount,
@@ -2723,7 +2724,10 @@ export class MissionDetail {
     const isNoDetection = item.categoryCode === 'NORMAL';
     const tsSec = item.timestampSeconds ?? null;
     const tsLabel = item.timestampLabel || (tsSec !== null ? this.formatTime(tsSec) : '—');
-    const isVideo = tsSec !== null || /\.(mp4|mov|avi|webm)(\?|$)/i.test(item.sourceUrl ?? '');
+    const sourceIsVideo = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i.test(item.sourceUrl ?? '');
+    const isVideo = tsSec !== null || sourceIsVideo;
+    const previewUrl = item.imageUrl || (sourceIsVideo ? undefined : item.sourceUrl);
+    const coords = parseGpsCoordinates(item.gps, item.latitude, item.longitude);
 
     return {
       id: item.id,
@@ -2741,13 +2745,15 @@ export class MissionDetail {
       aiSource: '',
       mediaType: isVideo ? 'video' : 'image',
       sourceUrl: item.sourceUrl,
-      imageUrl: item.imageUrl || item.sourceUrl,
-      cropImageUrl: item.imageUrl || item.sourceUrl,
+      imageUrl: previewUrl,
+      cropImageUrl: previewUrl,
       boundingBox: item.boundingBox,
       missionId: item.missionId,
       towerId: item.towerId || '',
       tower: item.tower || '—',
       gps: item.gps || '—',
+      latitude: coords?.lat ?? null,
+      longitude: coords?.lng ?? null,
       description: isNoDetection ? 'Đối chiếu ảnh gốc khi thẩm định.' : item.description || '—',
       notes: item.reviewNotes || '',
       detectedAt: item.detectedAt || '',
@@ -2916,8 +2922,16 @@ export class MissionDetail {
       if (this.isManager()) {
         this.toast.warning(`${event.actorName || 'Thành viên'} đã yêu cầu hoãn nhiệm vụ.`);
       }
-    } else if (event.type === 'REASSIGNED') {
+    } else if (
+      event.type === 'REASSIGNED' ||
+      event.type === 'DISPATCHED' ||
+      event.type === 'ASSIGNED' ||
+      event.type === 'CREATED' ||
+      event.type === 'PRIORITY_UPDATED' ||
+      event.type === 'REMINDER'
+    ) {
       this.reloadMission(currentMission.id);
+      this.loadAssignmentsOverview(currentMission.id);
     } else if (event.type === 'SUSPENDED') {
       this.mission.update((curr) => curr ? {
         ...curr,
@@ -2987,7 +3001,11 @@ export class MissionDetail {
     } else if (event.type === 'MEDIA_UPLOADED') {
       this.toast.info('Đã có tệp bay mới được tải lên.');
       this.loadDetections(currentMission.id, true);
-    } else if (event.type === 'MAINTENANCE_TASK_CREATED' || event.type === 'MAINTENANCE_TASK_STATUS_CHANGED') {
+    } else if (
+      event.type === 'MAINTENANCE_TASK_CREATED' ||
+      event.type === 'MAINTENANCE_TASK_STATUS_CHANGED' ||
+      event.type === 'MAINTENANCE_TASK_CLOSED'
+    ) {
       this.toast.info('Phiếu bảo dưỡng đã được cập nhật.');
       this.loadMaintenanceTasks(currentMission.id);
     } else if (event.type === 'EMERGENCY_ALERT') {

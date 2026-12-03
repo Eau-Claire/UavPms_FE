@@ -111,9 +111,19 @@ export class MaintenanceList implements OnDestroy {
     });
   });
 
-  protected readonly totalPages = computed(() =>
-    Math.max(1, Math.ceil(this.page().totalCount / this.pageSize())),
+  protected readonly totalRecords = computed(() =>
+    this.isManager() ? this.page().totalCount : this.rows().length,
   );
+
+  protected readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.totalRecords() / this.pageSize())),
+  );
+
+  protected readonly pagedRows = computed<readonly MaintenanceTicket[]>(() => {
+    if (this.isManager()) return this.rows();
+    const start = this.pageIndex() * this.pageSize();
+    return this.rows().slice(start, start + this.pageSize());
+  });
 
   constructor() {
     if (this.isManager()) {
@@ -216,6 +226,7 @@ export class MaintenanceList implements OnDestroy {
   protected onStatusEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     this.statusFilter.set((target?.value ?? '') as TicketStatus | '');
+    this.pageIndex.set(0);
     if (this.isManager()) {
       this.load(0);
     }
@@ -224,6 +235,7 @@ export class MaintenanceList implements OnDestroy {
   protected onPriorityEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     this.priorityFilter.set((target?.value ?? '') as TicketPriority | '');
+    this.pageIndex.set(0);
     if (this.isManager()) {
       this.load(0);
     }
@@ -237,15 +249,20 @@ export class MaintenanceList implements OnDestroy {
   }
 
   protected goToPage(index: number): void {
-    const clamped = Math.max(0, index);
+    const clamped = Math.max(0, Math.min(index, this.totalPages() - 1));
     if (clamped === this.pageIndex()) return;
-    this.load(clamped);
+    if (this.isManager()) {
+      this.load(clamped);
+    } else {
+      this.pageIndex.set(clamped);
+    }
   }
 
   protected resetFilters(): void {
     this.statusFilter.set('');
     this.priorityFilter.set('');
     this.sortBy.set('priority_desc');
+    this.pageIndex.set(0);
     if (this.isManager()) {
       this.load(0);
     }

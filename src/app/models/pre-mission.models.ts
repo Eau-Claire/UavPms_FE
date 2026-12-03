@@ -54,6 +54,7 @@ export interface PersonnelCandidate {
   /** `Unknown` | `Available` | `Conflict` | `Unavailable`. */
   readonly availabilityStatus: string;
   readonly reasonCode?: string | null;
+  readonly regionName?: string | null;
   readonly findings: string;
 }
 
@@ -81,7 +82,7 @@ export interface UavCandidate {
    * `SCOPE_EXCEEDS_CAPABILITY`.
    */
   readonly reasonCode?: string | null;
-  readonly batteryLevel: number;
+  readonly batteryLevel: number | null;
   /** Chỉ mô tả phạm vi so với năng lực bay; không còn phản ánh sức khỏe hay tình trạng sẵn sàng. */
   readonly suitability?: UavSuitability | null;
   readonly estimatedFlightsNeeded?: number | null;
@@ -288,6 +289,7 @@ export interface AssessmentReEvaluateRequest {
   readonly analystCount?: number;
   readonly technicianCount?: number;
   readonly droneIds?: readonly string[];
+  readonly maxDronesLimit?: number;
 }
 
 /** Khu vực chọn khi lập hồ sơ (`RegionDto`). */

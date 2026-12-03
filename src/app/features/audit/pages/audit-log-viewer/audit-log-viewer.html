@@ -25,7 +25,7 @@
         type="search"
         formControlName="search"
         aria-label="Tìm kiếm nhật ký"
-        placeholder="Tìm theo email, IP, User Agent, giá trị thay đổi..."
+        placeholder="Tìm theo email, đối tượng, mã bản ghi, IP, giá trị thay đổi"
         (keydown.enter)="onSearchEnter($event)"
       />
     </div>
@@ -137,12 +137,16 @@
         </table>
       </div>
 
-      <app-pagination
-        [page]="pagination().page"
-        [totalPages]="pagination().totalPages"
-        [totalCount]="pagination().totalItems"
-        (pageChanged)="onPageChange($event)"
-      />
+      @if (pagination().totalItems > 0) {
+        <footer class="app-pagination-footer">
+          <app-pagination
+            [page]="pagination().page"
+            [totalPages]="pagination().totalPages"
+            [totalCount]="pagination().totalItems"
+            (pageChanged)="onPageChange($event)"
+          />
+        </footer>
+      }
     }
   </section>
 

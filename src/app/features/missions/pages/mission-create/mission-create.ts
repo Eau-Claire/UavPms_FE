@@ -400,7 +400,6 @@ export class MissionCreate implements OnDestroy {
       drone.code,
       drone.model,
       statusLabel(drone.technicalHealth),
-      `Pin ${drone.batteryLevel}%`,
     ];
     if (drone.suitability === 'SUITABLE_WITH_SPLIT') {
       parts.push(`Chia ${drone.estimatedFlightsNeeded ?? 2} chuyến`);

@@ -149,6 +149,8 @@ export interface MissionBackendDetection extends BaseAuditableEntity {
   readonly towerId?: string;
   readonly tower?: string;
   readonly gps?: string;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly description?: string;
   readonly detectedAt?: string;
   readonly reviewedByUserId?: string | null;

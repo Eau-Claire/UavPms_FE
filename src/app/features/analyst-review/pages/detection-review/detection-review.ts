@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -18,7 +18,9 @@ import { NotificationsStore } from '../../../notifications/data-access/notificat
 import { isMaintenanceManager } from '../../../maintenance/data-access/maintenance-labels';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
+import { MissionTarget } from '../../../../models/missions.models';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { parseGpsCoordinates } from '../../../../shared/utils';
 import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
 import { AnomalyTowerAssignmentPanel } from '../../components/anomaly-tower-assignment/anomaly-tower-assignment';
@@ -47,11 +49,13 @@ interface ReviewNavigationState {
   readonly superseded?: readonly AnomalyItem[];
   readonly returnUrl?: string;
   readonly missionQueueIds?: readonly string[];
+  readonly missionId?: string;
+  readonly missionTargets?: readonly MissionTarget[];
 }
 
 @Component({
   selector: 'app-detection-review',
-  imports: [DatePipe, RouterLink, FormsModule, AnomalyTowerAssignmentPanel],
+  imports: [DatePipe, DecimalPipe, RouterLink, FormsModule, AnomalyTowerAssignmentPanel],
   templateUrl: './detection-review.html',
   styleUrl: './detection-review.scss',
   encapsulation: ViewEncapsulation.None,
@@ -87,6 +91,10 @@ export class DetectionReview {
 
   protected readonly returnUrl = signal('');
   private readonly missionQueueIds = signal<readonly string[] | null>(null);
+  protected readonly missionTowers = signal<readonly MissionTarget[]>([]);
+  protected readonly loadingTowers = signal(false);
+  private readonly navMissionId = signal('');
+  private loadedTargetsMissionKey = '';
 
   // Queue controls
   protected readonly queueIds = signal<string[]>([]);
@@ -128,15 +136,6 @@ export class DetectionReview {
     return this.activeLearning.statusFor(item);
   });
 
-  protected readonly modelDisplayName = computed(() => {
-    const run = this.analysisRun();
-    if (run?.modelName) {
-      return run.modelVersion ? `${run.modelName} (${run.modelVersion})` : run.modelName;
-    }
-    const source = this.detection()?.aiSource?.trim();
-    return source || null;
-  });
-
   protected readonly canReview = computed(() => {
     const family = roleFamily(this.auth.user()?.role);
     return family === 'analyst' || family === 'admin';
@@ -162,6 +161,36 @@ export class DetectionReview {
       return natW > 0 && natW <= 320 ? { left: '8%', top: '8%', width: '84%', height: '84%' } : null;
     }
     return this.calculateBoxStyle(item.boundingBox, natW, natH);
+  });
+
+  protected readonly gpsCoords = computed(() => {
+    const item = this.detection();
+    return item ? parseGpsCoordinates(null, item.latitude, item.longitude) : null;
+  });
+
+  protected readonly previewImageUrl = computed(() => {
+    const item = this.detection();
+    if (!item) return '';
+    if (item.frameImageUrl) return item.frameImageUrl;
+    if (item.mediaUrl && !/\.(mp4|mov|avi|webm|mkv)(\?|$)/i.test(item.mediaUrl)) {
+      return item.mediaUrl;
+    }
+    return '';
+  });
+
+  protected readonly videoTimestampText = computed(() => {
+    const item = this.detection();
+    if (!item) return '';
+    if (item.timestampLabel) return item.timestampLabel;
+    if (typeof item.timestampSeconds === 'number' && Number.isFinite(item.timestampSeconds)) {
+      const sec = Math.max(0, Math.round(item.timestampSeconds));
+      const mm = Math.floor(sec / 60)
+        .toString()
+        .padStart(2, '0');
+      const ss = (sec % 60).toString().padStart(2, '0');
+      return `${sec} giây (${mm}:${ss})`;
+    }
+    return '';
   });
 
   constructor() {
@@ -200,6 +229,16 @@ export class DetectionReview {
       this.route.snapshot.queryParamMap.get('returnUrl');
     const resolvedReturnUrl = this.sanitizeReturnUrl(queryReturnUrl ?? navState?.returnUrl);
     this.returnUrl.set(resolvedReturnUrl);
+
+    const missionIdFromReturn = this.extractMissionIdFromReturnUrl(resolvedReturnUrl);
+    this.navMissionId.set((navState?.missionId ?? missionIdFromReturn).trim());
+    if (navState?.missionTargets?.length) {
+      this.missionTowers.set(navState.missionTargets);
+      this.loadedTargetsMissionKey = this.navMissionId();
+    } else if (navState?.missionTargets) {
+      this.missionTowers.set([]);
+      this.loadedTargetsMissionKey = '';
+    }
 
     this.notificationsStore?.markReadByReference('detectedanomaly', currentId);
 
@@ -269,6 +308,10 @@ export class DetectionReview {
     this.detection.set(item);
     this.supersededItems.set(superseded);
     this.generalNotes.set(item.analystNotes);
+    const missionKey = (this.navMissionId() || item.missionId || item.missionCode || '').trim();
+    if (missionKey && (this.loadedTargetsMissionKey !== missionKey || !this.missionTowers().length)) {
+      this.loadMissionTowersIfNeeded(missionKey);
+    }
     if (item.analysisRunId) {
       this.api
         .getAnalysisRun(item.analysisRunId)
@@ -278,6 +321,29 @@ export class DetectionReview {
           error: (err: unknown) => this.toast.error(anomalyErrorMessage(err, 'Không thể tải thông tin phiên AI.')),
         });
     }
+  }
+
+  private loadMissionTowersIfNeeded(missionKey: string): void {
+    const cleanKey = missionKey.trim();
+    if (!cleanKey) return;
+    this.loadedTargetsMissionKey = cleanKey;
+    this.loadingTowers.set(true);
+    this.api
+      .getMissionTargets(cleanKey)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingTowers.set(false)),
+      )
+      .subscribe({
+        next: (targets) => this.missionTowers.set(targets),
+        error: (err: unknown) =>
+          this.toast.error(anomalyErrorMessage(err, 'Không thể tải danh sách cột điện thuộc nhiệm vụ.')),
+      });
+  }
+
+  private extractMissionIdFromReturnUrl(url: string): string {
+    const match = /\/missions\/([0-9a-f-]{8,36})/i.exec(url);
+    return match?.[1] ?? '';
   }
 
   protected onImageLoaded(event: Event): void {
@@ -500,9 +566,14 @@ export class DetectionReview {
       this.missionQueueIds.set(remainingQueue);
     }
     const targetReturnUrl = this.returnUrl();
+    const nextState: Record<string, unknown> = {};
+    if (remainingQueue) nextState['missionQueueIds'] = remainingQueue;
+    const currentMissionId = this.navMissionId() || this.detection()?.missionId || '';
+    if (currentMissionId) nextState['missionId'] = currentMissionId;
+    if (this.missionTowers().length) nextState['missionTargets'] = this.missionTowers();
     void this.router.navigate(['/ai-review', nextId], {
       queryParams: targetReturnUrl ? { returnUrl: targetReturnUrl } : undefined,
-      state: remainingQueue ? { missionQueueIds: remainingQueue } : undefined,
+      state: Object.keys(nextState).length ? nextState : undefined,
     });
   }
 

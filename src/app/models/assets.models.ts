@@ -16,6 +16,7 @@ export interface TowerSummary extends BaseAuditableEntity {
   readonly address?: string;
   readonly latitude: number;
   readonly longitude: number;
+  readonly isActive?: boolean;
   readonly createdBy?: string | null;
   readonly updatedBy?: string | null;
   readonly createdAt?: string | null;
@@ -27,6 +28,8 @@ export interface TowerFilters {
   readonly pageSize: number;
   readonly regionId?: string;
   readonly search?: string;
+  readonly isActive?: boolean | null;
+  readonly includeInactive?: boolean;
 }
 
 export interface PaginationMeta {
@@ -147,6 +150,16 @@ export interface RegionLookup {
   readonly id: string;
   readonly name: string;
   readonly code?: string;
+  readonly description?: string;
+  readonly isActive?: boolean;
+  readonly createdAt?: string | null;
+  readonly updatedAt?: string | null;
+}
+
+export interface RegionUpsertRequest {
+  readonly code: string;
+  readonly name: string;
+  readonly description?: string;
 }
 
 export interface GeoJsonPolygon {

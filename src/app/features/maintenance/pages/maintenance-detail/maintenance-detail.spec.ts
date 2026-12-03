@@ -162,9 +162,22 @@ describe('MaintenanceDetail', () => {
     expect(button('Nghiệm thu & đóng phiếu')).toBeUndefined();
   });
 
+  it('hides repair start, proof upload, and submit buttons from Manager and SystemAdmin even if assigned', async () => {
+    await setup('Manager', ticket({ technicianId: 'u1', status: 'InProgress', proofs: [proof] }), 'u1');
+    expect(button('Bắt đầu sửa chữa')).toBeUndefined();
+    expect(button('Gửi nghiệm thu')).toBeUndefined();
+    expect(element().querySelector('app-proof-upload')).toBeNull();
+
+    TestBed.resetTestingModule();
+    await setup('SystemAdmin', ticket({ technicianId: 'u1', status: 'Open' }), 'u1');
+    expect(button('Bắt đầu sửa chữa')).toBeUndefined();
+    expect(button('Gửi nghiệm thu')).toBeUndefined();
+    expect(element().querySelector('app-proof-upload')).toBeNull();
+  });
+
   it('closes the confirmation modal and shows a single red toast when an action fails', async () => {
     api.updateStatus.mockReturnValue(throwError(() => ({ status: 400, error: { errorCode: 'Cannot submit ticket for verification without repair proof photo', message: 'Cannot submit ticket for verification without repair proof photo' } })));
-    await setup('Manager', ticket({ technicianId: 'tech1', status: 'InProgress', proofs: [proof] }));
+    await setup('Technician', ticket({ technicianId: 'u1', status: 'InProgress', proofs: [proof] }));
     const component = fixture.componentInstance as unknown as DetailHarness;
     component.ask('submit');
     fixture.detectChanges();

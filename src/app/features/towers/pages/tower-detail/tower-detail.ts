@@ -4,7 +4,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { catchError, finalize, map, of, Subject, switchMap, tap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
@@ -45,7 +45,6 @@ export class TowerDetail {
   private readonly api = inject(TowersApi);
   private readonly regionsApi = inject(RegionsApi, { optional: true });
   private readonly auth = inject(Auth);
-  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
@@ -72,9 +71,10 @@ export class TowerDetail {
   protected readonly formOpen = signal(false);
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
-  protected readonly deleteConfirmOpen = signal(false);
-  protected readonly deleteBusy = signal(false);
-  protected readonly deleteError = signal('');
+  protected readonly statusConfirmOpen = signal(false);
+  protected readonly statusBusy = signal(false);
+  protected readonly statusError = signal('');
+  protected readonly isTowerActive = computed(() => this.tower()?.isActive !== false);
 
   protected anomalyReviewerName(anomaly: TowerAnomaly): string {
     if (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview') {
@@ -412,27 +412,31 @@ export class TowerDetail {
       });
   }
 
-  protected askDelete(): void {
+  protected askToggleStatus(): void {
     if (!this.tower() || !this.canManage()) return;
-    this.deleteError.set('');
-    this.deleteConfirmOpen.set(true);
+    this.statusError.set('');
+    this.statusConfirmOpen.set(true);
   }
 
-  protected confirmDelete(): void {
+  protected confirmToggleStatus(): void {
     const current = this.tower();
     if (!current || !this.canManage()) return;
-    this.deleteBusy.set(true);
-    this.deleteError.set('');
+    const nextActive = current.isActive === false;
+    this.statusBusy.set(true);
+    this.statusError.set('');
     this.api
-      .delete(current.id)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false)))
+      .setStatus(current.id, nextActive)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.statusBusy.set(false)))
       .subscribe({
         next: () => {
-          this.deleteConfirmOpen.set(false);
-          this.toast.success('Đã ngừng hoạt động cột điện thành công.');
-          void this.router.navigate(this.from() === 'gis' ? ['/gis'] : ['/towers']);
+          this.statusConfirmOpen.set(false);
+          this.toast.success(nextActive ? 'Đã kích hoạt lại cột điện thành công.' : 'Đã ngừng hoạt động cột điện thành công.');
+          this.load();
         },
-        error: (error: unknown) => this.deleteError.set(apiErrorMessage(error, 'Không thể xóa cột điện.')),
+        error: (error: unknown) =>
+          this.statusError.set(
+            apiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại cột điện.' : 'Không thể ngừng hoạt động cột điện.'),
+          ),
       });
   }
 }

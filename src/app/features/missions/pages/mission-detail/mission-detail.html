@@ -230,7 +230,13 @@
           @if (showCommandConsole() && mission.status !== 'Cancelled' && !(mission.status === 'Completed' && isManager())) {
             <div class="dispatch-actions-col">
               <div class="manager-action-buttons qc-action-bar">
-                @if (canCheckIn() && (mission.status === 'Confirmed' || mission.status === 'Preparing' || (mission.status === 'Assigned' && allRolesConfirmed()))) {
+                @if (
+                  canCheckIn() &&
+                  (mission.status === 'Confirmed' ||
+                    mission.status === 'Ready' ||
+                    mission.status === 'Preparing' ||
+                    ((mission.status === 'Assigned' || mission.status === 'PendingAcceptance') && allRolesConfirmed()))
+                ) {
                   <button
                     type="button"
                     class="app-btn-primary"
@@ -789,7 +795,7 @@
                   <input
                     type="search"
                     aria-label="Tìm kiếm sự cố"
-                    placeholder="Tìm theo tên sự cố, mã cột điện..."
+                    placeholder="Tìm theo loại khuyết tật, mã cột điện, mô tả"
                     [value]="resultSearch()"
                     (input)="onResultSearchInput($event)"
                   />
@@ -1106,160 +1112,57 @@
                 </header>
 
                 <div class="detail-body">
-                  <!-- VIDEO WORKFLOW VIEWPORT + DETECTION TIMELINE + FRAME GALLERY -->
-                  @if (isVideoDetection(selected)) {
-                    <div class="detail-video-shell">
-                      <div class="video-player-box">
-                        <video
-                          #resultVideo
-                          [src]="selected.sourceUrl"
-                          [poster]="selected.imageUrl"
-                          controls
-                          preload="metadata"
-                          (timeupdate)="onResultVideoTimeUpdate()"
-                        ></video>
-
-                        @if (selected.boundingBox; as box) {
-                          <div
-                            class="video-active-bbox"
-                            [style.left.%]="box.x"
-                            [style.top.%]="box.y"
-                            [style.width.%]="box.width"
-                            [style.height.%]="box.height"
-                          >
-                            <span>{{ selected.title }}</span>
-                          </div>
-                        }
-                      </div>
-
-                      <!-- DETECTION TIMELINE SCRUBBER -->
-                      <div class="mission-timeline-track-wrap" aria-label="Timeline phát hiện lỗi">
-                        <div class="timeline-meta-head">
-                          <span class="timeline-title">Timeline phát hiện:</span>
-                          <span class="font-mono">{{ formatTime(videoCurrentTime()) }} / {{ formatTime(videoDuration() || 60) }}</span>
-                        </div>
-
-                        <div
-                          class="mission-timeline-scrubber"
-                          tabindex="0"
-                          role="slider"
-                          [attr.aria-valuenow]="videoCurrentTime()"
-                          aria-valuemin="0"
-                          [attr.aria-valuemax]="videoDuration() || 60"
-                          aria-label="Thanh thời gian video"
-                          (keydown.enter)="onTimelineTrackScrub($event)"
-                          (click)="onTimelineTrackScrub($event)"
-                        >
-                          <div class="timeline-rail"></div>
-                          <div class="timeline-fill" [style.width.%]="(videoCurrentTime() / (videoDuration() || 60)) * 100"></div>
-
-                          <!-- TIMELINE MARKERS -->
-                          @for (marker of videoTimelineMarkers(); track marker.id) {
-                            <div
-                              class="mission-timeline-marker"
-                              [class.active]="selected.id === marker.detectionId"
-                              [class.emergency]="marker.isEmergency"
-                              [style.left.%]="marker.percent"
-                              tabindex="0"
-                              (keydown.enter)="seekVideoDetection(selected); $event.stopPropagation()"
-                              (click)="seekVideoDetection(selected); $event.stopPropagation()"
-                              (mouseenter)="setHoveredMarker(marker)"
-                              (mouseleave)="setHoveredMarker(null)"
-                              role="button"
-                              [attr.aria-label]="marker.title"
-                            >
-                              <span class="marker-dot-point"></span>
-                              <span class="marker-ts-text">{{ marker.timestampLabel }}</span>
-
-                              @if (hoveredMarker()?.id === marker.id) {
-                                <div class="marker-hover-card">
-                                  <strong>{{ marker.title }}</strong>
-                                  <span>{{ marker.timestampLabel }}</span>
-                                </div>
-                              }
-                            </div>
-                          }
-                        </div>
-                      </div>
-
-                      <!-- DETECTION FRAME GALLERY (Cards below video) -->
-                      @if (videoDetections().length) {
-                        <div class="mission-frame-gallery-container" aria-label="Bộ sưu tập khung hình lỗi">
-                          <div class="gallery-label">
-                            <span>Khung hình lỗi (Nhấp để tua video):</span>
-                          </div>
-                          <div class="detail-frame-gallery">
-                            @for (frame of videoDetections(); track frame.id) {
-                              <button
-                                type="button"
-                                class="gallery-frame-btn"
-                                [class.active]="selected.id === frame.id"
-                                (click)="seekVideoDetection(frame, $event)"
-                              >
-                                <span class="frame-thumb-box">
-                                  <img [src]="frame.cropImageUrl || frame.imageUrl" [alt]="frame.title" loading="lazy" decoding="async" (error)="handleDefectImageError($event)" />
-                                </span>
-                                <strong>{{ frame.title }}</strong>
-                                <small class="font-mono">{{ frame.timestampLabel }}</small>
-                              </button>
-                            }
-                          </div>
-                        </div>
-                      }
-                    </div>
-                  } @else {
-                    <!-- IMAGE WORKFLOW VIEWPORT (CSS BBox Zoom Crop vs Original with BBox) -->
-                    @if (selected.boundingBox; as box) {
-                      <div class="detail-image-comparison">
-                        <div class="comp-box">
-                          <span>Ảnh cận cảnh</span>
-                          <div class="comp-crop-frame">
-                            <img
-                              [src]="selected.imageUrl"
-                              [alt]="selected.title"
-                              [style.transform]="defectCropStyle(box)?.transform"
-                              [style.transformOrigin]="defectCropStyle(box)?.transformOrigin"
-                              loading="lazy"
-                              decoding="async"
-                              (error)="handleDefectImageError($event)"
-                            />
-                          </div>
-                        </div>
-                        <div class="comp-box">
-                          <span>Khung hình gốc</span>
-                          <div class="comp-orig-frame">
-                            <img
-                              [src]="selected.imageUrl"
-                              [alt]="selected.title"
-                              loading="lazy"
-                              decoding="async"
-                              (error)="handleDefectImageError($event)"
-                            />
-                            <div
-                              class="comp-orig-bbox"
-                              aria-hidden="true"
-                              [style.left.%]="box.x"
-                              [style.top.%]="box.y"
-                              [style.width.%]="box.width"
-                              [style.height.%]="box.height"
-                            ></div>
-                          </div>
-                        </div>
-                      </div>
-                    } @else {
-                      <div class="detail-image-single">
-                        <div class="comp-box">
-                          <span>Khung hình gốc</span>
+                  <!-- EXTRACTED FRAME / IMAGE VIEWPORT (CSS BBox Zoom Crop vs Original with BBox) -->
+                  @if (selected.boundingBox; as box) {
+                    <div class="detail-image-comparison">
+                      <div class="comp-box">
+                        <span>Ảnh cận cảnh</span>
+                        <div class="comp-crop-frame">
                           <img
-                            [src]="selected.imageUrl"
+                            [src]="selected.imageUrl || '/images/defect-preview-frame.png'"
                             [alt]="selected.title"
+                            [style.transform]="defectCropStyle(box)?.transform"
+                            [style.transformOrigin]="defectCropStyle(box)?.transformOrigin"
                             loading="lazy"
                             decoding="async"
                             (error)="handleDefectImageError($event)"
                           />
                         </div>
                       </div>
-                    }
+                      <div class="comp-box">
+                        <span>Khung hình gốc</span>
+                        <div class="comp-orig-frame">
+                          <img
+                            [src]="selected.imageUrl || '/images/defect-preview-frame.png'"
+                            [alt]="selected.title"
+                            loading="lazy"
+                            decoding="async"
+                            (error)="handleDefectImageError($event)"
+                          />
+                          <div
+                            class="comp-orig-bbox"
+                            aria-hidden="true"
+                            [style.left.%]="box.x"
+                            [style.top.%]="box.y"
+                            [style.width.%]="box.width"
+                            [style.height.%]="box.height"
+                          ></div>
+                        </div>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="detail-image-single">
+                      <div class="comp-box">
+                        <span>Khung hình gốc</span>
+                        <img
+                          [src]="selected.imageUrl || '/images/defect-preview-frame.png'"
+                          [alt]="selected.title"
+                          loading="lazy"
+                          decoding="async"
+                          (error)="handleDefectImageError($event)"
+                        />
+                      </div>
+                    </div>
                   }
 
                   <!-- RICH DETECTION DETAILS FORM -->
@@ -1267,12 +1170,80 @@
                     <div class="field-wide"><span>Loại khuyết tật</span><p class="defect-type-value">{{ selected.title }}</p></div>
                     <div class="field-wide"><span>Mô tả phát hiện</span><p>{{ selected.description }}</p></div>
                     <div><span>Vị trí cột</span><p class="font-bold">{{ selected.tower || '—' }}</p></div>
-                    <div><span>Tọa độ GPS</span><p class="font-mono">{{ selected.gps }}</p></div>
-                    <div><span>Thời điểm phát hiện</span><p class="font-mono tabular-nums">{{ formatDetectedAt(selected.detectedAt) }}</p></div>
                     <div><span>Cảnh báo</span><p class="font-semibold">{{ selected.isEmergency ? 'Khẩn cấp' : 'Không gắn cờ khẩn cấp' }}</p></div>
+                    <div>
+                      <span>Vĩ độ (Lat)</span>
+                      <p class="font-mono tabular-nums">
+                        {{ selected.latitude !== null ? (selected.latitude | number: '1.6-6') : '—' }}
+                      </p>
+                    </div>
+                    <div>
+                      <span>Kinh độ (Lng)</span>
+                      <p class="font-mono tabular-nums">
+                        {{ selected.longitude !== null ? (selected.longitude | number: '1.6-6') : '—' }}
+                      </p>
+                    </div>
+                    <div><span>Thời điểm phát hiện</span><p class="font-mono tabular-nums">{{ formatDetectedAt(selected.detectedAt) }}</p></div>
+                    @if (formatDetectionVideoTime(selected); as videoTs) {
+                      <div><span>Thời điểm trong video</span><p class="font-mono tabular-nums">{{ videoTs }}</p></div>
+                    }
                     <div class="field-wide"><span>Trạng thái kiểm duyệt</span><p>{{ detectionStatusLabel(selected.status) }}</p></div>
 
                     @if (canReview() && !isDetectionFinalized(selected.status)) {
+                      <div class="field-wide drawer-tower-picker">
+                        <span>Gán cột điện trong nhiệm vụ</span>
+                        <button
+                          type="button"
+                          class="drawer-tower-trigger"
+                          [disabled]="drawerAssigningTower()"
+                          [attr.aria-expanded]="drawerTowerDropdownOpen()"
+                          (click)="toggleDrawerTowerDropdown()"
+                        >
+                          <strong>
+                            {{
+                              drawerAssigningTower()
+                                ? 'Đang gán cột'
+                                : (selected.tower && selected.tower !== '—' ? selected.tower : 'Chọn cột điện trong nhiệm vụ')
+                            }}
+                          </strong>
+                          <small aria-hidden="true">{{ drawerTowerDropdownOpen() ? '▲' : '▼' }}</small>
+                        </button>
+                        @if (drawerTowerDropdownOpen()) {
+                          <div class="drawer-tower-dropdown">
+                            <input
+                              type="search"
+                              class="drawer-tower-search"
+                              placeholder="Tìm theo mã cột trong nhiệm vụ"
+                              aria-label="Tìm cột điện trong nhiệm vụ"
+                              [value]="drawerTowerQuery()"
+                              (input)="onDrawerTowerQueryInput($any($event.target).value)"
+                            />
+                            <ul class="drawer-tower-list" role="listbox" aria-label="Danh sách cột điện thuộc nhiệm vụ">
+                              @for (tower of filteredDrawerMissionTowers(); track tower.towerId) {
+                                <li role="presentation">
+                                  <button
+                                    type="button"
+                                    role="option"
+                                    class="drawer-tower-option"
+                                    [class.is-selected]="tower.towerId === selected.towerId"
+                                    [attr.aria-selected]="tower.towerId === selected.towerId"
+                                    [disabled]="drawerAssigningTower()"
+                                    (click)="assignTowerInDrawer(selected, tower)"
+                                  >
+                                    <strong>{{ tower.towerCode || tower.towerId }}</strong>
+                                    @if (tower.sequence !== null && tower.sequence !== undefined) {
+                                      <small>#{{ tower.sequence }}</small>
+                                    }
+                                  </button>
+                                </li>
+                              } @empty {
+                                <li class="drawer-tower-empty">Không có cột điện phù hợp trong nhiệm vụ.</li>
+                              }
+                            </ul>
+                          </div>
+                        }
+                      </div>
+
                       <label class="field-wide note-field">
                         <span>Ghi chú thẩm định</span>
                         <textarea placeholder="Nhập nhận xét hoặc hướng xử lý bảo dưỡng..." [value]="reviewNotes()" (input)="setReviewNotes($any($event.target).value)"></textarea>

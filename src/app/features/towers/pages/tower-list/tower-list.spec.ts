@@ -62,12 +62,28 @@ describe('TowerList', () => {
     };
   });
 
-  it('loads the first page on init and renders the rows', () => {
+  it('loads the first page with includeInactive on init and filters active/inactive towers', () => {
     setup();
-    expect(api.list).toHaveBeenCalledWith({ page: 1, pageSize: 10, regionId: undefined, search: undefined });
+    expect(api.list).toHaveBeenCalledWith({
+      page: 1,
+      pageSize: 10,
+      regionId: undefined,
+      search: undefined,
+      includeInactive: true,
+      isActive: undefined,
+    });
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('T-01');
     expect(text).toContain('Hải Phòng');
+    expect(text).toContain('Hoạt động');
+
+    const statusSelect = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('#tower-status-filter')!;
+    statusSelect.value = 'inactive';
+    statusSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(api.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ includeInactive: true, isActive: false }),
+    );
   });
 
   it('shows management actions only to SystemAdmin/Manager', () => {

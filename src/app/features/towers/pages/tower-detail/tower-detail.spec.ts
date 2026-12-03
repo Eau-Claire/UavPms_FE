@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { AppstoreOutline, ArrowLeftOutline, AuditOutline, EnvironmentOutline, FilterOutline, ReloadOutline, SearchOutline } from '@ant-design/icons-angular/icons';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
@@ -29,7 +29,7 @@ interface DetailHarness {
 
 describe('TowerDetail', () => {
   let fixture: ComponentFixture<TowerDetail>;
-  let api: { history: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+  let api: { history: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; setStatus: ReturnType<typeof vi.fn> };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> };
 
   const setup = async (role = 'Analyst') => {
@@ -56,7 +56,7 @@ describe('TowerDetail', () => {
     api = {
       history: vi.fn().mockReturnValue(of(history())),
       update: vi.fn().mockReturnValue(of(history().tower)),
-      delete: vi.fn().mockReturnValue(of(undefined)),
+      setStatus: vi.fn().mockReturnValue(of({ ...history().tower, isActive: false })),
     };
   });
 
@@ -217,30 +217,30 @@ describe('TowerDetail', () => {
     expect(detailLink?.textContent?.trim()).toBe('Chi tiết');
   });
 
-  it('shows Chỉnh sửa and Xóa cột điện only for Manager/SystemAdmin and soft-deletes on confirm', async () => {
+  it('shows Chỉnh sửa and Ngừng hoạt động / Kích hoạt lại only for Manager/SystemAdmin and toggles status in place', async () => {
     await setup('Analyst');
     const analystHead = (fixture.nativeElement as HTMLElement).querySelector('.head-actions');
     expect(analystHead?.textContent).not.toContain('Chỉnh sửa');
-    expect(analystHead?.textContent).not.toContain('Xóa cột điện');
+    expect(analystHead?.textContent).not.toContain('Ngừng hoạt động');
 
     TestBed.resetTestingModule();
     await setup('Manager');
-    const navSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const historyCallsBeforeToggle = api.history.mock.calls.length;
     const host = fixture.nativeElement as HTMLElement;
     const headButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('.head-actions button'));
-    expect(headButtons.map((b) => b.textContent?.trim())).toEqual(['Chỉnh sửa', 'Xóa cột điện']);
+    expect(headButtons.map((b) => b.textContent?.trim())).toEqual(['Chỉnh sửa', 'Ngừng hoạt động']);
 
-    const deleteBtn = headButtons.find((b) => b.textContent?.trim() === 'Xóa cột điện')!;
-    deleteBtn.click();
+    const toggleBtn = headButtons.find((b) => b.textContent?.trim() === 'Ngừng hoạt động')!;
+    toggleBtn.click();
     fixture.detectChanges();
 
     const confirmBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('app-tower-confirm-dialog button'))
-      .find((b) => b.textContent?.trim() === 'Xóa cột điện')!;
+      .find((b) => b.textContent?.trim() === 'Ngừng hoạt động')!;
     confirmBtn.click();
     fixture.detectChanges();
 
-    expect(api.delete).toHaveBeenCalledWith('t1');
+    expect(api.setStatus).toHaveBeenCalledWith('t1', false);
     expect(toast.success).toHaveBeenCalledWith('Đã ngừng hoạt động cột điện thành công.');
-    expect(navSpy).toHaveBeenCalledWith(['/towers']);
+    expect(api.history).toHaveBeenCalledTimes(historyCallsBeforeToggle + 1);
   });
 });

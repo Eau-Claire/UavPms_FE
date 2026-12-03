@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
-import { asRecord, readArray, readFirstNumber, readFirstString, readOptionalNumber, readString } from '../../../shared/utils';
+import { asRecord, formatGpsPair, parseGpsCoordinates, readArray, readFirstNumber, readFirstString, readOptionalNumber, readString } from '../../../shared/utils';
 
 export type AnalysisType =
   | 'DefectDetection'
@@ -36,6 +36,8 @@ export interface AiDetection {
   readonly timestampLabel: string;
   readonly frameIndex: number | null;
   readonly gps: string;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly tower: string;
   readonly missionName: string;
   readonly imageUrl: string;
@@ -352,18 +354,28 @@ export function captureVideoFrameAtTime(videoUrl: string, seconds: number): Prom
   });
 }
 
+const VIDEO_URL_RE = /\.(mp4|mov|avi|webm|mkv)(\?|$)/i;
+
 export const normalizeDetectionItem = (item: unknown, _index: number, userMediaUrl?: string): AiDetection => {
   const source = asRecord(item);
   const timestampSec = parseTimestampSeconds(pick(source, 'timestampSeconds', 'timestamp', 'timeOffset', 'videoTimestamp'));
   const rawMediaType = readFirstString(source, ['mediaType', 'kind', 'type']).toLowerCase();
-  const mediaType: 'image' | 'video' = rawMediaType.includes('video') ? 'video' : 'image';
-  const imgUrl = readFirstString(source, ['imageUrl', 'thumbnailUrl', 'fileUrl', 'mediaUrl'], userMediaUrl || '');
+  const sourceUrl = readFirstString(source, ['sourceUrl', 'fileUrl', 'mediaUrl'], userMediaUrl ?? '');
+  const mediaType: 'image' | 'video' =
+    rawMediaType.includes('video') || timestampSec !== null || VIDEO_URL_RE.test(sourceUrl) ? 'video' : 'image';
+  const rawImgUrl = readFirstString(source, ['frameImageUrl', 'frameUrl', 'imageUrl', 'thumbnailUrl', 'fileUrl', 'mediaUrl'], userMediaUrl || '');
+  const imgUrl = VIDEO_URL_RE.test(rawImgUrl) ? '' : rawImgUrl;
 
   const rawPriority = readFirstString(source, ['priority', 'severity', 'severityWeight']).toLowerCase();
   const isEmergency = Boolean(pick(source, 'isEmergency', 'isEmergencyClass')) || rawPriority === 'critical' || rawPriority === 'high';
   const frameIdx = readOptionalNumber(source, 'frameIndex') ?? readOptionalNumber(source, 'frameNumber');
   const explicitTsLabel = readFirstString(source, ['timestampLabel']);
   const timestampLabel = explicitTsLabel || (timestampSec !== null ? formatTime(timestampSec) : '');
+  const coords = parseGpsCoordinates(
+    pick(source, 'gps', 'coordinates', 'location'),
+    pick(source, 'latitude', 'captureLatitude', 'lat'),
+    pick(source, 'longitude', 'captureLongitude', 'lng'),
+  );
 
   return {
     id: readFirstString(source, ['id', 'detectionId', 'trackId', 'anomalyId']),
@@ -375,11 +387,13 @@ export const normalizeDetectionItem = (item: unknown, _index: number, userMediaU
     timestampSeconds: timestampSec,
     timestampLabel,
     frameIndex: frameIdx ?? null,
-    gps: readFirstString(source, ['gps', 'coordinates', 'location']),
+    gps: formatGpsPair(coords),
+    latitude: coords?.lat ?? null,
+    longitude: coords?.lng ?? null,
     tower: readFirstString(source, ['tower', 'towerCode', 'poleId']),
     missionName: readFirstString(source, ['missionName', 'missionCode']),
     imageUrl: imgUrl,
-    sourceUrl: readFirstString(source, ['sourceUrl', 'fileUrl', 'mediaUrl'], userMediaUrl ?? '') || undefined,
+    sourceUrl: sourceUrl || undefined,
     cropImageUrl: readFirstString(source, ['cropImageUrl', 'cropUrl'], imgUrl),
     boundingBox: normalizeBoundingBox(pick(source, 'boundingBox', 'boundingBoxJson', 'box', 'rawBoundingBox', 'bbox')),
     severityWeight: readOptionalNumber(source, 'severityWeight') ?? readOptionalNumber(source, 'severity'),

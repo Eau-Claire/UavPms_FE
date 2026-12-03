@@ -152,25 +152,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     return 'text-slate-600 font-medium';
   }
 
-  protected findingsSummaryList(f: ParsedPersonnelFindings, role: string): readonly { text: string; ok: boolean }[] {
-    if (!f.isJson) {
-      if (!f.rawText) return [];
-      return [{ text: f.rawText, ok: true }];
-    }
-    const items: { text: string; ok: boolean }[] = [];
-    if (f.hasInspectorRole || role === 'INSPECTOR') {
-      items.push({ text: 'Chứng chỉ bay UAV', ok: true });
-    } else if (role === 'TECHNICIAN' || f.role === 'Technician' || f.role === 'MaintenanceTechnician') {
-      items.push({ text: 'KTV bảo trì UAV', ok: true });
-    } else if (role === 'ANALYST' || f.role === 'Analyst') {
-      items.push({ text: 'CV phân tích AI', ok: true });
-    }
-    if (!f.hasValidRole) items.push({ text: 'Thiếu chuẩn vai trò', ok: false });
-    items.push({ text: f.inScope ? 'Đúng địa bàn' : 'Khác địa bàn', ok: f.inScope });
-    items.push({ text: f.isActive ? 'Hồ sơ hợp lệ' : 'Chưa kích hoạt', ok: f.isActive });
-    if (f.hasBookingConflict) items.push({ text: 'Trùng lịch bay', ok: false });
-    return items;
-  }
   protected readonly error = signal('');
   protected readonly isStaleConflict = signal(false);
   protected readonly busy = signal(false);
@@ -403,7 +384,9 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   }
 
   protected readonly filteredPersonnel = computed(() => {
-    let list: readonly PersonnelCandidate[] = this.item()?.personnelCandidates ?? [];
+    let list: readonly PersonnelCandidate[] = (this.item()?.personnelCandidates ?? []).filter(
+      (p) => (p.reasonCode ?? '').trim().toUpperCase() !== 'OUTSIDE_MANAGEMENT_SCOPE',
+    );
 
     if (this.onlyAvailableFilter()) {
       list = list.filter((p) => p.availabilityStatus === 'Available' && p.isEligible);
@@ -415,7 +398,10 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     const q = this.personnelSearch().trim().toLowerCase();
     if (q) {
       list = list.filter(
-        (p) => p.name.toLowerCase().includes(q) || p.rawRole.toLowerCase().includes(q) || p.findings.toLowerCase().includes(q),
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          this.roleVietnamese(p.role).toLowerCase().includes(q) ||
+          p.rawRole.toLowerCase().includes(q),
       );
     }
 

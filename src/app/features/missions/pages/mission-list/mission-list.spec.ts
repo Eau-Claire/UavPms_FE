@@ -18,6 +18,7 @@ import {
   UserOutline,
 } from '@ant-design/icons-angular/icons';
 import { Auth } from '../../../../core/auth/auth';
+import { RegionsApi } from '../../../../core/services/regions-api';
 import { AuthUser, UserRole } from '../../../../models/auth.models';
 import { Mission } from '../../../../models/missions.models';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
@@ -73,6 +74,7 @@ describe('MissionList', () => {
           UserOutline,
         ]),
         { provide: MissionsApi, useValue: api },
+        { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r-1', name: 'Phường 25, Quận Bình Thạnh' }]) } },
         { provide: Auth, useValue: { user: signal(user) } },
         { provide: NotificationsRealtime, useValue: { connect: vi.fn(), missionEvents$: new Subject() } },
       ],
@@ -188,6 +190,7 @@ describe('MissionList', () => {
         },
         { provide: Auth, useValue: { user: signal(user) } },
         { provide: NotificationsRealtime, useValue: { connect: vi.fn(), missionEvents$: new Subject() } },
+        { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r-1', name: 'Phường 25, Quận Bình Thạnh' }]) } },
       ],
     });
     fixture = TestBed.createComponent(MissionList);
@@ -195,5 +198,34 @@ describe('MissionList', () => {
     const cells = Array.from(fixture.nativeElement.querySelectorAll('tbody td') as NodeListOf<HTMLTableCellElement>);
     expect(cells[4]?.textContent?.trim()).toBe('—');
     expect(fixture.nativeElement.textContent).not.toContain('Chưa có tuyến');
+  });
+
+  it('resolves Khu vực column from regionId via RegionsApi when backend omits regionName', () => {
+    TestBed.resetTestingModule();
+    const regionIdOnlyMission = { ...pendingMission, regionName: undefined, regionId: 'r-1' } as unknown as Mission;
+    const noRegionMission = { ...pendingMission, id: 'm2', missionCode: 'MS-002', regionName: undefined, regionId: undefined } as unknown as Mission;
+    const user: AuthUser = { id: 'u-me', email: 'me@example.test', fullName: 'Me', role: 'Manager', mustChangePassword: false };
+    TestBed.configureTestingModule({
+      imports: [MissionList],
+      providers: [
+        provideRouter([]),
+        provideNzIcons([AppstoreOutline, EyeOutline, FileTextOutline, FilterOutline, LeftOutline, PlusOutline, RedoOutline, ReloadOutline, RightOutline, SearchOutline, ThunderboltOutline, UserOutline]),
+        {
+          provide: MissionsApi,
+          useValue: {
+            list: vi.fn(() => of({ items: [regionIdOnlyMission, noRegionMission], page: 1, pageSize: 10, totalCount: 2, totalPages: 1 })),
+            my: vi.fn(() => of([regionIdOnlyMission, noRegionMission])),
+          },
+        },
+        { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r-1', name: 'Phường 25, Quận Bình Thạnh' }]) } },
+        { provide: Auth, useValue: { user: signal(user) } },
+        { provide: NotificationsRealtime, useValue: { connect: vi.fn(), missionEvents$: new Subject() } },
+      ],
+    });
+    fixture = TestBed.createComponent(MissionList);
+    fixture.detectChanges();
+    const rows = Array.from(fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLTableRowElement>);
+    expect(rows[0]?.querySelectorAll('td')[4]?.textContent?.trim()).toBe('Phường 25, Quận Bình Thạnh');
+    expect(rows[1]?.querySelectorAll('td')[4]?.textContent?.trim()).toBe('—');
   });
 });

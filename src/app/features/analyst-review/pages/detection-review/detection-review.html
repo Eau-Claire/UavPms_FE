@@ -59,14 +59,20 @@
 
         <div class="viewport-stage" (wheel)="onWheelZoom($event)">
           <div class="image-canvas-wrapper" [style.transform]="'scale(' + zoomLevel() + ')'">
-            @if (item.mediaUrl) {
+            @if (previewImageUrl(); as previewUrl) {
               <img
-                [src]="item.mediaUrl"
+                [src]="previewUrl"
                 loading="lazy"
                 decoding="async"
                 [alt]="item.categoryName"
                 (load)="onImageLoaded($event)"
                 (error)="onImageError($event)"
+              />
+            } @else {
+              <img
+                src="/images/defect-preview-frame.png"
+                [alt]="item.categoryName || 'Khung hình phát hiện'"
+                (load)="onImageLoaded($event)"
               />
             }
 
@@ -137,13 +143,25 @@
               <span class="prop-value">{{ item.missionName || item.missionCode || 'Không gắn nhiệm vụ' }}</span>
             </div>
             <div class="prop-item">
+              <span class="prop-label">Vĩ độ (Lat):</span>
+              <span class="prop-value tabular-nums">
+                {{ gpsCoords() ? (gpsCoords()!.lat | number: '1.6-6') : '—' }}
+              </span>
+            </div>
+            <div class="prop-item">
+              <span class="prop-label">Kinh độ (Lng):</span>
+              <span class="prop-value tabular-nums">
+                {{ gpsCoords() ? (gpsCoords()!.lng | number: '1.6-6') : '—' }}
+              </span>
+            </div>
+            <div class="prop-item">
               <span class="prop-label">Thời điểm ghi nhận:</span>
               <span class="prop-value tabular-nums">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
             </div>
-            @if (modelDisplayName(); as modelName) {
+            @if (videoTimestampText(); as videoTime) {
               <div class="prop-item">
-                <span class="prop-label">Mô hình AI:</span>
-                <span class="prop-value">{{ modelName }}</span>
+                <span class="prop-label">Thời điểm trong video:</span>
+                <span class="prop-value tabular-nums">{{ videoTime }}</span>
               </div>
             }
           </div>
@@ -182,6 +200,8 @@
             [anomalyId]="item.id"
             [towerId]="item.towerId ?? null"
             [towerCode]="item.towerCode ?? null"
+            [missionTowers]="missionTowers()"
+            [loadingTowers]="loadingTowers()"
             [disabled]="actionBusy()"
             [highlight]="towerRequired()"
             (assigned)="onTowerAssigned($event)"

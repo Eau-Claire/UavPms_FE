@@ -17,7 +17,7 @@
         list="inspection-mission-options"
         autocomplete="off"
         aria-label="Tìm theo mã hoặc tên nhiệm vụ"
-        placeholder="Chọn hoặc nhập mã, tên nhiệm vụ..."
+        placeholder="Chọn hoặc nhập mã nhiệm vụ, tên nhiệm vụ"
         [value]="missionInput()"
         (focus)="ensureMissionOptionsLoaded()"
         (input)="onMissionInputEvent($event)"
@@ -197,15 +197,17 @@
         </tbody>
       </table>
     </div>
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [page]="pageData().page"
-        [totalPages]="pageData().totalPages"
-        [totalCount]="pageData().totalCount"
-        [pageSize]="pageSize()"
-        (pageChanged)="changePage($event)"
-      />
-    </footer>
+    @if (pageData().totalCount > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="pageData().page"
+          [totalPages]="pageData().totalPages"
+          [totalCount]="pageData().totalCount"
+          [pageSize]="pageSize()"
+          (pageChanged)="changePage($event)"
+        />
+      </footer>
+    }
   </section>
 
   <!-- Quick-View Image Preview Modal (Quiet Chrome, 0 Icons, Esc/Backdrop Close) -->
