@@ -338,8 +338,8 @@
                   </span>
                   <span
                     class="role-quota-badge tabular-nums"
-                    [class.quota-matched]="selectedDroneIds().length > 0 && selectedDroneIds().length <= maxDronesLimit()"
-                    [class.quota-mismatch]="selectedDroneIds().length === 0"
+                    [class.quota-matched]="selectedDroneIds().length === maxDronesLimit()"
+                    [class.quota-mismatch]="selectedDroneIds().length !== maxDronesLimit()"
                   >
                     Đã chọn {{ selectedDroneIds().length }}/{{ maxDronesLimit() }}
                   </span>

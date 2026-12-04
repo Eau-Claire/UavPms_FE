@@ -502,4 +502,39 @@ describe('MissionCreate', () => {
     expect(label100).not.toContain('Pin');
     expect(label80).not.toContain('Pin');
   });
+
+  it('requires selecting exact maxDronesLimit UAVs before allowing submit and styling badge matched', () => {
+    assessment = readyAssessment({ maxDronesLimit: 2 });
+    setup(ASSESSMENT_ID);
+    const host = fixture.nativeElement as HTMLElement;
+
+    const uavBadges = Array.from(host.querySelectorAll<HTMLElement>('.role-quota-badge'));
+    const uavBadge = uavBadges.find((el) => el.textContent?.includes('Đã chọn 1/2'))!;
+    expect(uavBadge).toBeTruthy();
+    expect(uavBadge.classList.contains('quota-mismatch')).toBe(true);
+    expect(uavBadge.classList.contains('quota-matched')).toBe(false);
+
+    component['form'].patchValue({ title: 'Nhiệm vụ thiếu UAV' });
+    component['submit']();
+    fixture.detectChanges();
+
+    expect(createMission).not.toHaveBeenCalled();
+    expect(component['error']()).toContain('Phải chọn đúng số lượng UAV theo hồ sơ đánh giá: đã chọn 1/2 UAV.');
+
+    const uavTrigger = host.querySelector<HTMLButtonElement>('[data-testid="uav-dropdown"]')!;
+    uavTrigger.click();
+    fixture.detectChanges();
+
+    const checkboxes = host.querySelectorAll<HTMLInputElement>('.dropdown-option input[type="checkbox"]');
+    checkboxes[1].click();
+    fixture.detectChanges();
+
+    expect(uavBadge.textContent).toContain('Đã chọn 2/2');
+    expect(uavBadge.classList.contains('quota-matched')).toBe(true);
+    expect(uavBadge.classList.contains('quota-mismatch')).toBe(false);
+
+    component['submit']();
+    expect(createMission).toHaveBeenCalledTimes(1);
+    expect(createMission.mock.calls[0][0].droneIds).toEqual(['d1', 'd2']);
+  });
 });

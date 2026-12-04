@@ -1158,6 +1158,14 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(activeButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(true);
   });
 
+  it('shows upload and processing tabs to an assigned Analyst during InProgress', () => {
+    const analystSlot = { ...assignment('a-self', 'user-1', 'ACCEPTED'), assignmentRole: 'ANALYST' as const };
+    const analystHost = overview('Analyst', { status: 'InProgress', team: [analystSlot] });
+    const analystButtons = Array.from(analystHost.querySelectorAll('button')).map((button) => button.textContent ?? '');
+    expect(analystButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(true);
+    expect(analystButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(true);
+  });
+
   it('asks for confirmation before completing the mission and does not close on backdrop click', () => {
     const host = overview('Manager', { status: 'InProgress' });
     expect(buttonWithLabel(host, 'Hoàn tất chuyến bay')).toBeUndefined();
@@ -1843,6 +1851,60 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       Array.from(host.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes(label));
     expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
     expect(findBtn('Bắt đầu nhiệm vụ')).toBeTruthy();
+  });
+
+  it('keeps Check-in button for an unchecked Inspector when another active Inspector has already checked in', () => {
+    const team: MissionAssignment[] = [
+      { ...assignment('a1', 'user-1', 'ACCEPTED'), assignmentRole: 'INSPECTOR' },
+      { ...assignment('a2', 'user-2', 'ACCEPTED'), assignmentRole: 'INSPECTOR', checkedInAt: '2026-12-04T16:00:00Z' },
+      { ...assignment('a3', 'user-3', 'ACCEPTED'), assignmentRole: 'ANALYST' },
+      { ...assignment('a4', 'user-4', 'ACCEPTED'), assignmentRole: 'TECHNICIAN' },
+    ];
+    const { host } = setupPage('Inspector', {
+      status: 'Confirmed',
+      allConfirmed: true,
+      confirmedCount: 4,
+      totalRequiredCount: 4,
+      targets: [{ id: 't1', towerId: 'tw-1', towerCode: 'C1', sequence: 1, inspectionStatus: 'Pending', latitude: 10.7769, longitude: 106.7009 }],
+      team,
+    });
+    const findBtn = (label: string) =>
+      Array.from(host.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes(label));
+
+    expect(findBtn('Check-in tại điểm bay')).toBeTruthy();
+  });
+
+  it('hides Check-in button permanently after the signed-in Inspector checks in even when reload omits checkedInAt', async () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      value: {
+        getCurrentPosition: (ok: PositionCallback) =>
+          ok({ coords: { latitude: 10.777, longitude: 106.7009, accuracy: 5 } as GeolocationCoordinates, timestamp: Date.now() } as GeolocationPosition),
+      },
+      configurable: true,
+    });
+
+    const team: MissionAssignment[] = [
+      { ...assignment('a1', 'user-1', 'ACCEPTED'), assignmentRole: 'INSPECTOR', checkedInAt: null },
+      { ...assignment('a2', 'user-2', 'ACCEPTED'), assignmentRole: 'INSPECTOR', checkedInAt: null },
+    ];
+    const { host, component, checkIn } = setupPage('Inspector', {
+      status: 'Confirmed',
+      allConfirmed: true,
+      confirmedCount: 2,
+      totalRequiredCount: 2,
+      checkInRadiusMeters: 50,
+      targets: [{ id: 't1', towerId: 'tw-1', towerCode: 'C1', sequence: 1, inspectionStatus: 'Pending', latitude: 10.7769, longitude: 106.7009 }],
+      team,
+    });
+    const findBtn = (label: string) =>
+      Array.from(host.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes(label));
+
+    expect(findBtn('Check-in tại điểm bay')).toBeTruthy();
+    await component.checkInFlight();
+    fixture.detectChanges();
+
+    expect(checkIn).toHaveBeenCalledTimes(1);
+    expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
   });
 
   it('locks upload controls while AI is processing and resets Upload tab once analysis completes', () => {

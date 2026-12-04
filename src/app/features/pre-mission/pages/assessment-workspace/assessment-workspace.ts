@@ -803,14 +803,19 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
       const isStart = idx === 0;
       const isEnd = orderedTowers.length > 1 && idx === orderedTowers.length - 1;
       const element = this.createScopePinElement(stepNumber, tower.towerCode, isStart, isEnd);
-      const marker = new Marker({ element, anchor: 'left' }).setLngLat(coords[idx]).addTo(this.map!);
+      // Dịch trái 12px (nửa vòng tròn 24px) để tâm pin nằm đúng trên đỉnh đường nối nét đứt.
+      const marker = new Marker({ element, anchor: 'left', offset: [-12, 0] }).setLngLat(coords[idx]).addTo(this.map!);
       this.markers.push(marker);
     });
 
     setLocalGisRouteLine(this.map, coords, { color: '#1d4f91', width: 3 });
 
+    if (coords.length) {
+      fitLocalGisBounds(this.map, coords, 52, 16);
+    }
+
     if (coords.length > 1) {
-      // Mũi tên chỉ hướng bay tại trung điểm mỗi chặng từ cột i -> cột i+1
+      // Mũi tên chỉ hướng bay tại trung điểm mỗi chặng từ cột i -> cột i+1 (tính sau khi đã fit khung nhìn).
       for (let i = 0; i < coords.length - 1; i++) {
         const [lng1, lat1] = coords[i];
         const [lng2, lat2] = coords[i + 1];
@@ -822,10 +827,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
         const arrowMarker = new Marker({ element: arrowEl }).setLngLat(midCoord).addTo(this.map);
         this.markers.push(arrowMarker);
       }
-    }
-
-    if (coords.length) {
-      fitLocalGisBounds(this.map, coords, 52, 16);
     }
   }
 

@@ -120,8 +120,8 @@ export class PreMissionApi {
     const technicianCount = request.technicianCount ?? request.requiredTechnicians ?? 1;
     const payload = {
       regionId: request.regionId,
-      plannedStart: toIsoString(request.plannedStart),
-      plannedEnd: toIsoString(request.plannedEnd),
+      plannedStart: toBoundaryIsoString(request.plannedStart, 'start'),
+      plannedEnd: toBoundaryIsoString(request.plannedEnd, 'end'),
       towerIds: request.towerIds,
       boundaryWkt: request.boundaryWkt || null,
       idempotencyKey: request.idempotencyKey || null,
@@ -144,10 +144,26 @@ export class PreMissionApi {
 
   /**
    * Chạy lại đánh giá (`POST /{id}/re-evaluate`) và trả về hồ sơ đầy đủ sau khi đánh giá (cùng DTO với `GET /{id}`).
-   * Hỗ trợ truyền tùy chọn `inspectorCount`, `analystCount`, `technicianCount`, `droneIds`.
+   * Hỗ trợ truyền phạm vi cập nhật (`regionId`, `plannedStart`, `plannedEnd`, `towerIds`) và định mức nhân sự/UAV.
    */
   reEvaluate(id: string, request?: AssessmentReEvaluateRequest): Observable<PreMissionAssessment> {
-    const body = request ? { ...request } : {};
+    if (!request) {
+      return this.http
+        .post<unknown>(`${this.url}/${id}/re-evaluate`, {})
+        .pipe(map((response) => normalizeAssessment(unwrapApiData(response))));
+    }
+
+    const body: Record<string, unknown> = { ...request };
+    if (request.plannedStart !== undefined) {
+      body['plannedStart'] = toBoundaryIsoString(request.plannedStart, 'start');
+    }
+    if (request.plannedEnd !== undefined) {
+      body['plannedEnd'] = toBoundaryIsoString(request.plannedEnd, 'end');
+    }
+    if (request.towerIds !== undefined) {
+      body['towerIds'] = [...request.towerIds];
+    }
+
     return this.http
       .post<unknown>(`${this.url}/${id}/re-evaluate`, body)
       .pipe(map((response) => normalizeAssessment(unwrapApiData(response))));
@@ -329,9 +345,22 @@ const optionalStringOf = (value: unknown): string | null =>
 
 const optionalNumberOf = (value: unknown): number | null => readOptionalNumber({ value }, 'value');
 
+const ISO_DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const VIETNAM_START_UTC_SUFFIX = 'T00:00:00.000Z';
+const VIETNAM_END_UTC_SUFFIX = 'T16:59:59.000Z';
+
 function toIsoString(value: string): string {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : d.toISOString();
+}
+
+function toBoundaryIsoString(value: string, boundary: 'start' | 'end'): string {
+  const trimmed = value.trim();
+  if (ISO_DATE_ONLY_PATTERN.test(trimmed)) {
+    const suffix = boundary === 'end' ? VIETNAM_END_UTC_SUFFIX : VIETNAM_START_UTC_SUFFIX;
+    return `${trimmed}${suffix}`;
+  }
+  return toIsoString(trimmed);
 }
 
 const WEATHER_NUMERIC_KEYS = [

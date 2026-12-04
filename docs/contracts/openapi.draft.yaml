@@ -20,9 +20,15 @@ paths:
                 $ref: '#/components/schemas/PreMissionAssessmentDetail'
   /api/v1/pre-mission-assessments/{id}/re-evaluate:
     post:
-      summary: Đánh giá lại hồ sơ và lấy dự báo thời tiết mới theo khung giờ bay
+      summary: Đánh giá lại hồ sơ (cho phép cập nhật vùng, ngày bay, danh sách cột, định mức nhân sự/UAV) và lấy dự báo thời tiết mới
       parameters:
         - $ref: '#/components/parameters/AssessmentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentReEvaluateRequest'
       responses:
         '200':
           description: Hồ sơ sau khi đánh giá lại, gồm `weather` mới.
@@ -701,6 +707,41 @@ components:
           type: string
           nullable: true
           description: Mã hồ sơ đánh giá tiền nhiệm vụ dạng `PMA-XXXXXXXX`.
+    AssessmentReEvaluateRequest:
+      type: object
+      description: Body tùy chọn khi chỉnh sửa phạm vi hoặc định mức trước khi đánh giá lại (`POST /pre-mission-assessments/{id}/re-evaluate`).
+      properties:
+        regionId:
+          type: string
+          format: uuid
+        plannedStart:
+          type: string
+          format: date-time
+        plannedEnd:
+          type: string
+          format: date-time
+        towerIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        inspectorCount:
+          type: integer
+          minimum: 1
+        analystCount:
+          type: integer
+          minimum: 1
+        technicianCount:
+          type: integer
+          minimum: 1
+        maxDronesLimit:
+          type: integer
+          minimum: 1
+        droneIds:
+          type: array
+          items:
+            type: string
+            format: uuid
 x-be-notes:
   trustedDeviceToken:
     endpoints: ['POST /api/v1/auth/otp/verify', 'POST /api/v1/auth/login']
@@ -755,6 +796,14 @@ x-be-notes:
       Ocelot API Gateway và Nginx reverse proxy cần bật UseForwardedHeaders (chuyển tiếp X-Forwarded-For, X-Forwarded-Proto)
       và IdentityService/AuditService phải đọc IP client thật từ ForwardedHeaders + header User-Agent gốc từ request
       thay vì lưu IP nội bộ của container Docker (172.x / 10.x).
+  preMissionReEvaluateScopeEdit:
+    endpoint: POST /api/v1/pre-mission-assessments/{id}/re-evaluate
+    expectedBehavior: >-
+      Khi client truyền thêm regionId, plannedStart, plannedEnd và/hoặc towerIds[] (theo thứ tự tuyến bay),
+      backend cần kiểm tra quyền phạm vi khu vực mới (REGION_MANAGEMENT_SCOPE_REQUIRED), xác thực toàn bộ towerIds[]
+      thuộc regionId mục tiêu và plannedEnd > plannedStart trong tương lai (INVALID_PLANNED_TIME / INVALID_PROPOSED_SCOPE),
+      cập nhật lại RegionId, PlannedStart, PlannedEnd và danh sách PreMissionAssessmentTowers theo đúng sequence mới,
+      xóa chọn drone không còn cùng vùng nếu regionId đổi, rồi đánh giá lại đủ 4 trụ cột cùng dự báo thời tiết mới.
 x-be-defects:
   missionAiUploadTracking:
     endpoints: ['POST /api/v1/missions/{id}/media', '/hubs/notifications', 'GET /api/v1/inspections/mission/{id}', 'GET /api/v1/missions/{id}/detections']

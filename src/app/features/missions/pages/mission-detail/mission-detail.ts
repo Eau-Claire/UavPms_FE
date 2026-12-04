@@ -80,6 +80,7 @@ import {
   formatMissionApprover,
   formatMissionFlightCrew,
   formatMissionReminderToast,
+  hasUserCheckedIn,
   haversineDistanceMeters,
   isAwaitingMyResponse,
   isConfirmationDeadlineExpired,
@@ -90,7 +91,7 @@ import {
   towerInspectionStatusLabel,
   userDirectorySource,
 } from '../../data-access/mission-access';
-import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
 
 export { cleanMissionDisplayName, formatMissionApprover, formatMissionFlightCrew };
@@ -412,15 +413,18 @@ export class MissionDetail {
     const normalized = normalizeMissionStatus(status);
     return normalized !== 'Cancelled' && normalized !== 'Completed';
   }
+  /** Lưu mốc check-in theo userId trên phiên hiện tại để tránh mất nút ẩn nếu /assignments chưa kịp trả checkedInAt. */
+  private readonly localCheckedInUsers = signal<Readonly<Record<string, string>>>({});
+
   /** The signed-in user's assignment on this mission, if any. */
   protected readonly myAssignment = computed(() => findMyAssignment(this.mission(), this.auth.user()?.id));
-  protected readonly canCheckIn = computed(() =>
-    canCheckInMission(this.mission(), this.userRole(), this.auth.user()?.id),
-  );
   protected readonly hasCheckedIn = computed(() => {
-    const m = this.mission();
-    if (!m) return false;
-    return Boolean(this.myAssignment()?.checkedInAt) || m.status.trim().toLowerCase() === 'ready';
+    const uid = this.auth.user()?.id;
+    return hasUserCheckedIn(this.mission(), uid) || Boolean(uid && this.localCheckedInUsers()[uid]);
+  });
+  protected readonly canCheckIn = computed(() => {
+    const uid = this.auth.user()?.id;
+    return !this.hasCheckedIn() && canCheckInMission(this.mission(), this.userRole(), uid);
   });
 
   /** Start/complete flight: managers, or an Inspector who is on this mission's team. */
@@ -1084,8 +1088,16 @@ export class MissionDetail {
 
   private showAuthorizedMission(mission: Mission): boolean {
     if (canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
+      if (this.mission()?.id && this.mission()?.id !== mission.id) {
+        this.localCheckedInUsers.set({});
+      }
+      const knownCheckIns = this.localCheckedInUsers();
+      const mergedTeam = mission.team?.map((member) => ({
+        ...member,
+        checkedInAt: member.checkedInAt ?? knownCheckIns[member.userId] ?? null,
+      }));
       this.currentTime.set(Date.now());
-      this.mission.set(mission);
+      this.mission.set(mergedTeam ? { ...mission, team: mergedTeam } : mission);
       return true;
     }
     this.mission.set(null);
@@ -2054,6 +2066,9 @@ export class MissionDetail {
         next: () => {
           const checkedInAt = new Date().toISOString();
           const uid = this.auth.user()?.id;
+          if (uid) {
+            this.localCheckedInUsers.update((curr) => ({ ...curr, [uid]: curr[uid] ?? checkedInAt }));
+          }
           this.mission.update((curr) =>
             curr
               ? {
@@ -2068,6 +2083,10 @@ export class MissionDetail {
           this.reloadMission(currentMission.id);
         },
         error: (err: unknown) => {
+          const uid = this.auth.user()?.id;
+          if (uid && readBackendError(err).code === 'DUPLICATE_CHECK_IN') {
+            this.localCheckedInUsers.update((curr) => ({ ...curr, [uid]: curr[uid] ?? new Date().toISOString() }));
+          }
           this.toast.error(this.errorMessage(err, 'Không thể check-in tại điểm bay.'));
         },
       });
@@ -2650,25 +2669,41 @@ export class MissionDetail {
       .subscribe({
         next: (overview) => {
           if (!overview) return;
-          this.mission.update((curr) =>
-            curr
-              ? {
-                  ...curr,
-                  status:
-                    overview.allConfirmed && (curr.status === 'PendingAcceptance' || curr.status === 'Assigned')
-                      ? 'Confirmed'
-                      : curr.status,
-                  confirmedAt:
-                    overview.allConfirmed && !curr.confirmedAt ? new Date().toISOString() : curr.confirmedAt,
-                  team: overview.assignments.length ? overview.assignments : curr.team,
-                  totalRequiredCount: overview.totalRequiredCount,
-                  confirmedCount: overview.confirmedCount,
-                  allConfirmed: overview.allConfirmed,
-                  confirmationProgress: `${overview.confirmedCount}/${overview.totalRequiredCount}`,
-                  confirmationDeadline: overview.confirmationDeadline || curr.confirmationDeadline,
-                }
-              : null,
-          );
+          this.mission.update((curr) => {
+            if (!curr) return null;
+            const existingCheckIns = new Map<string, string>();
+            for (const member of curr.team ?? []) {
+              if (member.userId && member.checkedInAt) {
+                existingCheckIns.set(member.userId, member.checkedInAt);
+              }
+            }
+            for (const [uid, timestamp] of Object.entries(this.localCheckedInUsers())) {
+              if (!existingCheckIns.has(uid)) {
+                existingCheckIns.set(uid, timestamp);
+              }
+            }
+            const mergedTeam = overview.assignments.length
+              ? overview.assignments.map((member) => ({
+                  ...member,
+                  checkedInAt: member.checkedInAt ?? existingCheckIns.get(member.userId) ?? null,
+                }))
+              : curr.team;
+            return {
+              ...curr,
+              status:
+                overview.allConfirmed && (curr.status === 'PendingAcceptance' || curr.status === 'Assigned')
+                  ? 'Confirmed'
+                  : curr.status,
+              confirmedAt:
+                overview.allConfirmed && !curr.confirmedAt ? new Date().toISOString() : curr.confirmedAt,
+              team: mergedTeam,
+              totalRequiredCount: overview.totalRequiredCount,
+              confirmedCount: overview.confirmedCount,
+              allConfirmed: overview.allConfirmed,
+              confirmationProgress: `${overview.confirmedCount}/${overview.totalRequiredCount}`,
+              confirmationDeadline: overview.confirmationDeadline || curr.confirmationDeadline,
+            };
+          });
         },
         error: (err: unknown) => this.toast.error(this.errorMessage(err, 'Không thể tải danh sách phân công.')),
       });

@@ -575,9 +575,9 @@ export class MissionCreate implements OnDestroy {
       this.showSubmitError('Vui lòng chọn ít nhất một UAV từ danh sách ứng viên của hồ sơ.');
       return;
     }
-    if (droneIds.length > cfg.maxDronesLimit) {
+    if (droneIds.length !== cfg.maxDronesLimit) {
       this.showSubmitError(
-        `Số lượng UAV được chọn (${droneIds.length}) vượt quá giới hạn tối đa (${cfg.maxDronesLimit}) theo hồ sơ đánh giá.`,
+        `Phải chọn đúng số lượng UAV theo hồ sơ đánh giá: đã chọn ${droneIds.length}/${cfg.maxDronesLimit} UAV.`,
       );
       return;
     }

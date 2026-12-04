@@ -22,7 +22,12 @@ import {
 } from '../../../../shared/status/status';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
-import { cleanPersonName, isClosedStatus, isMaintenanceManager } from '../../data-access/maintenance-labels';
+import {
+  cleanPersonName,
+  isClosedStatus,
+  isMaintenanceManager,
+  isMaintenanceTechnician,
+} from '../../data-access/maintenance-labels';
 
 const EMPTY_PAGE: MaintenanceTicketPage = { items: [], totalCount: 0, pageIndex: 0, pageSize: 10 };
 const CACHE_TTL_MS = 60_000;
@@ -53,6 +58,8 @@ export class MaintenanceList implements OnDestroy {
   protected readonly skeletonRows = readonlyRange(10);
 
   protected readonly isManager = computed(() => isMaintenanceManager(this.auth.user()?.role));
+  protected readonly isTechnician = computed(() => isMaintenanceTechnician(this.auth.user()?.role));
+  protected readonly usesMyTasks = computed(() => this.isTechnician());
 
   protected readonly page = signal<MaintenanceTicketPage>(EMPTY_PAGE);
   protected readonly myTickets = signal<readonly MaintenanceTicket[]>([]);
@@ -82,7 +89,7 @@ export class MaintenanceList implements OnDestroy {
 
   protected readonly rows = computed<readonly MaintenanceTicket[]>(() => {
     let list: readonly MaintenanceTicket[];
-    if (this.isManager()) {
+    if (!this.usesMyTasks()) {
       list = this.page().items;
     } else {
       const status = this.statusFilter();
@@ -112,7 +119,7 @@ export class MaintenanceList implements OnDestroy {
   });
 
   protected readonly totalRecords = computed(() =>
-    this.isManager() ? this.page().totalCount : this.rows().length,
+    !this.usesMyTasks() ? this.page().totalCount : this.rows().length,
   );
 
   protected readonly totalPages = computed(() =>
@@ -120,7 +127,7 @@ export class MaintenanceList implements OnDestroy {
   );
 
   protected readonly pagedRows = computed<readonly MaintenanceTicket[]>(() => {
-    if (this.isManager()) return this.rows();
+    if (!this.usesMyTasks()) return this.rows();
     const start = this.pageIndex() * this.pageSize();
     return this.rows().slice(start, start + this.pageSize());
   });
@@ -162,7 +169,7 @@ export class MaintenanceList implements OnDestroy {
   }
 
   protected load(targetIndex = this.pageIndex(), options: { forceRefresh?: boolean } = {}): void {
-    if (!this.isManager()) {
+    if (this.usesMyTasks()) {
       this.activeLoadSub?.unsubscribe();
       this.fetching.set(true);
       this.loadError.set('');
@@ -227,7 +234,7 @@ export class MaintenanceList implements OnDestroy {
     const target = event.target as HTMLSelectElement | null;
     this.statusFilter.set((target?.value ?? '') as TicketStatus | '');
     this.pageIndex.set(0);
-    if (this.isManager()) {
+    if (!this.usesMyTasks()) {
       this.load(0);
     }
   }
@@ -236,7 +243,7 @@ export class MaintenanceList implements OnDestroy {
     const target = event.target as HTMLSelectElement | null;
     this.priorityFilter.set((target?.value ?? '') as TicketPriority | '');
     this.pageIndex.set(0);
-    if (this.isManager()) {
+    if (!this.usesMyTasks()) {
       this.load(0);
     }
   }
@@ -251,7 +258,7 @@ export class MaintenanceList implements OnDestroy {
   protected goToPage(index: number): void {
     const clamped = Math.max(0, Math.min(index, this.totalPages() - 1));
     if (clamped === this.pageIndex()) return;
-    if (this.isManager()) {
+    if (!this.usesMyTasks()) {
       this.load(clamped);
     } else {
       this.pageIndex.set(clamped);
@@ -263,7 +270,7 @@ export class MaintenanceList implements OnDestroy {
     this.priorityFilter.set('');
     this.sortBy.set('priority_desc');
     this.pageIndex.set(0);
-    if (this.isManager()) {
+    if (!this.usesMyTasks()) {
       this.load(0);
     }
   }
