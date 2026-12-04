@@ -266,14 +266,14 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     expect(toast.error).toHaveBeenCalledWith('Vui lòng nhập tiêu đề báo cáo.');
     expect(host.querySelector('small[role="alert"]')?.textContent).toContain('Tiêu đề bắt buộc');
 
-    // 2. Native date input blocks impossible dates (31/02) by itself, so only ordering is validated here.
+    // 2. Date input uses dd/MM/yyyy format
     titleInput.value = '  Báo cáo tuần 48  ';
     titleInput.dispatchEvent(new Event('input'));
 
     // 3. dateFrom > dateTo rejected
-    fromInput.value = '2026-11-20';
+    fromInput.value = '20/11/2026';
     fromInput.dispatchEvent(new Event('input'));
-    toInput.value = '2026-11-10';
+    toInput.value = '10/11/2026';
     toInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
@@ -284,9 +284,9 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
 
     // 4. Valid date range succeeds with trimmed title, ISO boundaries, closes modal, and refreshes list
     const listCallsBeforeCreate = api.listReports.mock.calls.length;
-    fromInput.value = '2026-11-01';
+    fromInput.value = '01/11/2026';
     fromInput.dispatchEvent(new Event('input'));
-    toInput.value = '2026-11-15';
+    toInput.value = '15/11/2026';
     toInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
@@ -313,8 +313,8 @@ describe('ReportsPage (REQ-001 Gate 5)', () => {
     queryButtonByText('Lập báo cáo mới').click();
     fixture.detectChanges();
     expect(host.querySelector('#new-type')).toBeNull();
-    expect(host.querySelector('#new-date-from')?.getAttribute('type')).toBe('date');
-    expect(host.querySelector('#new-date-to')?.getAttribute('type')).toBe('date');
+    expect(host.querySelector('#new-date-from')?.getAttribute('placeholder')).toBe('dd/mm/yyyy');
+    expect(host.querySelector('#new-date-to')?.getAttribute('placeholder')).toBe('dd/mm/yyyy');
   });
 
   it('shows the real BE validation errors when creating a report fails with 400', () => {

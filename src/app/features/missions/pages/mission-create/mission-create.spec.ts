@@ -419,18 +419,43 @@ describe('MissionCreate', () => {
     fixture.detectChanges();
     expect(component['selectedInspectorCount']()).toBe(1);
 
-    const uavSelect = host.querySelector<HTMLSelectElement>('#uav-select');
-    expect(uavSelect).not.toBeNull();
-    uavSelect!.value = 'd2';
-    uavSelect!.dispatchEvent(new Event('change'));
+    const uavTrigger = host.querySelector<HTMLButtonElement>('#uav-select');
+    expect(uavTrigger).not.toBeNull();
+    uavTrigger!.click();
+    fixture.detectChanges();
+
+    const uavOptionCheckboxes = Array.from(
+      host.querySelectorAll<HTMLInputElement>('.dropdown-option input[type="checkbox"]'),
+    );
+    expect(uavOptionCheckboxes.length).toBe(2);
+    uavOptionCheckboxes[1].click();
     fixture.detectChanges();
     expect(component['selectedDroneIds']()).toEqual(['d1', 'd2']);
+    expect(host.textContent).toContain('Đã chọn 2/2');
 
     component['form'].patchValue({ title: 'Kiểm tra tuyến dropdown' });
     component['submit']();
     expect(createMission).toHaveBeenCalledTimes(1);
     expect(createMission.mock.calls[0][0].droneIds).toEqual(['d1', 'd2']);
     expect(createMission.mock.calls[0][0].personnel.every((p: { isRequired: boolean }) => p.isRequired)).toBe(true);
+  });
+
+  it('reads top-level assessment maxDronesLimit when findings JSON omits it', () => {
+    assessment = readyAssessment({ maxDronesLimit: 2 });
+    setup(ASSESSMENT_ID);
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(component['maxDronesLimit']()).toBe(2);
+    const uavTrigger = host.querySelector<HTMLButtonElement>('[data-testid="uav-dropdown"]');
+    uavTrigger!.click();
+    fixture.detectChanges();
+
+    const checkboxes = host.querySelectorAll<HTMLInputElement>('.dropdown-option input[type="checkbox"]');
+    checkboxes[1].click();
+    fixture.detectChanges();
+
+    expect(component['selectedDroneIds']()).toEqual(['d1', 'd2']);
+    expect(host.textContent).toContain('Đã chọn 2/2');
   });
 
   it('(d) hides Mục tiêu kiểm tra field and redundant helper subtexts while sending default objective', () => {

@@ -12,6 +12,7 @@ import { AnomalyValidationStatus, RegionLookup, TowerAnomaly, TowerHistory, Towe
 import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
+import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
 import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
@@ -36,7 +37,7 @@ interface HistoryRequest {
 
 @Component({
   selector: 'app-tower-detail',
-  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination, TowerFormDialog, ConfirmDialog],
+  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination, TowerFormDialog, ConfirmDialog, DateInput],
   templateUrl: './tower-detail.html',
   styleUrl: './tower-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -289,10 +290,7 @@ export class TowerDetail {
     this.anomalyPage.set(1);
   }
 
-  protected onFromDateEvent(event: Event): void {
-    const target = event.target as HTMLInputElement | null;
-    // <input type="date"> trả về yyyy-MM-dd hoặc chuỗi rỗng khi người dùng xóa ngày.
-    const value = target?.value ?? '';
+  protected onFromDateChange(value: string): void {
     this.fromDateInput.set(value);
     const iso = parseVietnameseDateToIso(value);
     if (!value || iso) {
@@ -301,10 +299,7 @@ export class TowerDetail {
     }
   }
 
-  protected onToDateEvent(event: Event): void {
-    const target = event.target as HTMLInputElement | null;
-    // <input type="date"> trả về yyyy-MM-dd hoặc chuỗi rỗng khi người dùng xóa ngày.
-    const value = target?.value ?? '';
+  protected onToDateChange(value: string): void {
     this.toDateInput.set(value);
     const iso = parseVietnameseDateToIso(value);
     if (!value || iso) {

@@ -100,5 +100,12 @@ describe('pre-mission weather (Fail-Closed)', () => {
       expect(weather?.isSafe).toBeNull();
       expect(weather?.status).toBe('UNAVAILABLE');
     });
+
+    it('maps peakGustMetersPerSecond to windGustMs and includes gió giật in site check details', () => {
+      const assessment = v21({ peakGustMetersPerSecond: 5.4 });
+      expect(assessment.weather?.windGustMs).toBe(5.4);
+      const meteo = buildSiteChecks(assessment).find((c) => c.code === 'METEO_FORECAST');
+      expect(meteo?.details).toContain('Gió giật 5.4 m/s');
+    });
   });
 });

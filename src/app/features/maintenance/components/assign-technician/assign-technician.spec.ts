@@ -69,7 +69,8 @@ describe('AssignTechnician', () => {
     const labels = Array.from(select().options).map((option) => option.textContent?.trim());
     expect(labels).toContain('Nguyễn Văn Thợ — 2 phiếu chưa đóng');
     expect(labels.join(' ')).not.toContain('(Technician)');
-    expect(dueInput().type).toBe('date');
+    expect(dueInput().placeholder).toBe('dd/mm/yyyy');
+    expect(host().querySelector('input[type="date"]')).not.toBeNull();
   });
 
   it('asks before assigning an unassigned ticket, then calls assign on confirm', () => {
@@ -102,9 +103,8 @@ describe('AssignTechnician', () => {
 
   it('confirms a due date change on an assigned ticket and reverts it on Hủy', () => {
     setup(ticket({ technicianId: 'tech1', status: 'Assigned' }));
-    dueInput().value = '2999-12-31';
+    dueInput().value = '31/12/2999';
     dueInput().dispatchEvent(new Event('input'));
-    dueInput().dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(dialog()?.textContent).toContain('Cập nhật hạn xử lý thành 31/12/2999?');
 
@@ -112,9 +112,8 @@ describe('AssignTechnician', () => {
     expect(api.assign).not.toHaveBeenCalled();
     expect(dueInput().value).toBe('');
 
-    dueInput().value = '2999-12-31';
+    dueInput().value = '31/12/2999';
     dueInput().dispatchEvent(new Event('input'));
-    dueInput().dispatchEvent(new Event('change'));
     fixture.detectChanges();
     clickDialogButton('Xác nhận');
     expect(api.assign).toHaveBeenCalledWith('t1', { technicianId: 'tech1', dueDate: '2999-12-31' });
@@ -122,9 +121,8 @@ describe('AssignTechnician', () => {
 
   it('rejects a past due date without opening the confirmation', () => {
     setup(ticket({ technicianId: 'tech1', status: 'Assigned' }));
-    dueInput().value = '2000-01-01';
+    dueInput().value = '01/01/2000';
     dueInput().dispatchEvent(new Event('input'));
-    dueInput().dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(dialog()).toBeNull();
     expect(host().textContent).toContain('Hạn xử lý không được ở trong quá khứ.');

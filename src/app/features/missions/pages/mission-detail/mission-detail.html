@@ -232,8 +232,8 @@
               <div class="manager-action-buttons qc-action-bar">
                 @if (
                   canCheckIn() &&
+                  !hasCheckedIn() &&
                   (mission.status === 'Confirmed' ||
-                    mission.status === 'Ready' ||
                     mission.status === 'Preparing' ||
                     ((mission.status === 'Assigned' || mission.status === 'PendingAcceptance') && allRolesConfirmed()))
                 ) {
@@ -425,6 +425,9 @@
             <strong>{{ mission.regionName || 'Khu vực chưa xác định' }}</strong>
           </div>
           <div class="map-controls-row">
+            @if (hasLiveDronePosition()) {
+              <button type="button" class="drone-focus-btn" (click)="focusDroneOnMap()">Tới vị trí UAV</button>
+            }
             <span
               class="telemetry-status-pill"
               [class.connected]="telemetryService.status() === 'connected'"
@@ -447,6 +450,10 @@
           }
           <dl class="mission-telemetry-bar">
             <div>
+              <dt>Mã UAV</dt>
+              <dd>{{ liveTelemetry?.droneId || '—' }}</dd>
+            </div>
+            <div>
               <dt>Vĩ độ (Lat)</dt>
               <dd>{{ liveTelemetry?.lat !== null && liveTelemetry?.lat !== undefined ? (liveTelemetry!.lat | number:'1.6-6') : '—' }}</dd>
             </div>
@@ -456,23 +463,23 @@
             </div>
             <div>
               <dt>Độ cao</dt>
-              <dd>{{ liveTelemetry?.alt !== null && liveTelemetry?.alt !== undefined ? liveTelemetry!.alt + ' m' : '—' }}</dd>
-            </div>
-            <div>
-              <dt>Pin</dt>
-              <dd>{{ liveTelemetry?.battery !== null && liveTelemetry?.battery !== undefined ? liveTelemetry!.battery + '%' : '—' }}</dd>
+              <dd>{{ liveTelemetry?.alt !== null && liveTelemetry?.alt !== undefined ? (liveTelemetry!.alt | number:'1.1-2') + ' m' : '—' }}</dd>
             </div>
             <div>
               <dt>Tốc độ</dt>
-              <dd>{{ liveTelemetry?.speed !== null && liveTelemetry?.speed !== undefined ? liveTelemetry!.speed + ' m/s' : '—' }}</dd>
+              <dd>{{ liveTelemetry?.speed !== null && liveTelemetry?.speed !== undefined ? (liveTelemetry!.speed | number:'1.1-2') + ' m/s' : '—' }}</dd>
             </div>
             <div>
-              <dt>Hướng</dt>
-              <dd>{{ liveTelemetry?.heading !== null && liveTelemetry?.heading !== undefined ? liveTelemetry!.heading + '°' : '—' }}</dd>
+              <dt>Pin còn lại</dt>
+              <dd>{{ liveTelemetry?.batteryRemaining !== null && liveTelemetry?.batteryRemaining !== undefined ? liveTelemetry!.batteryRemaining + '%' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>Điện áp pin</dt>
+              <dd>{{ liveTelemetry?.batteryVoltage !== null && liveTelemetry?.batteryVoltage !== undefined ? (liveTelemetry!.batteryVoltage | number:'1.1-2') + ' V' : '—' }}</dd>
             </div>
             <div>
               <dt>Thời gian</dt>
-              <dd>{{ liveTelemetry?.timestamp || '—' }}</dd>
+              <dd>{{ formatTelemetryTimestamp(liveTelemetry?.timestamp) }}</dd>
             </div>
           </dl>
         </div>
@@ -485,7 +492,6 @@
             <button type="button" class="waypoint" [class.selected]="selectedTargetId() === target.towerId" [class.done]="isTowerDone(target.inspectionStatus)" [attr.aria-pressed]="selectedTargetId() === target.towerId" (click)="selectTarget(target.towerId)">
               <span class="waypoint-index">{{ target.sequence || ($index + 1) }}</span>
               <strong>{{ target.towerCode }}</strong>
-              <small>{{ towerStatusLabel(target.inspectionStatus) }}</small>
             </button>
           } @empty {
             <p class="waypoint-empty">Chưa có điểm kiểm tra.</p>
@@ -499,14 +505,14 @@
         @if (activeTab() === 'upload' && showUploadTabs()) {
           <section class="asset-upload-view mission-tab-upload" aria-label="Tải dữ liệu bay">
             <!-- UPLOAD PREVIEW / DROPZONE -->
-            <section class="upload-card" [class.upload-disabled]="isLinearUploadBlocked()" aria-label="Tải media" (dragover)="!isLinearUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isLinearUploadBlocked() && onMediaDragLeave($event)" (drop)="!isLinearUploadBlocked() && onMediaDrop($event)">
+            <section class="upload-card" [class.upload-disabled]="isUploadBlocked()" aria-label="Tải media" (dragover)="!isUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isUploadBlocked() && onMediaDragLeave($event)" (drop)="!isUploadBlocked() && onMediaDrop($event)">
               <div class="upload-tabs" role="tablist" aria-label="Nguồn tải lên">
                 <button type="button" role="tab" class="active" aria-selected="true">Tải lên từ máy tính (UAV SD Card / Local)</button>
               </div>
 
               @if (mediaQueue().length) {
                 <!-- PREVIEW REPLACES EMPTY DROPZONE -->
-                <div class="mission-media-preview-container" [class.drag-active]="dragActive()" (dragover)="onMediaDragOver($event)" (dragleave)="onMediaDragLeave($event)" (drop)="onMediaDrop($event)">
+                <div class="mission-media-preview-container" [class.drag-active]="dragActive()" (dragover)="!isUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isUploadBlocked() && onMediaDragLeave($event)" (drop)="!isUploadBlocked() && onMediaDrop($event)">
                   @if (dragActive()) {
                     <div class="drag-active-overlay" aria-hidden="true">
                       <span>Thả tệp vào đây để thêm vào danh sách xử lý</span>
@@ -553,7 +559,7 @@
                         }
                         <span [title]="media.name">{{ middleEllipsis(media.name, 22) }}</span>
                         <i>{{ media.size }} · {{ media.resolution }}</i>
-                        <button type="button" [attr.aria-label]="'Xóa tệp ' + media.name" (click)="removeMedia(media.id, $event)">×</button>
+                        <button type="button" [disabled]="isUploadLockedByProcessing()" [attr.aria-label]="'Xóa tệp ' + media.name" (click)="removeMedia(media.id, $event)">×</button>
                       </article>
                     }
                   </div>
@@ -562,21 +568,45 @@
                     <div class="compact-drop-prompt">
                       <span>Kéo thả thêm tệp vào đây hoặc</span>
                     </div>
-                    <label class="choose-file" [class.disabled]="isLinearUploadBlocked()">
-                      <input type="file" [disabled]="isLinearUploadBlocked()" multiple accept=".png,.jpg,.jpeg,.webp,.tif,.tiff,.mp4,.avi,.mov,.webm,image/*,video/*" (change)="chooseMedia($event)" />
+                    <label class="choose-file" [class.disabled]="isUploadBlocked()">
+                      <input type="file" [disabled]="isUploadBlocked()" multiple accept=".png,.jpg,.jpeg,.webp,.tif,.tiff,.mp4,.avi,.mov,.webm,image/*,video/*" (change)="chooseMedia($event)" />
                       Thêm tệp khác
                     </label>
                   </div>
                 </div>
               } @else {
                 <!-- EMPTY DROPZONE -->
-                <div class="drop-zone mission-drop-zone" [class.disabled]="isLinearUploadBlocked()" [class.drag-active]="dragActive()" (dragover)="!isLinearUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isLinearUploadBlocked() && onMediaDragLeave($event)" (drop)="!isLinearUploadBlocked() && onMediaDrop($event)">
+                <div class="drop-zone mission-drop-zone" [class.disabled]="isUploadBlocked()" [class.drag-active]="dragActive()" (dragover)="!isUploadBlocked() && onMediaDragOver($event)" (dragleave)="!isUploadBlocked() && onMediaDragLeave($event)" (drop)="!isUploadBlocked() && onMediaDrop($event)">
                   <div class="upload-icon"></div>
-                  <h2>{{ isLinearUploadBlocked() ? 'Chức năng nạp dữ liệu chỉ mở khi nhiệm vụ đang thực hiện' : 'Kéo thả tệp Hình ảnh / Video UAV vào đây' }}</h2>
-                  <p>{{ isLinearUploadBlocked() ? 'Bấm Bắt đầu nhiệm vụ ở tab Tổng quan để mở cổng nạp dữ liệu' : 'Hỗ trợ định dạng: PNG, JPG, WEBP, MP4, AVI, MOV, WEBM (Tối đa 2GB/tệp)' }}</p>
-                  <label class="choose-file" [class.disabled]="isLinearUploadBlocked()">
-                    <input type="file" [disabled]="isLinearUploadBlocked()" multiple accept=".png,.jpg,.jpeg,.webp,.tif,.tiff,.mp4,.avi,.mov,.webm,image/*,video/*" (change)="chooseMedia($event)" />
-                    <span>{{ isLinearUploadBlocked() ? 'Chưa thể chọn tệp' : 'Chọn tệp từ máy tính' }}</span>
+                  <h2>
+                    @if (isLinearUploadBlocked()) {
+                      Chức năng nạp dữ liệu chỉ mở khi nhiệm vụ đang thực hiện
+                    } @else if (isUploadLockedByProcessing()) {
+                      Đang tải lên và xử lý phân tích AI
+                    } @else {
+                      Kéo thả tệp Hình ảnh / Video UAV vào đây
+                    }
+                  </h2>
+                  <p>
+                    @if (isLinearUploadBlocked()) {
+                      Bấm Bắt đầu nhiệm vụ ở tab Tổng quan để mở cổng nạp dữ liệu
+                    } @else if (isUploadLockedByProcessing()) {
+                      Vui lòng chờ quá trình phân tích hiện tại hoàn tất trước khi tải thêm tệp mới.
+                    } @else {
+                      Hỗ trợ định dạng: PNG, JPG, WEBP, MP4, AVI, MOV, WEBM (Tối đa 2GB/tệp)
+                    }
+                  </p>
+                  <label class="choose-file" [class.disabled]="isUploadBlocked()">
+                    <input type="file" [disabled]="isUploadBlocked()" multiple accept=".png,.jpg,.jpeg,.webp,.tif,.tiff,.mp4,.avi,.mov,.webm,image/*,video/*" (change)="chooseMedia($event)" />
+                    <span>
+                      @if (isLinearUploadBlocked()) {
+                        Chưa thể chọn tệp
+                      } @else if (isUploadLockedByProcessing()) {
+                        Đang xử lý AI...
+                      } @else {
+                        Chọn tệp từ máy tính
+                      }
+                    </span>
                   </label>
                 </div>
               }
@@ -621,9 +651,10 @@
             <footer class="upload-footer mission-upload-footer">
               <strong>{{ mediaQueue().length }} file đã sẵn sàng</strong>
               <div>
-                <button type="button" class="ghost-action" (click)="clearMediaQueue()">Xóa tất cả</button>
-                <button type="button" class="primary-action" [disabled]="uploadBusy() || !mediaQueue().length || isLinearUploadBlocked()" (click)="uploadSelectedMedia()">
-                  {{ uploadBusy() ? 'Đang tải lên...' : 'Bắt đầu gửi phân tích' }} </button>
+                <button type="button" class="ghost-action" [disabled]="isUploadLockedByProcessing() || !mediaQueue().length" (click)="clearMediaQueue()">Xóa tất cả</button>
+                <button type="button" class="primary-action" [disabled]="isUploadLockedByProcessing() || !mediaQueue().length || isLinearUploadBlocked()" (click)="uploadSelectedMedia()">
+                  {{ isUploadLockedByProcessing() ? (uploadBusy() ? 'Đang tải lên...' : 'Đang xử lý AI...') : 'Bắt đầu gửi phân tích' }}
+                </button>
               </div>
             </footer>
           </section>

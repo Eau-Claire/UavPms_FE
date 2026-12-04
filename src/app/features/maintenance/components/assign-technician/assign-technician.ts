@@ -6,6 +6,7 @@ import { finalize } from 'rxjs';
 import { MaintenanceTicket, TechnicianSummary } from '../../../../models/maintenance.models';
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
+import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
 import { cleanPersonName } from '../../data-access/maintenance-labels';
 
@@ -36,7 +37,7 @@ interface PendingChange {
  */
 @Component({
   selector: 'app-assign-technician',
-  imports: [DatePipe, ReactiveFormsModule, ConfirmDialog],
+  imports: [DatePipe, ReactiveFormsModule, ConfirmDialog, DateInput],
   templateUrl: './assign-technician.html',
   styleUrl: './assign-technician.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
