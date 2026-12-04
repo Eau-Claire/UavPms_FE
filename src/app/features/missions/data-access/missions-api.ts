@@ -437,7 +437,7 @@ const normalizeAssignment = (item: unknown, missionId?: string): MissionAssignme
     assignedAt: optionalText(r, 'assignedAt'),
     respondedAt: readOptionalString(r, 'respondedAt'),
     responseReason: readOptionalString(r, 'responseReason'),
-    checkedInAt: readOptionalString(r, 'checkedInAt'),
+    checkedInAt: readFirstString(r, ['checkedInAt', 'checkInAt', 'checkedInTime', 'checkInTime']) || null,
   };
 };
 

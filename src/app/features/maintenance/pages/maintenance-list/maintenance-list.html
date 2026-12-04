@@ -6,7 +6,7 @@
         <span class="separator">/</span>
         <strong>Phiếu bảo trì</strong>
       </nav>
-      <h1>{{ isManager() ? 'Phiếu bảo trì' : 'Phiếu bảo trì của tôi' }}</h1>
+      <h1>{{ usesMyTasks() ? 'Phiếu bảo trì của tôi' : 'Phiếu bảo trì' }}</h1>
     </div>
   </header>
 
@@ -103,7 +103,13 @@
           } @else if (!pagedRows().length) {
             <tr>
               <td colspan="8" class="app-empty-cell">
-                {{ hasFilters() ? 'Không có phiếu phù hợp với bộ lọc.' : isManager() ? 'Chưa có phiếu bảo trì nào.' : 'Bạn chưa được giao phiếu bảo trì nào.' }}
+                @if (hasFilters()) {
+                  Không có phiếu phù hợp với bộ lọc.
+                } @else if (usesMyTasks()) {
+                  Bạn chưa được giao phiếu bảo trì nào.
+                } @else {
+                  Chưa có phiếu bảo trì nào.
+                }
               </td>
             </tr>
           } @else {
