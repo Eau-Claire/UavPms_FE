@@ -417,6 +417,11 @@ export class MissionDetail {
   protected readonly canCheckIn = computed(() =>
     canCheckInMission(this.mission(), this.userRole(), this.auth.user()?.id),
   );
+  protected readonly hasCheckedIn = computed(() => {
+    const m = this.mission();
+    if (!m) return false;
+    return Boolean(this.myAssignment()?.checkedInAt) || m.status.trim().toLowerCase() === 'ready';
+  });
 
   /** Start/complete flight: managers, or an Inspector who is on this mission's team. */
   protected readonly canOperateFlight = computed(() => {
@@ -449,7 +454,8 @@ export class MissionDetail {
   private map: MapLibreMap | null = null;
   private targetMarkers: Marker[] = [];
   private droneMarker: Marker | null = null;
-  private droneHeadingEl: HTMLSpanElement | null = null;
+  private droneLabelEl: HTMLSpanElement | null = null;
+  private hasFocusedDroneOnce = false;
   private routeCoords: [number, number][] = [];
   private mapResizeObserver: ResizeObserver | null = null;
   private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -628,6 +634,12 @@ export class MissionDetail {
   );
 
   protected readonly isLinearUploadBlocked = computed(() => !this.canUploadMediaNow());
+  protected readonly isUploadLockedByProcessing = computed(
+    () => this.uploadBusy() || this.isAiProcessing(),
+  );
+  protected readonly isUploadBlocked = computed(
+    () => this.isLinearUploadBlocked() || this.isUploadLockedByProcessing(),
+  );
 
   /**
    * Cảnh báo Mức 1: nhiệm vụ InProgress quá giờ. Chỉ dựa vào dữ liệu BE: cờ `isOverdue`, hoặc ngưỡng
@@ -855,6 +867,11 @@ export class MissionDetail {
     this.updateDroneMarker(data);
   });
 
+  protected readonly hasLiveDronePosition = computed(() => {
+    const t = this.telemetryService.telemetry();
+    return t !== null && t.lat !== null && t.lng !== null && isValidCoordinate(t.lat, t.lng);
+  });
+
   /** Cột điện của nhiệm vụ kèm số khuyết tật đã duyệt. */
   protected readonly missionTowers = computed<readonly MissionTowerItem[]>(() => {
     const approved = this.detections().filter(
@@ -1011,7 +1028,7 @@ export class MissionDetail {
         const currentMission = this.mission();
         if (!currentMission) return;
         const refType = (notif.referenceType ?? '').trim().toLowerCase();
-        if (notif.referenceId && notif.referenceId === currentMission.id) {
+        if (notif.referenceId && notif.referenceId.toLowerCase() === currentMission.id.toLowerCase()) {
           this.reloadMission(currentMission.id);
           this.loadAssignmentsOverview(currentMission.id);
         } else if (refType.includes('maintenanceticket') || refType.includes('maintenance')) {
@@ -1047,9 +1064,13 @@ export class MissionDetail {
           if (!this.showAuthorizedMission(mission)) return;
           this.realtime.joinMission(id);
           this.notificationsStore?.markReadByReference('mission', mission.id);
+          const mine = findMyAssignment(mission, this.auth.user()?.id);
+          const needsOverviewAction = isAwaitingMyResponse(mission, mine) || this.canCheckIn();
           const targetTab = requestedTab
             ? this.allowedTab(requestedTab)
-            : this.allowedTab(defaultMissionTab(this.userRole(), mission.status));
+            : needsOverviewAction
+              ? 'overview'
+              : this.allowedTab(defaultMissionTab(this.userRole(), mission.status));
           this.activeTab.set(targetTab);
           this.selectedTargetId.set(mission.targets[0]?.towerId ?? '');
           this.loadAssignmentsOverview(mission.id);
@@ -1250,44 +1271,105 @@ export class MissionDetail {
     }
   }
 
+  protected focusDroneOnMap(): void {
+    const t = this.telemetryService.telemetry();
+    if (!this.map || !t || t.lat === null || t.lng === null || !isValidCoordinate(t.lat, t.lng)) return;
+    this.map.easeTo({ center: [t.lng, t.lat], zoom: Math.max(this.map.getZoom(), 15), duration: 500 });
+  }
+
+  protected formatTelemetryTimestamp(value: string | null | undefined): string {
+    const trimmed = value?.trim();
+    if (!trimmed) return '—';
+    let parsed: number;
+    if (/^\d+$/.test(trimmed)) {
+      const numeric = Number(trimmed);
+      parsed = trimmed.length <= 10 ? numeric * 1000 : numeric;
+    } else {
+      const normalizedIso = trimmed.replace(/(\.\d{3})\d+/, '$1');
+      parsed = Date.parse(normalizedIso);
+    }
+    if (!Number.isFinite(parsed)) return trimmed;
+    return new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(parsed);
+  }
+
   private updateDroneMarker(data: DroneTelemetry | null): void {
     if (!this.map || !data || data.lat === null || data.lng === null || !isValidCoordinate(data.lat, data.lng)) {
       this.droneMarker?.remove();
       this.droneMarker = null;
-      this.droneHeadingEl = null;
+      this.droneLabelEl = null;
       return;
     }
 
-    const rotation = data.heading !== null ? `rotate(${data.heading}deg)` : 'rotate(0deg)';
+    const labelText = data.droneId || 'UAV';
+    const titleText = data.droneId ? `UAV ${data.droneId}` : 'Vị trí UAV trực tiếp';
     if (!this.droneMarker) {
-      const { wrapper, arrow } = this.createDroneMarkerElement();
-      this.droneHeadingEl = arrow;
-      this.droneMarker = new Marker({ element: wrapper })
+      const { wrapper, label } = this.createDroneMarkerElement(labelText);
+      wrapper.title = titleText;
+      wrapper.setAttribute('aria-label', titleText);
+      this.droneLabelEl = label;
+      this.droneMarker = new Marker({ element: wrapper, anchor: 'center' })
         .setLngLat([data.lng, data.lat])
         .addTo(this.map);
     } else {
       this.droneMarker.setLngLat([data.lng, data.lat]);
+      const el = this.droneMarker.getElement();
+      el.title = titleText;
+      el.setAttribute('aria-label', titleText);
     }
 
-    if (this.droneHeadingEl) {
-      this.droneHeadingEl.style.transform = rotation;
+    if (this.droneLabelEl) {
+      this.droneLabelEl.textContent = labelText;
+    }
+
+    if (!this.targetsWithCoordinates().length && !this.hasFocusedDroneOnce) {
+      this.hasFocusedDroneOnce = true;
+      this.map.easeTo({ center: [data.lng, data.lat], zoom: Math.max(this.map.getZoom(), 15), duration: 500 });
     }
   }
 
-  private createDroneMarkerElement(): { wrapper: HTMLDivElement; arrow: HTMLSpanElement } {
+  private createDroneMarkerElement(labelText: string): { wrapper: HTMLDivElement; label: HTMLSpanElement } {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const makeSvgEl = (tag: string, attrs: Record<string, string>) => {
+      const node = document.createElementNS(svgNs, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        node.setAttribute(k, v);
+      }
+      return node;
+    };
+
     const wrapper = document.createElement('div');
     wrapper.className = 'drone-live-marker';
+    wrapper.setAttribute('role', 'img');
     wrapper.setAttribute('aria-label', 'Vị trí UAV trực tiếp');
 
-    const arrow = document.createElement('span');
-    arrow.className = 'drone-live-arrow';
+    const pulse = document.createElement('span');
+    pulse.className = 'drone-live-pulse';
+
+    const iconBadge = document.createElement('span');
+    iconBadge.className = 'drone-live-icon';
+    const svg = makeSvgEl('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true' });
+    svg.append(
+      makeSvgEl('line', { x1: '5', y1: '5', x2: '19', y2: '19', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }),
+      makeSvgEl('line', { x1: '19', y1: '5', x2: '5', y2: '19', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }),
+      makeSvgEl('circle', { cx: '5', cy: '5', r: '3', fill: 'none', stroke: '#38bdf8', 'stroke-width': '1.8' }),
+      makeSvgEl('circle', { cx: '19', cy: '5', r: '3', fill: 'none', stroke: '#38bdf8', 'stroke-width': '1.8' }),
+      makeSvgEl('circle', { cx: '5', cy: '19', r: '3', fill: 'none', stroke: '#38bdf8', 'stroke-width': '1.8' }),
+      makeSvgEl('circle', { cx: '19', cy: '19', r: '3', fill: 'none', stroke: '#38bdf8', 'stroke-width': '1.8' }),
+      makeSvgEl('rect', { x: '9.2', y: '8', width: '5.6', height: '8', rx: '2.4', fill: 'currentColor' }),
+      makeSvgEl('circle', { cx: '12', cy: '9.8', r: '1.1', fill: '#0f172a' }),
+    );
+    iconBadge.appendChild(svg);
 
     const label = document.createElement('span');
     label.className = 'drone-live-label';
-    label.textContent = 'UAV';
+    label.textContent = labelText;
 
-    wrapper.append(arrow, label);
-    return { wrapper, arrow };
+    wrapper.append(pulse, iconBadge, label);
+    return { wrapper, label };
   }
 
   private clearMapResizeTimers(): void {
@@ -1309,7 +1391,8 @@ export class MissionDetail {
     this.targetMarkers = [];
     this.droneMarker?.remove();
     this.droneMarker = null;
-    this.droneHeadingEl = null;
+    this.droneLabelEl = null;
+    this.hasFocusedDroneOnce = false;
     this.routeCoords = [];
     if (this.map) {
       this.map.remove();
@@ -1319,6 +1402,11 @@ export class MissionDetail {
 
   protected chooseMedia(event: Event): void {
     const input = event.target as HTMLInputElement;
+    if (this.isUploadLockedByProcessing()) {
+      input.value = '';
+      this.toast.warning('Đang xử lý AI, vui lòng chờ hoàn tất trước khi chọn thêm tệp.');
+      return;
+    }
     const files = Array.from(input.files ?? []);
     this.setMediaFiles(files);
     input.value = '';
@@ -1326,6 +1414,7 @@ export class MissionDetail {
 
   protected onMediaDragOver(event: DragEvent): void {
     event.preventDefault();
+    if (this.isUploadLockedByProcessing()) return;
     this.dragActive.set(true);
   }
 
@@ -1337,6 +1426,10 @@ export class MissionDetail {
   protected onMediaDrop(event: DragEvent): void {
     event.preventDefault();
     this.dragActive.set(false);
+    if (this.isUploadLockedByProcessing()) {
+      this.toast.warning('Đang xử lý AI, vui lòng chờ hoàn tất trước khi tải thêm tệp.');
+      return;
+    }
     this.setMediaFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
@@ -1438,6 +1531,11 @@ export class MissionDetail {
   }
 
   protected clearMediaQueue(): void {
+    if (this.isUploadLockedByProcessing()) return;
+    this.clearUploadDraft();
+  }
+
+  private clearUploadDraft(): void {
     const activeProcessingUrls = new Set(
       this.processingQueue().flatMap((media) => [media.url, media.thumbnailUrl]),
     );
@@ -1473,6 +1571,7 @@ export class MissionDetail {
 
   protected removeMedia(id: string, event?: Event): void {
     event?.stopPropagation();
+    if (this.isUploadLockedByProcessing()) return;
     const removed = this.mediaQueue().find((media) => media.id === id);
     if (removed) {
       const activeProcessingUrls = new Set(
@@ -1540,7 +1639,7 @@ export class MissionDetail {
   }
 
   protected uploadSelectedMedia(): void {
-    if (this.uploadBusy() || !this.canUpload() || this.isUploadClosed()) return;
+    if (this.isUploadLockedByProcessing() || !this.canUpload() || this.isUploadClosed()) return;
     if (this.isLinearUploadBlocked()) {
       this.uploadMessage.set(
         'Chỉ có thể tải ảnh/video khi nhiệm vụ đang thực hiện (sau khi bấm Bắt đầu nhiệm vụ).',
@@ -1953,6 +2052,18 @@ export class MissionDetail {
       )
       .subscribe({
         next: () => {
+          const checkedInAt = new Date().toISOString();
+          const uid = this.auth.user()?.id;
+          this.mission.update((curr) =>
+            curr
+              ? {
+                  ...curr,
+                  team: curr.team?.map((member) =>
+                    member.userId === uid ? { ...member, checkedInAt: member.checkedInAt ?? checkedInAt } : member,
+                  ),
+                }
+              : null,
+          );
           this.toast.success('Check-in thành công.');
           this.reloadMission(currentMission.id);
         },
@@ -2832,6 +2943,8 @@ export class MissionDetail {
       this.aiPipelineStep.set(4);
       this.aiPipelineFailedStep.set(0);
       this.aiPipelineStatusText.set('Máy chủ đã hoàn tất phân tích các tệp đã tải.');
+      // Tự động xóa hàng đợi nháp ở tab Tải dữ liệu để sẵn sàng cho lượt tải tiếp theo.
+      this.clearUploadDraft();
     } else {
       this.aiPipelineStep.set(1);
       this.aiPipelineStatusText.set('Máy chủ chưa trả đủ mã theo dõi; chưa xác nhận được kết quả của lượt tải này.');
@@ -2882,6 +2995,7 @@ export class MissionDetail {
         };
       });
 
+      this.reloadMission(currentMission.id);
       this.loadAssignmentsOverview(currentMission.id);
 
       if (this.isManager() && event.actorId !== this.auth.user()?.id) {

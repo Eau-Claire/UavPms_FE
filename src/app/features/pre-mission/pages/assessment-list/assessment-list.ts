@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ACTION_TOAST_COPY, ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import { AssessmentPage, PreMissionAssessment } from '../../../../models/pre-mission.models';
+import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
@@ -29,7 +30,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
   selector: 'app-assessment-list',
-  imports: [FeedbackToast, RouterLink, Pagination],
+  imports: [FeedbackToast, RouterLink, Pagination, DateInput],
   templateUrl: './assessment-list.html',
   styleUrl: './assessment-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -368,10 +369,8 @@ export class AssessmentList implements OnDestroy {
     this.load(1);
   }
 
-  protected onDateEvent(event: Event): void {
-    const target = event.target as HTMLInputElement | null;
-    // <input type="date"> đã trả về yyyy-MM-dd hoặc chuỗi rỗng, không cần định dạng lại.
-    this.dateInput.set(target?.value ?? '');
+  protected onDateChange(value: string): void {
+    this.dateInput.set(value);
   }
 
   protected onCancelReasonEvent(event: Event): void {

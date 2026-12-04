@@ -327,58 +327,93 @@
           </fieldset>
 
           <div class="candidate-group">
-            <label class="field-label" for="uav-select">
-              UAV thực hiện
-              @if (maxDronesLimit() > 1) {
-                <span class="tabular-nums">({{ selectedDroneIds().length }}/{{ maxDronesLimit() }})</span>
-              }
-              <span class="req">*</span>
-            </label>
             @if (!eligibleDrones().length) {
+              <span class="field-label">UAV thực hiện <span class="req">*</span></span>
               <p class="field-error">Hồ sơ không có UAV đủ điều kiện. Kỹ thuật viên cần kiểm định UAV, sau đó đánh giá lại hồ sơ.</p>
-            } @else if (maxDronesLimit() <= 1) {
-              <select
-                id="uav-select"
-                class="evn-select"
-                [value]="selectedDroneId()"
-                (change)="onSingleDroneSelect($event)"
-              >
-                <option value="" [selected]="!selectedDroneId()">-- Chọn UAV thực hiện --</option>
-                @for (d of eligibleDrones(); track d.id) {
-                  <option [value]="d.id" [selected]="isDroneSelected(d.id)">{{ formatDroneOption(d) }}</option>
-                }
-              </select>
             } @else {
-              <select
-                id="uav-select"
-                class="evn-select"
-                [disabled]="selectedDroneIds().length >= maxDronesLimit()"
-                (change)="onMultiDroneSelect($event)"
-              >
-                <option value="" selected>
-                  {{ selectedDroneIds().length >= maxDronesLimit() ? 'Đã chọn đủ số UAV tối đa' : '-- Chọn thêm UAV thực hiện --' }}
-                </option>
-                @for (d of availableDronesForSelect(); track d.id) {
-                  <option [value]="d.id">{{ formatDroneOption(d) }}</option>
-                }
-              </select>
-              @if (selectedDrones().length) {
-                <div class="selected-chips" aria-label="Danh sách UAV đã chọn">
-                  @for (d of selectedDrones(); track d.id) {
-                    <span class="resource-chip">
-                      <span class="chip-label">{{ d.code }} · {{ d.model }}</span>
-                      <button
-                        type="button"
-                        class="chip-remove-btn"
-                        [attr.aria-label]="'Bỏ chọn ' + d.code"
-                        (click)="removeDrone(d.id)"
-                      >
-                        ×
-                      </button>
+              <div class="role-selector-block">
+                <div class="role-label-row">
+                  <span class="field-label" id="uav-select-label">
+                    UAV thực hiện <span class="req">*</span>
+                  </span>
+                  <span
+                    class="role-quota-badge tabular-nums"
+                    [class.quota-matched]="selectedDroneIds().length > 0 && selectedDroneIds().length <= maxDronesLimit()"
+                    [class.quota-mismatch]="selectedDroneIds().length === 0"
+                  >
+                    Đã chọn {{ selectedDroneIds().length }}/{{ maxDronesLimit() }}
+                  </span>
+                </div>
+
+                <div class="role-dropdown-container">
+                  <button
+                    type="button"
+                    id="uav-select"
+                    class="evn-select dropdown-trigger"
+                    data-testid="uav-dropdown"
+                    aria-labelledby="uav-select-label"
+                    [attr.aria-expanded]="openDroneDropdown()"
+                    (click)="toggleDroneDropdown()"
+                  >
+                    <span class="dropdown-trigger-text">
+                      {{ selectedDroneIds().length ? 'Đã chọn ' + selectedDroneIds().length + '/' + maxDronesLimit() + ' UAV' : '-- Chọn UAV thực hiện --' }}
                     </span>
+                    <span class="dropdown-chevron" aria-hidden="true">▾</span>
+                  </button>
+
+                  @if (openDroneDropdown()) {
+                    <div class="dropdown-panel" role="region" aria-labelledby="uav-select-label">
+                      <input
+                        type="search"
+                        class="evn-input dropdown-search"
+                        data-testid="uav-search"
+                        aria-label="Tìm UAV thực hiện"
+                        placeholder="Tìm theo mã hoặc dòng UAV"
+                        [value]="droneSearch()"
+                        (input)="onDroneSearchInput($event)"
+                        autocomplete="off"
+                      />
+                      <div class="dropdown-options">
+                        @for (d of filteredEligibleDrones(); track d.id) {
+                          <label
+                            class="dropdown-option"
+                            [class.selected]="isDroneSelected(d.id)"
+                            [class.disabled]="isDroneDisabled(d.id)"
+                          >
+                            <input
+                              type="checkbox"
+                              [checked]="isDroneSelected(d.id)"
+                              [disabled]="isDroneDisabled(d.id)"
+                              (change)="toggleDrone(d.id)"
+                            />
+                            <span class="dropdown-option-name">{{ formatDroneOption(d) }}</span>
+                          </label>
+                        } @empty {
+                          <p class="dropdown-empty">Không tìm thấy UAV phù hợp từ khóa.</p>
+                        }
+                      </div>
+                    </div>
                   }
                 </div>
-              }
+
+                @if (selectedDrones().length) {
+                  <div class="selected-chips" aria-label="Danh sách UAV đã chọn">
+                    @for (d of selectedDrones(); track d.id) {
+                      <span class="resource-chip">
+                        <span class="chip-label">{{ d.code }} · {{ d.model }}</span>
+                        <button
+                          type="button"
+                          class="chip-remove-btn"
+                          [attr.aria-label]="'Bỏ chọn ' + d.code"
+                          (click)="removeDrone(d.id)"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
             }
           </div>
         </div>

@@ -45,7 +45,10 @@ export const MISSION_STATUSES: readonly MissionStatus[] = [
 ];
 
 export function missionStatusLabel(status: string | null | undefined): string {
-  return statusLabel(normalizeMissionStatus(status));
+  const normalized = normalizeMissionStatus(status);
+  // Trạng thái Completed trên màn hình Mission là "Hoàn thành", tách biệt với "Đã tạo nhiệm vụ" ở Pre-Mission.
+  if (normalized === 'Completed') return 'Hoàn thành';
+  return statusLabel(normalized);
 }
 
 /**

@@ -7,6 +7,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize, Subscription } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
+import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { statusColorClass } from '../../../../shared/status/status';
 import { parseDateInputToIso } from '../../../../shared/utils';
@@ -24,7 +25,7 @@ const FORMAT_EXTENSIONS: Record<ReportFileFormat, string> = { pdf: 'pdf', excel:
 
 @Component({
   selector: 'app-reports-page',
-  imports: [FeedbackToast, ReactiveFormsModule, RouterLink, DatePipe, Pagination],
+  imports: [FeedbackToast, ReactiveFormsModule, RouterLink, DatePipe, Pagination, DateInput],
   templateUrl: './reports-page.html',
   styleUrl: './reports-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

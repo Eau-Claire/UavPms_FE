@@ -458,7 +458,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
         hasValidRole: true,
         hasInspectorRole: operationalRole === 'INSPECTOR',
         hasBookingConflict: false,
-        rawText: 'Đạt chuẩn vai trò và căn cứ sẵn sàng',
+        rawText: '',
       };
     }
 

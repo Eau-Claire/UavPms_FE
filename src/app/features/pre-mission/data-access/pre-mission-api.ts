@@ -284,12 +284,8 @@ export class PreMissionApi {
           ) {
             reasonCode = 'FLIGHT_CONTROLLER_NOT_PAIRED';
           }
-          if (
-            !reasonCode &&
-            (stringOf(inspection?.['status']).toUpperCase() !== 'PASSED' ||
-              !inspectionValidUntil ||
-              !(Date.parse(inspectionValidUntil) > Date.now()))
-          ) {
+          // Bỏ check hết hạn 7 ngày (ValidUntil); chỉ cần biên bản kiểm định gần nhất đạt chuẩn (Passed).
+          if (!reasonCode && stringOf(inspection?.['status']).toUpperCase() !== 'PASSED') {
             reasonCode = 'NO_VALID_TECHNICAL_INSPECTION';
           }
           if (
@@ -339,7 +335,7 @@ function toIsoString(value: string): string {
 }
 
 const WEATHER_NUMERIC_KEYS = [
-  'windSpeedMs', 'windSpeed', 'windGustMs', 'windGust', 'temperatureC', 'temperature',
+  'windSpeedMs', 'windSpeed', 'windGustMs', 'windGust', 'peakGustMetersPerSecond', 'temperatureC', 'temperature',
   'humidityPercent', 'humidity', 'precipitationMm', 'weatherCode', 'windDirectionDeg', 'windDirection',
   'peakWindMetersPerSecond', 'limitMetersPerSecond',
 ] as const;
@@ -417,7 +413,9 @@ export function normalizeWeather(
     forecastTimeUtc: optionalStringOf(source['forecastTimeUtc']),
     towerId,
     windSpeedMs,
-    windGustMs: optionalNumberOf(source['windGustMs'] ?? source['windGust']),
+    windGustMs: optionalNumberOf(
+      source['windGustMs'] ?? source['windGust'] ?? source['peakGustMetersPerSecond'],
+    ),
     maxWindSpeedMs,
     windDirectionDeg: optionalNumberOf(source['windDirectionDeg'] ?? source['windDirection']),
     temperatureC: optionalNumberOf(source['temperatureC'] ?? source['temperature']),
@@ -602,7 +600,7 @@ const realBatteryLevelOf = (
   return null;
 };
 
-const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => {
+const normalizeDrone = (value: unknown): UavCandidate => {
   const d = objectOf(value);
   const droneId = stringOf(d['droneId']);
   const rawHealth = stringOf(d['technicalHealth'], 'Unknown');
@@ -611,14 +609,8 @@ const normalizeDrone = (value: unknown, plannedStart?: string): UavCandidate => 
   let rawReasonCode = backendReasonCode;
   const controller = asRecord(d['activeFlightController']);
   const inspection = asRecord(d['lastTechnicalInspection'] ?? d['latestInspection']);
-  const validUntil = optionalStringOf(inspection?.['validUntil']);
-  const start = plannedStart ? Date.parse(plannedStart) : Date.now();
-  if (
-    inspection &&
-    (stringOf(inspection['status']).toUpperCase() !== 'PASSED' ||
-      !validUntil ||
-      !(Date.parse(validUntil) > start))
-  ) {
+  // Bỏ check hết hạn 7 ngày (ValidUntil); chỉ yêu cầu trạng thái Passed của biên bản gần nhất.
+  if (inspection && stringOf(inspection['status']).toUpperCase() !== 'PASSED') {
     rawReasonCode = 'NO_VALID_TECHNICAL_INSPECTION';
   }
   if (d['hasActiveFlightController'] === false || controller?.['isActive'] === false) {
@@ -728,11 +720,10 @@ export function normalizeAssessmentStatus(value: unknown): string {
 export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
   const x = objectOf(value);
   const regionId = stringOf(x['regionId']);
-  const plannedStart = optionalStringOf(x['plannedStart']) ?? undefined;
   // Danh sách chính thức có thể rỗng sau khi backend loại drone ở lần đánh giá lại.
   const droneCandidates = x['droneCandidates'] ?? x['uavCandidates'];
   const uavCandidates = arrayOf(droneCandidates)
-    .map((drone) => normalizeDrone(drone, plannedStart))
+    .map((drone) => normalizeDrone(drone))
     .filter((drone) => {
       // DTO cũ chưa trả vùng của từng drone. Backend đã giới hạn danh sách theo vùng hồ sơ.
       return drone.id && (!drone.regionId || drone.regionId === regionId);
@@ -846,11 +837,10 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
 
 const normalizeResourceReadiness = (value: unknown, assessmentId: string): ResourceReadiness => {
   const x = objectOf(value);
-  const plannedStart = optionalStringOf(x['plannedStart']) ?? undefined;
   const regionId = optionalStringOf(x['regionId']);
   const droneCandidates = x['droneCandidates'] ?? x['uavCandidates'];
   const uavCandidates = arrayOf(droneCandidates)
-    .map((drone) => normalizeDrone(drone, plannedStart))
+    .map((drone) => normalizeDrone(drone))
     .filter((drone) => drone.id && (!regionId || !drone.regionId || drone.regionId === regionId));
   const hasEligibleUav =
     !Array.isArray(droneCandidates) || uavCandidates.some((drone) => drone.isEligible);

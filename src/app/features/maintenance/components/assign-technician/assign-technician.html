@@ -38,14 +38,13 @@
 
   <div class="mt-field">
     <label for="assign-due-date">Hạn xử lý</label>
-    <input
-      id="assign-due-date"
-      type="date"
+    <app-date-input
+      inputId="assign-due-date"
       [min]="minDate"
       formControlName="dueDate"
-      (change)="onDueDateChange()"
-      aria-describedby="assign-due-hint"
-      [attr.aria-invalid]="form.controls.dueDate.invalid && (form.controls.dueDate.touched || form.controls.dueDate.dirty)"
+      (valueChange)="onDueDateChange()"
+      ariaDescribedBy="assign-due-hint"
+      [ariaInvalid]="form.controls.dueDate.invalid && (form.controls.dueDate.touched || form.controls.dueDate.dirty)"
     />
     <span id="assign-due-hint" class="mt-field-hint">
       @if (ticket().dueDate) {

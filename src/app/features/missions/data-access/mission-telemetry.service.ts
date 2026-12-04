@@ -3,16 +3,29 @@ import mqtt, { type MqttClient } from 'mqtt';
 import { environment } from '../../../../environments/environment';
 
 export interface DroneTelemetry {
+  readonly droneId: string | null;
   readonly lat: number | null;
   readonly lng: number | null;
   readonly alt: number | null;
-  readonly battery: number | null;
   readonly speed: number | null;
-  readonly heading: number | null;
+  readonly batteryRemaining: number | null;
+  readonly batteryVoltage: number | null;
   readonly timestamp: string | null;
 }
 
 export type TelemetryConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+function asObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function readText(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
 
 function readFiniteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -31,7 +44,8 @@ function readTimestamp(value: unknown): string | null {
 
 /**
  * Parses a raw JSON telemetry message into a normalized `DroneTelemetry` snapshot.
- * Missing or invalid fields remain `null` so the UI never displays fabricated defaults.
+ * Supports `{ drone_id, timestamp, gps: { latitude, longitude, altitude }, speed, battery: { voltage, remaining } }`
+ * as well as flat legacy keys. Missing or invalid fields remain `null`.
  */
 export function parseTelemetryPayload(raw: string): DroneTelemetry | null {
   let parsed: unknown;
@@ -41,24 +55,40 @@ export function parseTelemetryPayload(raw: string): DroneTelemetry | null {
     return null;
   }
 
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
+  const record = asObject(parsed);
+  if (!record) return null;
 
-  const record = parsed as Record<string, unknown>;
-  const rawLat = readFiniteNumber(record['lat']);
-  const rawLng = readFiniteNumber(record['lng']);
+  const gps = asObject(record['gps']);
+  const batteryObj = asObject(record['battery']);
+
+  const rawLat = readFiniteNumber(
+    gps ? (gps['latitude'] ?? gps['lat']) : (record['latitude'] ?? record['lat']),
+  );
+  const rawLng = readFiniteNumber(
+    gps ? (gps['longitude'] ?? gps['lng']) : (record['longitude'] ?? record['lng']),
+  );
 
   const lat = rawLat !== null && rawLat >= -90 && rawLat <= 90 ? rawLat : null;
   const lng = rawLng !== null && rawLng >= -180 && rawLng <= 180 ? rawLng : null;
+  const alt = readFiniteNumber(
+    gps ? (gps['altitude'] ?? gps['alt']) : (record['altitude'] ?? record['alt']),
+  );
+
+  const batteryRemaining = batteryObj
+    ? readFiniteNumber(batteryObj['remaining'] ?? batteryObj['percentage'] ?? batteryObj['percent'])
+    : readFiniteNumber(record['battery']);
+  const batteryVoltage = batteryObj
+    ? readFiniteNumber(batteryObj['voltage'])
+    : readFiniteNumber(record['batteryVoltage'] ?? record['voltage']);
 
   return {
+    droneId: readText(record['drone_id'] ?? record['droneId']),
     lat,
     lng,
-    alt: readFiniteNumber(record['alt']),
-    battery: readFiniteNumber(record['battery']),
+    alt,
     speed: readFiniteNumber(record['speed']),
-    heading: readFiniteNumber(record['heading']),
+    batteryRemaining,
+    batteryVoltage,
     timestamp: readTimestamp(record['timestamp']),
   };
 }

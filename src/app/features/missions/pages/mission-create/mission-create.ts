@@ -91,11 +91,13 @@ export class MissionCreate implements OnDestroy {
   protected readonly selectedDroneId = computed(() => this.selectedDroneIds()[0] ?? '');
   protected readonly selectedPriorityDefects = signal<readonly string[]>([]);
   protected readonly openRoleDropdown = signal<PersonnelRoleKey | null>(null);
+  protected readonly openDroneDropdown = signal(false);
   protected readonly roleSearch = signal<Record<PersonnelRoleKey, string>>({
     INSPECTOR: '',
     ANALYST: '',
     TECHNICIAN: '',
   });
+  protected readonly droneSearch = signal('');
   private readonly priority = signal<MissionPriority>('NORMAL');
 
   /** Same key while an unchanged request is retried; a new key once the request changes (`IDEMPOTENCY_KEY_REUSED`). */
@@ -145,6 +147,7 @@ export class MissionCreate implements OnDestroy {
     if (typeof assessment?.inspectorCount === 'number') reqInspectors = Math.max(1, assessment.inspectorCount);
     if (typeof assessment?.analystCount === 'number') reqAnalysts = Math.max(1, assessment.analystCount);
     if (typeof assessment?.technicianCount === 'number') reqTechnicians = Math.max(1, assessment.technicianCount);
+    if (typeof assessment?.maxDronesLimit === 'number') maxDronesLimit = Math.max(1, assessment.maxDronesLimit);
     return { reqInspectors, reqAnalysts, reqTechnicians, maxDronesLimit };
   });
 
@@ -188,9 +191,11 @@ export class MissionCreate implements OnDestroy {
     return this.eligibleDrones().filter((d) => ids.has(d.id));
   });
 
-  protected readonly availableDronesForSelect = computed<readonly UavCandidate[]>(() => {
-    const selected = new Set(this.selectedDroneIds());
-    return this.eligibleDrones().filter((d) => !selected.has(d.id));
+  protected readonly filteredEligibleDrones = computed<readonly UavCandidate[]>(() => {
+    const keyword = this.droneSearch().trim().toLowerCase();
+    const list = this.eligibleDrones();
+    if (!keyword) return list;
+    return list.filter((d) => this.formatDroneOption(d).toLowerCase().includes(keyword));
   });
 
   protected readonly roleDropdownGroups = computed(() => {
@@ -327,29 +332,40 @@ export class MissionCreate implements OnDestroy {
   }
 
   protected onDocumentClick(event: Event): void {
-    if (!this.openRoleDropdown()) return;
+    if (!this.openRoleDropdown() && !this.openDroneDropdown()) return;
     const target = event.target as Node | null;
     if (!target || !this.hostRef.nativeElement.contains(target)) {
-      this.openRoleDropdown.set(null);
+      this.closeRoleDropdowns();
       return;
     }
     const element = target instanceof Element ? target : target.parentElement;
     if (!element?.closest('.role-dropdown-container')) {
-      this.openRoleDropdown.set(null);
+      this.closeRoleDropdowns();
     }
   }
 
   protected toggleRoleDropdown(role: PersonnelRoleKey): void {
+    this.openDroneDropdown.set(false);
     this.openRoleDropdown.update((current) => (current === role ? null : role));
+  }
+
+  protected toggleDroneDropdown(): void {
+    this.openRoleDropdown.set(null);
+    this.openDroneDropdown.update((open) => !open);
   }
 
   protected closeRoleDropdowns(): void {
     this.openRoleDropdown.set(null);
+    this.openDroneDropdown.set(false);
   }
 
   protected onRoleSearchInput(role: PersonnelRoleKey, event: Event): void {
     const query = (event.target as HTMLInputElement).value;
     this.roleSearch.update((prev) => ({ ...prev, [role]: query }));
+  }
+
+  protected onDroneSearchInput(event: Event): void {
+    this.droneSearch.set((event.target as HTMLInputElement).value);
   }
 
   protected removePersonnel(person: PersonnelCandidate): void {
@@ -374,23 +390,6 @@ export class MissionCreate implements OnDestroy {
     this.selectedPersonnelIds.update((keys) => [...keys, key]);
   }
 
-  protected onSingleDroneSelect(event: Event): void {
-    const id = (event.target as HTMLSelectElement).value.trim();
-    if (!id) {
-      this.selectedDroneIds.set([]);
-      return;
-    }
-    this.selectDrone(id);
-  }
-
-  protected onMultiDroneSelect(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    const id = select.value.trim();
-    if (!id) return;
-    this.selectDrone(id);
-    select.value = '';
-  }
-
   protected removeDrone(id: string): void {
     this.selectedDroneIds.update((ids) => ids.filter((item) => item !== id));
   }
@@ -409,15 +408,17 @@ export class MissionCreate implements OnDestroy {
 
   protected selectDrone(id: string): void {
     const limit = this.maxDronesLimit();
+    const current = this.selectedDroneIds();
     if (limit <= 1) {
-      this.selectedDroneIds.set([id]);
-    } else {
-      const current = this.selectedDroneIds();
-      if (current.includes(id)) {
-        this.selectedDroneIds.set(current.filter((x) => x !== id));
-      } else if (current.length < limit) {
-        this.selectedDroneIds.set([...current, id]);
-      }
+      const alreadySelected = current.includes(id);
+      this.selectedDroneIds.set(alreadySelected ? [] : [id]);
+      if (!alreadySelected) this.openDroneDropdown.set(false);
+      return;
+    }
+    if (current.includes(id)) {
+      this.selectedDroneIds.set(current.filter((x) => x !== id));
+    } else if (current.length < limit) {
+      this.selectedDroneIds.set([...current, id]);
     }
   }
 
@@ -440,6 +441,11 @@ export class MissionCreate implements OnDestroy {
 
   protected isDroneSelected(id: string): boolean {
     return this.selectedDroneIds().includes(id);
+  }
+
+  protected isDroneDisabled(id: string): boolean {
+    if (this.isDroneSelected(id)) return false;
+    return this.maxDronesLimit() > 1 && this.selectedDroneIds().length >= this.maxDronesLimit();
   }
 
   protected isDefectSelected(key: string): boolean {
@@ -768,7 +774,9 @@ export class MissionCreate implements OnDestroy {
     this.selectedPersonnelIds.set([]);
     this.selectedDroneIds.set([]);
     this.openRoleDropdown.set(null);
+    this.openDroneDropdown.set(false);
     this.roleSearch.set({ INSPECTOR: '', ANALYST: '', TECHNICIAN: '' });
+    this.droneSearch.set('');
   }
 
   private personnelSelectionKey(person: PersonnelCandidate): string {

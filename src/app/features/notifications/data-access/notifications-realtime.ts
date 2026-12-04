@@ -165,6 +165,9 @@ export class NotificationsRealtime {
     const cleanId = normalizeGroupId(missionId, MISSION_GROUP_PREFIX);
     if (!cleanId) return;
     this.activeMissionGroups.add(cleanId);
+    if (!this.connection || this.connection.state === HubConnectionState.Disconnected) {
+      this.connect();
+    }
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('JoinMissionGroup', cleanId).catch(() => undefined);
       this.connection.invoke('JoinMission', cleanId).catch(() => undefined);
@@ -583,7 +586,8 @@ const lifecycleTypeFromText = (text: string): MissionLifecycleEventType | null =
   if (key === 'checkedin' || key === 'ready') return 'CHECKED_IN';
   if (key === 'started' || key === 'inprogress') return 'STARTED';
   if (key === 'completed') return 'COMPLETED';
-  if (key === 'confirmed') return 'CONFIRMED';
+  if (key === 'confirmed' || key === 'accepted' || key === 'assignmentaccepted') return 'CONFIRMED';
+  if (key === 'dispatched' || key === 'created' || key === 'assigned') return 'DISPATCHED';
   if (key === 'overdue' || key === 'confirmationoverdue') return 'OVERDUE';
   return null;
 };

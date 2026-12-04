@@ -16,6 +16,11 @@ import { AiAnalysisStatusChangedEvent, NotificationsRealtime } from '../../../no
 import { UsersApi } from '../../../users/data-access/users-api';
 import { MissionsApi } from '../../data-access/missions-api';
 import {
+  DroneTelemetry,
+  MissionTelemetryService,
+  parseTelemetryPayload,
+} from '../../data-access/mission-telemetry.service';
+import {
   MissionDetail,
   canAcceptMissionAssignment,
   canCreateMaintenanceForDetection,
@@ -748,6 +753,8 @@ describe('MissionDetail AI upload pipeline guard', () => {
       ],
     };
 
+    const aiAnalysisStatus$ = new Subject<AiAnalysisStatusChangedEvent>();
+
     TestBed.configureTestingModule({
       imports: [MissionDetail],
       providers: [
@@ -770,7 +777,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
           provide: NotificationsRealtime,
           useValue: {
             status$: new Subject(),
-            aiAnalysisStatus$: new Subject(),
+            aiAnalysisStatus$,
             missionEvents$: new Subject(),
             maintenanceEvents$: new Subject(),
             notifications$: new Subject(),
@@ -821,7 +828,23 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(firstCallMeta['latitude']).toBeUndefined();
     expect(firstCallMeta['longitude']).toBeUndefined();
 
-    // Return to upload tab (already reset cleanly) and test Case 2: Image with JPEG EXIF GPS.
+    // Complete Case 1 AI analysis to unlock Upload tab, then return to upload tab and test Case 2.
+    aiAnalysisStatus$.next({
+      requestId: '',
+      batchId: '',
+      missionId: 'mission-1',
+      mediaId: 'm1',
+      mediaType: 'Image',
+      status: 'Completed',
+      savedDetections: 0,
+      createdAlerts: 0,
+      errorCode: '',
+      errorMessage: '',
+      createdAt: '',
+      completedAt: '',
+    });
+    fixture.detectChanges();
+
     const uploadTab = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
       (btn) => (btn.textContent ?? '').includes('Tải dữ liệu'),
     )!;
@@ -1347,12 +1370,15 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     TestBed.resetTestingModule();
   });
 
-  const setupCancelTest = () => {
+  const setupCancelTest = (
+    telemetryPayload: DroneTelemetry | null = null,
+    overrides?: { role?: UserRole; userId?: string; tab?: string | null; missionOverrides?: Partial<Mission> },
+  ) => {
     const managerUser: AuthUser = {
-      id: 'manager-1',
+      id: overrides?.userId ?? 'manager-1',
       email: 'mgr@evn.vn',
       fullName: 'Quản lý A',
-      role: 'Manager',
+      role: overrides?.role ?? 'Manager',
       mustChangePassword: false,
     };
     const missionEvents$ = new Subject<{ type: string; missionId: string; reason?: string; actorId?: string }>();
@@ -1360,7 +1386,9 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
       ...mission([assignment('a-1', 'u-1', 'ACCEPTED')]),
       status: 'PendingAcceptance',
       objective: 'PERIODIC_INSPECTION',
+      ...overrides?.missionOverrides,
     };
+    const queryParams = overrides?.tab === null ? {} : { tab: overrides?.tab ?? 'overview' };
     const cancelMissionWithReason = vi.fn(() =>
       of({ ...activeMission, status: 'Cancelled', cancellationReason: 'Thời tiết xấu' }),
     );
@@ -1374,7 +1402,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
           useValue: {
             snapshot: {
               paramMap: convertToParamMap({ id: 'mission-1' }),
-              queryParamMap: convertToParamMap({ tab: 'overview' }),
+              queryParamMap: convertToParamMap(queryParams),
             },
           },
         },
@@ -1410,6 +1438,16 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
             cancelMissionWithReason,
           },
         },
+        {
+          provide: MissionTelemetryService,
+          useValue: {
+            status: signal(telemetryPayload ? 'connected' : 'disconnected'),
+            telemetry: signal(telemetryPayload),
+            errorMessage: signal(null),
+            connect: vi.fn(),
+            disconnect: vi.fn(),
+          },
+        },
       ],
     });
 
@@ -1428,6 +1466,62 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     const telemetryText = host.querySelector('.mission-telemetry-panel')?.textContent ?? '';
     expect(telemetryText).not.toContain('Mục tiêu khảo sát');
     expect(telemetryText).not.toContain('Kiểm tra định kỳ');
+  });
+
+  it('displays updated MQTT telemetry fields without Hướng and renders the UAV focus control', () => {
+    const sample = parseTelemetryPayload(
+      JSON.stringify({
+        drone_id: 'DRONE_01',
+        timestamp: '2026-12-03T09:41:06.072290+00:00',
+        gps: { latitude: 10.8231, longitude: 106.6297, altitude: 35.5 },
+        speed: 12.6,
+        battery: { voltage: 11.4, remaining: 85 },
+      }),
+    );
+    const { host } = setupCancelTest(sample);
+
+    const telemetryBar = host.querySelector('.mission-telemetry-bar')?.textContent ?? '';
+    expect(telemetryBar).toContain('DRONE_01');
+    expect(telemetryBar).toContain('10.823100');
+    expect(telemetryBar).toContain('106.629700');
+    expect(telemetryBar).toContain('35.5 m');
+    expect(telemetryBar).toContain('12.6 m/s');
+    expect(telemetryBar).toContain('85%');
+    expect(telemetryBar).toContain('11.4 V');
+    const timeValue = host.querySelectorAll('.mission-telemetry-bar dd')[7]?.textContent?.trim() ?? '';
+    expect(timeValue).toMatch(/^\d{2}:\d{2}$/);
+    expect(telemetryBar).not.toContain('T09:41');
+    expect(telemetryBar).not.toContain('+00:00');
+    expect(telemetryBar).not.toContain('Hướng');
+    expect(host.querySelector('.drone-focus-btn')?.textContent?.trim()).toBe('Tới vị trí UAV');
+  });
+
+  it('lands directly on overview tab for Analyst/Technician awaiting confirmation and hides Chờ kiểm tra on waypoints', () => {
+    const pendingAnalyst = { ...assignment('a-2', 'u-analyst', 'PENDING'), assignmentRole: 'ANALYST' };
+    const { host } = setupCancelTest(null, {
+      role: 'Analyst',
+      userId: 'u-analyst',
+      tab: null,
+      missionOverrides: {
+        targets: [{ id: 'tgt-1', towerId: 'tw-1', towerCode: 'SPC_TD_01_001', sequence: 1, inspectionStatus: 'Pending' }],
+        team: [pendingAnalyst],
+      },
+    });
+    const activeTabText = host.querySelector('.mission-detail-tabs button.active')?.textContent?.trim();
+    expect(activeTabText).toBe('Tổng quan');
+    const waypointsText = host.querySelector('.mission-camera-panel')?.textContent ?? '';
+    expect(waypointsText).toContain('SPC_TD_01_001');
+    expect(waypointsText).not.toContain('Chờ kiểm tra');
+
+    TestBed.resetTestingModule();
+    const pendingTech = { ...assignment('a-3', 'u-tech', 'PENDING'), assignmentRole: 'TECHNICIAN' };
+    const techSetup = setupCancelTest(null, {
+      role: 'Technician',
+      userId: 'u-tech',
+      tab: null,
+      missionOverrides: { team: [pendingTech] },
+    });
+    expect(techSetup.host.querySelector('.mission-detail-tabs button.active')?.textContent?.trim()).toBe('Tổng quan');
   });
 
   it('renders red Hủy nhiệm vụ button, requires confirmation modal, and shows only 1 toast on cancel', () => {
@@ -1730,5 +1824,91 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
     expect(host.textContent).toContain('106.688084');
     expect(host.textContent).toContain('Thời điểm trong video');
     expect(host.textContent).toContain('00:45');
+  });
+
+  it('hides Check-in button once checked in and leaves only Bắt đầu nhiệm vụ', () => {
+    const team: MissionAssignment[] = [
+      { ...assignment('a1', 'user-1', 'ACCEPTED'), assignmentRole: 'INSPECTOR', checkedInAt: '2026-12-04T05:00:00Z' },
+      { ...assignment('a2', 'user-2', 'ACCEPTED'), assignmentRole: 'ANALYST' },
+      { ...assignment('a3', 'user-3', 'ACCEPTED'), assignmentRole: 'TECHNICIAN' },
+    ];
+    const { host } = setupPage('Inspector', {
+      status: 'Ready',
+      allConfirmed: true,
+      confirmedCount: 3,
+      totalRequiredCount: 3,
+      team,
+    });
+    const findBtn = (label: string) =>
+      Array.from(host.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes(label));
+    expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
+    expect(findBtn('Bắt đầu nhiệm vụ')).toBeTruthy();
+  });
+
+  it('locks upload controls while AI is processing and resets Upload tab once analysis completes', () => {
+    const { component, host } = setupPage('Inspector', { status: 'InProgress' }, 'upload');
+    const findBtn = (label: string) =>
+      Array.from(host.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes(label));
+    const internal = component as unknown as {
+      isAiProcessing: { set: (v: boolean) => void };
+      isAiProcessingComplete: { set: (v: boolean) => void };
+      processingQueue: { set: (items: unknown[]) => void };
+      mediaQueue: { set: (items: unknown[]) => void; (): unknown[] };
+      uploadBusy: () => boolean;
+      updateAiPipelineFromMedia: () => void;
+    };
+
+    internal.mediaQueue.set([
+      {
+        id: 'm-draft',
+        file: new File(['img'], 'tower.jpg', { type: 'image/jpeg' }),
+        url: 'data:image/jpeg;base64,',
+        thumbnailUrl: '',
+        kind: 'image',
+        name: 'tower.jpg',
+        size: '10 KB',
+        resolution: '1920x1080',
+        fps: '-',
+        duration: '-',
+        durationSeconds: 0,
+        status: 'Sẵn sàng gửi AI',
+        progress: 0,
+      },
+    ]);
+    internal.isAiProcessing.set(true);
+    fixture.detectChanges();
+
+    const fileInputs = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="file"]'));
+    expect(fileInputs.length).toBeGreaterThan(0);
+    expect(fileInputs.every((input) => input.disabled)).toBe(true);
+    const submitBtn = findBtn('Đang xử lý AI...');
+    expect(submitBtn?.disabled).toBe(true);
+
+    internal.processingQueue.set([
+      {
+        id: 'm-1',
+        file: new File(['img'], 'tower.jpg', { type: 'image/jpeg' }),
+        url: 'data:image/jpeg;base64,',
+        thumbnailUrl: '',
+        kind: 'image',
+        name: 'tower.jpg',
+        size: '10 KB',
+        resolution: '1920x1080',
+        fps: '-',
+        duration: '-',
+        durationSeconds: 0,
+        status: 'Đã phân tích',
+        progress: 100,
+        accepted: true,
+        mediaId: 'med-1',
+        aiPhase: 'completed',
+      },
+    ]);
+    internal.updateAiPipelineFromMedia();
+    fixture.detectChanges();
+
+    expect(internal.mediaQueue().length).toBe(0);
+    const unlockedInputs = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="file"]'));
+    expect(unlockedInputs.every((input) => !input.disabled)).toBe(true);
   });
 });

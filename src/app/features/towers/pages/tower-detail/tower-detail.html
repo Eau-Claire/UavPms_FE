@@ -155,28 +155,26 @@
         </label>
       }
 
-      <label class="filter-field">
+      <label for="history-from" class="filter-field">
         <span class="filter-label">Từ ngày</span>
-        <input
-          id="history-from"
-          type="date"
+        <app-date-input
+          inputId="history-from"
           class="tower-date-input"
           [value]="fromDateInput()"
-          (input)="onFromDateEvent($event)"
-          [attr.aria-invalid]="dateRangeInvalid()"
+          (valueChange)="onFromDateChange($event)"
+          [ariaInvalid]="dateRangeInvalid()"
         />
       </label>
 
-      <label class="filter-field">
+      <label for="history-to" class="filter-field">
         <span class="filter-label">Đến ngày</span>
-        <input
-          id="history-to"
-          type="date"
+        <app-date-input
+          inputId="history-to"
           class="tower-date-input"
           [value]="toDateInput()"
-          (input)="onToDateEvent($event)"
-          [attr.aria-invalid]="dateRangeInvalid()"
-          [attr.aria-describedby]="dateRangeInvalid() ? 'history-range-error' : null"
+          (valueChange)="onToDateChange($event)"
+          [ariaInvalid]="dateRangeInvalid()"
+          [ariaDescribedBy]="dateRangeInvalid() ? 'history-range-error' : null"
         />
       </label>
 
