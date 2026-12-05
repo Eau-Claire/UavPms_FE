@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import {
   MaintenanceTicket,
@@ -52,6 +52,7 @@ export class MaintenanceList implements OnDestroy {
 
   private activeLoadSub: Subscription | null = null;
   private readonly pageCache = new Map<string, CachedMaintenancePage>();
+  private readonly searchInput$ = new Subject<string>();
 
   protected readonly statuses = TICKET_STATUSES;
   protected readonly priorities = TICKET_PRIORITIES;
@@ -71,6 +72,8 @@ export class MaintenanceList implements OnDestroy {
   protected readonly technicianNames = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly loadedAt = signal(Date.now());
 
+  protected readonly searchInput = signal('');
+  protected readonly searchQuery = signal('');
   protected readonly statusFilter = signal<TicketStatus | ''>('');
   protected readonly priorityFilter = signal<TicketPriority | ''>('');
   protected readonly sortBy = signal<'priority_desc' | 'priority_asc' | 'date_desc' | 'date_asc'>('priority_desc');
@@ -84,7 +87,13 @@ export class MaintenanceList implements OnDestroy {
   };
 
   protected readonly hasFilters = computed(() =>
-    Boolean(this.statusFilter() || this.priorityFilter() || this.sortBy() !== 'priority_desc'),
+    Boolean(
+      this.searchInput().trim() ||
+        this.searchQuery() ||
+        this.statusFilter() ||
+        this.priorityFilter() ||
+        this.sortBy() !== 'priority_desc',
+    ),
   );
 
   protected readonly rows = computed<readonly MaintenanceTicket[]>(() => {
@@ -92,13 +101,23 @@ export class MaintenanceList implements OnDestroy {
     if (!this.usesMyTasks()) {
       list = this.page().items;
     } else {
+      const currentUserId = this.auth.user()?.id?.trim().toLowerCase() ?? '';
       const status = this.statusFilter();
       const priority = this.priorityFilter();
-      list = this.myTickets().filter(
-        (ticket) =>
-          (!status || ticket.status === status || (status === 'Closed' && isClosedStatus(ticket.status))) &&
-          (!priority || ticket.priority === priority),
-      );
+      // Chỉ hiển thị phiếu được giao chính thức cho kỹ thuật viên đang đăng nhập; bỏ qua phiếu chưa giao hoặc giao cho người khác.
+      list = this.myTickets().filter((ticket) => {
+        const assignedToUserId = ticket.technicianId?.trim().toLowerCase() ?? '';
+        const isOfficiallyAssigned = Boolean(currentUserId) && Boolean(assignedToUserId) && assignedToUserId === currentUserId;
+        if (!isOfficiallyAssigned) return false;
+        const matchesStatus = !status || ticket.status === status || (status === 'Closed' && isClosedStatus(ticket.status));
+        const matchesPriority = !priority || ticket.priority === priority;
+        return matchesStatus && matchesPriority;
+      });
+    }
+
+    const query = this.searchQuery().trim().toLowerCase();
+    if (query) {
+      list = list.filter((ticket) => this.matchesSearch(ticket, query));
     }
 
     const sort = this.sortBy();
@@ -119,7 +138,7 @@ export class MaintenanceList implements OnDestroy {
   });
 
   protected readonly totalRecords = computed(() =>
-    !this.usesMyTasks() ? this.page().totalCount : this.rows().length,
+    !this.usesMyTasks() && !this.searchQuery().trim() ? this.page().totalCount : this.rows().length,
   );
 
   protected readonly totalPages = computed(() =>
@@ -133,6 +152,13 @@ export class MaintenanceList implements OnDestroy {
   });
 
   constructor() {
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((term) => {
+        this.searchQuery.set(term.trim());
+        this.pageIndex.set(0);
+      });
+
     if (this.isManager()) {
       this.api.technicians().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (technicians) =>
@@ -230,6 +256,13 @@ export class MaintenanceList implements OnDestroy {
       });
   }
 
+  protected onSearchEvent(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    const value = target?.value ?? '';
+    this.searchInput.set(value);
+    this.searchInput$.next(value);
+  }
+
   protected onStatusEvent(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     this.statusFilter.set((target?.value ?? '') as TicketStatus | '');
@@ -266,6 +299,9 @@ export class MaintenanceList implements OnDestroy {
   }
 
   protected resetFilters(): void {
+    this.searchInput.set('');
+    this.searchQuery.set('');
+    this.searchInput$.next('');
     this.statusFilter.set('');
     this.priorityFilter.set('');
     this.sortBy.set('priority_desc');
@@ -273,6 +309,20 @@ export class MaintenanceList implements OnDestroy {
     if (!this.usesMyTasks()) {
       this.load(0);
     }
+  }
+
+  private matchesSearch(ticket: MaintenanceTicket, query: string): boolean {
+    const candidates = [
+      ticket.ticketCode,
+      ticket.description,
+      ticket.anomaly?.categoryName,
+      ticket.anomaly?.categoryCode,
+      ticket.tower?.towerCode,
+      this.technicianName(ticket),
+      ticket.technician?.fullName,
+      ticket.technician?.email,
+    ];
+    return candidates.some((field) => Boolean(field) && field!.toLowerCase().includes(query));
   }
 
   protected isOverdue(ticket: MaintenanceTicket): boolean {
