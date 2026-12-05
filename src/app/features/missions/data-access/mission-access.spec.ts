@@ -17,6 +17,7 @@ import {
   findMyAssignment,
   hasUserCheckedIn,
   maintenanceStatusLabel,
+  missionMemberUpdateMessage,
   missionPriorityLabel,
   missionRowLink,
   missionStartBlocker,
@@ -314,5 +315,31 @@ describe('mission access rules', () => {
       expect(canCheckInMission(readyMission, 'Inspector', 'u-ins-1')).toBe(false);
       expect(canCheckInMission(readyMission, 'Inspector', 'u-ins-2')).toBe(false);
     });
+  });
+});
+
+describe('missionMemberUpdateMessage (SignalR confirm / check-in toasts for the other roles)', () => {
+  it('tells the other members who confirmed, and when everyone has confirmed', () => {
+    const partial = { type: 'CONFIRMED', status: 'PendingAcceptance', actorId: 'u-ana', actorName: 'Lan', actorRole: 'Analyst' };
+    expect(missionMemberUpdateMessage(partial, 'u-mgr')).toBe('Lan (Chuyên viên phân tích) đã xác nhận nhiệm vụ.');
+
+    const last = { ...partial, status: 'Confirmed' };
+    expect(missionMemberUpdateMessage(last, 'u-tech')).toBe(
+      'Lan (Chuyên viên phân tích) đã xác nhận. Tất cả thành viên bắt buộc đã xác nhận nhiệm vụ.',
+    );
+  });
+
+  it('tells the other members the Inspector checked in, and when the mission becomes Ready', () => {
+    const checkIn = { type: 'CHECKED_IN', status: 'Confirmed', actorId: 'u-ins', actorName: 'Minh', actorRole: 'Inspector' };
+    expect(missionMemberUpdateMessage(checkIn, 'u-mgr')).toBe('Minh (Phi công) đã check-in hiện trường.');
+    expect(missionMemberUpdateMessage({ ...checkIn, status: 'Ready' }, 'u-ana')).toBe(
+      'Minh (Phi công) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
+    );
+  });
+
+  it('stays silent for the actor themself and for other event types', () => {
+    expect(missionMemberUpdateMessage({ type: 'CONFIRMED', actorId: 'u-ana' }, 'u-ana')).toBeNull();
+    expect(missionMemberUpdateMessage({ type: 'CHECKED_IN', actorId: 'u-ins' }, 'u-ins')).toBeNull();
+    expect(missionMemberUpdateMessage({ type: 'STARTED', actorId: 'u-ins' }, 'u-mgr')).toBeNull();
   });
 });

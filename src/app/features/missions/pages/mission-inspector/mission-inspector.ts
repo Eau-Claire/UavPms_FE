@@ -27,16 +27,31 @@ import {
   resolveLocalMapMode,
   setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
-import { Mission, MissionAssignment, missionStatusLabel, normalizeMissionStatus } from '../../../../models/missions.models';
+import {
+  Mission,
+  MissionAssignment,
+  missionStatusLabel,
+  normalizeMissionStatus,
+} from '../../../../models/missions.models';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MissionsApi } from '../../data-access/missions-api';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { isAnalystRole, isInspectorRole, isTechnicianRole, roleLabel } from '../../../../core/auth/roles';
-import { priorityColorClass, statusColorClass, statusLabel as sharedStatusLabel } from '../../../../shared/status/status';
+import {
+  isAnalystRole,
+  isInspectorRole,
+  isTechnicianRole,
+  roleLabel,
+} from '../../../../core/auth/roles';
+import {
+  priorityColorClass,
+  statusColorClass,
+  statusLabel as sharedStatusLabel,
+} from '../../../../shared/status/status';
 import {
   AcceptanceState,
   checkInRadiusOf,
+  missionMemberUpdateMessage,
   acceptanceState,
   acquireCurrentGpsPosition,
   activitySenderKind,
@@ -52,7 +67,10 @@ import {
   missionPriorityLabel,
   towerInspectionStatusLabel,
 } from '../../data-access/mission-access';
-import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
+import {
+  describeHttpError,
+  readBackendError,
+} from '../../../../shared/errors/business-error-messages';
 
 /** Which role-specific panel the summary column shows. */
 type InspectorFocus = 'flight' | 'analysis' | 'maintenance' | 'other';
@@ -100,7 +118,9 @@ export class MissionInspector {
   );
 
   /** Drives which banner shows: accept/postpone only while the mission is still before execution. */
-  protected readonly state = computed<AcceptanceState>(() => acceptanceState(this.mission(), this.myAssignment()));
+  protected readonly state = computed<AcceptanceState>(() =>
+    acceptanceState(this.mission(), this.myAssignment()),
+  );
 
   /** Vietnamese label of the user's assignment role, or of their account role when they have no assignment. */
   protected readonly currentRoleTitle = computed<string>(() => {
@@ -213,49 +233,69 @@ export class MissionInspector {
     });
 
     this.realtime.connect();
-    this.realtime.missionEvents$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((event) => {
-        const m = this.mission();
-        if (!m || (event.missionId !== m.id && event.missionId !== m.missionCode)) return;
+    this.realtime.missionEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      const m = this.mission();
+      if (!m || (event.missionId !== m.id && event.missionId !== m.missionCode)) return;
 
-        if (event.type === 'SUSPENDED') {
-          this.mission.update((curr) => curr ? {
-            ...curr,
-            status: 'Suspended',
-            suspendedReason: event.reason || curr.suspendedReason,
-          } : null);
-          this.actionMessage.set(`[CẢNH BÁO KHẨN CẤP] Quản lý đã tạm đình chỉ bay: ${event.reason || 'Kiểm tra an toàn.'}`);
-        } else if (event.type === 'RESUMED') {
-          this.mission.update((curr) => curr ? { ...curr, status: event.status ? normalizeMissionStatus(event.status) : 'Assigned' } : null);
-          this.actionMessage.set('[THÔNG BÁO] Quản lý đã dỡ bỏ lệnh tạm đình chỉ. Bạn có thể tiếp tục nhiệm vụ.');
-        } else if (event.type === 'CANCELLED') {
-          this.mission.update((curr) => curr ? { ...curr, status: 'Cancelled' } : null);
-          this.toast.action('mission-cancel', m.id, 'warning');
-        } else if (event.type === 'REMINDER') {
-          if (this.state() === 'awaiting') {
-            this.actionMessage.set('[NHẮC NHỞ] Quản lý yêu cầu bạn xác nhận tiếp nhận nhiệm vụ.');
-          }
-        } else if (event.type === 'COMMUNICATION') {
-          if (event.message && event.actorId !== this.currentUser()?.id) {
-            this.actionMessage.set(`[TIN NHẮN] ${event.actorName || 'Thành viên'}: ${event.message}`);
-          }
-        } else if (
-          event.type === 'CONFIRMED' ||
-          event.type === 'CHECKED_IN' ||
-          event.type === 'STARTED' ||
-          event.type === 'COMPLETED'
-        ) {
-          // Đủ vai trò xác nhận → Confirmed (hiện nút Check-in); check-in / bắt đầu / hoàn thành → đổi trạng thái.
-          this.reloadMission(m.id);
+      if (event.type === 'SUSPENDED') {
+        this.mission.update((curr) =>
+          curr
+            ? {
+                ...curr,
+                status: 'Suspended',
+                suspendedReason: event.reason || curr.suspendedReason,
+              }
+            : null,
+        );
+        this.actionMessage.set(
+          `[CẢNH BÁO KHẨN CẤP] Quản lý đã tạm đình chỉ bay: ${event.reason || 'Kiểm tra an toàn.'}`,
+        );
+      } else if (event.type === 'RESUMED') {
+        this.mission.update((curr) =>
+          curr
+            ? { ...curr, status: event.status ? normalizeMissionStatus(event.status) : 'Assigned' }
+            : null,
+        );
+        this.actionMessage.set(
+          '[THÔNG BÁO] Quản lý đã dỡ bỏ lệnh tạm đình chỉ. Bạn có thể tiếp tục nhiệm vụ.',
+        );
+      } else if (event.type === 'CANCELLED') {
+        this.mission.update((curr) => (curr ? { ...curr, status: 'Cancelled' } : null));
+        this.toast.action('mission-cancel', m.id, 'warning');
+      } else if (event.type === 'REMINDER') {
+        if (this.state() === 'awaiting') {
+          this.actionMessage.set('[NHẮC NHỞ] Quản lý yêu cầu bạn xác nhận tiếp nhận nhiệm vụ.');
         }
-      });
+      } else if (event.type === 'COMMUNICATION') {
+        if (event.message && event.actorId !== this.currentUser()?.id) {
+          this.actionMessage.set(`[TIN NHẮN] ${event.actorName || 'Thành viên'}: ${event.message}`);
+        }
+      } else if (
+        event.type === 'CONFIRMED' ||
+        event.type === 'CHECKED_IN' ||
+        event.type === 'STARTED' ||
+        event.type === 'COMPLETED'
+      ) {
+        // Đủ vai trò xác nhận → Confirmed (hiện nút Check-in); check-in / bắt đầu / hoàn thành → đổi trạng thái.
+        this.reloadMission(m.id);
+        this.showMemberUpdate(event);
+      }
+    });
+
+    // Vừa kết nối lại SignalR: sự kiện trong lúc mất kết nối đã bị lỡ, nên đọc lại trạng thái thật.
+    this.realtime.resync$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      const m = this.mission();
+      if (m) this.reloadMission(m.id);
+    });
 
     // BE có thể chỉ đẩy ReceiveNotification cho nhiệm vụ này mà không có sự kiện vòng đời riêng.
-    this.realtime.notifications$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((notification) => {
-      const m = this.mission();
-      if (m && notification.referenceId && notification.referenceId === m.id) this.reloadMission(m.id);
-    });
+    this.realtime.notifications$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((notification) => {
+        const m = this.mission();
+        if (m && notification.referenceId && notification.referenceId === m.id)
+          this.reloadMission(m.id);
+      });
 
     this.api
       .get(id)
@@ -302,7 +342,10 @@ export class MissionInspector {
   }
 
   /** Thao tác đang chờ xác nhận trong hộp thoại (không đóng khi bấm nền mờ). */
-  protected readonly pendingConfirm = signal<Extract<MissionConfirmKey, 'accept' | 'checkIn'> | null>(null);
+  protected readonly pendingConfirm = signal<Extract<
+    MissionConfirmKey,
+    'accept' | 'checkIn'
+  > | null>(null);
   protected readonly confirmCopy = computed(() => {
     const key = this.pendingConfirm();
     return key ? MISSION_CONFIRMATIONS[key] : null;
@@ -333,7 +376,8 @@ export class MissionInspector {
     }
     this.actionBusy.set(true);
 
-    this.api.acceptAssignment(m.id)
+    this.api
+      .acceptAssignment(m.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
@@ -360,6 +404,27 @@ export class MissionInspector {
   }
 
   /** Lấy lại nhiệm vụ từ máy chủ để trạng thái / nút bấm luôn khớp với dữ liệu thật. */
+  /** Khóa thông báo xác nhận / check-in đã hiện (type + nhiệm vụ + người thao tác) để không bật trùng. */
+  private readonly shownMemberUpdateKeys = new Set<string>();
+
+  /** Báo cho thành viên đang xem khi người khác xác nhận nhiệm vụ hoặc Inspector check-in. */
+  private showMemberUpdate(event: {
+    readonly type: string;
+    readonly missionId: string;
+    readonly status?: string;
+    readonly actorId?: string;
+    readonly actorName?: string;
+    readonly actorRole?: string;
+    readonly allConfirmed?: boolean;
+  }): void {
+    const message = missionMemberUpdateMessage(event, this.currentUser()?.id);
+    if (!message) return;
+    const key = `${event.type}|${event.missionId}|${event.actorId ?? event.actorName ?? ''}`;
+    if (this.shownMemberUpdateKeys.has(key)) return;
+    this.shownMemberUpdateKeys.add(key);
+    this.toast.info(message);
+  }
+
   private reloadMission(missionId: string): void {
     this.api
       .get(missionId)
@@ -367,7 +432,10 @@ export class MissionInspector {
       .subscribe({
         next: (mission) => this.showAuthorizedMission(mission),
         error: (error: unknown) => {
-          if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
+          if (
+            error instanceof HttpErrorResponse &&
+            (error.status === 401 || error.status === 403)
+          ) {
             this.mission.set(null);
             this.error.set('Bạn không có quyền xem nhiệm vụ này.');
             return;
@@ -420,7 +488,10 @@ export class MissionInspector {
           const uid = this.currentUser()?.id;
           const checkedInAt = new Date().toISOString();
           if (uid) {
-            this.localCheckedInUsers.update((curr) => ({ ...curr, [uid]: curr[uid] ?? checkedInAt }));
+            this.localCheckedInUsers.update((curr) => ({
+              ...curr,
+              [uid]: curr[uid] ?? checkedInAt,
+            }));
           }
           this.toast.success('Check-in thành công.');
           this.api
@@ -428,14 +499,18 @@ export class MissionInspector {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
               next: (updated) => this.showAuthorizedMission(updated),
-              error: (err: unknown) => this.toast.error(describeHttpError(err, 'Không thể tải lại thông tin nhiệm vụ.')),
+              error: (err: unknown) =>
+                this.toast.error(describeHttpError(err, 'Không thể tải lại thông tin nhiệm vụ.')),
             });
         },
         error: (err: unknown) => {
           this.actionBusy.set(false);
           const uid = this.currentUser()?.id;
           if (uid && readBackendError(err).code === 'DUPLICATE_CHECK_IN') {
-            this.localCheckedInUsers.update((curr) => ({ ...curr, [uid]: curr[uid] ?? new Date().toISOString() }));
+            this.localCheckedInUsers.update((curr) => ({
+              ...curr,
+              [uid]: curr[uid] ?? new Date().toISOString(),
+            }));
           }
           this.toast.error(describeHttpError(err, 'Không thể check-in tại điểm bay.'));
         },
@@ -460,18 +535,23 @@ export class MissionInspector {
     this.actionBusy.set(true);
     const role = assign.assignmentRole;
 
-    this.api.postponeAssignment(m.id, reason)
+    this.api
+      .postponeAssignment(m.id, reason)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (updated) => {
           this.mission.set(updated);
           this.actionBusy.set(false);
           this.showPostponeModal.set(false);
-          this.actionMessage.set(`Đã gửi yêu cầu hoãn vai trò ${assignmentRoleLabel(role)} tới Quản lý vận hành.`);
+          this.actionMessage.set(
+            `Đã gửi yêu cầu hoãn vai trò ${assignmentRoleLabel(role)} tới Quản lý vận hành.`,
+          );
         },
         error: (err: unknown) => {
           this.actionBusy.set(false);
-          this.toast.error(describeHttpError(err, 'Không thể gửi yêu cầu dời lịch. Vui lòng thử lại.'));
+          this.toast.error(
+            describeHttpError(err, 'Không thể gửi yêu cầu dời lịch. Vui lòng thử lại.'),
+          );
           this.reloadAfterConflict(m.id, err);
         },
       });
@@ -501,7 +581,9 @@ export class MissionInspector {
       this.cleanupMap();
     }
 
-    const targets = [...this.targetsWithCoordinates()].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+    const targets = [...this.targetsWithCoordinates()].sort(
+      (a, b) => (a.sequence ?? 0) - (b.sequence ?? 0),
+    );
 
     if (!this.map) {
       const effectiveMode = resolveLocalMapMode(
@@ -541,7 +623,10 @@ export class MissionInspector {
     this.mapResizeTimers.forEach((timer) => clearTimeout(timer));
     this.mapResizeTimers = [];
 
-    const coords: [number, number][] = targets.map((target) => [target.longitude!, target.latitude!]);
+    const coords: [number, number][] = targets.map((target) => [
+      target.longitude!,
+      target.latitude!,
+    ]);
     this.routeCoords = coords;
 
     if (!coords.length) {

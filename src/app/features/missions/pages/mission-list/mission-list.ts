@@ -1,7 +1,15 @@
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, OnDestroy, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  OnDestroy,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -75,8 +83,16 @@ export class MissionList implements OnDestroy {
   protected readonly sortBy = signal<string>('priority');
   protected readonly sortDescending = signal<boolean>(true);
   protected readonly sortOption = signal<string>('priority_desc');
-  protected readonly scope = signal<MissionListScope>(isManagerRole(this.auth.user()?.role) ? 'all' : 'my');
-  protected readonly response = signal<MissionPage>({ items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 });
+  protected readonly scope = signal<MissionListScope>(
+    isManagerRole(this.auth.user()?.role) ? 'all' : 'my',
+  );
+  protected readonly response = signal<MissionPage>({
+    items: [],
+    page: 1,
+    pageSize: 10,
+    totalCount: 0,
+    totalPages: 1,
+  });
   private readonly regionNameById = signal<ReadonlyMap<string, string>>(new Map());
 
   protected readonly skeletonRows = readonlyRange(10);
@@ -91,34 +107,38 @@ export class MissionList implements OnDestroy {
   protected readonly hasActiveFilters = computed(() =>
     Boolean(
       this.search().trim() ||
-        this.status() ||
-        this.priority() ||
-        this.sortOption() !== 'priority_desc',
+      this.status() ||
+      this.priority() ||
+      this.sortOption() !== 'priority_desc',
     ),
   );
 
   constructor() {
     this.realtime.connect();
-    this.realtime.missionEvents$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((event) => {
-        this.pageCache.clear();
-        if (event.type === 'DISPATCHED') {
-          this.load(this.page(), { forceRefresh: true });
-          return;
-        }
+    this.realtime.missionEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      this.pageCache.clear();
+      if (event.type === 'DISPATCHED') {
+        this.load(this.page(), { forceRefresh: true });
+        return;
+      }
 
-        this.response.update((curr) => {
-          const index = curr.items.findIndex(
-            (m) => m.id === event.missionId || m.missionCode === event.missionId,
-          );
-          if (index === -1) return curr;
-          const newItems = [...curr.items];
-          const target = newItems[index];
-          newItems[index] = { ...target, status: liveStatus(event, target.status) };
-          return { ...curr, items: newItems };
-        });
+      this.response.update((curr) => {
+        const index = curr.items.findIndex(
+          (m) => m.id === event.missionId || m.missionCode === event.missionId,
+        );
+        if (index === -1) return curr;
+        const newItems = [...curr.items];
+        const target = newItems[index];
+        newItems[index] = { ...target, status: liveStatus(event, target.status) };
+        return { ...curr, items: newItems };
       });
+    });
+
+    // Vừa kết nối lại SignalR: tải lại trang hiện tại vì sự kiện trong lúc mất kết nối đã bị lỡ.
+    this.realtime.resync$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.pageCache.clear();
+      this.load(this.page(), { forceRefresh: true });
+    });
 
     this.regionsApi
       ?.getAll()
@@ -211,7 +231,9 @@ export class MissionList implements OnDestroy {
               (mission.priority || 'NORMAL').toUpperCase() === filters.priority.toUpperCase();
             const matchesSearch =
               !query ||
-              `${mission.title} ${mission.missionCode} ${mission.description}`.toLowerCase().includes(query);
+              `${mission.title} ${mission.missionCode} ${mission.description}`
+                .toLowerCase()
+                .includes(query);
             return matchesStatus && matchesPriority && matchesSearch;
           });
 
@@ -220,7 +242,10 @@ export class MissionList implements OnDestroy {
           const totalPages = Math.max(1, Math.ceil(items.length / filters.pageSize));
           const resolvedPage = Math.min(targetPage, totalPages);
           const pageData: MissionPage = {
-            items: items.slice((resolvedPage - 1) * filters.pageSize, resolvedPage * filters.pageSize),
+            items: items.slice(
+              (resolvedPage - 1) * filters.pageSize,
+              resolvedPage * filters.pageSize,
+            ),
             page: resolvedPage,
             pageSize: filters.pageSize,
             totalCount: items.length,
@@ -266,7 +291,8 @@ export class MissionList implements OnDestroy {
       return items.sort((a, b) => {
         const weightA = priorityWeight[(a.priority || 'NORMAL').toUpperCase()] || 1;
         const weightB = priorityWeight[(b.priority || 'NORMAL').toUpperCase()] || 1;
-        if (weightA !== weightB) return this.sortDescending() ? weightB - weightA : weightA - weightB;
+        if (weightA !== weightB)
+          return this.sortDescending() ? weightB - weightA : weightA - weightB;
         return (b.createdAt || '').localeCompare(a.createdAt || '');
       });
     }
@@ -341,7 +367,10 @@ export class MissionList implements OnDestroy {
   }
 
   protected goToPage(targetPage: number): void {
-    const nextPage = Math.min(Math.max(1, Math.trunc(targetPage)), Math.max(1, this.response().totalPages));
+    const nextPage = Math.min(
+      Math.max(1, Math.trunc(targetPage)),
+      Math.max(1, this.response().totalPages),
+    );
     if (nextPage === this.page()) return;
     this.load(nextPage);
   }
@@ -362,11 +391,12 @@ export class MissionList implements OnDestroy {
 
   protected assigneeLabel(mission: Mission): string {
     const crewName = formatMissionFlightCrew(mission);
-    const displayName = crewName && !crewName.includes('@')
-      ? crewName
-      : crewName.includes('@')
-        ? crewName.split('@')[0].split('+')[0].trim()
-        : '';
+    const displayName =
+      crewName && !crewName.includes('@')
+        ? crewName
+        : crewName.includes('@')
+          ? crewName.split('@')[0].split('+')[0].trim()
+          : '';
     const parts = [displayName, (mission.droneCode || '').trim()].filter(Boolean);
     return parts.length ? parts.join(' · ') : '—';
   }
@@ -398,7 +428,10 @@ function readonlyRange(count: number): readonly number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
 }
 
-function liveStatus(event: { type: string; status?: string | null }, current: MissionStatus): MissionStatus {
+function liveStatus(
+  event: { type: string; status?: string | null },
+  current: MissionStatus,
+): MissionStatus {
   if (event.status) return normalizeMissionStatus(event.status);
   if (event.type === 'SUSPENDED') return 'Suspended';
   if (event.type === 'CANCELLED') return 'Cancelled';
