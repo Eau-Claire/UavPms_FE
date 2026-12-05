@@ -24,7 +24,25 @@
           <td>{{ defect.defectType }}</td>
           <td class="tabular-nums">{{ defect.detectedAt | date:'dd/MM/yyyy, HH:mm' }}</td>
           <td class="col-center">
-            <a class="app-btn-action" [routerLink]="['/ai-review', defect.id]">Chi tiết</a>
+            @if (defect.id && defect.id !== '00000000-0000-0000-0000-000000000000') {
+              <a
+                class="app-btn-action"
+                [routerLink]="['/ai-review', defect.id]"
+                [queryParams]="{ anomalyId: defect.id }"
+              >
+                Chi tiết
+              </a>
+            } @else if (defect.missionId) {
+              <a
+                class="app-btn-action"
+                [routerLink]="['/missions', defect.missionId]"
+                [queryParams]="{ tab: 'results' }"
+              >
+                Chi tiết
+              </a>
+            } @else {
+              <a class="app-btn-action" routerLink="/ai-review">Chi tiết</a>
+            }
           </td>
         </tr>
       }
