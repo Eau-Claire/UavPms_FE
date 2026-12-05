@@ -117,7 +117,9 @@ export type MaintenanceRealtimeEventType =
   | 'UPDATED'
   | 'STATUS_CHANGED'
   | 'PROOF_UPLOADED'
-  | 'CLOSED';
+  | 'REPORT_SUBMITTED'
+  | 'CLOSED'
+  | 'CANCELLED';
 
 export interface MaintenanceRealtimeEvent {
   readonly ticketId: string;
@@ -505,7 +507,11 @@ export class NotificationsRealtime {
     connection.on('MaintenanceTicketDueDateExtended', (payload: unknown) => emitMaintenance('UPDATED', payload));
     connection.on('MaintenanceTicketStatusChanged', (payload: unknown) => emitMaintenance('STATUS_CHANGED', payload));
     connection.on('MaintenanceProofUploaded', (payload: unknown) => emitMaintenance('PROOF_UPLOADED', payload));
+    connection.on('ReceiveMaintenanceProofUploaded', (payload: unknown) => emitMaintenance('PROOF_UPLOADED', payload));
+    connection.on('MaintenanceReportSubmitted', (payload: unknown) => emitMaintenance('REPORT_SUBMITTED', payload));
+    connection.on('ReceiveMaintenanceReportSubmitted', (payload: unknown) => emitMaintenance('REPORT_SUBMITTED', payload));
     connection.on('MaintenanceTicketClosed', (payload: unknown) => emitMaintenance('CLOSED', payload));
+    connection.on('MaintenanceTicketCancelled', (payload: unknown) => emitMaintenance('CANCELLED', payload));
     connection.on('MaintenanceTicketDeleted', (payload: unknown) => emitMaintenance('CLOSED', payload));
     connection.on('EmergencyAlert', (payload: unknown) => emitLifecycle('EMERGENCY_ALERT', payload));
     connection.on('EmergencyAlertTriggered', (payload: unknown) => emitLifecycle('EMERGENCY_ALERT', payload));
@@ -707,7 +713,9 @@ function normalizeAssessmentRealtimeEvent(
 function maintenanceTypeFromLifecycle(type: string): MaintenanceRealtimeEventType {
   if (type.includes('CREATED')) return 'CREATED';
   if (type.includes('ASSIGNED')) return 'ASSIGNED';
+  if (type.includes('CANCEL')) return 'CANCELLED';
   if (type.includes('CLOSED')) return 'CLOSED';
+  if (type.includes('REPORT') || type.includes('SUBMIT')) return 'REPORT_SUBMITTED';
   if (type.includes('PROOF')) return 'PROOF_UPLOADED';
   if (type.includes('STATUS')) return 'STATUS_CHANGED';
   return 'UPDATED';
@@ -725,7 +733,9 @@ function resolveMaintenanceEventType(
     upper === 'UPDATED' ||
     upper === 'STATUS_CHANGED' ||
     upper === 'PROOF_UPLOADED' ||
-    upper === 'CLOSED'
+    upper === 'REPORT_SUBMITTED' ||
+    upper === 'CLOSED' ||
+    upper === 'CANCELLED'
   ) {
     return upper;
   }

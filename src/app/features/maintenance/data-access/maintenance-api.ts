@@ -132,6 +132,12 @@ export class MaintenanceApi {
       map((response) => normalizeTicket(unwrapApiData(response))),
     );
   }
+
+  cancelTicket(ticketId: string, reason: string): Observable<MaintenanceTicket> {
+    return this.http.put<unknown>(`${this.url}/${ticketId}/cancel`, { reason: reason.trim() }).pipe(
+      map((response) => normalizeTicket(unwrapApiData(response))),
+    );
+  }
 }
 
 /** Vietnamese messages for the maintenance endpoints' errors (errorCode, or the English BusinessRule message). */
@@ -139,6 +145,10 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['TICKET_NOT_OPEN', 'Chỉ có thể giao kỹ thuật viên cho phiếu đang chờ xử lý.'],
   ['TICKET_NOT_PENDING_VERIFICATION', 'Chỉ có thể nghiệm thu phiếu đang chờ nghiệm thu.'],
   ['TICKET_CLOSE_REQUIRES_MANAGER', 'Chỉ Quản lý hoặc Quản trị viên mới được nghiệm thu và đóng phiếu.'],
+  ['TICKET_CANCEL_REQUIRES_MANAGER', 'Chỉ Quản lý hoặc Quản trị viên mới được hủy phiếu bảo trì.'],
+  ['TICKET_CANNOT_CANCEL', 'Chỉ có thể hủy phiếu bảo trì đang mở hoặc đã giao.'],
+  ['Cannot cancel ticket', 'Chỉ có thể hủy phiếu bảo trì đang mở hoặc đã giao.'],
+  ['Cancel reason is required', 'Vui lòng nhập lý do hủy phiếu.'],
   ['TICKET_CLOSED', 'Phiếu đã đóng, không thể thêm minh chứng hoặc vật tư.'],
   ['STORAGE_FAILURE', 'Không thể lưu ảnh minh chứng vào kho lưu trữ. Vui lòng thử lại.'],
   ['Due date cannot be in the past', 'Hạn xử lý không được ở trong quá khứ.'],
@@ -310,7 +320,7 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     anomalyId: readString(source, 'anomalyId'),
     towerId: optionalId(source, 'towerId') ?? tower?.id,
     managerId: readString(source, 'managerId'),
-    technicianId: optionalId(source, 'technicianId'),
+    technicianId: optionalId(source, 'technicianId') ?? optionalId(source, 'assignedToUserId'),
     status: readString(source, 'status'),
     priority: readString(source, 'priority'),
     description: readString(source, 'description'),

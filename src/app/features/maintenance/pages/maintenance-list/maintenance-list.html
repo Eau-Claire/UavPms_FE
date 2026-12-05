@@ -11,6 +11,18 @@
   </header>
 
   <section class="app-filter-bar" role="search" aria-label="Lọc phiếu bảo trì">
+    <label class="filter-field" for="maintenance-search">
+      <span class="filter-label">Tìm kiếm</span>
+      <input
+        id="maintenance-search"
+        type="search"
+        [value]="searchInput()"
+        (input)="onSearchEvent($event)"
+        placeholder="Mã phiếu (TKT-...), sự cố, mã cột, kỹ thuật viên..."
+        aria-label="Tìm kiếm phiếu bảo trì"
+      />
+    </label>
+
     <label class="filter-field" for="maintenance-status">
       <span class="filter-label">Trạng thái</span>
       <select id="maintenance-status" [value]="statusFilter()" (change)="onStatusEvent($event)">
@@ -134,7 +146,14 @@
                   </span>
                 </td>
                 <td class="col-center">
-                  <span [class]="statusColorClass(ticket.status)">
+                  <span
+                    [class]="statusColorClass(ticket.status)"
+                    [style.color]="ticket.status === 'Cancelled' ? '#b91c1c' : null"
+                    [style.font-weight]="'600'"
+                    [style.background]="'transparent'"
+                    [style.border]="'none'"
+                    [style.padding]="'0'"
+                  >
                     {{ statusLabel(ticket.status) }}
                   </span>
                 </td>

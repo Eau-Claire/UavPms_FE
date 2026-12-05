@@ -94,6 +94,14 @@ export class MaintenanceDetail {
   protected readonly pendingAction = signal<TicketAction | null>(null);
   protected readonly actionBusy = signal(false);
   protected readonly actionError = signal('');
+  protected readonly cancelDialogOpen = signal(false);
+  protected readonly cancelReason = signal('');
+  protected readonly cancelBusy = signal(false);
+  protected readonly cancelReasonError = signal('');
+  /** Bộ đếm phiên làm mới dropdown giao kỹ thuật viên sau khi đổi người phụ trách. */
+  protected readonly assignRefreshKey = signal(0);
+  /** Bảng đếm số phiếu đang mở theo từng kỹ thuật viên, cập nhật tức thời (-1 / +1) khi chuyển giao. */
+  protected readonly technicianTicketCounts = signal<ReadonlyMap<string, number>>(new Map());
   /** Captured on load: templates must not read the clock. */
   protected readonly loadedAt = signal(Date.now());
 
@@ -104,13 +112,14 @@ export class MaintenanceDetail {
     const ticket = this.ticket();
     const user = this.auth.user();
     if (!ticket || !user || !this.isTechnician()) return false;
-    const idMatch =
-      Boolean(ticket.technicianId && user.id) &&
-      String(ticket.technicianId).toLowerCase() === String(user.id).toLowerCase();
-    const emailMatch =
+    // Khi phiếu đã có technicianId, chỉ so khớp theo ID để kỹ thuật viên cũ bị vô hiệu hóa ngay khi chuyển giao.
+    if (ticket.technicianId) {
+      return Boolean(user.id) && String(ticket.technicianId).toLowerCase() === String(user.id).toLowerCase();
+    }
+    return (
       Boolean(ticket.technician?.email && user.email) &&
-      ticket.technician!.email.toLowerCase() === user.email.toLowerCase();
-    return idMatch || emailMatch;
+      ticket.technician!.email.toLowerCase() === user.email.toLowerCase()
+    );
   });
 
   private readonly status = computed(() => this.ticket()?.status ?? '');
@@ -120,6 +129,7 @@ export class MaintenanceDetail {
   /** Chỉ duy nhất Technician được giao phiếu mới có quyền bắt đầu sửa chữa, tải minh chứng và gửi nghiệm thu. */
   protected readonly canWork = computed(() => this.isAssignedTechnician());
   protected readonly canAssign = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
+  protected readonly canCancel = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
   protected readonly canStart = computed(() =>
     Boolean(this.ticket()?.technicianId) && this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
   // Bắt buộc bấm "Bắt đầu sửa chữa" trước: chưa InProgress thì không được gửi nghiệm thu.
@@ -127,7 +137,7 @@ export class MaintenanceDetail {
   protected readonly canClose = computed(() => this.hasProof() && this.isManager() && this.status() === 'PendingVerification');
   // Chỉ tải minh chứng khi đang sửa chữa; Open / Assigned phải bắt đầu sửa chữa trước.
   protected readonly canAddEvidence = computed(() => this.canWork() && this.status() === 'InProgress');
-  protected readonly hasActions = computed(() => this.canAssign() || this.canStart() || this.canSubmit() || this.canClose());
+  protected readonly hasActions = computed(() => this.canAssign() || this.canCancel() || this.canStart() || this.canSubmit() || this.canClose());
 
   protected cleanNote(text: string | null | undefined): string {
     if (!text) return '';
@@ -193,9 +203,21 @@ export class MaintenanceDetail {
     this.realtime.connect();
     // Sự kiện bảo trì của đúng phiếu này, hoặc thông báo tham chiếu tới phiếu này: tải lại để khỏi cần F5.
     this.realtime.maintenanceEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
-      if (this.isThisTicket(event.ticketId) || this.isThisMission(event.missionId ?? '')) {
-        this.load();
+      if (!this.isThisTicket(event.ticketId) && !this.isThisMission(event.missionId ?? '')) return;
+
+      if (event.type === 'ASSIGNED' && event.technicianId) {
+        this.handleRealtimeReassignment(event.technicianId);
       }
+
+      const isAcceptanceReportSubmitted =
+        event.type === 'REPORT_SUBMITTED' ||
+        event.type === 'PROOF_UPLOADED' ||
+        (event.type === 'STATUS_CHANGED' && (event.status ?? '').toLowerCase() === 'pendingverification');
+      if (isAcceptanceReportSubmitted && this.isManager()) {
+        this.toast.info('Kỹ thuật viên đã tải lên báo cáo nghiệm thu. Vui lòng kiểm tra và đóng phiếu.');
+      }
+
+      this.load();
     });
     this.realtime.missionEvents$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (this.isThisMission(event.missionId) || (event.taskId && this.isThisTicket(event.taskId))) {
@@ -277,11 +299,131 @@ export class MaintenanceDetail {
     });
   }
 
-  protected onAssigned(): void {
+  protected onAssigned(updatedTicket?: MaintenanceTicket): void {
+    const previousTechnicianId = this.ticket()?.technicianId;
+    const nextTechnicianId = updatedTicket?.technicianId;
+    if (updatedTicket) {
+      this.ticket.set(updatedTicket);
+    }
+    this.updateTechnicianCountsOnReassign(previousTechnicianId, nextTechnicianId);
+    if (!this.isAssignedTechnician() && this.pendingAction()) {
+      this.pendingAction.set(null);
+    }
+    this.assignRefreshKey.update((version) => version + 1);
+
     const msg = 'Đã giao kỹ thuật viên cho phiếu. Kỹ thuật viên sẽ nhận được thông báo.';
     this.notice.set({ tone: 'success', text: msg });
     this.toast.success(msg);
     this.load();
+  }
+
+  protected openCancelDialog(): void {
+    this.cancelReason.set('');
+    this.cancelReasonError.set('');
+    this.cancelDialogOpen.set(true);
+  }
+
+  protected closeCancelDialog(): void {
+    if (this.cancelBusy()) return;
+    this.cancelDialogOpen.set(false);
+    this.cancelReason.set('');
+    this.cancelReasonError.set('');
+  }
+
+  protected onCancelReasonInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement | null;
+    this.cancelReason.set(target?.value ?? '');
+    if (this.cancelReasonError()) {
+      this.cancelReasonError.set('');
+    }
+  }
+
+  protected confirmCancelTicket(): void {
+    const ticket = this.ticket();
+    if (!ticket || this.cancelBusy()) return;
+    const reason = this.cancelReason().trim();
+    if (!reason) {
+      this.cancelReasonError.set('Vui lòng nhập lý do hủy phiếu.');
+      return;
+    }
+
+    this.cancelBusy.set(true);
+    this.cancelReasonError.set('');
+    this.api
+      .cancelTicket(ticket.id, reason)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cancelBusy.set(false)),
+      )
+      .subscribe({
+        next: (updated) => {
+          const cancelledTicket: MaintenanceTicket = {
+            ...ticket,
+            ...updated,
+            status: 'Cancelled',
+          };
+          this.ticket.set(cancelledTicket);
+          this.cancelDialogOpen.set(false);
+          this.cancelReason.set('');
+          this.notificationsStore?.markReadByReference('maintenanceticket', ticket.id);
+          const msg = 'Đã hủy phiếu bảo trì.';
+          this.notice.set({ tone: 'success', text: msg });
+          this.toast.success(msg);
+        },
+        error: (error: unknown) => {
+          const msg = maintenanceErrorMessage(error, 'Không thể hủy phiếu bảo trì.');
+          this.toast.error(msg);
+        },
+      });
+  }
+
+  private handleRealtimeReassignment(nextTechnicianId: string): void {
+    const current = this.ticket();
+    const previousTechnicianId = current?.technicianId;
+    const wasCurrentUserAssigned = this.isAssignedTechnician();
+    const changed = Boolean(nextTechnicianId) && previousTechnicianId?.toLowerCase() !== nextTechnicianId.toLowerCase();
+
+    if (changed) {
+      this.updateTechnicianCountsOnReassign(previousTechnicianId, nextTechnicianId);
+      if (current) {
+        this.ticket.set({
+          ...current,
+          technicianId: nextTechnicianId,
+          technician: undefined,
+        });
+      }
+      if (this.isManager()) {
+        this.assignRefreshKey.update((version) => version + 1);
+      }
+    }
+
+    if (wasCurrentUserAssigned && !this.isAssignedTechnician()) {
+      this.pendingAction.set(null);
+      this.toast.info('Phiếu bảo trì đã được chuyển giao cho kỹ thuật viên khác.');
+    }
+  }
+
+  private updateTechnicianCountsOnReassign(
+    previousTechnicianId: string | undefined,
+    nextTechnicianId: string | undefined,
+  ): void {
+    const prevKey = previousTechnicianId?.trim();
+    const nextKey = nextTechnicianId?.trim();
+    if (!prevKey && !nextKey) return;
+    if (prevKey && nextKey && prevKey.toLowerCase() === nextKey.toLowerCase()) return;
+
+    this.technicianTicketCounts.update((current) => {
+      const updated = new Map(current);
+      if (prevKey) {
+        const prevCount = updated.get(prevKey) ?? 0;
+        updated.set(prevKey, Math.max(0, prevCount - 1));
+      }
+      if (nextKey) {
+        const nextCount = updated.get(nextKey) ?? 0;
+        updated.set(nextKey, nextCount + 1);
+      }
+      return updated;
+    });
   }
 
   protected onProofUploaded(proof: MaintenanceProof): void {

@@ -28,9 +28,26 @@
         <div class="md-card-head">
           <h2 id="md-info-title">Thông tin phiếu</h2>
           <div class="md-pills">
-            <span [class]="statusColorClass(data.status)">{{ statusLabel(data.status) }}</span>
+            <span
+              [class]="statusColorClass(data.status)"
+              [style.color]="data.status === 'Cancelled' ? '#b91c1c' : null"
+              [style.font-weight]="'600'"
+              [style.background]="'transparent'"
+              [style.border]="'none'"
+              [style.padding]="'0'"
+            >
+              {{ statusLabel(data.status) }}
+            </span>
             <span class="md-sep" aria-hidden="true">·</span>
-            <span [class]="priorityColorClass(data.priority)">Ưu tiên: {{ priorityLabel(data.priority) }}</span>
+            <span
+              [class]="priorityColorClass(data.priority)"
+              [style.font-weight]="'600'"
+              [style.background]="'transparent'"
+              [style.border]="'none'"
+              [style.padding]="'0'"
+            >
+              Ưu tiên: {{ priorityLabel(data.priority) }}
+            </span>
           </div>
         </div>
         <dl class="md-meta">
@@ -164,10 +181,12 @@
         }
 
         @if (canAssign()) {
-          <app-assign-technician [ticket]="data" (assigned)="onAssigned()" />
+          @for (assignKey of [assignRefreshKey()]; track assignKey) {
+            <app-assign-technician [ticket]="data" (assigned)="onAssigned($event)" />
+          }
         }
 
-        @if (canStart() || canSubmit() || canClose()) {
+        @if (canStart() || canSubmit() || canClose() || canCancel()) {
           <div class="md-buttons">
             @if (canStart()) {
               <button type="button" class="app-btn-primary" (click)="ask('start')">
@@ -182,6 +201,17 @@
             @if (canClose()) {
               <button type="button" class="app-btn-primary" (click)="ask('close')">
                 Nghiệm thu &amp; đóng phiếu
+              </button>
+            }
+            @if (canCancel()) {
+              <button
+                type="button"
+                class="app-btn-secondary"
+                [style.color]="'#b91c1c'"
+                [style.border-color]="'#fecaca'"
+                (click)="openCancelDialog()"
+              >
+                Hủy phiếu
               </button>
             }
           </div>
@@ -200,6 +230,86 @@
       (confirmed)="runAction()"
       (closed)="cancelAction()"
     />
+  }
+
+  @if (cancelDialogOpen()) {
+    <dialog
+      open
+      class="tower-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="cancel-ticket-title"
+      [style.position]="'fixed'"
+      [style.inset]="'0'"
+      [style.margin]="'auto'"
+      [style.z-index]="'1000'"
+      [style.max-width]="'460px'"
+      [style.width]="'calc(100% - 32px)'"
+      [style.border]="'1px solid #cbd5e1'"
+      [style.border-radius]="'10px'"
+      [style.padding]="'20px'"
+      [style.background]="'#ffffff'"
+      [style.box-shadow]="'0 20px 50px rgba(15, 23, 42, 0.25)'"
+    >
+      <header class="md-card-head">
+        <h2 id="cancel-ticket-title">Hủy phiếu bảo trì</h2>
+        <button
+          type="button"
+          class="app-btn-secondary"
+          aria-label="Đóng hộp thoại hủy phiếu"
+          [disabled]="cancelBusy()"
+          (click)="closeCancelDialog()"
+        >
+          ×
+        </button>
+      </header>
+      <div>
+        <p class="md-note">
+          Xác nhận hủy phiếu <strong>{{ data.ticketCode }}</strong>? Thao tác này không thể hoàn tác.
+        </p>
+        <label for="cancel-ticket-reason" class="filter-label">Lý do hủy phiếu</label>
+        <textarea
+          id="cancel-ticket-reason"
+          rows="3"
+          [value]="cancelReason()"
+          (input)="onCancelReasonInput($event)"
+          placeholder="Nhập lý do hủy phiếu bảo trì..."
+          [disabled]="cancelBusy()"
+          [style.width]="'100%'"
+          [style.margin-top]="'6px'"
+          [style.padding]="'8px 10px'"
+          [style.border]="'1px solid #cbd5e1'"
+          [style.border-radius]="'6px'"
+          [style.font-family]="'inherit'"
+          [style.font-size]="'13.5px'"
+        ></textarea>
+        @if (cancelReasonError()) {
+          <p role="alert" [style.color]="'#b91c1c'" [style.font-size]="'12.5px'" [style.margin]="'6px 0 0'">
+            {{ cancelReasonError() }}
+          </p>
+        }
+      </div>
+      <footer class="md-buttons" [style.display]="'flex'" [style.justify-content]="'flex-end'" [style.gap]="'8px'" [style.margin-top]="'16px'">
+        <button
+          type="button"
+          class="app-btn-secondary"
+          [disabled]="cancelBusy()"
+          (click)="closeCancelDialog()"
+        >
+          Đóng
+        </button>
+        <button
+          type="button"
+          class="app-btn-primary"
+          [style.background]="'#b91c1c'"
+          [style.border-color]="'#b91c1c'"
+          [disabled]="cancelBusy()"
+          (click)="confirmCancelTicket()"
+        >
+          {{ cancelBusy() ? 'Đang hủy...' : 'Xác nhận hủy phiếu' }}
+        </button>
+      </footer>
+    </dialog>
   }
 }
 </div>
