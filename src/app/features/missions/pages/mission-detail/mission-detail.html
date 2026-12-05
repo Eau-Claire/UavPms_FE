@@ -21,7 +21,11 @@
         </nav>
         <div class="header-title-row">
           <h1 class="header-mission-title">{{ headerInfo().displayTitle }}</h1>
-          <span [class]="statusColorClass(mission.status)">{{ statusLabel(mission.status) }}</span>
+          <span
+            [class]="statusColorClass(mission.status)"
+            [style.color]="isMissionCompleted(mission.status) ? '#15803d' : null"
+            style="font-weight: 600; background: transparent; border: none; padding: 0;"
+          >{{ statusLabel(mission.status) }}</span>
           @if (mission.priority; as priority) {
             <span class="header-sep" aria-hidden="true">·</span>
             <span [class]="priorityColorClass(priority)">{{ priorityLabel(priority) }}</span>
@@ -49,6 +53,11 @@
           >
             Chỉnh sửa nhiệm vụ
           </a>
+        }
+        @if (isMissionCompleted(mission.status) && isManager()) {
+          <button type="button" class="app-btn-primary" (click)="createMissionReport()">
+            Tạo báo cáo nhiệm vụ
+          </button>
         }
         @if (mission.sourceAssessmentId && canOpenPreMission()) {
           <a [routerLink]="['/pre-mission', mission.sourceAssessmentId]" class="app-btn-secondary">

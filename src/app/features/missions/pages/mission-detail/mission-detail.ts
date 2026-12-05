@@ -492,6 +492,12 @@ export class MissionDetail {
   protected readonly cancelReason = signal('');
   private cancelInitiatedLocally = false;
   protected readonly chatMessage = signal('');
+  // Theo dõi ID tin nhắn đã hiển thị và tin nhắn vừa gửi từ phiên hiện tại để chống nhân đôi khi SignalR broadcast lại.
+  private readonly seenActivityMessageIds = new Set<string>();
+  private readonly pendingLocalChatMessages = new Map<
+    string,
+    { readonly content: string; readonly senderId: string; readonly sentAtMs: number; receivedViaRealtime: boolean }
+  >();
   protected readonly currentTime = signal(Date.now());
 
   // Multi-Role Team & Reassign State (MF02)
@@ -2393,6 +2399,17 @@ export class MissionDetail {
     // The backend resolves the sender's role itself; we send the real one for consistency.
     const role = this.senderRole();
     const senderName = this.senderName();
+    const senderId = this.auth.user()?.id ?? '';
+    const clientMessageId = this.createClientMessageId();
+    const sentAtMs = Date.now();
+
+    this.pruneExpiredPendingChatMessages(sentAtMs);
+    this.pendingLocalChatMessages.set(clientMessageId, {
+      content,
+      senderId,
+      sentAtMs,
+      receivedViaRealtime: false,
+    });
 
     this.actionBusy.set(true);
     this.api
@@ -2403,31 +2420,78 @@ export class MissionDetail {
       )
       .subscribe({
         next: (res) => {
+          const pending = this.pendingLocalChatMessages.get(clientMessageId);
+          const serverMessageId = this.extractActivityMessageId(res);
+          if (serverMessageId) {
+            this.seenActivityMessageIds.add(serverMessageId);
+          }
+
           if (res && typeof res === 'object' && 'id' in res && 'targets' in res) {
-            this.mission.set(res as Mission);
-          } else {
+            const updatedMission = res as Mission;
+            for (const log of updatedMission.communicationLogs ?? []) {
+              if (log.id) this.seenActivityMessageIds.add(log.id);
+            }
+            this.mission.set(updatedMission);
+          } else if (!pending?.receivedViaRealtime) {
+            const resolvedId = serverMessageId || clientMessageId;
+            this.seenActivityMessageIds.add(resolvedId);
             const newLog: MissionCommunicationLog = {
-              id: `log-${Date.now()}`,
-              senderId: this.auth.user()?.id ?? '',
+              id: resolvedId,
+              senderId,
               senderName,
               senderRole: activitySenderKind(role),
               type: 'MESSAGE',
               content,
               timestamp: new Date().toISOString(),
             };
-            this.mission.update((curr) =>
-              curr
-                ? {
-                    ...curr,
-                    communicationLogs: [newLog, ...(curr.communicationLogs ?? [])],
-                  }
-                : null,
-            );
+            this.mission.update((curr) => {
+              if (!curr) return null;
+              const existing = curr.communicationLogs ?? [];
+              const alreadyPresent = existing.some(
+                (item) =>
+                  item.id === resolvedId ||
+                  item.id === clientMessageId ||
+                  (item.content.trim() === content &&
+                    (!senderId || !item.senderId || item.senderId === senderId) &&
+                    Math.abs(Date.parse(item.timestamp) - sentAtMs) < 15_000),
+              );
+              if (alreadyPresent) return curr;
+              return {
+                ...curr,
+                communicationLogs: [newLog, ...existing],
+              };
+            });
           }
           this.chatMessage.set('');
         },
-        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
+        error: (err: unknown) => {
+          this.pendingLocalChatMessages.delete(clientMessageId);
+          this.toast.error(this.errorMessage(err));
+        },
       });
+  }
+
+  private createClientMessageId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `client-${crypto.randomUUID()}`;
+    }
+    return `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  private extractActivityMessageId(res: unknown): string {
+    if (!res || typeof res !== 'object') return '';
+    const record = res as Record<string, unknown>;
+    const nested = record['data'] && typeof record['data'] === 'object' ? (record['data'] as Record<string, unknown>) : null;
+    const rawId = record['id'] ?? record['messageId'] ?? nested?.['id'] ?? nested?.['messageId'];
+    return typeof rawId === 'string' && rawId.trim() ? rawId.trim() : '';
+  }
+
+  private pruneExpiredPendingChatMessages(nowMs: number): void {
+    for (const [id, entry] of this.pendingLocalChatMessages.entries()) {
+      if (nowMs - entry.sentAtMs > 15_000) {
+        this.pendingLocalChatMessages.delete(id);
+      }
+    }
   }
 
   protected priorityLabel(priority?: MissionPriority): string {
@@ -2545,7 +2609,27 @@ export class MissionDetail {
   protected readonly priorityColorClass = priorityColorClass;
 
   protected statusLabel(status: string): string {
+    const normalized = normalizeMissionStatus(status);
+    if (normalized === 'Completed' || (status ?? '').trim().toUpperCase() === 'FINISHED') {
+      return 'Hoàn thành';
+    }
     return globalStatusLabel(status);
+  }
+
+  protected isMissionCompleted(status: string | null | undefined): boolean {
+    const normalized = normalizeMissionStatus(status);
+    return normalized === 'Completed' || (status ?? '').trim().toUpperCase() === 'FINISHED';
+  }
+
+  protected createMissionReport(): void {
+    const currentMission = this.mission();
+    if (!currentMission) return;
+    void this.router.navigate(['/reports'], {
+      queryParams: {
+        missionId: currentMission.id,
+        missionCode: currentMission.missionCode,
+      },
+    });
   }
 
   protected statusClass(status: string): string {
@@ -2842,6 +2926,9 @@ export class MissionDetail {
             content: a.content,
             timestamp: a.timestamp,
           }));
+          for (const log of logs) {
+            if (log.id) this.seenActivityMessageIds.add(log.id);
+          }
           this.mission.update((curr) => {
             if (!curr) return null;
             const existing = curr.communicationLogs ?? [];
@@ -2851,8 +2938,8 @@ export class MissionDetail {
                 !merged.some(
                   (m) =>
                     m.id === l.id ||
-                    (m.content === l.content &&
-                      Math.abs(new Date(m.timestamp).getTime() - new Date(l.timestamp).getTime()) < 3000),
+                    (m.content.trim() === l.content.trim() &&
+                      Math.abs(new Date(m.timestamp).getTime() - new Date(l.timestamp).getTime()) < 15_000),
                 )
               ) {
                 merged.push(l);
@@ -3119,25 +3206,61 @@ export class MissionDetail {
       this.reloadMission(currentMission.id);
       this.loadAssignmentsOverview(currentMission.id);
     } else if (event.type === 'COMMUNICATION') {
-      if (event.message) {
+      const content = (event.log?.content ?? event.message ?? '').trim();
+      if (content) {
+        const nowMs = Date.now();
+        this.pruneExpiredPendingChatMessages(nowMs);
+
+        const serverId = event.log?.id?.trim() ?? '';
+        if (serverId && this.seenActivityMessageIds.has(serverId)) {
+          return;
+        }
+
+        const actorId = event.log?.senderId || event.actorId || '';
+        const currentUserId = this.auth.user()?.id ?? '';
         const newLog: MissionCommunicationLog = {
-          id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          senderId: event.actorId || 'user',
-          senderRole: activitySenderKind(event.actorRole),
-          senderName: event.actorName || 'Thành viên',
+          id: serverId || `log-${nowMs}-${Math.random().toString(36).substring(2, 6)}`,
+          senderId: actorId || 'user',
+          senderRole: activitySenderKind(event.log?.senderRole ?? event.actorRole),
+          senderName: event.log?.senderName || event.actorName || 'Thành viên',
           type: 'MESSAGE',
-          content: event.message,
-          timestamp: event.timestamp || new Date().toISOString(),
+          content,
+          timestamp: event.log?.timestamp || event.timestamp || new Date().toISOString(),
         };
+
+        // Nếu tin nhắn này là bản SignalR broadcast lại của chính client vừa gửi, đánh dấu đã nhận và không thêm trùng.
+        let matchedLocalClientId: string | null = null;
+        for (const [clientId, pending] of this.pendingLocalChatMessages.entries()) {
+          const sameContent = pending.content === content;
+          const sameSender = !actorId || !currentUserId || actorId === currentUserId || pending.senderId === actorId;
+          if (sameContent && sameSender) {
+            matchedLocalClientId = clientId;
+            pending.receivedViaRealtime = true;
+            break;
+          }
+        }
+
         this.mission.update((curr) => {
           if (!curr) return null;
           const existing = curr.communicationLogs ?? [];
-          if (existing.some((l) => l.content === newLog.content && Math.abs(new Date(l.timestamp).getTime() - new Date(newLog.timestamp).getTime()) < 3000)) {
+          const duplicateIndex = existing.findIndex(
+            (l) =>
+              (serverId && l.id === serverId) ||
+              (matchedLocalClientId !== null && l.id === matchedLocalClientId) ||
+              (l.content.trim() === content &&
+                Math.abs(Date.parse(l.timestamp) - Date.parse(newLog.timestamp)) < 15_000),
+          );
+          if (duplicateIndex >= 0) {
+            if (serverId) {
+              this.seenActivityMessageIds.add(serverId);
+            }
             return curr;
           }
+
+          this.seenActivityMessageIds.add(newLog.id);
           return {
             ...curr,
-            communicationLogs: [...existing, newLog],
+            communicationLogs: [newLog, ...existing],
           };
         });
       }

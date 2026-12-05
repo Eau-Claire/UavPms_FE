@@ -26,7 +26,13 @@ import {
   ticketPriorityLabel,
   ticketStatusLabel,
 } from '../../data-access/tower-labels';
-import { apiErrorMessage, apiErrorStatus, TowersApi } from '../../data-access/towers-api';
+import {
+  apiErrorMessage,
+  apiErrorStatus,
+  resolveTowerAnomalySeverity,
+  TowerAnomalyWithSeverity,
+  TowersApi,
+} from '../../data-access/towers-api';
 
 export type TowerHistoryTab = 'anomalies' | 'maintenance';
 
@@ -64,6 +70,7 @@ export class TowerDetail {
   protected readonly ticketPriorityLabel = ticketPriorityLabel;
   protected readonly statusColorClass = statusColorClass;
   protected readonly priorityColorClass = priorityColorClass;
+  protected readonly anomalySeverity = resolveTowerAnomalySeverity;
   protected readonly canManage = computed(() => canManageInfrastructure(this.auth.user()?.role));
   protected readonly canReview = computed(() => canReviewAnomalies(this.auth.user()?.role));
   protected readonly canOpenTicket = computed(() => canOpenMaintenance(this.auth.user()?.role));
@@ -147,7 +154,7 @@ export class TowerDetail {
 
     for (const it of matchingReviewed) {
       if (!map.has(it.id)) {
-        map.set(it.id, {
+        const reviewedAnomaly: TowerAnomalyWithSeverity = {
           id: it.id,
           mediaId: '',
           missionId: it.missionCode ?? '',
@@ -158,7 +165,10 @@ export class TowerDetail {
           imageUrl: it.mediaUrl,
           detectedAt: it.createdAt,
           validatedAt: it.validationStatus !== 'Pending' && it.validationStatus !== 'InReview' ? it.createdAt : undefined,
-        });
+          ...(it.severity !== null && it.severity !== undefined ? { severity: it.severity } : {}),
+          ...(it.isEmergency ? { isEmergency: true } : {}),
+        };
+        map.set(it.id, reviewedAnomaly);
       }
     }
 
