@@ -55,12 +55,15 @@
               inputId="plannedStart"
               formControlName="plannedStart"
               [min]="minDate"
-              [ariaInvalid]="(form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.invalid || form.hasError('startInPast'))"
+              [max]="maxDate"
+              [ariaInvalid]="(form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.invalid || form.hasError('startInPast') || form.controls.plannedStart.hasError('startDateOutOfRange'))"
             />
             @if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && form.controls.plannedStart.hasError('required')) {
               <span class="error-msg" role="alert">Vui lòng chọn ngày bắt đầu dự kiến.</span>
             } @else if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && form.controls.plannedStart.hasError('invalidDate')) {
               <span class="error-msg" role="alert">Ngày bắt đầu không hợp lệ (dd/mm/yyyy).</span>
+            } @else if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.hasError('startDateOutOfRange') || form.hasError('startInPast'))) {
+              <span class="error-msg" role="alert">Ngày bắt đầu bay chỉ được chọn trong vòng 7 ngày kể từ hiện tại.</span>
             }
           </div>
           <div class="form-group">
@@ -248,7 +251,7 @@
       <footer class="card-footer-actions">
         <a class="app-btn-secondary" [routerLink]="editAssessment() ? ['/pre-mission', editId] : ['/pre-mission']">Hủy</a>
         <button type="submit" class="app-btn-primary"
-          [disabled]="busy() || !selectedTowerIds().length || (!!editId && !editAssessment())">
+          [disabled]="busy() || !selectedTowerIds().length || (!!editId && !editAssessment()) || form.controls.plannedStart.hasError('startDateOutOfRange') || form.hasError('startInPast')">
           @if (busy()) { Đang lưu... } @else if (editId) { Lưu và đánh giá lại } @else { Tạo hồ sơ đánh giá }
         </button>
       </footer>
