@@ -11,9 +11,16 @@
       <h1>Thẩm định kết quả phát hiện khuyết tật</h1>
     </div>
     <div class="head-actions">
-      @if (queueIndex() !== -1 && queueIds().length > 0) {
+      @if (totalQueueCount() > 0 || (queueIndex() !== -1 && queueIds().length > 0)) {
         <span class="queue-counter-tag tabular-nums">
-          Phát hiện {{ queueIndex() + 1 }} / {{ queueIds().length }}
+          @if (totalQueueCount() > 0) {
+            Chờ duyệt: {{ pendingCount() }} / {{ totalQueueCount() }}
+            @if (reviewedCount() > 0) {
+              · Đã duyệt: {{ reviewedCount() }}
+            }
+          } @else {
+            Phát hiện {{ queueIndex() + 1 }} / {{ queueIds().length }}
+          }
         </span>
       }
       <button type="button" class="app-btn-secondary" (click)="goBack()">
@@ -335,7 +342,7 @@
           <select
             id="reject-reason-select"
             [ngModel]="selectedRejectReason()"
-            (ngModelChange)="selectedRejectReason.set($event)"
+            (ngModelChange)="onRejectReasonChange($event)"
           >
             @for (reason of rejectReasons; track reason.value) {
               <option [value]="reason.value">{{ reason.label }}</option>
@@ -344,7 +351,7 @@
         </div>
 
         <div>
-          <label for="reject-detail-textarea">Mô tả / Nhận định chi tiết:</label>
+          <label for="reject-detail-textarea">Ghi chú từ chối:</label>
           <textarea
             id="reject-detail-textarea"
             placeholder="Ví dụ: Vệt đen trên ảnh là do bóng đổ từ thanh xà xéo, không phải vết nứt sứ..."

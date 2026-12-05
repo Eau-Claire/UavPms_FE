@@ -136,11 +136,11 @@ const normalizePage = <T>(value: unknown, page: number, pageSize: number, mapper
   };
 };
 
-/** `RecentDefectDto { inspectionId, missionId, missionTitle, imageUrl, defectType, detectedAt }`. */
+/** `RecentDefectDto { anomalyId?, inspectionId, missionId, missionTitle, imageUrl, defectType, detectedAt }`. */
 const normalizeDefect = (value: unknown): RecentDefect => {
   const s = asRecord(value);
   return {
-    id: readFirstString(s, ['inspectionId', 'id']),
+    id: readFirstString(s, ['anomalyId', 'defectId', 'inspectionId', 'id']),
     missionId: readOptionalString(s, 'missionId') ?? undefined,
     missionName: readFirstString(s, ['missionTitle', 'missionName']),
     defectType: readString(s, 'defectType'),
