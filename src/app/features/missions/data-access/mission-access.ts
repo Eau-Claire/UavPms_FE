@@ -23,7 +23,14 @@ import {
 type RoleInput = UserRole | string | null | undefined;
 
 export type MissionListScope = 'my' | 'all';
-export type MissionTab = 'overview' | 'upload' | 'processing' | 'results' | 'towers' | 'maintenance' | 'activity';
+export type MissionTab =
+  | 'overview'
+  | 'upload'
+  | 'processing'
+  | 'results'
+  | 'towers'
+  | 'maintenance'
+  | 'activity';
 
 export interface MissionLink {
   readonly commands: readonly string[];
@@ -37,21 +44,24 @@ export const canViewAllMissions = isManagerRole;
 export const canManageMission = (role: RoleInput): boolean => isManagerRole(role);
 
 /** Start/complete flight, media, flight log, incidents, communications: SystemAdmin, Manager and Inspector. */
-export const canOperateFlight = (role: RoleInput): boolean => isManagerRole(role) || isInspectorRole(role);
+export const canOperateFlight = (role: RoleInput): boolean =>
+  isManagerRole(role) || isInspectorRole(role);
 
 /** `POST /missions/{id}/media` mở cho SystemAdmin, Manager, Inspector và Analyst thuộc nhiệm vụ. */
 export const canUploadMissionMedia = (role: RoleInput): boolean =>
   isManagerRole(role) || isInspectorRole(role) || isAnalystRole(role);
 
 /** SystemAdmin and an assigned Analyst can change the review decision. */
-export const canReviewDetections = (role: RoleInput): boolean => isAdminRole(role) || isAnalystRole(role);
+export const canReviewDetections = (role: RoleInput): boolean =>
+  isAdminRole(role) || isAnalystRole(role);
 
 /** `GET /pre-mission-assessments/{id}` is not open to Analyst. */
 export const canOpenPreMissionAssessment = (role: RoleInput): boolean =>
   isManagerRole(role) || isInspectorRole(role) || isTechnicianRole(role);
 
 /** Route `/maintenance/:id` mở xem cho mọi vai trò hợp lệ (chỉ Admin/Manager/Technician có thao tác ghi). */
-export const canOpenMaintenanceTicket = (role: RoleInput): boolean => Boolean((role ?? '').toString().trim());
+export const canOpenMaintenanceTicket = (role: RoleInput): boolean =>
+  Boolean((role ?? '').toString().trim());
 
 /** `GET /users` is SystemAdmin only; `GET /users/assignable` is SystemAdmin and Manager. */
 export const userDirectorySource = (role: RoleInput): 'all' | 'assignable' | 'none' => {
@@ -61,17 +71,27 @@ export const userDirectorySource = (role: RoleInput): 'all' | 'assignable' | 'no
 };
 
 /** The signed-in user's assignment on a mission (active or postponed; not replaced/cancelled). */
-export const findMyAssignment = (mission: Mission | null | undefined, userId: string | null | undefined): MissionAssignment | null => {
+export const findMyAssignment = (
+  mission: Mission | null | undefined,
+  userId: string | null | undefined,
+): MissionAssignment | null => {
   if (!mission?.team?.length || !userId) return null;
   return (
     mission.team.find(
-      (a) => a.userId === userId && a.status !== 'Revoked' && a.responseStatus !== 'REPLACED' && a.responseStatus !== 'CANCELLED',
+      (a) =>
+        a.userId === userId &&
+        a.status !== 'Revoked' &&
+        a.responseStatus !== 'REPLACED' &&
+        a.responseStatus !== 'CANCELLED',
     ) ?? null
   );
 };
 
-export const canViewMission = (mission: Mission, role: RoleInput, userId: string | null | undefined): boolean =>
-  canViewAllMissions(role) || Boolean(findMyAssignment(mission, userId));
+export const canViewMission = (
+  mission: Mission,
+  role: RoleInput,
+  userId: string | null | undefined,
+): boolean => canViewAllMissions(role) || Boolean(findMyAssignment(mission, userId));
 
 /** Trả về true nếu nhiệm vụ đã sang trạng thái Ready hoặc chính Phi công đang đăng nhập đã check-in. */
 export const hasUserCheckedIn = (
@@ -83,7 +103,11 @@ export const hasUserCheckedIn = (
   return Boolean(findMyAssignment(mission, userId)?.checkedInAt);
 };
 
-export const canCheckInMission = (mission: Mission | null, role: RoleInput, userId: string | null | undefined): boolean =>
+export const canCheckInMission = (
+  mission: Mission | null,
+  role: RoleInput,
+  userId: string | null | undefined,
+): boolean =>
   role === 'Inspector' &&
   !!userId &&
   !hasUserCheckedIn(mission, userId) &&
@@ -112,7 +136,9 @@ export const canPostponeWholeMission = (role: RoleInput): boolean => isManagerRo
 const STARTABLE_STATUSES = ['Ready', 'Assigned', 'Preparing', 'Confirmed'];
 
 /** Active required members (isRequired defaults to true) that have not accepted yet. */
-export const pendingRequiredMembers = (mission: Mission | null | undefined): readonly MissionAssignment[] =>
+export const pendingRequiredMembers = (
+  mission: Mission | null | undefined,
+): readonly MissionAssignment[] =>
   (mission?.team ?? []).filter(
     (a) =>
       a.isRequired !== false &&
@@ -141,7 +167,10 @@ export const earliestStartAt = (mission: Mission | null | undefined): Date | nul
  * (`MISSION_START_TOO_EARLY`) and a UAV on the mission (`DRONE_ASSIGNMENT_REQUIRED`). UAV availability and health
  * are only known to the backend and are reported when the start request fails.
  */
-export const missionStartBlocker = (mission: Mission | null | undefined, now: number): string | null => {
+export const missionStartBlocker = (
+  mission: Mission | null | undefined,
+  now: number,
+): string | null => {
   if (!mission) return 'Chưa tải được nhiệm vụ.';
   if (!STARTABLE_STATUSES.includes(normalizeMissionStatus(mission.status))) {
     return 'Chỉ bắt đầu nhiệm vụ khi nhiệm vụ ở trạng thái Đã phân công / Chuẩn bị / Sẵn sàng.';
@@ -163,7 +192,10 @@ export const missionStartBlocker = (mission: Mission | null | undefined, now: nu
 };
 
 /** True while a member has not accepted yet and the mission has not started executing. */
-export const isAwaitingMyResponse = (mission: Mission | null | undefined, assignment: MissionAssignment | null): boolean => {
+export const isAwaitingMyResponse = (
+  mission: Mission | null | undefined,
+  assignment: MissionAssignment | null,
+): boolean => {
   if (!mission || !assignment) return false;
   if (assignment.responseStatus === 'ACCEPTED') return false;
   return RESPONSE_OPEN_STATUSES.includes(normalizeMissionStatus(mission.status));
@@ -177,9 +209,18 @@ export const isAwaitingMyResponse = (mission: Mission | null | undefined, assign
  * - `accepted`: accepted, waiting for the rest of the team or ready to fly,
  * - `suspended` / `closed`: the mission is suspended, or already executing/finished/cancelled.
  */
-export type AcceptanceState = 'none' | 'awaiting' | 'postponed' | 'accepted' | 'suspended' | 'closed';
+export type AcceptanceState =
+  | 'none'
+  | 'awaiting'
+  | 'postponed'
+  | 'accepted'
+  | 'suspended'
+  | 'closed';
 
-export const acceptanceState = (mission: Mission | null | undefined, assignment: MissionAssignment | null): AcceptanceState => {
+export const acceptanceState = (
+  mission: Mission | null | undefined,
+  assignment: MissionAssignment | null,
+): AcceptanceState => {
   if (!mission || !assignment) return 'none';
   const status = normalizeMissionStatus(mission.status);
   if (status === 'Suspended') return 'suspended';
@@ -204,7 +245,8 @@ export const missionRowLink = (
   if (isManagerRole(role)) return { commands: detail };
   const mine = findMyAssignment(mission, userId);
   // A member whose postponement is still pending also lands on the acceptance page to follow its outcome.
-  const postponePending = mine?.responseStatus === 'POSTPONED' && normalizeMissionStatus(mission.status) === 'Postponed';
+  const postponePending =
+    mine?.responseStatus === 'POSTPONED' && normalizeMissionStatus(mission.status) === 'Postponed';
   if (isAwaitingMyResponse(mission, mine) || postponePending) {
     return { commands: ['/missions', mission.id, 'inspector'] };
   }
@@ -212,7 +254,10 @@ export const missionRowLink = (
 };
 
 /** Tab opened on the mission dashboard when the URL has no `?tab=`. */
-export const defaultMissionTab = (role: RoleInput, status: string | null | undefined): MissionTab => {
+export const defaultMissionTab = (
+  role: RoleInput,
+  status: string | null | undefined,
+): MissionTab => {
   if (isAnalystRole(role)) return 'results';
   if (isTechnicianRole(role)) return 'maintenance';
   if (isInspectorRole(role) && normalizeMissionStatus(status) === 'InProgress') return 'upload';
@@ -220,7 +265,10 @@ export const defaultMissionTab = (role: RoleInput, status: string | null | undef
 };
 
 /** Role sent with `POST /missions/{id}/activities` (the backend re-checks it). */
-export const activitySenderRole = (role: RoleInput, assignment: MissionAssignment | null): string => {
+export const activitySenderRole = (
+  role: RoleInput,
+  assignment: MissionAssignment | null,
+): string => {
   if (isManagerRole(role)) return 'MANAGER';
   if (assignment?.assignmentRole) return assignment.assignmentRole.toUpperCase();
   switch (roleFamily(role)) {
@@ -239,7 +287,11 @@ export type ActivitySenderKind = 'MANAGER' | 'INSPECTOR' | 'ANALYST' | 'TECHNICI
 
 /** Maps a backend `senderRole` onto the badge shown in the activity feed. */
 export const activitySenderKind = (senderRole: string | null | undefined): ActivitySenderKind => {
-  const key = (senderRole ?? '').toString().trim().toUpperCase().replace(/[\s_-]/g, '');
+  const key = (senderRole ?? '')
+    .toString()
+    .trim()
+    .toUpperCase()
+    .replace(/[\s_-]/g, '');
   switch (key) {
     case 'MANAGER':
     case 'SYSTEMADMIN':
@@ -276,8 +328,47 @@ export const assignmentRoleLabel = (role: string | null | undefined): string => 
   return roleLabelVietnamese(role);
 };
 
+/** Phần sự kiện SignalR vòng đời nhiệm vụ cần để báo cho các thành viên khác. */
+export interface MissionMemberUpdateEvent {
+  readonly type: string;
+  readonly status?: string;
+  readonly actorId?: string;
+  readonly actorName?: string;
+  readonly actorRole?: string;
+  readonly allConfirmed?: boolean;
+}
+
+/**
+ * Câu báo cho Manager và các thành viên còn lại khi một người xác nhận nhiệm vụ hoặc Inspector check-in.
+ * `null` khi là thao tác của chính người đang xem (họ đã thấy kết quả) hoặc không phải hai loại sự kiện này.
+ */
+export const missionMemberUpdateMessage = (
+  event: MissionMemberUpdateEvent,
+  currentUserId: string | null | undefined,
+): string | null => {
+  const isSelf = Boolean(event.actorId && currentUserId && event.actorId === currentUserId);
+  if (isSelf) return null;
+
+  const actor = event.actorName?.trim() || 'Thành viên';
+  const role = event.actorRole ? assignmentRoleLabel(event.actorRole) : '';
+  const who = role ? `${actor} (${role})` : actor;
+  const status = normalizeMissionStatus(event.status ?? '');
+
+  if (event.type === 'CONFIRMED') {
+    const allConfirmed = event.allConfirmed ?? status === 'Confirmed';
+    if (allConfirmed) return `${who} đã xác nhận. Tất cả thành viên bắt buộc đã xác nhận nhiệm vụ.`;
+    return `${who} đã xác nhận nhiệm vụ.`;
+  }
+  if (event.type === 'CHECKED_IN') {
+    if (status === 'Ready') return `${who} đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.`;
+    return `${who} đã check-in hiện trường.`;
+  }
+  return null;
+};
+
 /** Vietnamese label for a mission priority (`NORMAL` / `HIGH` / `EMERGENCY`). */
-export const missionPriorityLabel = (priority: MissionPriority | null | undefined): string => priorityLabel(priority);
+export const missionPriorityLabel = (priority: MissionPriority | null | undefined): string =>
+  priorityLabel(priority);
 
 const TOWER_STATUS_LABELS: Record<string, string> = {
   PENDING: 'Chờ kiểm tra',
@@ -289,12 +380,20 @@ const TOWER_STATUS_LABELS: Record<string, string> = {
 
 /** Vietnamese label for `MissionTargetInspectionStatus` (Pending, InProgress, Inspected, Skipped). */
 export const towerInspectionStatusLabel = (status: string | null | undefined): string => {
-  const key = (status ?? '').toString().replace(/[\s_-]/g, '').toUpperCase();
+  const key = (status ?? '')
+    .toString()
+    .replace(/[\s_-]/g, '')
+    .toUpperCase();
   return TOWER_STATUS_LABELS[key] ?? (status || 'Chờ kiểm tra');
 };
 
 export const isTowerInspected = (status: string | null | undefined): boolean =>
-  ['INSPECTED', 'COMPLETED'].includes((status ?? '').toString().replace(/[\s_-]/g, '').toUpperCase());
+  ['INSPECTED', 'COMPLETED'].includes(
+    (status ?? '')
+      .toString()
+      .replace(/[\s_-]/g, '')
+      .toUpperCase(),
+  );
 
 /** Label for a maintenance ticket status matching unified Vietnamese dictionary. */
 export const maintenanceStatusLabel = (status: string | null | undefined): string => {
@@ -303,9 +402,15 @@ export const maintenanceStatusLabel = (status: string | null | undefined): strin
 };
 
 /** CSS tone for a maintenance status pill. */
-export const maintenanceStatusTone = (status: string | null | undefined): 'pending' | 'inprogress' | 'completed' => {
-  const key = (status ?? '').toString().replace(/[\s_-]/g, '').toUpperCase();
-  if (['CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED', 'CANCELED'].includes(key)) return 'completed';
+export const maintenanceStatusTone = (
+  status: string | null | undefined,
+): 'pending' | 'inprogress' | 'completed' => {
+  const key = (status ?? '')
+    .toString()
+    .replace(/[\s_-]/g, '')
+    .toUpperCase();
+  if (['CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED', 'CANCELED'].includes(key))
+    return 'completed';
   if (['OPEN', 'PENDING', 'APPROVED', 'PENDINGVERIFICATION'].includes(key)) return 'pending';
   return 'inprogress';
 };
@@ -338,7 +443,12 @@ export function findTowerOneForCheckIn(
 }
 
 /** Khoảng cách Haversine (mét) giữa hai tọa độ WGS84. */
-export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+export function haversineDistanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
   const EARTH_RADIUS_METERS = 6_371_000;
   const toRadians = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRadians(lat2 - lat1);
@@ -351,7 +461,10 @@ export function haversineDistanceMeters(lat1: number, lon1: number, lat2: number
 }
 
 /** Lấy tọa độ GPS thật từ trình duyệt; từ chối nếu GPS tắt hoặc không hợp lệ. */
-export async function acquireCurrentGpsPosition(): Promise<{ readonly latitude: number; readonly longitude: number }> {
+export async function acquireCurrentGpsPosition(): Promise<{
+  readonly latitude: number;
+  readonly longitude: number;
+}> {
   if (
     typeof navigator === 'undefined' ||
     !navigator.geolocation ||
@@ -403,11 +516,12 @@ export const formatMissionFlightCrew = (
   for (const member of activeInspectors) {
     const explicitName = cleanMissionDisplayName(member.userFullName ?? '');
     const fallbackName = cleanMissionDisplayName(member.userName ?? '');
-    const preferred = explicitName && !explicitName.includes('@')
-      ? explicitName
-      : fallbackName && !fallbackName.includes('@')
-        ? fallbackName
-        : '';
+    const preferred =
+      explicitName && !explicitName.includes('@')
+        ? explicitName
+        : fallbackName && !fallbackName.includes('@')
+          ? fallbackName
+          : '';
     if (preferred && !fullInspectorNames.includes(preferred)) {
       fullInspectorNames.push(preferred);
     } else if (!preferred && fallbackName && !fallbackTeamNames.includes(fallbackName)) {

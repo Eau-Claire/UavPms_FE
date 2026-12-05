@@ -1,12 +1,24 @@
 import { Injectable, NgZone, inject } from '@angular/core';
-import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr';
+import {
+  HubConnection,
+  HubConnectionBuilder,
+  HubConnectionState,
+  LogLevel,
+} from '@microsoft/signalr';
 import { Subject } from 'rxjs';
 import { Auth } from '../../../core/auth/auth';
 import { BackendFallbackService } from '../../../core/http/backend-fallback.service';
 import { RealtimeRefreshService } from '../../../core/services/realtime-refresh.service';
 import { Mission, MissionCommunicationLog } from '../../../models/missions.models';
 import { AppNotification } from '../../../models/notification.models';
-import { asRecord, readArray, readFirstNumber, readFirstString, readOptionalNumber, readString } from '../../../shared/utils';
+import {
+  asRecord,
+  readArray,
+  readFirstNumber,
+  readFirstString,
+  readOptionalNumber,
+  readString,
+} from '../../../shared/utils';
 import { extractNotificationActorId, normalizeNotification } from './notifications-api';
 
 const DEDUPE_FALLBACK_WINDOW_MS = 5_000;
@@ -17,6 +29,19 @@ const ASSESSMENT_GROUP_PREFIX = 'assessment_';
 const MAINTENANCE_GROUP_PREFIX = 'maintenance_';
 const MISSION_REMINDER_NOTIFICATION_TYPE = 'MISSION_REMINDER';
 const MISSION_REFERENCE_TYPE = 'Mission';
+
+/**
+ * Chờ giữa các lần tự kết nối lại SignalR. Mặc định của thư viện bỏ cuộc sau 4 lần (~42 giây): sau một lần mất mạng,
+ * máy ngủ hoặc BE khởi động lại, tab không còn nhận sự kiện nào cho tới khi F5. Ở đây thử lại mãi, tối đa 15 giây/lần.
+ */
+const RECONNECT_DELAYS_MS: readonly number[] = [0, 2_000, 5_000, 10_000];
+const RECONNECT_MAX_DELAY_MS = 15_000;
+/** Chờ trước khi khởi động lại kết nối khi lần `start()` đầu tiên (kể cả hub dự phòng) thất bại. */
+const RESTART_DELAY_MS = 10_000;
+
+export function realtimeReconnectDelayMs(previousRetryCount: number): number {
+  return RECONNECT_DELAYS_MS[previousRetryCount] ?? RECONNECT_MAX_DELAY_MS;
+}
 
 export type AiAnalysisRealtimeStatus = 'Pending' | 'Evaluating' | 'Completed' | 'Failed' | string;
 
@@ -83,7 +108,6 @@ export interface MissionLifecycleRealtimeEvent {
   readonly timestamp: string;
 }
 
-
 export type AssessmentRealtimeEventType =
   | 'AssessmentStatusChanged'
   | 'DroneInspectionCompleted'
@@ -148,8 +172,14 @@ export class NotificationsRealtime {
   private readonly maintenanceEventsSubject = new Subject<MaintenanceRealtimeEvent>();
   private readonly statusSubject = new Subject<'connected' | 'disconnected' | 'reconnecting'>();
 
+  /** Phát sau khi kết nối lại thành công: màn hình tải lại dữ liệu vì sự kiện trong lúc mất kết nối đã bị lỡ. */
+  private readonly resyncSubject = new Subject<void>();
+
   private connection: HubConnection | null = null;
   private starting: Promise<void> | null = null;
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Đã từng mất kết nối kể từ lần kết nối gần nhất (để biết lần `connected` tiếp theo cần đồng bộ lại). */
+  private connectionLost = false;
   private readonly activeMissionGroups = new Set<string>();
   private readonly activeAssessmentGroups = new Set<string>();
   private readonly activeMaintenanceGroups = new Set<string>();
@@ -163,6 +193,7 @@ export class NotificationsRealtime {
   readonly missionEvents$ = this.missionEventsSubject.asObservable();
   readonly assessmentEvents$ = this.assessmentEventsSubject.asObservable();
   readonly maintenanceEvents$ = this.maintenanceEventsSubject.asObservable();
+  readonly resync$ = this.resyncSubject.asObservable();
   readonly status$ = this.statusSubject.asObservable();
 
   joinMission(missionId: string): void {
@@ -175,7 +206,9 @@ export class NotificationsRealtime {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('JoinMissionGroup', cleanId).catch(() => undefined);
       this.connection.invoke('JoinMission', cleanId).catch(() => undefined);
-      this.connection.invoke('JoinGroup', `${MISSION_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection
+        .invoke('JoinGroup', `${MISSION_GROUP_PREFIX}${cleanId}`)
+        .catch(() => undefined);
       this.connection.invoke('JoinGroup', cleanId).catch(() => undefined);
     }
   }
@@ -187,7 +220,9 @@ export class NotificationsRealtime {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('LeaveMissionGroup', cleanId).catch(() => undefined);
       this.connection.invoke('LeaveMission', cleanId).catch(() => undefined);
-      this.connection.invoke('LeaveGroup', `${MISSION_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection
+        .invoke('LeaveGroup', `${MISSION_GROUP_PREFIX}${cleanId}`)
+        .catch(() => undefined);
       this.connection.invoke('LeaveGroup', cleanId).catch(() => undefined);
     }
   }
@@ -198,7 +233,9 @@ export class NotificationsRealtime {
     this.activeAssessmentGroups.add(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('JoinAssessmentGroup', cleanId).catch(() => undefined);
-      this.connection.invoke('JoinGroup', `${ASSESSMENT_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection
+        .invoke('JoinGroup', `${ASSESSMENT_GROUP_PREFIX}${cleanId}`)
+        .catch(() => undefined);
     }
   }
 
@@ -208,7 +245,9 @@ export class NotificationsRealtime {
     this.activeAssessmentGroups.delete(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('LeaveAssessmentGroup', cleanId).catch(() => undefined);
-      this.connection.invoke('LeaveGroup', `${ASSESSMENT_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection
+        .invoke('LeaveGroup', `${ASSESSMENT_GROUP_PREFIX}${cleanId}`)
+        .catch(() => undefined);
     }
   }
 
@@ -234,7 +273,9 @@ export class NotificationsRealtime {
     this.activeMaintenanceGroups.add(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('JoinMaintenanceGroup', cleanId).catch(() => undefined);
-      this.connection.invoke('JoinGroup', `${MAINTENANCE_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection
+        .invoke('JoinGroup', `${MAINTENANCE_GROUP_PREFIX}${cleanId}`)
+        .catch(() => undefined);
     }
   }
 
@@ -244,7 +285,9 @@ export class NotificationsRealtime {
     this.activeMaintenanceGroups.delete(cleanId);
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       this.connection.invoke('LeaveMaintenanceGroup', cleanId).catch(() => undefined);
-      this.connection.invoke('LeaveGroup', `${MAINTENANCE_GROUP_PREFIX}${cleanId}`).catch(() => undefined);
+      this.connection
+        .invoke('LeaveGroup', `${MAINTENANCE_GROUP_PREFIX}${cleanId}`)
+        .catch(() => undefined);
     }
   }
 
@@ -265,7 +308,14 @@ export class NotificationsRealtime {
   }
 
   connect(): void {
-    if (this.connection?.state === HubConnectionState.Connected || this.starting) return;
+    // Kết nối đang mở, đang khởi động hoặc đang tự kết nối lại: không tạo kết nối thứ hai (sẽ nhận trùng sự kiện).
+    const state = this.connection?.state;
+    const alreadyActive =
+      state === HubConnectionState.Connected ||
+      state === HubConnectionState.Connecting ||
+      state === HubConnectionState.Reconnecting;
+    if (alreadyActive || this.starting) return;
+    this.clearRestartTimer();
     const initialHubUrl = this.backendFallback.getActiveHubUrl();
     this.connection = this.buildConnection(initialHubUrl);
     this.registerHandlers(this.connection);
@@ -275,7 +325,10 @@ export class NotificationsRealtime {
         this.onHubConnected();
       })
       .catch(() => {
-        if (!this.backendFallback.isUsingFallback() && this.backendFallback.fallbackHubUrl !== initialHubUrl) {
+        if (
+          !this.backendFallback.isUsingFallback() &&
+          this.backendFallback.fallbackHubUrl !== initialHubUrl
+        ) {
           this.backendFallback.activateFallback();
           const fallbackConn = this.buildConnection(this.backendFallback.fallbackHubUrl);
           this.connection = fallbackConn;
@@ -283,9 +336,9 @@ export class NotificationsRealtime {
           return fallbackConn
             .start()
             .then(() => this.onHubConnected())
-            .catch(() => this.zone.run(() => this.statusSubject.next('disconnected')));
+            .catch(() => this.onStartFailed());
         }
-        this.zone.run(() => this.statusSubject.next('disconnected'));
+        this.onStartFailed();
         return;
       })
       .finally(() => {
@@ -294,10 +347,36 @@ export class NotificationsRealtime {
   }
 
   private onHubConnected(): void {
+    const needsResync = this.connectionLost;
+    this.connectionLost = false;
     this.zone.run(() => {
       this.statusSubject.next('connected');
       this.rejoinTrackedGroups();
+      if (needsResync) this.resyncSubject.next();
     });
+  }
+
+  /** Không mở được kết nối (cả hub dự phòng): báo mất kết nối và thử lại sau, thay vì nằm im tới khi F5. */
+  private onStartFailed(): void {
+    this.connectionLost = true;
+    this.zone.run(() => this.statusSubject.next('disconnected'));
+    this.scheduleRestart();
+  }
+
+  private scheduleRestart(): void {
+    if (this.restartTimer !== null) return;
+    // Đã đăng xuất thì không tự mở lại kết nối.
+    if (!this.auth.user()) return;
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      this.connect();
+    }, RESTART_DELAY_MS);
+  }
+
+  private clearRestartTimer(): void {
+    if (this.restartTimer === null) return;
+    clearTimeout(this.restartTimer);
+    this.restartTimer = null;
   }
 
   private rejoinTrackedGroups(): void {
@@ -320,6 +399,8 @@ export class NotificationsRealtime {
 
   disconnect(): void {
     const connection = this.connection;
+    this.clearRestartTimer();
+    this.connectionLost = false;
     this.connection = null;
     this.starting = null;
     this.seenIds.clear();
@@ -385,7 +466,10 @@ export class NotificationsRealtime {
       .withUrl(hubUrl, {
         accessTokenFactory: () => this.auth.session()?.tokens.accessToken ?? '',
       })
-      .withAutomaticReconnect()
+      .withAutomaticReconnect({
+        nextRetryDelayInMilliseconds: (context) =>
+          realtimeReconnectDelayMs(context.previousRetryCount),
+      })
       .configureLogging(LogLevel.Warning)
       .build();
   }
@@ -415,7 +499,11 @@ export class NotificationsRealtime {
     };
 
     // MF02 Lifecycle & Dispatch Real-time handlers
-    const emitLifecycle = (type: MissionLifecycleEventType, payload: unknown, inferFromStatus = false) => {
+    const emitLifecycle = (
+      type: MissionLifecycleEventType,
+      payload: unknown,
+      inferFromStatus = false,
+    ) => {
       const parsed = normalizeMissionLifecycleEvent(type, payload, inferFromStatus);
       this.zone.run(() => {
         this.missionEventsSubject.next(parsed);
@@ -430,56 +518,79 @@ export class NotificationsRealtime {
 
     connection.on('MissionLifecycleEvent', (payload: unknown) => {
       const data = asRecord(payload);
-      const type = (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
+      const type =
+        (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
       emitLifecycle(type, payload);
     });
 
     connection.on('ReceiveMissionLifecycleEvent', (payload: unknown) => {
       const data = asRecord(payload);
-      const type = (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
+      const type =
+        (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
       emitLifecycle(type, payload);
     });
 
     connection.on('ReceiveMissionLifecycle', (payload: unknown) => {
       const data = asRecord(payload);
-      const type = (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
+      const type =
+        (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
       emitLifecycle(type, payload);
     });
 
     connection.on('MissionLifecycleChanged', (payload: unknown) => {
       const data = asRecord(payload);
-      const type = (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
+      const type =
+        (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
       emitLifecycle(type, payload);
     });
 
     connection.on('ReceiveMissionEvent', (payload: unknown) => {
       const data = asRecord(payload);
-      const type = (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
+      const type =
+        (readString(data, 'type').toUpperCase() as MissionLifecycleEventType) || 'CONFIRMED';
       emitLifecycle(type, payload);
     });
 
     connection.on('MissionConfirmed', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
-    connection.on('ReceiveMissionConfirmed', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
+    connection.on('ReceiveMissionConfirmed', (payload: unknown) =>
+      emitLifecycle('CONFIRMED', payload),
+    );
     connection.on('MissionAccepted', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
     connection.on('AssignmentAccepted', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
-    connection.on('ReceiveAssignmentAccepted', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
+    connection.on('ReceiveAssignmentAccepted', (payload: unknown) =>
+      emitLifecycle('CONFIRMED', payload),
+    );
     connection.on('MissionDispatched', (payload: unknown) => emitLifecycle('DISPATCHED', payload));
     connection.on('MissionAssigned', (payload: unknown) => emitLifecycle('DISPATCHED', payload));
     connection.on('MissionCreated', (payload: unknown) => emitLifecycle('DISPATCHED', payload));
-    connection.on('ReceiveMissionAssigned', (payload: unknown) => emitLifecycle('DISPATCHED', payload));
-    connection.on('ReceiveMissionCreated', (payload: unknown) => emitLifecycle('DISPATCHED', payload));
+    connection.on('ReceiveMissionAssigned', (payload: unknown) =>
+      emitLifecycle('DISPATCHED', payload),
+    );
+    connection.on('ReceiveMissionCreated', (payload: unknown) =>
+      emitLifecycle('DISPATCHED', payload),
+    );
     connection.on('AssignmentCreated', (payload: unknown) => emitLifecycle('DISPATCHED', payload));
     connection.on('MissionSuspended', (payload: unknown) => emitLifecycle('SUSPENDED', payload));
     connection.on('MissionPostponed', (payload: unknown) => emitLifecycle('POSTPONED', payload));
-    connection.on('ReceiveMissionPostponed', (payload: unknown) => emitLifecycle('POSTPONED', payload));
+    connection.on('ReceiveMissionPostponed', (payload: unknown) =>
+      emitLifecycle('POSTPONED', payload),
+    );
     connection.on('AssignmentPostponed', (payload: unknown) => emitLifecycle('POSTPONED', payload));
-    connection.on('ReceiveAssignmentPostponed', (payload: unknown) => emitLifecycle('POSTPONED', payload));
+    connection.on('ReceiveAssignmentPostponed', (payload: unknown) =>
+      emitLifecycle('POSTPONED', payload),
+    );
     connection.on('MissionReassigned', (payload: unknown) => emitLifecycle('REASSIGNED', payload));
-    connection.on('ReceiveMissionReassigned', (payload: unknown) => emitLifecycle('REASSIGNED', payload));
-    connection.on('MissionPriorityUpdated', (payload: unknown) => emitLifecycle('PRIORITY_UPDATED', payload));
+    connection.on('ReceiveMissionReassigned', (payload: unknown) =>
+      emitLifecycle('REASSIGNED', payload),
+    );
+    connection.on('MissionPriorityUpdated', (payload: unknown) =>
+      emitLifecycle('PRIORITY_UPDATED', payload),
+    );
     connection.on('MissionResumed', (payload: unknown) => emitLifecycle('RESUMED', payload));
     connection.on('MissionCancelled', (payload: unknown) => emitLifecycle('CANCELLED', payload));
-    connection.on('MissionCommunicationReceived', (payload: unknown) => emitLifecycle('COMMUNICATION', payload));
+    connection.on('MissionCommunicationReceived', (payload: unknown) =>
+      emitLifecycle('COMMUNICATION', payload),
+    );
     connection.on('MissionReminderSent', (payload: unknown) => {
       const reminder = emitLifecycle('REMINDER', payload);
       const notification = normalizeNotification(payload);
@@ -490,43 +601,101 @@ export class NotificationsRealtime {
         referenceId: notification.referenceId || reminder.missionId || undefined,
       });
     });
-    connection.on('MissionConfirmationOverdue', (payload: unknown) => emitLifecycle('OVERDUE', payload));
+    connection.on('MissionConfirmationOverdue', (payload: unknown) =>
+      emitLifecycle('OVERDUE', payload),
+    );
     connection.on('MissionUpdated', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
-    connection.on('ReceiveMissionUpdated', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
-    connection.on('DetectionReviewed', (payload: unknown) => emitLifecycle('DETECTION_REVIEWED', payload));
-    connection.on('MissionMediaUploaded', (payload: unknown) => emitLifecycle('MEDIA_UPLOADED', payload));
-    connection.on('MaintenanceTaskCreated', (payload: unknown) => emitLifecycle('MAINTENANCE_TASK_CREATED', payload));
-    connection.on('MaintenanceTaskUpdated', (payload: unknown) => emitLifecycle('MAINTENANCE_TASK_STATUS_CHANGED', payload));
-    connection.on('MaintenanceTaskStatusChanged', (payload: unknown) => emitLifecycle('MAINTENANCE_TASK_STATUS_CHANGED', payload));
-    connection.on('MaintenanceTaskClosed', (payload: unknown) => emitLifecycle('MAINTENANCE_TASK_CLOSED', payload));
-    connection.on('MissionStatusChanged', (payload: unknown) => emitLifecycle('CONFIRMED', payload, true));
+    connection.on('ReceiveMissionUpdated', (payload: unknown) =>
+      emitLifecycle('CONFIRMED', payload),
+    );
+    connection.on('DetectionReviewed', (payload: unknown) =>
+      emitLifecycle('DETECTION_REVIEWED', payload),
+    );
+    connection.on('MissionMediaUploaded', (payload: unknown) =>
+      emitLifecycle('MEDIA_UPLOADED', payload),
+    );
+    connection.on('MaintenanceTaskCreated', (payload: unknown) =>
+      emitLifecycle('MAINTENANCE_TASK_CREATED', payload),
+    );
+    connection.on('MaintenanceTaskUpdated', (payload: unknown) =>
+      emitLifecycle('MAINTENANCE_TASK_STATUS_CHANGED', payload),
+    );
+    connection.on('MaintenanceTaskStatusChanged', (payload: unknown) =>
+      emitLifecycle('MAINTENANCE_TASK_STATUS_CHANGED', payload),
+    );
+    connection.on('MaintenanceTaskClosed', (payload: unknown) =>
+      emitLifecycle('MAINTENANCE_TASK_CLOSED', payload),
+    );
+    connection.on('MissionStatusChanged', (payload: unknown) =>
+      emitLifecycle('CONFIRMED', payload, true),
+    );
     connection.on('MissionCheckedIn', (payload: unknown) => emitLifecycle('CHECKED_IN', payload));
-    connection.on('ReceiveMissionCheckedIn', (payload: unknown) => emitLifecycle('CHECKED_IN', payload));
+    connection.on('ReceiveMissionCheckedIn', (payload: unknown) =>
+      emitLifecycle('CHECKED_IN', payload),
+    );
     connection.on('InspectorCheckedIn', (payload: unknown) => emitLifecycle('CHECKED_IN', payload));
     connection.on('MissionReady', (payload: unknown) => emitLifecycle('CHECKED_IN', payload));
-    connection.on('ReceiveMissionReady', (payload: unknown) => emitLifecycle('CHECKED_IN', payload));
+    connection.on('ReceiveMissionReady', (payload: unknown) =>
+      emitLifecycle('CHECKED_IN', payload),
+    );
     connection.on('MissionStarted', (payload: unknown) => emitLifecycle('STARTED', payload));
     connection.on('ReceiveMissionStarted', (payload: unknown) => emitLifecycle('STARTED', payload));
     connection.on('MissionCompleted', (payload: unknown) => emitLifecycle('COMPLETED', payload));
-    connection.on('ReceiveMissionCompleted', (payload: unknown) => emitLifecycle('COMPLETED', payload));
+    connection.on('ReceiveMissionCompleted', (payload: unknown) =>
+      emitLifecycle('COMPLETED', payload),
+    );
 
-    connection.on('MaintenanceRealtimeEvent', (payload: unknown) => emitMaintenance('UPDATED', payload));
-    connection.on('ReceiveMaintenanceRealtimeEvent', (payload: unknown) => emitMaintenance('UPDATED', payload));
-    connection.on('ReceiveMaintenanceEvent', (payload: unknown) => emitMaintenance('UPDATED', payload));
-    connection.on('MaintenanceTicketCreated', (payload: unknown) => emitMaintenance('CREATED', payload));
-    connection.on('MaintenanceTicketAssigned', (payload: unknown) => emitMaintenance('ASSIGNED', payload));
-    connection.on('MaintenanceTicketUpdated', (payload: unknown) => emitMaintenance('UPDATED', payload));
-    connection.on('MaintenanceTicketDueDateExtended', (payload: unknown) => emitMaintenance('UPDATED', payload));
-    connection.on('MaintenanceTicketStatusChanged', (payload: unknown) => emitMaintenance('STATUS_CHANGED', payload));
-    connection.on('MaintenanceProofUploaded', (payload: unknown) => emitMaintenance('PROOF_UPLOADED', payload));
-    connection.on('ReceiveMaintenanceProofUploaded', (payload: unknown) => emitMaintenance('PROOF_UPLOADED', payload));
-    connection.on('MaintenanceReportSubmitted', (payload: unknown) => emitMaintenance('REPORT_SUBMITTED', payload));
-    connection.on('ReceiveMaintenanceReportSubmitted', (payload: unknown) => emitMaintenance('REPORT_SUBMITTED', payload));
-    connection.on('MaintenanceTicketClosed', (payload: unknown) => emitMaintenance('CLOSED', payload));
-    connection.on('MaintenanceTicketCancelled', (payload: unknown) => emitMaintenance('CANCELLED', payload));
-    connection.on('MaintenanceTicketDeleted', (payload: unknown) => emitMaintenance('CLOSED', payload));
-    connection.on('EmergencyAlert', (payload: unknown) => emitLifecycle('EMERGENCY_ALERT', payload));
-    connection.on('EmergencyAlertTriggered', (payload: unknown) => emitLifecycle('EMERGENCY_ALERT', payload));
+    connection.on('MaintenanceRealtimeEvent', (payload: unknown) =>
+      emitMaintenance('UPDATED', payload),
+    );
+    connection.on('ReceiveMaintenanceRealtimeEvent', (payload: unknown) =>
+      emitMaintenance('UPDATED', payload),
+    );
+    connection.on('ReceiveMaintenanceEvent', (payload: unknown) =>
+      emitMaintenance('UPDATED', payload),
+    );
+    connection.on('MaintenanceTicketCreated', (payload: unknown) =>
+      emitMaintenance('CREATED', payload),
+    );
+    connection.on('MaintenanceTicketAssigned', (payload: unknown) =>
+      emitMaintenance('ASSIGNED', payload),
+    );
+    connection.on('MaintenanceTicketUpdated', (payload: unknown) =>
+      emitMaintenance('UPDATED', payload),
+    );
+    connection.on('MaintenanceTicketDueDateExtended', (payload: unknown) =>
+      emitMaintenance('UPDATED', payload),
+    );
+    connection.on('MaintenanceTicketStatusChanged', (payload: unknown) =>
+      emitMaintenance('STATUS_CHANGED', payload),
+    );
+    connection.on('MaintenanceProofUploaded', (payload: unknown) =>
+      emitMaintenance('PROOF_UPLOADED', payload),
+    );
+    connection.on('ReceiveMaintenanceProofUploaded', (payload: unknown) =>
+      emitMaintenance('PROOF_UPLOADED', payload),
+    );
+    connection.on('MaintenanceReportSubmitted', (payload: unknown) =>
+      emitMaintenance('REPORT_SUBMITTED', payload),
+    );
+    connection.on('ReceiveMaintenanceReportSubmitted', (payload: unknown) =>
+      emitMaintenance('REPORT_SUBMITTED', payload),
+    );
+    connection.on('MaintenanceTicketClosed', (payload: unknown) =>
+      emitMaintenance('CLOSED', payload),
+    );
+    connection.on('MaintenanceTicketCancelled', (payload: unknown) =>
+      emitMaintenance('CANCELLED', payload),
+    );
+    connection.on('MaintenanceTicketDeleted', (payload: unknown) =>
+      emitMaintenance('CLOSED', payload),
+    );
+    connection.on('EmergencyAlert', (payload: unknown) =>
+      emitLifecycle('EMERGENCY_ALERT', payload),
+    );
+    connection.on('EmergencyAlertTriggered', (payload: unknown) =>
+      emitLifecycle('EMERGENCY_ALERT', payload),
+    );
 
     // MF01 Pre-Mission Assessment Real-time handlers
     const emitAssessment = (defaultType: AssessmentRealtimeEventType, payload: unknown) => {
@@ -542,14 +711,32 @@ export class NotificationsRealtime {
       const type = readFirstString(data, ['type', 'Type'], 'AssessmentStatusChanged');
       emitAssessment(type, payload);
     });
-    connection.on('AssessmentStatusChanged', (payload: unknown) => emitAssessment('AssessmentStatusChanged', payload));
-    connection.on('DroneInspectionCompleted', (payload: unknown) => emitAssessment('DroneInspectionCompleted', payload));
-    connection.on('AssessmentCompleted', (payload: unknown) => emitAssessment('AssessmentCompleted', payload));
-    connection.on('MeteoAlertTriggered', (payload: unknown) => emitAssessment('MeteoAlertTriggered', payload));
+    connection.on('AssessmentStatusChanged', (payload: unknown) =>
+      emitAssessment('AssessmentStatusChanged', payload),
+    );
+    connection.on('DroneInspectionCompleted', (payload: unknown) =>
+      emitAssessment('DroneInspectionCompleted', payload),
+    );
+    connection.on('AssessmentCompleted', (payload: unknown) =>
+      emitAssessment('AssessmentCompleted', payload),
+    );
+    connection.on('MeteoAlertTriggered', (payload: unknown) =>
+      emitAssessment('MeteoAlertTriggered', payload),
+    );
 
-    connection.onreconnecting(() => this.zone.run(() => this.statusSubject.next('reconnecting')));
+    connection.onreconnecting(() => {
+      // Kết nối lại có connectionId mới: phải vào lại nhóm và tải lại dữ liệu đã lỡ (onHubConnected lo cả hai).
+      this.connectionLost = true;
+      this.zone.run(() => this.statusSubject.next('reconnecting'));
+    });
     connection.onreconnected(() => this.onHubConnected());
-    connection.onclose(() => this.zone.run(() => this.statusSubject.next('disconnected')));
+    connection.onclose(() => {
+      // Bỏ qua kết nối cũ đã được thay thế hoặc đã chủ động ngắt (đăng xuất).
+      if (this.connection !== connection) return;
+      this.connectionLost = true;
+      this.zone.run(() => this.statusSubject.next('disconnected'));
+      this.scheduleRestart();
+    });
   }
 }
 
@@ -566,13 +753,25 @@ const extractRawEntityRef = (payload: unknown): string => {
   const raw = asRecord(payload);
   if (!raw) return '';
   const nested = asRecord(raw['notification']) ?? asRecord(raw['data']) ?? raw;
-  return readFirstString(nested, ['missionId', 'MissionId', 'ticketId', 'TicketId', 'anomalyId', 'AnomalyId']);
+  return readFirstString(nested, [
+    'missionId',
+    'MissionId',
+    'ticketId',
+    'TicketId',
+    'anomalyId',
+    'AnomalyId',
+  ]);
 };
 
-const optionalFirstString = (source: Record<string, unknown> | null, keys: readonly string[]): string | undefined =>
-  readFirstString(source, keys) || undefined;
+const optionalFirstString = (
+  source: Record<string, unknown> | null,
+  keys: readonly string[],
+): string | undefined => readFirstString(source, keys) || undefined;
 
-const optionalFirstNumber = (source: Record<string, unknown> | null, keys: readonly string[]): number | undefined => {
+const optionalFirstNumber = (
+  source: Record<string, unknown> | null,
+  keys: readonly string[],
+): number | undefined => {
   for (const key of keys) {
     const val = readOptionalNumber(source, key);
     if (val !== null) return val;
@@ -600,7 +799,10 @@ const normalizeAiAnalysisStatus = (payload: unknown): AiAnalysisStatusChangedEve
 
 /** Nhận diện loại sự kiện vòng đời nhiệm vụ từ `type` / `eventType` hoặc `status` (không phân biệt hoa thường). */
 const lifecycleTypeFromText = (text: string): MissionLifecycleEventType | null => {
-  const key = text.toLowerCase().replace(/[^a-z]/g, '').replace(/^mission/, '');
+  const key = text
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+    .replace(/^mission/, '');
   if (key === 'checkedin' || key === 'ready') return 'CHECKED_IN';
   if (key === 'started' || key === 'inprogress') return 'STARTED';
   if (key === 'completed') return 'COMPLETED';
@@ -620,7 +822,14 @@ function normalizeMissionLifecycleEvent(
   const source = asRecord(raw?.['data']) ?? raw;
   const rawType = readFirstString(source, ['type', 'Type', 'eventType', 'EventType']).toUpperCase();
   let type: MissionLifecycleEventType = defaultType;
-  if (rawType === 'ASSIGNED' || rawType === 'CREATED' || rawType === 'DISPATCHED' || rawType === 'MISSIONDISPATCHED' || rawType === 'MISSIONASSIGNED' || rawType === 'MISSIONCREATED') {
+  if (
+    rawType === 'ASSIGNED' ||
+    rawType === 'CREATED' ||
+    rawType === 'DISPATCHED' ||
+    rawType === 'MISSIONDISPATCHED' ||
+    rawType === 'MISSIONASSIGNED' ||
+    rawType === 'MISSIONCREATED'
+  ) {
     type = 'DISPATCHED';
   } else if (rawType) {
     type = lifecycleTypeFromText(rawType) ?? (rawType as MissionLifecycleEventType);
@@ -628,9 +837,27 @@ function normalizeMissionLifecycleEvent(
     // Sự kiện đổi trạng thái chung (MissionStatusChanged) chỉ mang `status`: Confirmed / Ready / InProgress / Completed.
     type = lifecycleTypeFromText(readFirstString(source, ['status', 'Status'])) ?? defaultType;
   }
-  const missionId = readFirstString(source, ['missionId', 'MissionId', 'id', 'Id', 'entityId', 'EntityId']);
-  const actorRole = (readFirstString(source, ['actorRole', 'ActorRole', 'senderRole', 'SenderRole']).toUpperCase() as 'MANAGER' | 'INSPECTOR' | 'SYSTEM') || undefined;
-  const actorName = optionalFirstString(source, ['actorName', 'ActorName', 'senderName', 'SenderName']);
+  const missionId = readFirstString(source, [
+    'missionId',
+    'MissionId',
+    'id',
+    'Id',
+    'entityId',
+    'EntityId',
+  ]);
+  const actorRole =
+    (readFirstString(source, [
+      'actorRole',
+      'ActorRole',
+      'senderRole',
+      'SenderRole',
+    ]).toUpperCase() as 'MANAGER' | 'INSPECTOR' | 'SYSTEM') || undefined;
+  const actorName = optionalFirstString(source, [
+    'actorName',
+    'ActorName',
+    'senderName',
+    'SenderName',
+  ]);
   const reason = optionalFirstString(source, ['reason', 'Reason']);
   const message = optionalFirstString(source, ['message', 'Message', 'content', 'Content']);
   const timestamp = readFirstString(source, ['timestamp', 'Timestamp', 'createdAt', 'CreatedAt']);
@@ -642,8 +869,12 @@ function normalizeMissionLifecycleEvent(
       id: readString(logRecord, 'id', `log-${Date.now()}`),
       senderId: readString(logRecord, 'senderId', 'user'),
       senderName: readString(logRecord, 'senderName', actorName || 'Hệ thống'),
-      senderRole: (readString(logRecord, 'senderRole').toUpperCase() as 'MANAGER' | 'INSPECTOR' | 'SYSTEM') || 'SYSTEM',
-      type: (readString(logRecord, 'type').toUpperCase() as MissionCommunicationLog['type']) || 'DISPATCH',
+      senderRole:
+        (readString(logRecord, 'senderRole').toUpperCase() as 'MANAGER' | 'INSPECTOR' | 'SYSTEM') ||
+        'SYSTEM',
+      type:
+        (readString(logRecord, 'type').toUpperCase() as MissionCommunicationLog['type']) ||
+        'DISPATCH',
       content: readString(logRecord, 'content', message || ''),
       timestamp: readString(logRecord, 'timestamp', timestamp),
     };
@@ -653,28 +884,61 @@ function normalizeMissionLifecycleEvent(
       senderId: readFirstString(source, ['actorId', 'ActorId'], 'user'),
       senderName: actorName || (actorRole === 'MANAGER' ? 'Quản lý vận hành' : 'Thanh tra viên'),
       senderRole: actorRole || 'SYSTEM',
-      type: type === 'CONFIRMED' ? 'CONFIRM' : type === 'REMINDER' ? 'REMINDER' : type === 'SUSPENDED' ? 'SUSPEND' : type === 'POSTPONED' ? 'POSTPONE' : 'DISPATCH',
+      type:
+        type === 'CONFIRMED'
+          ? 'CONFIRM'
+          : type === 'REMINDER'
+            ? 'REMINDER'
+            : type === 'SUSPENDED'
+              ? 'SUSPEND'
+              : type === 'POSTPONED'
+                ? 'POSTPONE'
+                : 'DISPATCH',
       content: message,
       timestamp,
     };
   }
 
   const assignmentId = optionalFirstString(source, ['assignmentId', 'AssignmentId']);
-  const allConfirmed = source?.['allConfirmed'] !== undefined ? Boolean(source['allConfirmed']) : (source?.['AllConfirmed'] !== undefined ? Boolean(source['AllConfirmed']) : undefined);
+  const allConfirmed =
+    source?.['allConfirmed'] !== undefined
+      ? Boolean(source['allConfirmed'])
+      : source?.['AllConfirmed'] !== undefined
+        ? Boolean(source['AllConfirmed'])
+        : undefined;
   const confirmedCount = optionalFirstNumber(source, ['confirmedCount', 'ConfirmedCount']);
-  const totalRequiredCount = optionalFirstNumber(source, ['totalRequiredCount', 'TotalRequiredCount']);
+  const totalRequiredCount = optionalFirstNumber(source, [
+    'totalRequiredCount',
+    'TotalRequiredCount',
+  ]);
   const rawPending = source?.['pendingRoles'] ?? source?.['PendingRoles'];
   const pendingRoles = Array.isArray(rawPending) ? readArray(rawPending).map(String) : undefined;
-  const detectionId = optionalFirstString(source, ['detectionId', 'DetectionId', 'anomalyId', 'AnomalyId']);
-  const taskId = optionalFirstString(source, ['taskId', 'TaskId', 'maintenanceTaskId', 'MaintenanceTaskId']);
+  const detectionId = optionalFirstString(source, [
+    'detectionId',
+    'DetectionId',
+    'anomalyId',
+    'AnomalyId',
+  ]);
+  const taskId = optionalFirstString(source, [
+    'taskId',
+    'TaskId',
+    'maintenanceTaskId',
+    'MaintenanceTaskId',
+  ]);
 
   return {
     missionId,
     type,
     status: optionalFirstString(source, ['status', 'Status']),
     assignmentId,
-    confirmationDeadline: optionalFirstString(source, ['confirmationDeadline', 'ConfirmationDeadline']),
-    managerInstructions: optionalFirstString(source, ['managerInstructions', 'ManagerInstructions']),
+    confirmationDeadline: optionalFirstString(source, [
+      'confirmationDeadline',
+      'ConfirmationDeadline',
+    ]),
+    managerInstructions: optionalFirstString(source, [
+      'managerInstructions',
+      'ManagerInstructions',
+    ]),
     actorId: optionalFirstString(source, ['actorId', 'ActorId']),
     actorName,
     actorRole,
@@ -694,7 +958,7 @@ function normalizeMissionLifecycleEvent(
 
 function normalizeAssessmentRealtimeEvent(
   defaultType: AssessmentRealtimeEventType,
-  payload: unknown
+  payload: unknown,
 ): AssessmentRealtimeEvent {
   const raw = asRecord(payload);
   const source = asRecord(raw?.['data']) ?? raw;
@@ -708,13 +972,38 @@ function normalizeAssessmentRealtimeEvent(
     droneCode: optionalFirstString(source, ['droneCode', 'DroneCode']),
     technicalHealth: optionalFirstString(source, ['technicalHealth', 'TechnicalHealth']),
     technicalStatus: optionalFirstString(source, ['technicalStatus', 'TechnicalStatus']),
-    consumedMissionId: optionalFirstString(source, ['completedMissionId', 'CompletedMissionId', 'consumedMissionId', 'ConsumedMissionId']),
-    consumedMissionCode: optionalFirstString(source, ['completedMissionCode', 'CompletedMissionCode', 'consumedMissionCode', 'ConsumedMissionCode']),
-    completedMissionId: optionalFirstString(source, ['completedMissionId', 'CompletedMissionId', 'consumedMissionId', 'ConsumedMissionId']),
-    completedMissionCode: optionalFirstString(source, ['completedMissionCode', 'CompletedMissionCode', 'consumedMissionCode', 'ConsumedMissionCode']),
+    consumedMissionId: optionalFirstString(source, [
+      'completedMissionId',
+      'CompletedMissionId',
+      'consumedMissionId',
+      'ConsumedMissionId',
+    ]),
+    consumedMissionCode: optionalFirstString(source, [
+      'completedMissionCode',
+      'CompletedMissionCode',
+      'consumedMissionCode',
+      'ConsumedMissionCode',
+    ]),
+    completedMissionId: optionalFirstString(source, [
+      'completedMissionId',
+      'CompletedMissionId',
+      'consumedMissionId',
+      'ConsumedMissionId',
+    ]),
+    completedMissionCode: optionalFirstString(source, [
+      'completedMissionCode',
+      'CompletedMissionCode',
+      'consumedMissionCode',
+      'ConsumedMissionCode',
+    ]),
     windSpeed: optionalFirstNumber(source, ['windSpeed', 'WindSpeed']),
     windGust: optionalFirstNumber(source, ['windGust', 'WindGust']),
-    isMeteoSafe: source?.['isMeteoSafe'] !== undefined ? Boolean(source['isMeteoSafe']) : (source?.['IsMeteoSafe'] !== undefined ? Boolean(source['IsMeteoSafe']) : undefined),
+    isMeteoSafe:
+      source?.['isMeteoSafe'] !== undefined
+        ? Boolean(source['isMeteoSafe'])
+        : source?.['IsMeteoSafe'] !== undefined
+          ? Boolean(source['IsMeteoSafe'])
+          : undefined,
     message: optionalFirstString(source, ['message', 'Message']),
     actorId: optionalFirstString(source, ['actorId', 'ActorId']),
     actorName: optionalFirstString(source, ['actorName', 'ActorName']),
@@ -763,7 +1052,16 @@ function normalizeMaintenanceRealtimeEvent(
   const source = asRecord(raw?.['data']) ?? raw;
   const rawType = readFirstString(source, ['type', 'Type', 'eventType', 'EventType']);
   return {
-    ticketId: readFirstString(source, ['ticketId', 'TicketId', 'maintenanceTicketId', 'MaintenanceTicketId', 'taskId', 'TaskId', 'id', 'Id']),
+    ticketId: readFirstString(source, [
+      'ticketId',
+      'TicketId',
+      'maintenanceTicketId',
+      'MaintenanceTicketId',
+      'taskId',
+      'TaskId',
+      'id',
+      'Id',
+    ]),
     missionId: optionalFirstString(source, ['missionId', 'MissionId']),
     type: resolveMaintenanceEventType(rawType, type),
     status: optionalFirstString(source, ['status', 'Status']),
