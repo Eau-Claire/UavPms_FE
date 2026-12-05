@@ -1859,6 +1859,9 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
       missionId: string;
       reason?: string;
       actorId?: string;
+      actorName?: string;
+      actorRole?: string;
+      status?: string;
     }>();
     const activeMission: Mission = {
       ...mission([assignment('a-1', 'u-1', 'ACCEPTED')]),
@@ -1867,6 +1870,8 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
       ...overrides?.missionOverrides,
     };
     let serverMission = activeMission;
+    const getMission = vi.fn(() => of(serverMission));
+    const resync$ = new Subject<void>();
     const startMission = vi.fn(() => of(null));
     const queryParams = overrides?.tab === null ? {} : { tab: overrides?.tab ?? 'overview' };
     const cancelMissionWithReason = vi.fn(() =>
@@ -1903,6 +1908,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
             status$: new Subject(),
             aiAnalysisStatus$: new Subject(),
             missionEvents$,
+            resync$,
             notifications$: new Subject(),
             connect: vi.fn(),
             joinMission: vi.fn(),
@@ -1912,7 +1918,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
         {
           provide: MissionsApi,
           useValue: {
-            get: () => of(serverMission),
+            get: getMission,
             start: startMission,
             getAssignmentsOverview: () =>
               of({
@@ -1950,7 +1956,9 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
       host: fixture.nativeElement as HTMLElement,
       cancelMissionWithReason,
       getDroneTelemetryIds,
+      getMission,
       missionEvents$,
+      resync$,
       startMission,
       setServerStatus: (status: Mission['status']) => {
         serverMission = { ...serverMission, status };
@@ -2143,6 +2151,83 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     expect(
       techSetup.host.querySelector('.mission-detail-tabs button.active')?.textContent?.trim(),
     ).toBe('Tổng quan');
+  });
+
+  it('notifies every other role (not only the Manager) once when a member confirms, and reloads the mission', () => {
+    const technicianAssignment: MissionAssignment = {
+      ...assignment('a-tech', 'tech-1', 'ACCEPTED'),
+      assignmentRole: 'TECHNICIAN',
+    };
+    const { missionEvents$, toast, getMission } = setupCancelTest(null, {
+      role: 'Technician',
+      userId: 'tech-1',
+      missionOverrides: { team: [assignment('a-1', 'u-1', 'ACCEPTED'), technicianAssignment] },
+    });
+    const loadsBefore = getMission.mock.calls.length;
+    const confirmed = {
+      type: 'CONFIRMED',
+      missionId: 'mission-1',
+      status: 'PendingAcceptance',
+      actorId: 'analyst-1',
+      actorName: 'Lan',
+      actorRole: 'Analyst',
+    };
+
+    missionEvents$.next(confirmed);
+    // Cùng sự kiện tới lần nữa (ví dụ qua nhóm người dùng và nhóm nhiệm vụ): không bật popup thứ hai.
+    missionEvents$.next(confirmed);
+    fixture.detectChanges();
+
+    const messages = toast.toasts().map((item) => item.message);
+    expect(
+      messages.filter((m) => m === 'Lan (Chuyên viên phân tích) đã xác nhận nhiệm vụ.'),
+    ).toHaveLength(1);
+    expect(getMission.mock.calls.length).toBeGreaterThan(loadsBefore);
+  });
+
+  it('notifies the other roles when the Inspector checks in, but not the Inspector themself', () => {
+    const manager = setupCancelTest(null, { missionOverrides: { status: 'Confirmed' } });
+    manager.missionEvents$.next({
+      type: 'CHECKED_IN',
+      missionId: 'mission-1',
+      status: 'Ready',
+      actorId: 'ins-1',
+      actorName: 'Minh',
+      actorRole: 'Inspector',
+    });
+    fixture.detectChanges();
+    expect(manager.toast.toasts().map((item) => item.message)).toContain(
+      'Minh (Phi công) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
+    );
+    manager.toast.clear();
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    const inspector = setupCancelTest(null, {
+      role: 'Inspector',
+      userId: 'ins-1',
+      missionOverrides: { status: 'Confirmed' },
+    });
+    inspector.missionEvents$.next({
+      type: 'CHECKED_IN',
+      missionId: 'mission-1',
+      status: 'Ready',
+      actorId: 'ins-1',
+      actorName: 'Minh',
+      actorRole: 'Inspector',
+    });
+    fixture.detectChanges();
+    expect(inspector.toast.toasts().some((item) => item.message.includes('check-in'))).toBe(false);
+  });
+
+  it('reloads the mission from the server after SignalR reconnects (events during the outage were missed)', () => {
+    const { resync$, getMission } = setupCancelTest();
+    const loadsBefore = getMission.mock.calls.length;
+
+    resync$.next();
+    fixture.detectChanges();
+
+    expect(getMission.mock.calls.length).toBe(loadsBefore + 1);
   });
 
   it('renders red Hủy nhiệm vụ button, requires confirmation modal, and shows only 1 toast on cancel', () => {

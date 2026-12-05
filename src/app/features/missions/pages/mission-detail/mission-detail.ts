@@ -90,6 +90,7 @@ import {
   canViewMission,
   cleanMissionDisplayName,
   defaultMissionTab,
+  missionMemberUpdateMessage,
   findMyAssignment,
   findTowerOneForCheckIn,
   formatMissionApprover,
@@ -1197,6 +1198,11 @@ export class MissionDetail {
     this.realtime.missionEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => this.handleMissionRealtimeEvent(event));
+    // Vừa kết nối lại SignalR: sự kiện trong lúc mất kết nối đã bị lỡ, nên đọc lại trạng thái thật từ máy chủ.
+    this.realtime.resync$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      const currentMission = this.mission();
+      if (currentMission) this.reloadMission(currentMission.id);
+    });
     this.realtime.maintenanceEvents$
       ?.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
@@ -3515,6 +3521,18 @@ export class MissionDetail {
     }
   }
 
+  /** Khóa toast xác nhận / check-in đã hiện (type + nhiệm vụ + người thao tác) để không bật trùng một popup. */
+  private readonly shownMemberUpdateKeys = new Set<string>();
+
+  private showMemberUpdateToast(event: MissionLifecycleRealtimeEvent): void {
+    const message = missionMemberUpdateMessage(event, this.auth.user()?.id);
+    if (!message) return;
+    const key = `${event.type}|${event.missionId}|${event.actorId ?? event.actorName ?? ''}`;
+    if (this.shownMemberUpdateKeys.has(key)) return;
+    this.shownMemberUpdateKeys.add(key);
+    this.toast.info(message);
+  }
+
   private handleMissionRealtimeEvent(event: MissionLifecycleRealtimeEvent): void {
     const currentMission = this.mission();
     if (
@@ -3571,14 +3589,8 @@ export class MissionDetail {
 
       this.reloadMission(currentMission.id);
       this.loadAssignmentsOverview(currentMission.id);
-
-      if (this.isManager() && event.actorId !== this.auth.user()?.id) {
-        this.toast.info(
-          event.allConfirmed
-            ? 'Tất cả thành viên bắt buộc đã xác nhận.'
-            : `${event.actorName || 'Thành viên'} đã xác nhận nhiệm vụ.`,
-        );
-      }
+      // Báo cho Manager và mọi thành viên còn lại, không chỉ Manager.
+      this.showMemberUpdateToast(event);
     } else if (event.type === 'POSTPONED') {
       this.mission.update((curr) => {
         if (!curr) return null;
@@ -3680,6 +3692,7 @@ export class MissionDetail {
       }
       this.reloadMission(currentMission.id);
       this.loadAssignmentsOverview(currentMission.id);
+      if (event.type === 'CHECKED_IN') this.showMemberUpdateToast(event);
     } else if (event.type === 'COMMUNICATION') {
       const content = (event.log?.content ?? event.message ?? '').trim();
       if (content) {
