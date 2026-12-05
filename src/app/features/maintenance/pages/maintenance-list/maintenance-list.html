@@ -11,17 +11,16 @@
   </header>
 
   <section class="app-filter-bar" role="search" aria-label="Lọc phiếu bảo trì">
-    <label class="filter-field" for="maintenance-search">
-      <span class="filter-label">Tìm kiếm</span>
+    <div class="filter-search">
       <input
         id="maintenance-search"
         type="search"
         [value]="searchInput()"
         (input)="onSearchEvent($event)"
-        placeholder="Mã phiếu (TKT-...), sự cố, mã cột, kỹ thuật viên..."
-        aria-label="Tìm kiếm phiếu bảo trì"
+        placeholder="Tìm theo mã phiếu, sự cố, mã cột, kỹ thuật viên"
+        aria-label="Tìm theo mã phiếu, sự cố, mã cột, kỹ thuật viên"
       />
-    </label>
+    </div>
 
     <label class="filter-field" for="maintenance-status">
       <span class="filter-label">Trạng thái</span>
