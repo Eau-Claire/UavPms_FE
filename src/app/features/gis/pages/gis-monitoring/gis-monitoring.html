@@ -224,17 +224,6 @@
                   {{ openCount }}
                 </strong>
               </div>
-              @let criticalCount = alertsForTower(selected.data.id, selected.data.towerCode).length;
-              <div class="info-row">
-                <span>Cảnh báo khẩn cấp</span>
-                <strong
-                  class="tabular-nums"
-                  [style.color]="criticalCount > 0 ? '#b91c1c' : '#475569'"
-                  style="font-weight: 600; background: transparent; border: none; padding: 0;"
-                >
-                  {{ criticalCount }}
-                </strong>
-              </div>
             </div>
           } @else if (selected.type === 'anomaly') {
             @if (selected.data.imageUrl) {

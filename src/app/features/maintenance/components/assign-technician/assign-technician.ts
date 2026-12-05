@@ -1,7 +1,24 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { MaintenanceTicket, TechnicianSummary } from '../../../../models/maintenance.models';
@@ -93,6 +110,8 @@ export class AssignTechnician {
   readonly facilityId = input<string | null | undefined>(undefined);
   /** Danh sách ID kỹ thuật viên đã tham gia chuyến bay khảo sát của nhiệm vụ liên quan. */
   readonly missionTechnicianIds = input<readonly string[]>([]);
+  /** Bảng chênh lệch số phiếu đang mở cập nhật tức thời (-1 / +1) theo ID kỹ thuật viên chữ thường. */
+  readonly ticketCountDeltas = input<ReadonlyMap<string, number>>(new Map());
   readonly assigned = output<MaintenanceTicket>();
 
   protected readonly technicians = signal<readonly TechnicianSummary[]>([]);
@@ -173,7 +192,8 @@ export class AssignTechnician {
       matching = all.filter((tech) => {
         const techRegions = extractTechnicianRegionIds(tech);
         const inSameRegion = techRegions.includes(targetRegion);
-        const isCurrentAssignee = Boolean(currentTechnicianId) && tech.id.toLowerCase() === currentTechnicianId;
+        const isCurrentAssignee =
+          Boolean(currentTechnicianId) && tech.id.toLowerCase() === currentTechnicianId;
         return inSameRegion || isCurrentAssignee;
       });
     }
@@ -185,7 +205,7 @@ export class AssignTechnician {
       const aInMission = missionIds.has(a.id.toLowerCase()) ? 0 : 1;
       const bInMission = missionIds.has(b.id.toLowerCase()) ? 0 : 1;
       if (aInMission !== bInMission) return aInMission - bInMission;
-      return a.activeTicketCount - b.activeTicketCount;
+      return this.effectiveTicketCount(a) - this.effectiveTicketCount(b);
     });
   });
 
@@ -205,14 +225,20 @@ export class AssignTechnician {
   protected loadTechnicians(): void {
     this.loadingTechnicians.set(true);
     this.loadError.set('');
-    this.api.technicians().pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loadingTechnicians.set(false))).subscribe({
-      next: (technicians) => this.technicians.set(technicians),
-      error: (error: unknown) => {
-        const message = maintenanceErrorMessage(error, 'Không thể tải danh sách kỹ thuật viên.');
-        this.loadError.set(message);
-        this.toast?.error(message);
-      },
-    });
+    this.api
+      .technicians()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingTechnicians.set(false)),
+      )
+      .subscribe({
+        next: (technicians) => this.technicians.set(technicians),
+        error: (error: unknown) => {
+          const message = maintenanceErrorMessage(error, 'Không thể tải danh sách kỹ thuật viên.');
+          this.loadError.set(message);
+          this.toast?.error(message);
+        },
+      });
   }
 
   protected technicianDisplayName(technician: TechnicianSummary): string {
@@ -223,16 +249,17 @@ export class AssignTechnician {
     return this.missionTechnicianIdSet().has(technicianId.trim().toLowerCase());
   }
 
-  protected workloadColor(activeTicketCount: number): string {
-    if (activeTicketCount >= 5) return '#b45309';
-    return '#475569';
+  protected effectiveTicketCount(technician: TechnicianSummary): number {
+    const delta = this.ticketCountDeltas().get(technician.id.trim().toLowerCase()) ?? 0;
+    return Math.max(0, technician.activeTicketCount + delta);
   }
 
   protected technicianLabel(technician: TechnicianSummary): string {
     const name = this.technicianDisplayName(technician);
-    const base = `${name} — ${technician.activeTicketCount} phiếu chưa đóng`;
+    const count = this.effectiveTicketCount(technician);
+    const base = `${name} — ${count} phiếu chưa đóng`;
     if (this.isSurveyFlightParticipant(technician.id)) {
-      return `${base} (Đã tham gia chuyến bay khảo sát)`;
+      return `${base} [Trong nhiệm vụ]`;
     }
     return base;
   }
@@ -242,9 +269,11 @@ export class AssignTechnician {
     const currentId = this.ticket().technicianId ?? '';
     if (!technicianId || technicianId === currentId) return;
 
-    const technician = this.filteredTechnicians().find((item) => item.id === technicianId)
-      ?? this.technicians().find((item) => item.id === technicianId);
-    const name = cleanPersonName(technician?.fullName) || technician?.email || 'kỹ thuật viên đã chọn';
+    const technician =
+      this.filteredTechnicians().find((item) => item.id === technicianId) ??
+      this.technicians().find((item) => item.id === technicianId);
+    const name =
+      cleanPersonName(technician?.fullName) || technician?.email || 'kỹ thuật viên đã chọn';
     const dueDate = this.form.controls.dueDate.valid ? this.form.controls.dueDate.value : '';
     this.pendingChange.set({
       kind: 'technician',
@@ -280,8 +309,14 @@ export class AssignTechnician {
     this.busy.set(true);
     this.error.set('');
     this.api
-      .assign(this.ticket().id, { technicianId: change.technicianId, dueDate: change.dueDate || undefined })
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.busy.set(false)))
+      .assign(this.ticket().id, {
+        technicianId: change.technicianId,
+        dueDate: change.dueDate || undefined,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
       .subscribe({
         next: (ticket) => {
           this.committedDueDate = change.dueDate;
@@ -301,7 +336,10 @@ export class AssignTechnician {
     if (this.busy()) return;
     this.pendingChange.set(null);
     this.error.set('');
-    this.form.patchValue({ technicianId: this.ticket().technicianId ?? '', dueDate: this.committedDueDate });
+    this.form.patchValue({
+      technicianId: this.ticket().technicianId ?? '',
+      dueDate: this.committedDueDate,
+    });
   }
 
   private displayDate(isoDay: string): string {

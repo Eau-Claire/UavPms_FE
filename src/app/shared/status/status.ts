@@ -196,7 +196,7 @@ export const statusColorClass = (status: string): string => {
       'ACTIVE',
     ].includes(compact)
   ) {
-    return 'text-emerald-600 font-medium';
+    return 'text-[#15803d] font-semibold';
   }
 
   if (

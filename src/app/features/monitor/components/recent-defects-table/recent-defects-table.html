@@ -37,7 +37,7 @@
               <a
                 class="app-btn-action"
                 [routerLink]="['/ai-review', defect.id]"
-                [queryParams]="{ anomalyId: defect.id }"
+                [queryParams]="{ anomalyId: defect.id, returnUrl: '/monitor' }"
               >
                 Chi tiết
               </a>

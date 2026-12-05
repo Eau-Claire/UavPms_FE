@@ -32,6 +32,15 @@ describe('pre-mission weather (Fail-Closed)', () => {
     expect(checks.find((c) => c.code === 'SITE_GEOMETRY')?.details).toBe('—');
   });
 
+  it('freezes METEO_FORECAST as PASS for Completed assessments even when weather is null', () => {
+    const assessment = normalizeAssessment({ ...baseDto, status: 'Completed', weather: null });
+    const checks = buildSiteChecks(assessment);
+    const meteo = checks.find((c) => c.code === 'METEO_FORECAST');
+    expect(meteo?.status).toBe('PASS');
+    expect(meteo?.severity).toBe('low');
+    expect(meteo?.details).not.toContain('Fail-Closed');
+  });
+
   it('passes METEO_FORECAST only with real safe data and shows real metrics', () => {
     const assessment = normalizeAssessment({ ...baseDto, weather: { isSafe: true, windSpeedMs: 3, maxWindSpeedMs: 10 } });
     const meteo = buildSiteChecks(assessment).find((c) => c.code === 'METEO_FORECAST');

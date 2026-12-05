@@ -1,5 +1,12 @@
-<form class="mt-form" [formGroup]="form" aria-labelledby="assign-title" (ngSubmit)="$event.preventDefault()">
-  <h3 id="assign-title" class="mt-form-title">{{ isReassign() ? 'Kỹ thuật viên & hạn xử lý' : 'Giao kỹ thuật viên' }}</h3>
+<form
+  class="mt-form"
+  [formGroup]="form"
+  aria-labelledby="assign-title"
+  (ngSubmit)="$event.preventDefault()"
+>
+  <h3 id="assign-title" class="mt-form-title">
+    {{ isReassign() ? 'Kỹ thuật viên & hạn xử lý' : 'Giao kỹ thuật viên' }}
+  </h3>
 
   @if (error() && !pendingChange()) {
     <p class="mt-form-error" role="alert">{{ error() }}</p>
@@ -21,9 +28,15 @@
       (change)="onTechnicianChange()"
       [attr.aria-busy]="loadingTechnicians()"
       [attr.aria-invalid]="form.controls.technicianId.invalid && form.controls.technicianId.touched"
-      [attr.aria-describedby]="form.controls.technicianId.invalid && form.controls.technicianId.touched ? 'assign-technician-error' : null"
+      [attr.aria-describedby]="
+        form.controls.technicianId.invalid && form.controls.technicianId.touched
+          ? 'assign-technician-error'
+          : null
+      "
     >
-      <option value="">{{ loadingTechnicians() ? 'Đang tải...' : '— Chọn kỹ thuật viên —' }}</option>
+      <option value="">
+        {{ loadingTechnicians() ? 'Đang tải...' : '— Chọn kỹ thuật viên —' }}
+      </option>
       @for (technician of filteredTechnicians(); track technician.id) {
         <option [value]="technician.id">{{ technicianLabel(technician) }}</option>
       }
@@ -40,30 +53,6 @@
         }
       </span>
     }
-    @if (!loadingTechnicians() && !loadError() && filteredTechnicians().length) {
-      <ul
-        class="mt-tech-workload-list"
-        aria-label="Danh sách kỹ thuật viên khả dụng và tải công việc"
-        style="list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem;"
-      >
-        @for (technician of filteredTechnicians(); track technician.id) {
-          <li style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;">
-            <span>{{ technicianDisplayName(technician) }}</span>
-            <span
-              [style.color]="workloadColor(technician.activeTicketCount)"
-              style="font-weight: 600; background: transparent; border: none; padding: 0;"
-            >
-              ({{ technician.activeTicketCount }} phiếu chưa đóng)
-            </span>
-            @if (isSurveyFlightParticipant(technician.id)) {
-              <span style="color: #15803d; font-weight: 600; background: transparent; border: none; padding: 0;">
-                (Đã tham gia chuyến bay khảo sát)
-              </span>
-            }
-          </li>
-        }
-      </ul>
-    }
   </div>
 
   <div class="mt-field">
@@ -74,7 +63,10 @@
       formControlName="dueDate"
       (valueChange)="onDueDateChange()"
       ariaDescribedBy="assign-due-hint"
-      [ariaInvalid]="form.controls.dueDate.invalid && (form.controls.dueDate.touched || form.controls.dueDate.dirty)"
+      [ariaInvalid]="
+        form.controls.dueDate.invalid &&
+        (form.controls.dueDate.touched || form.controls.dueDate.dirty)
+      "
     />
     <span id="assign-due-hint" class="mt-field-hint">
       @if (ticket().dueDate) {
@@ -83,13 +75,15 @@
         Không bắt buộc. Chọn ngày từ lịch.
       }
     </span>
-    @if (form.controls.dueDate.hasError('invalidDate') && (form.controls.dueDate.touched || form.controls.dueDate.dirty)) {
+    @if (
+      form.controls.dueDate.hasError('invalidDate') &&
+      (form.controls.dueDate.touched || form.controls.dueDate.dirty)
+    ) {
       <span class="mt-field-error" role="alert">Ngày không hợp lệ.</span>
     } @else if (form.controls.dueDate.hasError('past')) {
       <span class="mt-field-error" role="alert">Hạn xử lý không được ở trong quá khứ.</span>
     }
   </div>
-
 </form>
 
 @if (pendingChange(); as change) {

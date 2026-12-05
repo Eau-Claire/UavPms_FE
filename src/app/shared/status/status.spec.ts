@@ -62,8 +62,8 @@ describe('Status Utility', () => {
 
   describe('statusColorClass', () => {
     it('returns borderless Tailwind text color classes for each status group', () => {
-      expect(statusColorClass('READY')).toBe('text-emerald-600 font-medium');
-      expect(statusColorClass('PASS')).toBe('text-emerald-600 font-medium');
+      expect(statusColorClass('READY')).toBe('text-[#15803d] font-semibold');
+      expect(statusColorClass('PASS')).toBe('text-[#15803d] font-semibold');
       expect(statusColorClass('NOT_READY')).toBe('text-rose-600 font-medium');
       expect(statusColorClass('FAIL')).toBe('text-rose-600 font-medium');
       expect(statusColorClass('EVALUATING')).toBe('text-sky-600 font-medium');
