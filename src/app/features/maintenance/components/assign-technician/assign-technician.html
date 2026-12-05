@@ -24,15 +24,45 @@
       [attr.aria-describedby]="form.controls.technicianId.invalid && form.controls.technicianId.touched ? 'assign-technician-error' : null"
     >
       <option value="">{{ loadingTechnicians() ? 'Đang tải...' : '— Chọn kỹ thuật viên —' }}</option>
-      @for (technician of technicians(); track technician.id) {
+      @for (technician of filteredTechnicians(); track technician.id) {
         <option [value]="technician.id">{{ technicianLabel(technician) }}</option>
       }
     </select>
     @if (form.controls.technicianId.invalid && form.controls.technicianId.touched) {
       <span id="assign-technician-error" class="mt-field-error">Vui lòng chọn kỹ thuật viên.</span>
     }
-    @if (!loadingTechnicians() && !loadError() && !technicians().length) {
-      <span class="mt-field-hint">Chưa có kỹ thuật viên đang hoạt động.</span>
+    @if (!loadingTechnicians() && !loadError() && !filteredTechnicians().length) {
+      <span class="mt-field-hint">
+        @if (isRegionFilterActive()) {
+          Không có kỹ thuật viên nào thuộc khu vực quản lý của cột này.
+        } @else {
+          Chưa có kỹ thuật viên đang hoạt động.
+        }
+      </span>
+    }
+    @if (!loadingTechnicians() && !loadError() && filteredTechnicians().length) {
+      <ul
+        class="mt-tech-workload-list"
+        aria-label="Danh sách kỹ thuật viên khả dụng và tải công việc"
+        style="list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem;"
+      >
+        @for (technician of filteredTechnicians(); track technician.id) {
+          <li style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;">
+            <span>{{ technicianDisplayName(technician) }}</span>
+            <span
+              [style.color]="workloadColor(technician.activeTicketCount)"
+              style="font-weight: 600; background: transparent; border: none; padding: 0;"
+            >
+              ({{ technician.activeTicketCount }} phiếu chưa đóng)
+            </span>
+            @if (isSurveyFlightParticipant(technician.id)) {
+              <span style="color: #15803d; font-weight: 600; background: transparent; border: none; padding: 0;">
+                (Đã tham gia chuyến bay khảo sát)
+              </span>
+            }
+          </li>
+        }
+      </ul>
     }
   </div>
 
