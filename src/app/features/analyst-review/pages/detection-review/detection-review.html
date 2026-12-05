@@ -24,7 +24,7 @@
         </span>
       }
       <button type="button" class="app-btn-secondary" (click)="goBack()">
-        {{ returnUrl() ? 'Quay lại nhiệm vụ' : 'Quay lại danh sách' }}
+        {{ returnUrl().startsWith('/missions') ? 'Quay lại nhiệm vụ' : 'Quay lại danh sách' }}
       </button>
     </div>
   </header>
@@ -153,12 +153,18 @@
               <span class="prop-label">Vĩ độ (Lat):</span>
               <span class="prop-value tabular-nums">
                 {{ gpsCoords() ? (gpsCoords()!.lat | number: '1.6-6') : '—' }}
+                @if (gpsCoords() && coordsFromTower()) {
+                  <span class="text-slate-500"> (Tọa độ cột điện)</span>
+                }
               </span>
             </div>
             <div class="prop-item">
               <span class="prop-label">Kinh độ (Lng):</span>
               <span class="prop-value tabular-nums">
                 {{ gpsCoords() ? (gpsCoords()!.lng | number: '1.6-6') : '—' }}
+                @if (gpsCoords() && coordsFromTower()) {
+                  <span class="text-slate-500"> (Tọa độ cột điện)</span>
+                }
               </span>
             </div>
             <div class="prop-item">

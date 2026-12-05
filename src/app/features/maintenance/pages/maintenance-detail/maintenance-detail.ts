@@ -90,6 +90,7 @@ export class MaintenanceDetail {
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly notFound = signal(false);
+  protected readonly accessDenied = signal(false);
   protected readonly notice = signal<{ readonly tone: 'success' | 'error'; readonly text: string } | null>(null);
   protected readonly pendingAction = signal<TicketAction | null>(null);
   protected readonly actionBusy = signal(false);
@@ -120,6 +121,24 @@ export class MaintenanceDetail {
       Boolean(ticket.technician?.email && user.email) &&
       ticket.technician!.email.toLowerCase() === user.email.toLowerCase()
     );
+  });
+
+  /** Chặn kỹ thuật viên không (hoặc không còn) được giao phiếu xem nội dung chi tiết. */
+  protected readonly isUnauthorizedTechnician = computed(() => {
+    if (this.accessDenied()) return true;
+    const current = this.ticket();
+    if (!current || !this.isTechnician()) return false;
+    return !this.isAssignedTechnician();
+  });
+
+  protected readonly missionTechnicianIds = computed<readonly string[]>(() => {
+    const current = this.ticket();
+    if (!current) return [];
+    const combined = [
+      ...(current.missionTechnicianIds ?? []),
+      ...(current.anomaly?.missionTechnicianIds ?? []),
+    ];
+    return Array.from(new Set(combined.filter((id) => Boolean(id))));
   });
 
   private readonly status = computed(() => this.ticket()?.status ?? '');
@@ -167,6 +186,7 @@ export class MaintenanceDetail {
           this.loading.set(true);
           this.error.set('');
           this.notFound.set(false);
+          this.accessDenied.set(false);
           this.loadedAt.set(Date.now());
         }),
         switchMap((id) =>
@@ -185,6 +205,11 @@ export class MaintenanceDetail {
           this.notificationsStore?.markReadByReference('maintenanceticket', ticket.id);
           return;
         }
+        if (status === 403 && this.isTechnician()) {
+          this.accessDenied.set(true);
+          this.error.set('Từ chối quyền truy cập: Phiếu bảo trì này đã được phân công cho kỹ thuật viên khác');
+          return;
+        }
         this.notFound.set(status === 404);
         this.error.set(error);
       });
@@ -194,6 +219,8 @@ export class MaintenanceDetail {
       untracked(() => {
         this.ticket.set(null);
         this.notice.set(null);
+        this.accessDenied.set(false);
+        this.technicianTicketCounts.set(new Map());
         this.joinMissionRealtimeGroup('');
         this.load(id);
         this.joinRealtimeGroup(id);
@@ -407,20 +434,18 @@ export class MaintenanceDetail {
     previousTechnicianId: string | undefined,
     nextTechnicianId: string | undefined,
   ): void {
-    const prevKey = previousTechnicianId?.trim();
-    const nextKey = nextTechnicianId?.trim();
+    const prevKey = previousTechnicianId?.trim().toLowerCase();
+    const nextKey = nextTechnicianId?.trim().toLowerCase();
     if (!prevKey && !nextKey) return;
-    if (prevKey && nextKey && prevKey.toLowerCase() === nextKey.toLowerCase()) return;
+    if (prevKey && nextKey && prevKey === nextKey) return;
 
     this.technicianTicketCounts.update((current) => {
       const updated = new Map(current);
       if (prevKey) {
-        const prevCount = updated.get(prevKey) ?? 0;
-        updated.set(prevKey, Math.max(0, prevCount - 1));
+        updated.set(prevKey, (updated.get(prevKey) ?? 0) - 1);
       }
       if (nextKey) {
-        const nextCount = updated.get(nextKey) ?? 0;
-        updated.set(nextKey, nextCount + 1);
+        updated.set(nextKey, (updated.get(nextKey) ?? 0) + 1);
       }
       return updated;
     });

@@ -490,7 +490,13 @@ function describeWeatherMetrics(weather: PreMissionWeatherForecast): string {
 
 /** Bảng kiểm tra tab Mặt bằng & Khí tượng, dựng hoàn toàn từ dữ liệu BE (Fail-Closed khi thiếu thời tiết). */
 export function buildSiteChecks(assessment: PreMissionAssessment): readonly SiteCheckItem[] {
-  const siteIsPass = assessment.site.status.toUpperCase() === 'PASS';
+  const normalizedStatus = (assessment.status || '').trim().toUpperCase().replace(/[\s_-]/g, '');
+  const isFrozenCompleted =
+    normalizedStatus === 'COMPLETED' ||
+    normalizedStatus === 'MISSIONCREATED' ||
+    Boolean(assessment.completedMissionId);
+
+  const siteIsPass = isFrozenCompleted || assessment.site.status.toUpperCase() === 'PASS';
   const geometryCheck: SiteCheckItem = {
     code: 'SITE_GEOMETRY',
     name: 'Mặt bằng & Hành lang tuyến cột',
@@ -501,6 +507,23 @@ export function buildSiteChecks(assessment: PreMissionAssessment): readonly Site
 
   const weather = assessment.weather ?? null;
   const meteoName = 'Dự báo thời tiết khung giờ bay';
+  // Hồ sơ đã phê duyệt & tạo nhiệm vụ: đóng băng kết quả thời tiết Đạt tại thời điểm phê duyệt, không báo Fail-Closed.
+  if (isFrozenCompleted) {
+    const metrics = weather ? describeWeatherMetrics(weather) : '';
+    return [
+      geometryCheck,
+      {
+        code: 'METEO_FORECAST',
+        name: meteoName,
+        status: 'PASS',
+        severity: 'low',
+        details:
+          metrics ||
+          'Dữ liệu khí tượng và điều kiện an toàn bay đã được phê duyệt và bảo lưu theo thời điểm tạo nhiệm vụ.',
+      },
+    ];
+  }
+
   if (weather === null || weather.isSafe === null) {
     return [
       geometryCheck,

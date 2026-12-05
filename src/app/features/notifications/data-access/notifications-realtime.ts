@@ -15,6 +15,8 @@ const MAX_DEDUPE_CACHE_SIZE = 500;
 const MISSION_GROUP_PREFIX = 'mission_';
 const ASSESSMENT_GROUP_PREFIX = 'assessment_';
 const MAINTENANCE_GROUP_PREFIX = 'maintenance_';
+const MISSION_REMINDER_NOTIFICATION_TYPE = 'MISSION_REMINDER';
+const MISSION_REFERENCE_TYPE = 'Mission';
 
 export type AiAnalysisRealtimeStatus = 'Pending' | 'Evaluating' | 'Completed' | 'Failed' | string;
 
@@ -423,6 +425,7 @@ export class NotificationsRealtime {
       if (parsed.type.startsWith('MAINTENANCE_')) {
         emitMaintenance(maintenanceTypeFromLifecycle(parsed.type), payload);
       }
+      return parsed;
     };
 
     connection.on('MissionLifecycleEvent', (payload: unknown) => {
@@ -477,7 +480,16 @@ export class NotificationsRealtime {
     connection.on('MissionResumed', (payload: unknown) => emitLifecycle('RESUMED', payload));
     connection.on('MissionCancelled', (payload: unknown) => emitLifecycle('CANCELLED', payload));
     connection.on('MissionCommunicationReceived', (payload: unknown) => emitLifecycle('COMMUNICATION', payload));
-    connection.on('MissionReminderSent', (payload: unknown) => emitLifecycle('REMINDER', payload));
+    connection.on('MissionReminderSent', (payload: unknown) => {
+      const reminder = emitLifecycle('REMINDER', payload);
+      const notification = normalizeNotification(payload);
+      this.handleIncomingNotification({
+        ...notification,
+        type: MISSION_REMINDER_NOTIFICATION_TYPE,
+        referenceType: MISSION_REFERENCE_TYPE,
+        referenceId: notification.referenceId || reminder.missionId || undefined,
+      });
+    });
     connection.on('MissionConfirmationOverdue', (payload: unknown) => emitLifecycle('OVERDUE', payload));
     connection.on('MissionUpdated', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
     connection.on('ReceiveMissionUpdated', (payload: unknown) => emitLifecycle('CONFIRMED', payload));
@@ -594,6 +606,7 @@ const lifecycleTypeFromText = (text: string): MissionLifecycleEventType | null =
   if (key === 'completed') return 'COMPLETED';
   if (key === 'confirmed' || key === 'accepted' || key === 'assignmentaccepted') return 'CONFIRMED';
   if (key === 'dispatched' || key === 'created' || key === 'assigned') return 'DISPATCHED';
+  if (key === 'reminder' || key === 'remindersent') return 'REMINDER';
   if (key === 'overdue' || key === 'confirmationoverdue') return 'OVERDUE';
   return null;
 };

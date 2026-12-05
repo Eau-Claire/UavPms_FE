@@ -2,14 +2,27 @@ import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import mqtt, { type MqttClient } from 'mqtt';
 import { environment } from '../../../../environments/environment';
 
+/**
+ * Các trường FE hiển thị từ gói drone gửi qua MQTT (topic `drone/{droneCode}/telemetry`), ví dụ:
+ * `{ drone_id, latitude, longitude, altitude, speed, battery_voltage, battery_remaining, flight_mode, roll, pitch,
+ * yaw, gps_satellites, timestamp }`. Trường thiếu hoặc sai kiểu để `null`.
+ */
 export interface DroneTelemetry {
+  /** `drone_id` */
   readonly droneId: string | null;
+  /** `latitude` */
   readonly lat: number | null;
+  /** `longitude` */
   readonly lng: number | null;
+  /** `altitude` (m) */
   readonly alt: number | null;
+  /** `speed` (m/s) */
   readonly speed: number | null;
-  readonly batteryRemaining: number | null;
+  /** `battery_voltage` (V) */
   readonly batteryVoltage: number | null;
+  /** `battery_remaining` (%) */
+  readonly batteryRemaining: number | null;
+  /** `timestamp` */
   readonly timestamp: string | null;
 }
 
@@ -43,9 +56,9 @@ function readTimestamp(value: unknown): string | null {
 }
 
 /**
- * Parses a raw JSON telemetry message into a normalized `DroneTelemetry` snapshot.
- * Supports `{ drone_id, timestamp, gps: { latitude, longitude, altitude }, speed, battery: { voltage, remaining } }`
- * as well as flat legacy keys. Missing or invalid fields remain `null`.
+ * Đọc gói telemetry đúng tên trường drone gửi (`drone_id`, `latitude`, `longitude`, `altitude`, `speed`,
+ * `battery_voltage`, `battery_remaining`, `timestamp`). Tên trường khác bị bỏ qua; trường thiếu, sai kiểu
+ * hoặc tọa độ ngoài phạm vi để `null`.
  */
 export function parseTelemetryPayload(raw: string): DroneTelemetry | null {
   let parsed: unknown;
@@ -58,37 +71,19 @@ export function parseTelemetryPayload(raw: string): DroneTelemetry | null {
   const record = asObject(parsed);
   if (!record) return null;
 
-  const gps = asObject(record['gps']);
-  const batteryObj = asObject(record['battery']);
-
-  const rawLat = readFiniteNumber(
-    gps ? (gps['latitude'] ?? gps['lat']) : (record['latitude'] ?? record['lat']),
-  );
-  const rawLng = readFiniteNumber(
-    gps ? (gps['longitude'] ?? gps['lng']) : (record['longitude'] ?? record['lng']),
-  );
-
+  const rawLat = readFiniteNumber(record['latitude']);
+  const rawLng = readFiniteNumber(record['longitude']);
   const lat = rawLat !== null && rawLat >= -90 && rawLat <= 90 ? rawLat : null;
   const lng = rawLng !== null && rawLng >= -180 && rawLng <= 180 ? rawLng : null;
-  const alt = readFiniteNumber(
-    gps ? (gps['altitude'] ?? gps['alt']) : (record['altitude'] ?? record['alt']),
-  );
-
-  const batteryRemaining = batteryObj
-    ? readFiniteNumber(batteryObj['remaining'] ?? batteryObj['percentage'] ?? batteryObj['percent'])
-    : readFiniteNumber(record['battery']);
-  const batteryVoltage = batteryObj
-    ? readFiniteNumber(batteryObj['voltage'])
-    : readFiniteNumber(record['batteryVoltage'] ?? record['voltage']);
 
   return {
-    droneId: readText(record['drone_id'] ?? record['droneId']),
+    droneId: readText(record['drone_id']),
     lat,
     lng,
-    alt,
+    alt: readFiniteNumber(record['altitude']),
     speed: readFiniteNumber(record['speed']),
-    batteryRemaining,
-    batteryVoltage,
+    batteryVoltage: readFiniteNumber(record['battery_voltage']),
+    batteryRemaining: readFiniteNumber(record['battery_remaining']),
     timestamp: readTimestamp(record['timestamp']),
   };
 }
@@ -110,11 +105,22 @@ export class MissionTelemetryService {
     this.destroyRef.onDestroy(() => this.disconnect());
   }
 
-  connect(topicOverride?: string): void {
-    const { brokerUrl, topic, username, password } = environment.mqttTelemetry;
+  /**
+   * Kết nối thẳng MQTT broker (không qua BE) và nghe topic `drone/{id}/telemetry` cho từng mã định danh thật
+   * của UAV trong nhiệm vụ (mã UAV, serial, UID Flight Controller). Gói có `drone_id` không thuộc UAV này bị bỏ qua.
+   */
+  connect(deviceIds: readonly string[]): void {
+    const { brokerUrl, topicTemplate, username, password } = environment.mqttTelemetry;
     if (!brokerUrl) {
       this.statusState.set('error');
       this.errorMessageState.set('Chưa cấu hình MQTT broker.');
+      return;
+    }
+    const expectedIds = deviceIds.map((id) => id.trim()).filter((id) => id.length > 0);
+    if (expectedIds.length === 0) {
+      this.disconnect();
+      this.statusState.set('error');
+      this.errorMessageState.set('Nhiệm vụ chưa gán UAV nên chưa nhận được telemetry.');
       return;
     }
 
@@ -122,7 +128,8 @@ export class MissionTelemetryService {
     this.statusState.set('connecting');
     this.errorMessageState.set(null);
 
-    const targetTopic = topicOverride || topic;
+    const expectedUpperIds = expectedIds.map((id) => id.toUpperCase());
+    const targetTopics = expectedIds.map((id) => topicTemplate.replace('{droneCode}', id));
     const client = mqtt.connect(brokerUrl, {
       username: username || undefined,
       password: password || undefined,
@@ -137,13 +144,7 @@ export class MissionTelemetryService {
       this.statusState.set('connected');
       this.errorMessageState.set(null);
 
-      if (!targetTopic) {
-        this.statusState.set('error');
-        this.errorMessageState.set('Chưa cấu hình MQTT topic.');
-        return;
-      }
-
-      client.subscribe(targetTopic, (err) => {
+      client.subscribe(targetTopics, (err) => {
         if (this.client !== client || !err) return;
         this.statusState.set('error');
         this.errorMessageState.set(err.message || 'Không thể đăng ký topic MQTT.');
@@ -153,9 +154,12 @@ export class MissionTelemetryService {
     client.on('message', (_topic, payload) => {
       if (this.client !== client) return;
       const normalized = parseTelemetryPayload(payload.toString());
-      if (normalized) {
-        this.telemetryState.set(normalized);
-      }
+      if (!normalized) return;
+      // Không hiển thị vị trí của drone khác lên nhiệm vụ này nếu thiết bị publish nhầm topic.
+      const otherDrone =
+        normalized.droneId !== null && !expectedUpperIds.includes(normalized.droneId.toUpperCase());
+      if (otherDrone) return;
+      this.telemetryState.set(normalized);
     });
 
     client.on('error', (err) => {
@@ -184,5 +188,7 @@ export class MissionTelemetryService {
       activeClient.end(true);
     }
     this.statusState.set('disconnected');
+    this.telemetryState.set(null);
+    this.errorMessageState.set(null);
   }
 }

@@ -93,7 +93,7 @@ export class AssessmentList implements OnDestroy {
     { value: 'Evaluating', label: 'Đang đánh giá' },
     { value: 'Ready', label: 'Sẵn sàng' },
     { value: 'NotReady', label: 'Chưa sẵn sàng' },
-    { value: 'Completed', label: 'Đã tạo nhiệm vụ' },
+    { value: 'Completed', label: 'Hoàn thành' },
     { value: 'Expired', label: 'Hết hạn' },
     { value: 'Cancelled', label: 'Đã hủy' },
   ];

@@ -90,6 +90,8 @@ export class DetectionReview {
   protected readonly executionLabels = EXECUTION_LOCATION_LABELS;
 
   protected readonly returnUrl = signal('');
+  /** Đánh dấu tọa độ GPS hiện tại được suy ra từ cột điện đã gán (khi ảnh gốc thiếu GPS). */
+  protected readonly coordsFromTower = signal(false);
   private readonly missionQueueIds = signal<readonly string[] | null>(null);
   protected readonly missionTowers = signal<readonly MissionTarget[]>([]);
   protected readonly loadingTowers = signal(false);
@@ -205,6 +207,7 @@ export class DetectionReview {
       }
       this.detectionId.set(id);
       this.detection.set(null);
+      this.coordsFromTower.set(false);
       this.supersededItems.set([]);
       this.analysisRun.set(null);
       this.towerRequired.set(false);
@@ -422,6 +425,7 @@ export class DetectionReview {
           : null;
 
     let needsLookupCoords = false;
+    let appliedTowerFallback = false;
     this.detection.update((current) => {
       if (!current) return null;
       const hasExistingCoords =
@@ -429,7 +433,9 @@ export class DetectionReview {
         current.latitude !== undefined &&
         current.longitude !== null &&
         current.longitude !== undefined;
-      if (!hasExistingCoords && (resolvedLat === null || resolvedLng === null)) {
+      if (!hasExistingCoords && resolvedLat !== null && resolvedLng !== null) {
+        appliedTowerFallback = true;
+      } else if (!hasExistingCoords && (resolvedLat === null || resolvedLng === null)) {
         needsLookupCoords = true;
       }
       return {
@@ -440,6 +446,9 @@ export class DetectionReview {
         longitude: hasExistingCoords ? current.longitude : (resolvedLng ?? current.longitude),
       };
     });
+    if (appliedTowerFallback) {
+      this.coordsFromTower.set(true);
+    }
 
     if (needsLookupCoords && result.towerCode && typeof this.api.searchTowers === 'function') {
       const targetDetectionId = this.detectionId();
@@ -451,6 +460,7 @@ export class DetectionReview {
             if (this.detectionId() !== targetDetectionId) return;
             const matched = towers.find((t) => t.id === result.towerId || t.towerCode === result.towerCode);
             if (!matched || !Number.isFinite(matched.latitude) || !Number.isFinite(matched.longitude)) return;
+            let updatedFromLookup = false;
             this.detection.update((current) => {
               if (!current) return null;
               const hasCoords =
@@ -459,8 +469,12 @@ export class DetectionReview {
                 current.longitude !== null &&
                 current.longitude !== undefined;
               if (hasCoords) return current;
+              updatedFromLookup = true;
               return { ...current, latitude: matched.latitude, longitude: matched.longitude };
             });
+            if (updatedFromLookup) {
+              this.coordsFromTower.set(true);
+            }
           },
           error: (err: unknown) => {
             this.toast.error(anomalyErrorMessage(err, 'Không thể tải tọa độ GPS của cột điện đã chọn.'));

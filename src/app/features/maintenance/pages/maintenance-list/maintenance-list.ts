@@ -157,6 +157,9 @@ export class MaintenanceList implements OnDestroy {
       .subscribe((term) => {
         this.searchQuery.set(term.trim());
         this.pageIndex.set(0);
+        if (!this.usesMyTasks()) {
+          this.load(0);
+        }
       });
 
     if (this.isManager()) {
@@ -186,7 +189,7 @@ export class MaintenanceList implements OnDestroy {
   }
 
   private getCacheKey(targetIndex: number): string {
-    return `${this.statusFilter()}|${this.priorityFilter()}|${targetIndex}|${this.pageSize()}`;
+    return `${this.searchQuery().trim().toLowerCase()}|${this.statusFilter()}|${this.priorityFilter()}|${targetIndex}|${this.pageSize()}`;
   }
 
   protected refresh(): void {
@@ -233,12 +236,14 @@ export class MaintenanceList implements OnDestroy {
     this.loadError.set('');
     this.loadedAt.set(Date.now());
 
+    const searchTerm = this.searchQuery().trim();
     this.activeLoadSub = this.api
       .list({
         pageIndex: targetIndex,
         pageSize: this.pageSize(),
         status: this.statusFilter(),
         priority: this.priorityFilter(),
+        ...(searchTerm ? { search: searchTerm } : {}),
       })
       .subscribe({
         next: (data) => {

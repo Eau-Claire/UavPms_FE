@@ -128,6 +128,48 @@ describe('AssignTechnician', () => {
     expect(host().textContent).toContain('Hạn xử lý không được ở trong quá khứ.');
   });
 
+  it('filters technicians by tower region, labels mission participants with [Trong nhiệm vụ], and applies count deltas', () => {
+    api.technicians.mockReturnValue(
+      of([
+        {
+          id: 'tech-an',
+          fullName: 'Nguyễn Nhật An',
+          email: 'an@x.vn',
+          activeTicketCount: 6,
+          regionId: 'reg-hcm',
+        },
+        {
+          id: 'tech-dn',
+          fullName: 'Trần Văn Đà Nẵng',
+          email: 'dn@x.vn',
+          activeTicketCount: 1,
+          regionId: 'reg-dn',
+        },
+      ]),
+    );
+    TestBed.configureTestingModule({
+      imports: [AssignTechnician],
+      providers: [{ provide: MaintenanceApi, useValue: api }],
+    });
+    fixture = TestBed.createComponent(AssignTechnician);
+    fixture.componentRef.setInput(
+      'ticket',
+      ticket({ tower: { id: 'tw1', towerCode: 'HCM-01', regionId: 'reg-hcm' } }),
+    );
+    fixture.componentRef.setInput('regionId', 'reg-hcm');
+    fixture.componentRef.setInput('missionTechnicianIds', ['tech-an']);
+    fixture.componentRef.setInput('ticketCountDeltas', new Map([['tech-an', 1]]));
+    fixture.detectChanges();
+
+    // Số phiếu và nhãn nhiệm vụ nằm trong lựa chọn của dropdown, không lặp lại thành danh sách bên ngoài.
+    const optionLabels = Array.from(host().querySelectorAll('#assign-technician option')).map(
+      (option) => option.textContent?.trim() ?? '',
+    );
+    expect(optionLabels).toContain('Nguyễn Nhật An — 7 phiếu chưa đóng [Trong nhiệm vụ]');
+    expect(optionLabels.join(' ')).not.toContain('Trần Văn Đà Nẵng');
+    expect(host().querySelector('.mt-tech-workload-list')).toBeNull();
+  });
+
   it('shows the real backend error inside the dialog when assign fails', () => {
     api.assign.mockReturnValue(
       throwError(() => ({ status: 400, error: { message: 'Lỗi thật từ BE.' } })),
