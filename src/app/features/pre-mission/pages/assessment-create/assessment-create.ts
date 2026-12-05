@@ -137,6 +137,29 @@ function notInPastValidator(control: AbstractControl): ValidationErrors | null {
   return start < toVietnamIsoDate(new Date()) ? { startInPast: true } : null;
 }
 
+function startDateWithin7DaysValidator(
+  getEditAssessment?: () => PreMissionAssessment | null,
+): (control: AbstractControl) => ValidationErrors | null {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const raw = (control.value ?? '').trim();
+    if (!raw) return null;
+    const start = parseVietnameseDateToIso(raw);
+    if (!start) return null;
+    const today = toVietnamIsoDate(new Date());
+    const defaultMax = addCalendarDays(today, MAX_ASSESSMENT_WINDOW_DAYS);
+    const edit = getEditAssessment?.();
+    const editOrigStart = edit ? toVietnamIsoDate(edit.plannedStart) : '';
+    const effectiveMax =
+      editOrigStart && defaultMax && editOrigStart > defaultMax
+        ? addCalendarDays(editOrigStart, MAX_ASSESSMENT_WINDOW_DAYS)
+        : defaultMax;
+    if (start < today || (effectiveMax && start > effectiveMax)) {
+      return { startDateOutOfRange: true };
+    }
+    return null;
+  };
+}
+
 /**
  * Lập hoặc chỉnh sửa hồ sơ đánh giá tiền khả thi (MF01): chọn khu vực, cột điện và ngày bay dự kiến.
  * Tạo mới gửi `POST /pre-mission-assessments`; chỉnh sửa gửi `POST /pre-mission-assessments/{id}/re-evaluate`.
@@ -180,6 +203,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
   protected readonly towerSearch = signal('');
   protected readonly minDate = toVietnamIsoDate(new Date());
+  protected readonly maxDate = addCalendarDays(this.minDate, MAX_ASSESSMENT_WINDOW_DAYS);
 
   /**
    * Khóa idempotency: giữ nguyên khi gửi lại cùng nội dung (tránh tạo trùng hồ sơ), đổi khóa mới khi vùng, khung giờ
@@ -192,7 +216,14 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly form = this.fb.nonNullable.group(
     {
       regionId: ['', [Validators.required]],
-      plannedStart: [this.defaultDate, [Validators.required, validDateValidator]],
+      plannedStart: [
+        this.defaultDate,
+        [
+          Validators.required,
+          validDateValidator,
+          startDateWithin7DaysValidator(() => this.editAssessment()),
+        ],
+      ],
       plannedEnd: [this.defaultDate, [Validators.required, validDateValidator]],
       inspectorCount: [1, Validators.pattern(/^\d+$/)],
       analystCount: [1, Validators.pattern(/^\d+$/)],

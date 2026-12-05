@@ -49,6 +49,8 @@ export class AssessmentList implements OnDestroy {
   private readonly pageCache = new Map<string, CachedPageEntry>();
   /** Shared total metadata per filter group (`status|search|pageSize`) so all pages stay consistent. */
   private readonly filterTotals = new Map<string, FilterTotalMeta>();
+  /** Pool các hồ sơ đã tải để hỗ trợ lọc cục bộ khi backend tìm kiếm mã PMA- lệch tiền tố. */
+  private readonly fetchedPool = new Map<string, PreMissionAssessment>();
 
   /** Manager and admin-family users can create assessments (including multi-role union). */
   protected readonly canCreate = computed(() =>
@@ -243,7 +245,7 @@ export class AssessmentList implements OnDestroy {
 
   protected load(targetPage = this.page(), options: { forceRefresh?: boolean } = {}): void {
     const status = this.statusFilter();
-    const search = this.searchQuery().trim();
+    const search = this.searchQuery().trim().toUpperCase();
     const size = this.pageSize();
     const filterKey = this.getFilterKey(status, search, size);
     const cacheKey = this.getPageCacheKey(status, search, targetPage, size);
@@ -274,49 +276,23 @@ export class AssessmentList implements OnDestroy {
       })
       .subscribe({
         next: (res) => {
-          // Edge-case protection: DB has an exact multiple of pageSize (e.g. 10 or 20)
-          // and backend omits totalCount -> next page returns empty [].
-          // Keep user on previous page, lock exact totalCount/totalPages, never show blank page.
-          if (targetPage > 1 && res.items.length === 0) {
-            const lastValidPage = targetPage - 1;
-            const exactTotal = lastValidPage * size;
-            this.filterTotals.set(filterKey, {
-              totalCount: exactTotal,
-              totalPages: lastValidPage,
-              totalKnown: true,
-            });
-            this.page.set(lastValidPage);
-            this.totalCount.set(exactTotal);
-            this.totalPages.set(lastValidPage);
-            this.totalKnown.set(true);
-            this.initialLoading.set(false);
-            this.fetching.set(false);
-            return;
+          this.rememberFetchedItems(res.items);
+
+          // Nếu tìm kiếm mã PMA- trả về rỗng, thử truy vấn lại backend bằng phần mã đã bỏ tiền tố 'PMA-'.
+          if (targetPage === 1 && res.items.length === 0 && search) {
+            const stripped = this.stripPmaPrefix(search);
+            if (stripped && stripped !== search) {
+              this.retrySearchWithStrippedPrefix(stripped, status, size, filterKey, cacheKey);
+              return;
+            }
+            const fallbackPage = this.buildClientSearchFallback(search, status, size);
+            if (fallbackPage) {
+              this.finalizePageLoad(fallbackPage, targetPage, size, filterKey, cacheKey);
+              return;
+            }
           }
 
-          this.pageCache.set(cacheKey, { data: res, cachedAt: Date.now() });
-
-          // Update shared filter-group total metadata so returning to Page 1 stays consistent
-          const existingMeta = this.filterTotals.get(filterKey);
-          const responseKnown = res.totalKnown !== false;
-          if (responseKnown) {
-            this.filterTotals.set(filterKey, {
-              totalCount: res.totalCount,
-              totalPages: res.totalPages,
-              totalKnown: true,
-            });
-          } else if (!existingMeta || !existingMeta.totalKnown) {
-            const nextTotalPages = Math.max(existingMeta?.totalPages ?? 1, res.totalPages);
-            this.filterTotals.set(filterKey, {
-              totalCount: Math.max(existingMeta?.totalCount ?? 0, res.totalCount),
-              totalPages: nextTotalPages,
-              totalKnown: false,
-            });
-          }
-
-          this.applyPageResponse(res, filterKey);
-          this.initialLoading.set(false);
-          this.fetching.set(false);
+          this.finalizePageLoad(res, targetPage, size, filterKey, cacheKey);
         },
         error: (err: unknown) => {
           this.initialLoading.set(false);
@@ -329,6 +305,155 @@ export class AssessmentList implements OnDestroy {
           );
         },
       });
+  }
+
+  private retrySearchWithStrippedPrefix(
+    strippedSearch: string,
+    status: string,
+    size: number,
+    filterKey: string,
+    cacheKey: string,
+  ): void {
+    this.activeLoadSub = this.api
+      .list({
+        page: 1,
+        pageSize: size,
+        status,
+        search: strippedSearch,
+      })
+      .subscribe({
+        next: (retryRes) => {
+          this.rememberFetchedItems(retryRes.items);
+          if (retryRes.items.length === 0) {
+            const fallbackPage = this.buildClientSearchFallback(
+              this.searchQuery().trim().toUpperCase(),
+              status,
+              size,
+            );
+            if (fallbackPage) {
+              this.finalizePageLoad(fallbackPage, 1, size, filterKey, cacheKey);
+              return;
+            }
+          }
+          this.finalizePageLoad(retryRes, 1, size, filterKey, cacheKey);
+        },
+        error: (err: unknown) => {
+          this.initialLoading.set(false);
+          this.fetching.set(false);
+          this.error.set(
+            describeHttpError(
+              err,
+              'Không tải được danh sách đánh giá tiền nhiệm vụ. Vui lòng thử lại.',
+            ),
+          );
+        },
+      });
+  }
+
+  private finalizePageLoad(
+    res: AssessmentPage,
+    targetPage: number,
+    size: number,
+    filterKey: string,
+    cacheKey: string,
+  ): void {
+    // Edge-case protection: DB has an exact multiple of pageSize (e.g. 10 or 20)
+    // and backend omits totalCount -> next page returns empty [].
+    // Keep user on previous page, lock exact totalCount/totalPages, never show blank page.
+    if (targetPage > 1 && res.items.length === 0) {
+      const lastValidPage = targetPage - 1;
+      const exactTotal = lastValidPage * size;
+      this.filterTotals.set(filterKey, {
+        totalCount: exactTotal,
+        totalPages: lastValidPage,
+        totalKnown: true,
+      });
+      this.page.set(lastValidPage);
+      this.totalCount.set(exactTotal);
+      this.totalPages.set(lastValidPage);
+      this.totalKnown.set(true);
+      this.initialLoading.set(false);
+      this.fetching.set(false);
+      return;
+    }
+
+    this.pageCache.set(cacheKey, { data: res, cachedAt: Date.now() });
+
+    // Update shared filter-group total metadata so returning to Page 1 stays consistent
+    const existingMeta = this.filterTotals.get(filterKey);
+    const responseKnown = res.totalKnown !== false;
+    if (responseKnown) {
+      this.filterTotals.set(filterKey, {
+        totalCount: res.totalCount,
+        totalPages: res.totalPages,
+        totalKnown: true,
+      });
+    } else if (!existingMeta || !existingMeta.totalKnown) {
+      const nextTotalPages = Math.max(existingMeta?.totalPages ?? 1, res.totalPages);
+      this.filterTotals.set(filterKey, {
+        totalCount: Math.max(existingMeta?.totalCount ?? 0, res.totalCount),
+        totalPages: nextTotalPages,
+        totalKnown: false,
+      });
+    }
+
+    this.applyPageResponse(res, filterKey);
+    this.initialLoading.set(false);
+    this.fetching.set(false);
+  }
+
+  private rememberFetchedItems(list: readonly PreMissionAssessment[]): void {
+    for (const item of list) {
+      if (item.id) {
+        this.fetchedPool.set(item.id, item);
+      }
+    }
+  }
+
+  private stripPmaPrefix(normalizedSearch: string): string {
+    return normalizedSearch.startsWith('PMA-')
+      ? normalizedSearch.slice(4).trim()
+      : normalizedSearch;
+  }
+
+  private buildClientSearchFallback(
+    normalizedSearch: string,
+    status: string,
+    pageSize: number,
+  ): AssessmentPage | null {
+    if (!normalizedSearch || this.fetchedPool.size === 0) return null;
+    const stripped = this.stripPmaPrefix(normalizedSearch);
+    const normalizedStatus = status.trim().toUpperCase();
+
+    const matched = Array.from(this.fetchedPool.values()).filter((item) => {
+      if (normalizedStatus && item.status.toUpperCase() !== normalizedStatus) {
+        return false;
+      }
+      const code = (item.assessmentCode || '').trim().toUpperCase();
+      const strippedCode = this.stripPmaPrefix(code);
+      const idUpper = (item.id || '').trim().toUpperCase();
+      const regionUpper = (item.regionName || '').trim().toUpperCase();
+      const hasTowerMatch = (item.towers ?? []).some((t) =>
+        (t.towerCode || '').trim().toUpperCase().includes(normalizedSearch),
+      );
+
+      return (
+        code.includes(normalizedSearch) ||
+        (!!stripped && (code.includes(stripped) || strippedCode.includes(stripped) || idUpper.includes(stripped))) ||
+        regionUpper.includes(normalizedSearch) ||
+        hasTowerMatch
+      );
+    });
+
+    if (matched.length === 0) return null;
+    return {
+      items: matched,
+      page: 1,
+      pageSize,
+      totalCount: matched.length,
+      totalPages: Math.max(1, Math.ceil(matched.length / pageSize)),
+      totalKnown: true,
+    };
   }
 
   private applyPageResponse(res: AssessmentPage, filterKey: string): void {
