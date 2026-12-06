@@ -717,7 +717,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
-    const meta = tower.poleType ? ` · ${tower.poleType}` : '';
+    const meta = tower.towerType ? ` · ${tower.towerType}` : '';
     const label = seq !== null ? `Thứ tự #${seq}: ${tower.towerCode}${meta}` : `${tower.towerCode}${meta}`;
     btn.title = label;
     btn.setAttribute('aria-label', label);

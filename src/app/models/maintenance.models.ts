@@ -17,7 +17,7 @@ export interface MaintenancePerson {
 export interface MaintenanceTowerRef {
   readonly id: string;
   readonly towerCode: string;
-  readonly poleType?: string;
+  readonly towerType?: string;
   readonly regionId?: string;
 }
 

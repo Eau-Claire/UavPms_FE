@@ -714,7 +714,7 @@ const normalizeTower = (value: unknown): AssessmentTower => {
     towerId: stringOf(t['towerId']),
     sequence: Number(t['sequence'] ?? 0),
     towerCode: optionalStringOf(t['towerCode']),
-    poleType: optionalStringOf(t['poleType']),
+    towerType: optionalStringOf(t['towerType']),
   };
 };
 
@@ -725,7 +725,7 @@ const normalizeTowerOption = (value: unknown): AssessmentTowerOption => {
     regionId: stringOf(t['regionId']),
     regionName: optionalStringOf(t['regionName']),
     towerCode: stringOf(t['towerCode']),
-    poleType: optionalStringOf(t['poleType']),
+    towerType: optionalStringOf(t['towerType']),
     address: optionalStringOf(t['address']),
     latitude: Number(t['latitude'] ?? 0),
     longitude: Number(t['longitude'] ?? 0),

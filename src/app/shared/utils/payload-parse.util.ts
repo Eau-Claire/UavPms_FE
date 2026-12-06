@@ -86,3 +86,9 @@ export function readBoolean(record: Record<string, unknown> | null | undefined, 
 export function readArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
+
+/** Đọc cờ boolean tường minh; trả `null` khi BE không gửi (không đoán `true`/`false`). */
+export function readOptionalBoolean(record: Record<string, unknown> | null | undefined, key: string): boolean | null {
+  const raw = record?.[key];
+  return typeof raw === 'boolean' ? raw : null;
+}

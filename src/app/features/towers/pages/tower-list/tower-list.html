@@ -15,7 +15,7 @@
         </button>
         <label
           class="app-btn-secondary"
-          title="Tệp Excel (.xlsx) hoặc CSV (.csv). Cột: khu vực, mã cột, vĩ độ, kinh độ, loại cột, địa chỉ."
+          title="Tệp Excel (.xlsx) hoặc CSV (.csv). Cột: mã tuyến, mã cột, vĩ độ, kinh độ, loại cột, địa chỉ, thứ tự."
         >
           <span>{{ importParsing() ? 'Đang đọc...' : importing() ? 'Đang nhập...' : 'Nhập Excel' }}</span>
           <input
@@ -26,6 +26,7 @@
             (change)="importFile($event)"
           />
         </label>
+        <a class="app-btn-secondary" routerLink="/lines">Quản lý tuyến</a>
         <button type="button" class="app-btn-primary" (click)="openCreate()">Thêm cột điện</button>
       </div>
     }
@@ -54,6 +55,16 @@
       </select>
     </label>
 
+    <label class="filter-field" for="tower-line-filter">
+      <span class="filter-label">Tuyến dây</span>
+      <select id="tower-line-filter" [value]="lineId()" (change)="onLineEvent($event)">
+        <option value="">Tất cả tuyến</option>
+        @for (line of lines(); track line.id) {
+          <option [value]="line.id">{{ line.lineCode }} — {{ line.name }}</option>
+        }
+      </select>
+    </label>
+
     <label class="filter-field" for="tower-status-filter">
       <span class="filter-label">Trạng thái</span>
       <select id="tower-status-filter" [value]="statusFilter()" (change)="onStatusEvent($event)">
@@ -78,6 +89,11 @@
     </div>
   </section>
 
+  @if (linesError()) {
+    <ng-container [appFeedbackToast]="linesError()" />
+    <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại tuyến</button>
+  }
+
   @if (loadError()) {
     <ng-container [appFeedbackToast]="loadError()" />
     <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
@@ -87,17 +103,21 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 13%" />
-          <col style="width: 18%" />
-          <col style="width: 12%" />
-          <col style="width: 22%" />
-          <col style="width: 16%" />
           <col style="width: 11%" />
-          <col style="width: 8%" />
+          <col style="width: 12%" />
+          <col style="width: 6%" />
+          <col style="width: 15%" />
+          <col style="width: 10%" />
+          <col style="width: 17%" />
+          <col style="width: 13%" />
+          <col style="width: 9%" />
+          <col style="width: 7%" />
         </colgroup>
         <thead>
           <tr>
             <th>Mã cột</th>
+            <th>Tuyến dây</th>
+            <th class="col-center">Thứ tự</th>
             <th>Khu vực</th>
             <th>Loại cột</th>
             <th>Địa chỉ</th>
@@ -111,6 +131,8 @@
             @for (row of skeletonRows; track row) {
               <tr aria-hidden="true">
                 <td><span class="app-skeleton-bar w-24"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-14"></span></td>
                 <td><span class="app-skeleton-bar w-36"></span></td>
                 <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-48"></span></td>
@@ -121,7 +143,7 @@
             }
           } @else if (!displayedItems().length) {
             <tr>
-              <td colspan="7" class="app-empty-cell">Không tìm thấy cột điện nào phù hợp với bộ lọc.</td>
+              <td colspan="9" class="app-empty-cell">Không tìm thấy cột điện nào phù hợp với bộ lọc.</td>
             </tr>
           } @else {
             @for (tower of displayedItems(); track tower.id) {
@@ -132,13 +154,17 @@
                   </span>
                 </td>
                 <td>
+                  <span class="cell-secondary cell-truncate" [title]="lineLabel(tower)">{{ lineLabel(tower) }}</span>
+                </td>
+                <td class="col-center tabular-nums cell-secondary">{{ tower.sequenceOrder ?? '—' }}</td>
+                <td>
                   <span class="cell-secondary cell-truncate" [title]="regionName(tower)">
                     {{ displayRegion(tower) }}
                   </span>
                 </td>
                 <td>
-                  <span class="cell-secondary cell-truncate" [title]="tower.poleType || ''">
-                    {{ displayPoleType(tower.poleType) }}
+                  <span class="cell-secondary cell-truncate" [title]="tower.towerType || ''">
+                    {{ displayTowerType(tower.towerType) }}
                   </span>
                 </td>
                 <td>
@@ -186,6 +212,8 @@
     <app-tower-form-dialog
       [tower]="editing()"
       [regions]="regions()"
+      [lines]="lines()"
+      [linesError]="linesError()"
       [busy]="saving()"
       [errorMessage]="formError()"
       (submitted)="save($event)"
@@ -243,11 +271,12 @@
             <thead>
               <tr>
                 <th class="col-center">Dòng</th>
-                <th>Khu vực</th>
+                <th>Tuyến dây</th>
                 <th>Mã cột</th>
                 <th>Tọa độ</th>
                 <th>Loại cột</th>
                 <th>Địa chỉ</th>
+                <th class="col-center">Thứ tự</th>
                 <th>Trạng thái</th>
                 <th class="col-center">Thao tác</th>
               </tr>
@@ -256,7 +285,7 @@
               @for (row of importPreviewRows(); track row.rowNumber) {
                 <tr [class.is-invalid-row]="!row.isValid">
                   <td class="col-center tabular-nums">{{ row.rowNumber }}</td>
-                  <td>{{ row.resolvedRegionName || row.rawRegion || '—' }}</td>
+                  <td>{{ row.resolvedLineCode || row.rawLineCode || '—' }}</td>
                   <td class="tabular-nums">{{ row.towerCode || '—' }}</td>
                   <td class="tabular-nums">
                     @if (row.latitude !== null && row.longitude !== null) {
@@ -265,8 +294,9 @@
                       {{ row.rawLatitude || '—' }}, {{ row.rawLongitude || '—' }}
                     }
                   </td>
-                  <td>{{ row.poleType || '—' }}</td>
+                  <td>{{ row.towerType || '—' }}</td>
                   <td>{{ row.address || '—' }}</td>
+                  <td class="col-center tabular-nums">{{ row.sequenceOrder ?? 'Tự động' }}</td>
                   <td>
                     @if (row.isValid) {
                       <span class="import-status-valid">Hợp lệ</span>
@@ -287,7 +317,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8" class="app-empty-cell">Không còn dòng dữ liệu nào trong danh sách xem trước.</td>
+                  <td colspan="9" class="app-empty-cell">Không còn dòng dữ liệu nào trong danh sách xem trước.</td>
                 </tr>
               }
             </tbody>

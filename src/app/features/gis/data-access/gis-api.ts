@@ -11,7 +11,7 @@ export interface GisTower {
   readonly id: string;
   readonly towerCode: string;
   readonly regionId: string;
-  readonly poleType?: string;
+  readonly towerType?: string;
   readonly address?: string;
   readonly latitude: number;
   readonly longitude: number;
@@ -146,7 +146,7 @@ const normalizeGisTower = (item: unknown): GisTower => {
     id: stringValue(source['id']),
     towerCode: stringValue(source['code'] ?? source['towerCode']),
     regionId: stringValue(source['regionId']),
-    poleType: optionalString(source['poleType']),
+    towerType: optionalString(source['towerType']),
     address: optionalString(source['address']),
     latitude: numberValue(source['latitude'], Number.NaN),
     longitude: numberValue(source['longitude'], Number.NaN),

@@ -33,4 +33,9 @@ describe('canAccess', () => {
     for (const role of ['SystemAdmin', 'Manager']) expect(canAccess(role, ROUTE_ROLES.reports)).toBe(true);
     for (const role of ['Analyst', 'Inspector', 'Technician', 'MaintenanceTechnician']) expect(canAccess(role, ROUTE_ROLES.reports)).toBe(false);
   });
+
+  it('FE-REQ-201: limits /lines to SystemAdmin and Manager (rbac-matrix V3)', () => {
+    for (const role of ['SystemAdmin', 'Manager']) expect(canAccess(role, ROUTE_ROLES.lineManagement)).toBe(true);
+    for (const role of ['Analyst', 'Inspector', 'Technician']) expect(canAccess(role, ROUTE_ROLES.lineManagement)).toBe(false);
+  });
 });

@@ -16,7 +16,10 @@ import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
 import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
+import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
+import { TransmissionLineSummary } from '../../../../models/lines.models';
+import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import {
   ANOMALY_STATUSES,
   anomalyStatusLabel,
@@ -30,6 +33,7 @@ import {
   apiErrorMessage,
   apiErrorStatus,
   resolveTowerAnomalySeverity,
+  towerApiErrorMessage,
   TowerAnomalyWithSeverity,
   TowersApi,
 } from '../../data-access/towers-api';
@@ -51,6 +55,7 @@ interface HistoryRequest {
 export class TowerDetail {
   private readonly api = inject(TowersApi);
   private readonly regionsApi = inject(RegionsApi, { optional: true });
+  private readonly linesApi = inject(LinesApi);
   private readonly auth = inject(Auth);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
@@ -76,6 +81,8 @@ export class TowerDetail {
   protected readonly canOpenTicket = computed(() => canOpenMaintenance(this.auth.user()?.role));
 
   protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly lines = signal<readonly TransmissionLineSummary[]>([]);
+  protected readonly linesError = signal('');
   protected readonly formOpen = signal(false);
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
@@ -271,8 +278,10 @@ export class TowerDetail {
           return;
         }
         this.history.set(null);
-        this.notFound.set(status === 404);
-        this.error.set(status === 403 ? 'Bạn không có quyền xem cột điện này (ngoài phạm vi khu vực được phân công).' : error);
+        // V3 (BE-REQ-201 Q3): đọc cột ngoài vùng trả 404 như không tồn tại, không còn nhánh 403 "ngoài khu vực".
+        const notFound = status === 404;
+        this.notFound.set(notFound);
+        this.error.set(notFound ? '' : error);
       });
 
     this.filters.valueChanges
@@ -391,12 +400,25 @@ export class TowerDetail {
         error: () => undefined,
       });
     }
+    this.loadLines();
     this.formError.set('');
     this.formOpen.set(true);
   }
 
   protected closeForm(): void {
     this.formOpen.set(false);
+  }
+
+  /** Danh sách tuyến cho ô chọn tuyến bắt buộc; lỗi hiện trong form, không coi là "không có tuyến". */
+  private loadLines(): void {
+    this.linesError.set('');
+    this.linesApi
+      .listAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lines) => this.lines.set(lines),
+        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách tuyến dây.')),
+      });
   }
 
   protected save(request: TowerUpsertRequest): void {
@@ -413,7 +435,7 @@ export class TowerDetail {
           this.toast.success('Đã cập nhật cột điện thành công.');
           this.load();
         },
-        error: (error: unknown) => this.formError.set(apiErrorMessage(error, 'Không thể cập nhật cột điện.')),
+        error: (error: unknown) => this.formError.set(towerApiErrorMessage(error, 'Không thể cập nhật cột điện.')),
       });
   }
 

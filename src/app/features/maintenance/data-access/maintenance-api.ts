@@ -294,7 +294,7 @@ const normalizeTower = (value: unknown): MaintenanceTowerRef | undefined => {
   return {
     id,
     towerCode: readString(source, 'towerCode'),
-    poleType: optionalText(source, 'poleType'),
+    towerType: optionalText(source, 'towerType'),
     regionId: optionalId(source, 'regionId'),
   };
 };

@@ -1,11 +1,20 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
-import { asRecord, readArray, readFirstString, readNumber, readOptionalString, readString } from '../../../shared/utils';
+import { describeHttpError } from '../../../shared/errors/business-error-messages';
 import {
-  PaginationMeta,
+  asRecord,
+  readArray,
+  readFirstString,
+  readNumber,
+  readOptionalNumber,
+  readOptionalString,
+  readPaginationMeta,
+  readString,
+} from '../../../shared/utils';
+import {
   TowerAnomaly,
   TowerFilters,
   TowerHistory,
@@ -27,7 +36,10 @@ export class TowersApi {
   list(filters: TowerFilters): Observable<TowerPage> {
     let params = new HttpParams().set('page', filters.page).set('pageSize', filters.pageSize);
     if (filters.regionId) params = params.set('regionId', filters.regionId);
+    if (filters.transmissionLineId) params = params.set('transmissionLineId', filters.transmissionLineId);
     if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.sortBy) params = params.set('sortBy', filters.sortBy);
+    if (filters.sortOrder) params = params.set('sortOrder', filters.sortOrder);
     if (filters.includeInactive) params = params.set('includeInactive', 'true');
     if (typeof filters.isActive === 'boolean') params = params.set('isActive', String(filters.isActive));
     return this.http.get<unknown>(this.url, { params }).pipe(
@@ -60,18 +72,21 @@ export class TowersApi {
   }
 
   create(request: TowerUpsertRequest): Observable<TowerSummary> {
-    return this.http.post<unknown>(this.url, cleanRequest(request)).pipe(map((response) => normalizeTower(unwrapApiData(response))));
+    return this.http.post<unknown>(this.url, cleanTowerRequest(request)).pipe(map((response) => normalizeTower(unwrapApiData(response))));
   }
 
   update(id: string, request: TowerUpsertRequest): Observable<TowerSummary> {
-    return this.http.put<unknown>(`${this.url}/${id}`, cleanRequest(request)).pipe(map((response) => normalizeTower(unwrapApiData(response))));
+    return this.http.put<unknown>(`${this.url}/${id}`, cleanTowerRequest(request)).pipe(map((response) => normalizeTower(unwrapApiData(response))));
   }
 
   delete(id: string): Observable<void> {
     return this.http.delete<unknown>(`${this.url}/${id}`).pipe(map(() => undefined));
   }
 
-  /** Excel columns: region code (or RegionId), tower code, latitude, longitude, pole type, address. Row 1 is the header. */
+  /**
+   * CSV/Excel 7 cột (BE-REQ-201 FR-003): TransmissionLineCode, TowerCode, Latitude, Longitude, TowerType, Address,
+   * SequenceOrder. Dòng 1 là tiêu đề.
+   */
   import(file: File): Observable<TowerImportResult> {
     const form = new FormData();
     form.append('file', file, file.name);
@@ -90,6 +105,15 @@ export const apiErrorMessage = (error: unknown, fallback: string): string => {
   return readFirstString(body, ['message', 'title'], fallback);
 };
 
+/**
+ * Thông điệp lỗi ghi tuyến/cột: mã nghiệp vụ V3 đã biết (`DUPLICATE_TOWER_CODE`, `TOWER_LINE_REGION_MISMATCH`…)
+ * → tiếng Việt; còn lại giữ thông điệp BE như trước.
+ */
+export const towerApiErrorMessage = (error: unknown, fallback: string): string => {
+  const known = error instanceof HttpErrorResponse ? describeHttpError(error, '') : '';
+  return known || apiErrorMessage(error, fallback);
+};
+
 export const apiErrorStatus = (error: unknown): number => readNumber(asRecord(error), 'status');
 
 const optionalText = (source: Record<string, unknown> | null, key: string): string | undefined =>
@@ -106,13 +130,16 @@ const toUtcIso = (value: string, endOfDay: boolean): string => {
 const toIsoStart = (value: string): string => toUtcIso(value, false);
 const toIsoEnd = (value: string): string => toUtcIso(value, true);
 
-const cleanRequest = (request: TowerUpsertRequest): TowerUpsertRequest => ({
+export const cleanTowerRequest = (request: TowerUpsertRequest): TowerUpsertRequest => ({
   regionId: request.regionId,
+  transmissionLineId: request.transmissionLineId,
   towerCode: request.towerCode.trim(),
-  poleType: request.poleType?.trim() || undefined,
+  towerType: request.towerType?.trim() || undefined,
   address: request.address?.trim() || undefined,
   latitude: Number(request.latitude),
   longitude: Number(request.longitude),
+  sequenceOrder: Number(request.sequenceOrder),
+  isActive: request.isActive,
 });
 
 export const normalizeTower = (value: unknown): TowerSummary => {
@@ -126,7 +153,10 @@ export const normalizeTower = (value: unknown): TowerSummary => {
     regionId: readString(source, 'regionId'),
     regionName: optionalText(source, 'regionName'),
     towerCode: readString(source, 'towerCode'),
-    poleType: optionalText(source, 'poleType'),
+    towerType: optionalText(source, 'towerType'),
+    transmissionLineId: readOptionalString(source, 'transmissionLineId'),
+    transmissionLineCode: readOptionalString(source, 'transmissionLineCode'),
+    sequenceOrder: readOptionalNumber(source, 'sequenceOrder'),
     address: optionalText(source, 'address'),
     latitude: readNumber(source, 'latitude'),
     longitude: readNumber(source, 'longitude'),
@@ -134,16 +164,7 @@ export const normalizeTower = (value: unknown): TowerSummary => {
   };
 };
 
-const normalizePagination = (value: unknown, page: number, pageSize: number, count: number): PaginationMeta => {
-  const source = asRecord(value);
-  const totalItems = readNumber(source, 'totalItems') || count;
-  return {
-    page: readNumber(source, 'page') || page,
-    pageSize: readNumber(source, 'pageSize') || pageSize,
-    totalItems,
-    totalPages: readNumber(source, 'totalPages') || Math.max(1, Math.ceil(totalItems / pageSize)),
-  };
-};
+const normalizePagination = readPaginationMeta;
 
 export interface TowerAnomalyWithSeverity extends TowerAnomaly {
   readonly severity?: string | number | null;

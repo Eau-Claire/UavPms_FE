@@ -22,7 +22,7 @@ function makeTower(overrides: Partial<AssessmentTowerOption> = {}): AssessmentTo
     towerCode: 'SYN-01',
     latitude: 10.5,
     longitude: 106.5,
-    poleType: 'Cột thép',
+    towerType: 'Cột thép',
     ...overrides,
   };
 }
@@ -139,7 +139,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
       instance['createTowerMarkerElement'] as (tower: AssessmentTowerOption, seq: number | null) => HTMLButtonElement
     ).bind(instance);
 
-    const el = createMarkerEl(makeTower({ towerCode: '<img src=x>', poleType: 'Thép' }), 2);
+    const el = createMarkerEl(makeTower({ towerCode: '<img src=x>', towerType: 'Thép' }), 2);
     expect(el.tagName).toBe('BUTTON');
     expect(el.getAttribute('aria-label')).toContain('Thứ tự #2: <img src=x>');
     expect(el.querySelector('img')).toBeNull();

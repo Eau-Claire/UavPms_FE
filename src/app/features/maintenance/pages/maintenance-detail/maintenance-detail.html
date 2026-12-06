@@ -80,8 +80,8 @@
                   <a class="tower-code-link" [routerLink]="['/towers', tid]">{{
                     data.tower?.towerCode || 'Xem cột điện'
                   }}</a>
-                  @if (data.tower?.poleType) {
-                    <span class="tower-muted"> · {{ data.tower?.poleType }}</span>
+                  @if (data.tower?.towerType) {
+                    <span class="tower-muted"> · {{ data.tower?.towerType }}</span>
                   }
                 } @else {
                   —

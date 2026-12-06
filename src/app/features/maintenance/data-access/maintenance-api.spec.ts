@@ -103,7 +103,7 @@ describe('MaintenanceApi', () => {
         priority: 'Emergency',
         description: 'x',
         createdAt: '2026-10-31T00:00:00Z',
-        tower: { id: 'tw1', towerCode: 'T-01', poleType: 'Thép', regionId: 'r1' },
+        tower: { id: 'tw1', towerCode: 'T-01', towerType: 'Thép', regionId: 'r1' },
         anomaly: {
           id: 'a1',
           validationStatus: 'Confirmed',

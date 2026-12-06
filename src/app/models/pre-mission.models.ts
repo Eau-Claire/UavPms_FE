@@ -124,7 +124,7 @@ export interface AssessmentTower {
   readonly towerId: string;
   readonly sequence: number;
   readonly towerCode?: string | null;
-  readonly poleType?: string | null;
+  readonly towerType?: string | null;
 }
 
 export interface TechnicalMetric {
@@ -311,8 +311,14 @@ export interface AssessmentTowerOption {
   readonly regionId: string;
   readonly regionName?: string | null;
   readonly towerCode: string;
-  readonly poleType?: string | null;
+  readonly towerType?: string | null;
   readonly address?: string | null;
   readonly latitude: number;
   readonly longitude: number;
+  /**
+   * @deprecated V3 đổi thành `towerType` (BE-REQ-201). Chỉ giữ ở kiểu để test khóa
+   * `assessment-create.acceptance.spec.ts` (fixture cũ) còn biên dịch; normalizer KHÔNG đọc trường này.
+   * Xóa khi Human mở pha RED đổi fixture (xem báo cáo FE-REQ-201).
+   */
+  readonly poleType?: string;
 }

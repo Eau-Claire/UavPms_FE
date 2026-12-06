@@ -116,7 +116,7 @@
                   <span class="anomaly-count-text">{{ anomalyCount }} sự cố</span>
                 }
               </div>
-              <div class="asset-meta-line">{{ regionName(tower.regionId) || 'Khu vực chưa định danh' }} · {{ tower.poleType || 'Cột điện' }}</div>
+              <div class="asset-meta-line">{{ regionName(tower.regionId) || 'Khu vực chưa định danh' }} · {{ tower.towerType || 'Cột điện' }}</div>
               @if (tower.address) {
                 <div class="asset-address-line" [title]="tower.address">{{ tower.address }}</div>
               }
@@ -203,7 +203,7 @@
               </div>
               <div class="info-row">
                 <span>Loại cột</span>
-                <strong>{{ selected.data.poleType || 'Chưa có dữ liệu' }}</strong>
+                <strong>{{ selected.data.towerType || 'Chưa có dữ liệu' }}</strong>
               </div>
               <div class="info-row">
                 <span>Địa chỉ</span>

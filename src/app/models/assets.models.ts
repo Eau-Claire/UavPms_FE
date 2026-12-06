@@ -1,9 +1,8 @@
 import { BaseAuditableEntity } from './api.models';
 
 /**
- * Infrastructure models after ERD v2.2: Region → Tower only.
- * Substations, transmission lines, management units, asset components,
- * health score and risk level no longer exist in the backend.
+ * Infrastructure models (V3, BE-REQ-201): Region → TransmissionLine → Tower & Span.
+ * Line/Span DTOs live in `lines.models.ts`.
  */
 
 /** Mirrors the backend TowerDto. */
@@ -12,7 +11,11 @@ export interface TowerSummary extends BaseAuditableEntity {
   readonly regionId: string;
   readonly regionName?: string;
   readonly towerCode: string;
-  readonly poleType?: string;
+  readonly towerType?: string;
+  /** `null` cho cột cũ chưa gán tuyến (DB nullable đợt V3, BE-REQ-201 Q1 = C). */
+  readonly transmissionLineId?: string | null;
+  readonly transmissionLineCode?: string | null;
+  readonly sequenceOrder?: number | null;
   readonly address?: string;
   readonly latitude: number;
   readonly longitude: number;
@@ -27,9 +30,13 @@ export interface TowerFilters {
   readonly page: number;
   readonly pageSize: number;
   readonly regionId?: string;
+  readonly transmissionLineId?: string;
   readonly search?: string;
   readonly isActive?: boolean | null;
   readonly includeInactive?: boolean;
+  /** `sequenceOrder` + `asc` để xem cột theo thứ tự trên tuyến (mặc định BE: `CreatedAt DESC`). */
+  readonly sortBy?: 'sequenceOrder';
+  readonly sortOrder?: 'asc' | 'desc';
 }
 
 export interface PaginationMeta {
@@ -44,14 +51,18 @@ export interface TowerPage {
   readonly pagination: PaginationMeta;
 }
 
-/** Body of POST /towers and PUT /towers/{id}. */
+/** Body of POST /towers and PUT /towers/{id} (`CreateTowerRequest` / `UpdateTowerRequest`). */
 export interface TowerUpsertRequest {
   readonly regionId: string;
+  /** Bắt buộc ở API V3 (thiếu → `400 VALIDATION_ERROR`). */
+  readonly transmissionLineId: string;
   readonly towerCode: string;
-  readonly poleType?: string;
+  readonly towerType?: string;
   readonly address?: string;
   readonly latitude: number;
   readonly longitude: number;
+  readonly sequenceOrder: number;
+  readonly isActive: boolean;
 }
 
 export interface TowerImportResult {

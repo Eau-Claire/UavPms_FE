@@ -205,7 +205,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     if (!q) return list;
     return list.filter((t) =>
       t.towerCode.toLowerCase().includes(q) ||
-      (t.poleType || '').toLowerCase().includes(q) ||
+      (t.towerType || '').toLowerCase().includes(q) ||
       (t.address || '').toLowerCase().includes(q) ||
       this.regionName(t.regionId).toLowerCase().includes(q),
     );
@@ -851,7 +851,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       markerEl.style.zIndex = String(isSelected ? 1200 : hasAlert ? 800 : hasAnomaly ? 400 : 100);
       markerEl.append(createTowerSvgIcon());
 
-      const subtitle = [this.regionName(tower.regionId), tower.poleType].filter(Boolean).join(' · ');
+      const subtitle = [this.regionName(tower.regionId), tower.towerType].filter(Boolean).join(' · ');
       const tooltipEl = document.createElement('div');
       const codeEl = document.createElement('div');
       codeEl.style.cssText = 'font-weight:700;font-size:13px;';

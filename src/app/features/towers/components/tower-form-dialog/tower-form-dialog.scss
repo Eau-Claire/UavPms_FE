@@ -57,6 +57,11 @@
   font-size: 12px;
 }
 
+.tower-field-hint {
+  color: #475569;
+  font-size: 12px;
+}
+
 @media (max-width: 560px) {
   .tower-field-row { grid-template-columns: 1fr; gap: 0; }
 }

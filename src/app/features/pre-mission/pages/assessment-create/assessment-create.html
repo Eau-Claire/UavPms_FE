@@ -142,8 +142,8 @@
                     <span class="tower-seq-badge tabular-nums">#{{ seq }}</span>
                   }
                   <span class="tower-code">{{ t.towerCode }}</span>
-                  @if (t.poleType) {
-                    <span class="tower-meta">{{ t.poleType }}</span>
+                  @if (t.towerType) {
+                    <span class="tower-meta">{{ t.towerType }}</span>
                   }
                   @if (t.address) {
                     <span class="tower-meta">{{ t.address }}</span>
@@ -311,8 +311,8 @@
                 <span class="seq-badge tabular-nums">#{{ i + 1 }}</span>
                 <div class="tower-info">
                   <span class="tower-name">{{ t.towerCode }}</span>
-                  @if (t.poleType || t.address) {
-                    <span class="tower-details">{{ t.poleType || 'Cột' }}{{ t.address ? ' · ' + t.address : '' }}</span>
+                  @if (t.towerType || t.address) {
+                    <span class="tower-details">{{ t.towerType || 'Cột' }}{{ t.address ? ' · ' + t.address : '' }}</span>
                   }
                 </div>
                 <div class="sequence-actions">

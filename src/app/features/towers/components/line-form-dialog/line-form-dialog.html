@@ -1,0 +1,62 @@
+<dialog #dialog class="tower-dialog" tabindex="-1" aria-labelledby="line-form-title" (cancel)="onCancel($event)" (keydown.escape)="onCancel($event)">
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <header class="tower-dialog-head">
+      <h2 id="line-form-title">{{ line() ? 'Cập nhật tuyến dây' : 'Thêm tuyến dây' }}</h2>
+      <button type="button" class="tower-dialog-close" aria-label="Đóng" [disabled]="busy()" (click)="close()">×</button>
+    </header>
+
+    <div class="tower-dialog-body">
+      @if (errorMessage()) {
+        <p class="tower-dialog-error" role="alert">{{ errorMessage() }}</p>
+      }
+
+      <div class="tower-field">
+        <label for="line-region">Khu vực <span aria-hidden="true">*</span></label>
+        <select id="line-region" formControlName="regionId" required [attr.aria-invalid]="hasError('regionId')" [attr.aria-describedby]="hasError('regionId') ? 'line-region-error' : null">
+          <option value="" disabled>Chọn khu vực</option>
+          @for (region of regions(); track region.id) {
+            <option [value]="region.id">{{ region.name }}</option>
+          }
+        </select>
+        @if (hasError('regionId')) { <small id="line-region-error" class="tower-field-error">Vui lòng chọn khu vực.</small> }
+      </div>
+
+      <div class="tower-field-row">
+        <div class="tower-field">
+          <label for="line-code">Mã tuyến <span aria-hidden="true">*</span></label>
+          <input id="line-code" type="text" formControlName="lineCode" [attr.maxlength]="maxCode" autocomplete="off" required [attr.aria-invalid]="hasError('lineCode')" [attr.aria-describedby]="hasError('lineCode') ? 'line-code-error' : null" />
+          @if (hasError('lineCode')) { <small id="line-code-error" class="tower-field-error">Mã tuyến là bắt buộc (tối đa {{ maxCode }} ký tự).</small> }
+        </div>
+        <div class="tower-field">
+          <label for="line-voltage">Cấp điện áp</label>
+          <input id="line-voltage" type="text" [value]="voltageKv + ' kV'" readonly aria-readonly="true" />
+        </div>
+      </div>
+
+      <div class="tower-field">
+        <label for="line-name">Tên tuyến <span aria-hidden="true">*</span></label>
+        <input id="line-name" type="text" formControlName="name" [attr.maxlength]="maxName" autocomplete="off" required [attr.aria-invalid]="hasError('name')" [attr.aria-describedby]="hasError('name') ? 'line-name-error' : null" />
+        @if (hasError('name')) { <small id="line-name-error" class="tower-field-error">Tên tuyến là bắt buộc (tối đa {{ maxName }} ký tự).</small> }
+      </div>
+
+      <div class="tower-field">
+        <label for="line-description">Mô tả</label>
+        <textarea id="line-description" rows="2" formControlName="description" [attr.maxlength]="maxDescription"></textarea>
+      </div>
+
+      @if (line()) {
+        <div class="tower-field">
+          <label for="line-active">
+            <input id="line-active" type="checkbox" formControlName="isActive" />
+            Tuyến đang hoạt động
+          </label>
+        </div>
+      }
+    </div>
+
+    <footer class="tower-dialog-actions">
+      <button type="button" class="button secondary" [disabled]="busy()" (click)="close()">Hủy</button>
+      <button type="submit" class="button primary" [disabled]="busy()">{{ busy() ? 'Đang lưu...' : 'Lưu' }}</button>
+    </footer>
+  </form>
+</dialog>

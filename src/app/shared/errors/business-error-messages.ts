@@ -133,6 +133,44 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   GPS_REQUIRED: 'Thiếu tọa độ GPS hiện tại để check-in tại điểm bay.',
   MISSION_NOT_FOUND: 'Không tìm thấy nhiệm vụ.',
 
+  // --- V3 Tài sản lưới 110kV: tuyến, cột, khoảng cột (BE-REQ-201) ---
+  REGION_OUTSIDE_MANAGER_SCOPE: 'Khu vực này nằm ngoài phạm vi bạn được giao quản lý.',
+  DUPLICATE_LINE_CODE: 'Mã tuyến đã tồn tại. Vui lòng dùng mã tuyến khác.',
+  DUPLICATE_TOWER_CODE: 'Mã cột đã tồn tại trên tuyến này. Vui lòng dùng mã cột khác.',
+  LINE_HAS_TOWERS:
+    'Tuyến vẫn còn cột điện nên không thể xóa hoặc đổi khu vực. Hãy chuyển hoặc xóa các cột trước.',
+  TOWER_LINE_REGION_MISMATCH: 'Khu vực của cột điện phải trùng khu vực của tuyến đã chọn.',
+  INVALID_TOWER_REORDER_LIST:
+    'Danh sách thứ tự cột không hợp lệ: phải gồm đủ mọi cột đang hoạt động của tuyến và không trùng lặp.',
+  INVALID_VOLTAGE_LEVEL: 'Hệ thống chỉ hỗ trợ tuyến điện 110kV.',
+  RESOURCE_IN_ACTIVE_MISSION:
+    'Cột hoặc tuyến đang thuộc nhiệm vụ bay chưa kết thúc nên chưa thể thay đổi. Hãy đợi nhiệm vụ hoàn thành hoặc hủy.',
+
+  // --- V3 Dự án kiểm tra (BE-REQ-202) ---
+  PROJECT_REQUIRED: 'Vui lòng chọn dự án kiểm tra cho hồ sơ đánh giá.',
+  PROJECT_NOT_ACTIVE: 'Dự án kiểm tra chưa được kích hoạt hoặc đã đóng/hủy, không thể lập đánh giá hay nhiệm vụ.',
+  PROJECT_DATE_RANGE_CONFLICT:
+    'Khung thời gian dự án không bao trùm các hồ sơ đánh giá/nhiệm vụ đang hiệu lực. Vui lòng điều chỉnh ngày.',
+  TOWER_LOCKED_IN_PROJECT:
+    'Có cột điện đang được nhiệm vụ khác trong cùng dự án giữ. Đợi nhiệm vụ đó kết thúc hoặc bỏ cột khỏi nhiệm vụ.',
+  MISSION_LOCKED_AFTER_DISPATCH: 'Nhiệm vụ đã được điều phối nên không thể đổi danh sách cột điện.',
+  DUPLICATE_PROJECT_CODE: 'Mã dự án đã tồn tại. Vui lòng dùng mã khác.',
+  PROJECT_HAS_ACTIVE_MISSIONS:
+    'Dự án còn nhiệm vụ đã điều phối chưa kết thúc nên chưa thể đóng hoặc hủy.',
+  PROJECT_REGION_LOCKED: 'Không thể đổi khu vực của dự án khi dự án đã kích hoạt hoặc đã có cột/hồ sơ/nhiệm vụ.',
+  INVALID_PROJECT_STATE: 'Trạng thái hiện tại của dự án không cho phép thao tác này.',
+  TOWER_HAS_INSPECTION_RESULT: 'Không thể bỏ cột đã có kết quả kiểm tra khỏi dự án.',
+  TOWER_IN_ACTIVE_ASSESSMENT_OR_MISSION:
+    'Không thể bỏ cột đang nằm trong hồ sơ đánh giá hoặc nhiệm vụ chưa kết thúc của dự án.',
+  INVALID_PROJECT_DATES: 'Ngày kết thúc dự án phải sau ngày bắt đầu.',
+  PROJECT_SCOPE_REQUIRED: 'Dự án cần ít nhất một cột điện trong phạm vi trước khi kích hoạt.',
+  PROJECT_TOWER_REGION_MISMATCH: 'Có cột điện không thuộc khu vực của dự án.',
+  PROJECT_TOWER_INACTIVE: 'Có cột điện đang ngừng hoạt động nên không thể đưa vào dự án.',
+  ASSESSMENT_PROJECT_REGION_MISMATCH: 'Khu vực của hồ sơ đánh giá phải trùng khu vực của dự án.',
+  ASSESSMENT_OUTSIDE_PROJECT_DATES: 'Thời gian bay dự kiến nằm ngoài khung thời gian của dự án.',
+  TOWER_OUTSIDE_PROJECT_SCOPE: 'Có cột điện nằm ngoài phạm vi của dự án.',
+  EARLY_CLOSE_REASON_REQUIRED: 'Dự án chưa kiểm tra đủ 100% cột: vui lòng nhập lý do đóng sớm (10–500 ký tự).',
+
   // --- Xung đột dữ liệu (409) ---
   RESOURCE_BOOKING_CONFLICT:
     'Nhân sự hoặc UAV đã bị đặt lịch trùng khung giờ. Vui lòng chọn nguồn lực khác hoặc đánh giá lại.',
