@@ -89,4 +89,17 @@ describe('Sidebar', () => {
       expect(links().map((l) => l.href)).not.toContain('/lines');
     }
   });
+
+  it('FE-REQ-202: shows the inspection project menu only to SystemAdmin and Manager', () => {
+    for (const role of ['SystemAdmin', 'Manager']) {
+      TestBed.resetTestingModule();
+      const { links } = setup(role);
+      expect(links().map((l) => l.href)).toContain('/projects');
+    }
+    for (const role of ['Inspector', 'Analyst', 'Technician']) {
+      TestBed.resetTestingModule();
+      const { links } = setup(role);
+      expect(links().map((l) => l.href)).not.toContain('/projects');
+    }
+  });
 });

@@ -510,6 +510,18 @@ export class MissionDetail {
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly mission = signal<Mission | null>(null);
+  /** Dự án kiểm tra của nhiệm vụ (BE-REQ-202); thiếu dữ liệu thì hiện `—`, không bịa. */
+  protected readonly projectDisplay = computed(() => {
+    const current = this.mission();
+    if (!current?.projectCode) return '—';
+    return current.projectName ? `${current.projectCode} — ${current.projectName}` : current.projectCode;
+  });
+  /** Khoảng cột BE sinh từ thứ tự cột của nhiệm vụ, hiển thị theo `sequenceOrder`. */
+  protected readonly missionSpans = computed(() =>
+    [...(this.mission()?.spans ?? [])].sort(
+      (left, right) => (left.sequenceOrder ?? Number.MAX_SAFE_INTEGER) - (right.sequenceOrder ?? Number.MAX_SAFE_INTEGER),
+    ),
+  );
   protected readonly headerInfo = computed<MissionHeaderInfo>(() => {
     const current = this.mission();
     if (!current) return { displayTitle: '', assessmentCode: null };

@@ -1,0 +1,288 @@
+<div class="ops-page project-detail-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <a routerLink="/projects">Dự án kiểm tra</a>
+        <span class="separator">/</span>
+        <strong>{{ detail()?.project?.projectCode || 'Chi tiết' }}</strong>
+      </nav>
+      <h1>{{ detail() ? 'Dự án ' + detail()!.project.projectCode : 'Chi tiết dự án kiểm tra' }}</h1>
+      <p>Phạm vi cột, tiến độ kiểm tra và nhiệm vụ thuộc dự án</p>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/projects">Danh sách dự án</a>
+      @if (detail()) {
+        @if (canEdit()) {
+          <button type="button" class="app-btn-secondary" (click)="openEdit()">Chỉnh sửa</button>
+        }
+        @if (canActivate()) {
+          <button type="button" class="app-btn-primary" (click)="askAction('activate')">Kích hoạt</button>
+        }
+        @if (canComplete()) {
+          <button type="button" class="app-btn-primary" (click)="askAction('complete')">Đóng dự án</button>
+        }
+        @if (canCancel()) {
+          <button type="button" class="app-btn-danger" (click)="askAction('cancel')">Hủy dự án</button>
+        }
+      }
+    </div>
+  </header>
+
+  @if (loading() && !detail()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="loading" title="Đang tải chi tiết dự án" />
+    </section>
+  } @else if (notFound()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="empty" title="Không tìm thấy dự án" message="Dự án không tồn tại hoặc nằm ngoài khu vực bạn được giao." />
+    </section>
+  } @else if (error() && !detail()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="error" [message]="error()" (retry)="load()" />
+    </section>
+  } @else if (detail(); as data) {
+    <section class="line-overview-card" aria-labelledby="project-info-title">
+      <h2 id="project-info-title" class="sr-only">Thông tin dự án</h2>
+      <div class="line-meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Mã dự án</span>
+          <strong class="meta-val">{{ data.project.projectCode }}</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Tên dự án</span>
+          <span class="meta-val">{{ data.project.name || '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Khu vực</span>
+          <span class="meta-val">{{ data.project.regionName || '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Quản lý</span>
+          <span class="meta-val">{{ data.project.managerName || '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Thời gian</span>
+          <span class="meta-val tabular-nums">{{ formatDate(data.project.startDate) }} – {{ formatDate(data.project.endDate) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Trạng thái</span>
+          <span class="meta-val" [class]="statusClass(data.project.status)">{{ statusLabel(data.project.status) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Tiến độ kiểm tra</span>
+          <span class="meta-val tabular-nums">
+            @if (data.project.progressPercent !== null) {
+              {{ data.project.progressPercent | number: '1.0-1' }}% ({{ data.project.inspectedTowerCount ?? '—' }}/{{ data.project.totalScopeTowerCount ?? '—' }} cột)
+            } @else {
+              —
+            }
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Nhiệm vụ đang mở</span>
+          <span class="meta-val tabular-nums">{{ data.project.activeMissionCount ?? '—' }}</span>
+        </div>
+        @if (data.project.earlyCloseReason) {
+          <div class="meta-item">
+            <span class="meta-label">Lý do đóng sớm</span>
+            <span class="meta-val">{{ data.project.earlyCloseReason }}</span>
+          </div>
+        }
+        <div class="meta-item">
+          <span class="meta-label">Mô tả</span>
+          <span class="meta-val">{{ data.project.description || '—' }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="app-table-card line-section" aria-labelledby="project-towers-title">
+      <div class="line-section-head">
+        <div>
+          <h2 id="project-towers-title">Phạm vi cột ({{ data.towers.length }})</h2>
+          <p>Cột đã kiểm tra khi có nhiệm vụ Hoàn thành ghi nhận cột ở trạng thái Đã kiểm tra.</p>
+        </div>
+      </div>
+      @if (canEdit()) {
+        <div class="line-inactive-note">
+          @if (linesError()) {
+            <ng-container [appFeedbackToast]="linesError()" />
+            <span class="line-inline-error" role="alert">{{ linesError() }}</span>
+            <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại tuyến</button>
+          } @else {
+            <fieldset class="project-scope-lines">
+              <legend>Thêm tuyến vào phạm vi (giữ nguyên cột đã có)</legend>
+              @for (line of regionLines(); track line.id) {
+                <label class="project-scope-line">
+                  <input type="checkbox" [checked]="scopeLineIds().has(line.id)" (change)="toggleScopeLine(line.id, $event)" />
+                  {{ line.lineCode }} — {{ line.name }}
+                </label>
+              } @empty {
+                <span>Khu vực của dự án chưa có tuyến dây.</span>
+              }
+            </fieldset>
+            <button type="button" class="app-btn-primary" [disabled]="!scopeLineIds().size || scopeSaving()" (click)="saveScope()">
+              {{ scopeSaving() ? 'Đang lưu...' : 'Lưu phạm vi' }}
+            </button>
+          }
+          @if (scopeError()) {
+            <p class="line-inline-error" role="alert">{{ scopeError() }}</p>
+          }
+        </div>
+      }
+      <div class="app-table-scroll">
+        <table class="app-data-table">
+          <thead>
+            <tr>
+              <th>Tuyến</th>
+              <th class="col-center">Thứ tự</th>
+              <th>Mã cột</th>
+              <th>Loại cột</th>
+              <th class="col-center">Kết quả</th>
+              <th>Xác nhận lúc</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (tower of data.towers; track tower.towerId) {
+              <tr>
+                <td class="cell-secondary">{{ tower.transmissionLineCode || '—' }}</td>
+                <td class="col-center tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                <td><a class="cell-primary" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode }}</a></td>
+                <td class="cell-secondary">{{ tower.towerType || '—' }}</td>
+                <td class="col-center"><span [class]="inspectedClass(tower.isInspected)">{{ inspectedLabel(tower.isInspected) }}</span></td>
+                <td class="tabular-nums cell-secondary">{{ formatDateTime(tower.lastConfirmedAt) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="app-empty-cell">Dự án chưa có cột trong phạm vi.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="app-table-card line-section" aria-labelledby="project-missions-title">
+      <div class="line-section-head">
+        <h2 id="project-missions-title">Nhiệm vụ thuộc dự án</h2>
+      </div>
+      <div class="app-table-scroll">
+        <table class="app-data-table">
+          <thead>
+            <tr>
+              <th>Mã nhiệm vụ</th>
+              <th>Tiêu đề</th>
+              <th>Thời gian dự kiến</th>
+              <th class="col-center">Trạng thái</th>
+              <th class="col-center col-sticky-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (mission of data.missions; track mission.id) {
+              <tr>
+                <td class="cell-primary">{{ mission.missionCode || '—' }}</td>
+                <td class="cell-secondary">{{ mission.title || '—' }}</td>
+                <td class="tabular-nums cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
+                <td class="col-center"><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
+                <td class="col-center col-sticky-right">
+                  <a class="app-btn-action" [routerLink]="['/missions', mission.id]" [attr.aria-label]="'Chi tiết nhiệm vụ ' + mission.missionCode">Chi tiết</a>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="app-empty-cell">Chưa có nhiệm vụ nào thuộc dự án.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="app-table-card line-section" aria-labelledby="project-makeup-title">
+      <div class="line-section-head">
+        <div>
+          <h2 id="project-makeup-title">Cột chờ bay bù</h2>
+          <p>Cột trong phạm vi chưa được xác nhận kiểm tra.</p>
+        </div>
+      </div>
+      @if (makeupError()) {
+        <p class="line-inline-error" role="alert">{{ makeupError() }}</p>
+        <button type="button" class="app-btn-action" (click)="loadMakeup()">Thử lại</button>
+      }
+      <div class="app-table-scroll">
+        <table class="app-data-table">
+          <thead>
+            <tr>
+              <th>Tuyến</th>
+              <th class="col-center">Thứ tự</th>
+              <th>Mã cột</th>
+              <th class="col-center">Tình trạng</th>
+              <th>Lý do bỏ qua gần nhất</th>
+              <th>Nhiệm vụ</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (tower of makeup().items; track tower.towerId) {
+              <tr>
+                <td class="cell-secondary">{{ tower.transmissionLineCode || '—' }}</td>
+                <td class="col-center tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                <td class="cell-primary">{{ tower.towerCode }}</td>
+                <td class="col-center"><span [class]="missionStatusClass(tower.lastStatus)">{{ missionStatusLabel(tower.lastStatus) }}</span></td>
+                <td class="cell-secondary">{{ tower.lastSkippedReason || '—' }}</td>
+                <td class="cell-secondary">{{ tower.lastSkippedMissionCode || '—' }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="app-empty-cell">Không có cột chờ bay bù.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (makeup().pagination.totalItems > 0) {
+        <footer class="app-pagination-footer">
+          <app-pagination [page]="makeup().pagination.page" [totalPages]="makeup().pagination.totalPages" [totalCount]="makeup().pagination.totalItems" [pageSize]="makeupPageSize" (pageChanged)="loadMakeup($event)" />
+        </footer>
+      }
+    </section>
+  }
+
+  @if (formOpen() && detail(); as data) {
+    <app-project-form-dialog [project]="data.project" [regions]="regions()" [busy]="saving()" [errorMessage]="formError()" (submitted)="save($event)" (closed)="closeForm()" />
+  }
+
+  @if (pendingAction() === 'activate') {
+    <app-tower-confirm-dialog
+      title="Kích hoạt dự án"
+      message="Sau khi kích hoạt, dự án có thể dùng để lập hồ sơ đánh giá (MF01) và nhiệm vụ bay."
+      confirmLabel="Kích hoạt"
+      tone="primary"
+      [busy]="actionBusy()"
+      [errorMessage]="actionError()"
+      (confirmed)="confirmActivate()"
+      (closed)="closeAction()"
+    />
+  }
+
+  @if (pendingAction() === 'complete') {
+    <app-project-reason-dialog
+      title="Đóng dự án"
+      [message]="needsEarlyCloseReason() ? 'Dự án chưa kiểm tra đủ 100% cột. Vui lòng nhập lý do đóng sớm.' : 'Đóng dự án đã kiểm tra đủ phạm vi.'"
+      reasonLabel="Lý do đóng sớm"
+      confirmLabel="Đóng dự án"
+      [reasonRequired]="needsEarlyCloseReason()"
+      [busy]="actionBusy()"
+      [errorMessage]="actionError()"
+      (confirmed)="confirmComplete($event)"
+      (closed)="closeAction()"
+    />
+  }
+
+  @if (pendingAction() === 'cancel') {
+    <app-project-reason-dialog
+      title="Hủy dự án"
+      message="Không thể hủy khi dự án còn nhiệm vụ đã điều phối chưa kết thúc."
+      reasonLabel="Lý do hủy"
+      confirmLabel="Hủy dự án"
+      [busy]="actionBusy()"
+      [errorMessage]="actionError()"
+      (confirmed)="confirmCancel($event)"
+      (closed)="closeAction()"
+    />
+  }
+</div>

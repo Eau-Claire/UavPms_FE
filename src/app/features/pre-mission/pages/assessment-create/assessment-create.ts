@@ -17,7 +17,9 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { finalize, Subscription } from 'rxjs';
+import { InspectionProjectSummary } from '../../../../models/projects.models';
 import { AssessmentTowerOption, PreMissionAssessment, RegionOption } from '../../../../models/pre-mission.models';
+import { ProjectsApi } from '../../../../core/services/projects-api';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
 import { isValidGuid, PreMissionApi } from '../../data-access/pre-mission-api';
 import { DateInput } from '../../../../shared/components/date-input/date-input';
@@ -173,6 +175,7 @@ function startDateWithin7DaysValidator(
 })
 export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly api = inject(PreMissionApi);
+  private readonly projectsApi = inject(ProjectsApi);
   private readonly targetSelection = inject(MissionTargetSelection);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
@@ -199,6 +202,10 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly editAssessment = signal<PreMissionAssessment | null>(null);
 
   protected readonly regions = signal<readonly RegionOption[]>([]);
+  /** Dự án `Active` cho picker MF01 (BE-REQ-202: `projectId` bắt buộc khi tạo hồ sơ). */
+  protected readonly projects = signal<readonly InspectionProjectSummary[]>([]);
+  protected readonly projectsError = signal('');
+  protected readonly loadingProjects = signal(false);
   protected readonly towers = signal<readonly AssessmentTowerOption[]>([]);
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
   protected readonly towerSearch = signal('');
@@ -215,6 +222,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   protected readonly form = this.fb.nonNullable.group(
     {
+      // Chỉ tạo mới mới gửi `projectId`; chỉnh sửa (re-evaluate) giữ nguyên dự án của hồ sơ.
+      projectId: ['', this.editId ? [] : [Validators.required]],
       regionId: ['', [Validators.required]],
       plannedStart: [
         this.defaultDate,
@@ -247,6 +256,14 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly selectedRegion = computed(() => {
     const id = this.formValue().regionId || this.editAssessment()?.regionId || '';
     return this.regions().find((r) => r.id === id) ?? null;
+  });
+
+  /** Dự án hiển thị trong picker: chỉ dự án cùng khu vực đã chọn (chưa chọn khu vực → tất cả). */
+  protected readonly regionProjects = computed(() => {
+    const regionId = this.formValue().regionId;
+    const list = this.projects();
+    if (!regionId) return list;
+    return list.filter((project) => project.regionId === regionId);
   });
 
   protected readonly plannedStartValue = computed(() => this.formValue().plannedStart ?? '');
@@ -298,6 +315,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
         error: () => this.error.set('Không thể tải danh sách khu vực.'),
       });
 
+    if (!this.editId) this.loadProjects();
+
     if (this.editId) {
       if (isValidGuid(this.editId)) this.prefillFromAssessment(this.editId);
       else this.error.set('Mã hồ sơ đánh giá không hợp lệ.');
@@ -332,6 +351,42 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.towerSearch.set('');
     this.selectedTowerIds.set([]);
     this.loadTowers(regionId);
+    this.clearProjectOutsideRegion(regionId);
+  }
+
+  /** Chọn dự án: khu vực của hồ sơ phải trùng khu vực dự án (BE trả `ASSESSMENT_PROJECT_REGION_MISMATCH`). */
+  protected onProjectSelect(event: Event): void {
+    const projectId = (event.target as HTMLSelectElement).value;
+    this.form.controls.projectId.setValue(projectId);
+    this.form.controls.projectId.markAsTouched();
+    const project = this.projects().find((item) => item.id === projectId);
+    if (!project || project.regionId === this.form.controls.regionId.value) return;
+    this.form.controls.regionId.setValue(project.regionId);
+    this.towerSearch.set('');
+    this.selectedTowerIds.set([]);
+    this.loadTowers(project.regionId);
+  }
+
+  protected loadProjects(): void {
+    this.loadingProjects.set(true);
+    this.projectsError.set('');
+    this.projectsApi
+      .listActive()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingProjects.set(false)),
+      )
+      .subscribe({
+        next: (list) => this.projects.set(list),
+        error: (err: unknown) =>
+          this.projectsError.set(describeHttpError(err, 'Không thể tải danh sách dự án kiểm tra.')),
+      });
+  }
+
+  private clearProjectOutsideRegion(regionId: string): void {
+    const projectId = this.form.controls.projectId.value;
+    const project = this.projects().find((item) => item.id === projectId);
+    if (project && project.regionId !== regionId) this.form.controls.projectId.setValue('');
   }
 
   protected onTowerSearch(event: Event): void {
@@ -450,7 +505,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     for (const field of QUOTA_FIELDS) this.normalizeQuota(field);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.showSubmitError('Vui lòng kiểm tra lại khu vực, ngày bay dự kiến và định mức nhân sự, UAV.');
+      this.showSubmitError('Vui lòng kiểm tra lại dự án, khu vực, ngày bay dự kiến và định mức nhân sự, UAV.');
       return;
     }
     const towerIds = [...this.selectedTowerIds()];
@@ -474,7 +529,11 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.toast.suppressTag(toastActionKey(toastAction, this.editId), 30_000);
     const request = this.editId
       ? this.api.reEvaluate(this.editId, scope)
-      : this.api.create({ ...scope, idempotencyKey: this.idempotency.keyFor(scope) });
+      : this.api.create({
+          ...scope,
+          projectId: raw.projectId,
+          idempotencyKey: this.idempotency.keyFor({ ...scope, projectId: raw.projectId }),
+        });
     request
       .pipe(
         takeUntilDestroyed(this.destroyRef),

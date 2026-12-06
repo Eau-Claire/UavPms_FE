@@ -8,7 +8,7 @@ import {
   MissionMediaReviewSnapshot,
   UpdateDraftMissionRequest,
 } from '../../../models/missions.models';
-import { MissionsApi, trustedMediaUrl } from './missions-api';
+import { MissionsApi, normalizeMission, trustedMediaUrl } from './missions-api';
 
 describe('MissionsApi', () => {
   let api: MissionsApi;
@@ -412,5 +412,35 @@ describe('MissionsApi', () => {
     expect(loaded?.assignedToUsername).toBe('Trần Bình An');
     expect(loaded?.createdByFullName).toBe('Nguyễn Nhật An');
     expect(loaded?.managerUsername).toBe('Nguyễn Nhật An');
+  });
+});
+
+describe('normalizeMission project & spans (FE-REQ-202, BE-REQ-202 FR-009)', () => {
+  it('reads projectId/projectCode/projectName and mission spans with LineString geometry', () => {
+    const mission = normalizeMission({
+      id: 'm1',
+      missionCode: 'MS-1',
+      status: 'Scheduled',
+      projectId: 'p1',
+      projectCode: 'DA-2026-01',
+      projectName: 'Dự án thử nghiệm',
+      spans: [
+        { id: 's-row-2', spanId: 'sp2', spanCode: 'L110-A-02-03', sequenceOrder: 2, geometry: { type: 'LineString', coordinates: [[106.1, 10.1], [106.2, 10.2]] } },
+        { id: 's-row-1', spanId: 'sp1', spanCode: 'L110-A-01-02', sequenceOrder: 1, geometry: null },
+      ],
+    });
+    expect(mission.projectId).toBe('p1');
+    expect(mission.projectCode).toBe('DA-2026-01');
+    expect(mission.projectName).toBe('Dự án thử nghiệm');
+    expect(mission.spans?.map((span) => span.spanCode)).toEqual(['L110-A-02-03', 'L110-A-01-02']);
+    expect(mission.spans?.[0].geometry?.coordinates).toEqual([[106.1, 10.1], [106.2, 10.2]]);
+    expect(mission.spans?.[1].geometry).toBeNull();
+  });
+
+  it('keeps project fields null and spans empty when BE omits them', () => {
+    const mission = normalizeMission({ id: 'm2', missionCode: 'MS-2', status: 'Draft' });
+    expect(mission.projectId).toBeNull();
+    expect(mission.projectCode).toBeNull();
+    expect(mission.spans).toEqual([]);
   });
 });

@@ -1,0 +1,130 @@
+<div class="ops-page tower-list-benchmark">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <strong>Dự án kiểm tra</strong>
+      </nav>
+      <h1>Dự án kiểm tra</h1>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="app-btn-primary" (click)="openCreate()">Tạo dự án</button>
+    </div>
+  </header>
+
+  <section class="app-filter-bar" role="search" aria-label="Lọc dự án kiểm tra">
+    <div class="filter-search">
+      <input id="project-search" type="search" aria-label="Tìm kiếm dự án" placeholder="Tìm theo mã hoặc tên dự án" autocomplete="off" [value]="search()" (input)="onSearchEvent($event)" />
+    </div>
+
+    <label class="filter-field" for="project-region-filter">
+      <span class="filter-label">Khu vực</span>
+      <select id="project-region-filter" [value]="regionId()" (change)="onRegionEvent($event)">
+        <option value="">Tất cả khu vực</option>
+        @for (region of regions(); track region.id) {
+          <option [value]="region.id">{{ region.name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="filter-field" for="project-status-filter">
+      <span class="filter-label">Trạng thái</span>
+      <select id="project-status-filter" [value]="status()" (change)="onStatusEvent($event)">
+        <option value="">Tất cả trạng thái</option>
+        @for (item of statuses; track item) {
+          <option [value]="item">{{ statusLabel(item) }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button type="button" class="app-btn-secondary" [disabled]="!hasActiveFilters()" (click)="resetFilters()">Xóa lọc</button>
+      <button type="button" class="app-btn-secondary btn-refresh" (click)="load()">{{ fetching() ? 'Đang tải...' : 'Làm mới' }}</button>
+    </div>
+  </section>
+
+  @if (lookupError()) {
+    <ng-container [appFeedbackToast]="lookupError()" />
+    <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại khu vực/tuyến</button>
+  }
+
+  @if (loadError()) {
+    <ng-container [appFeedbackToast]="loadError()" />
+    <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
+  }
+
+  <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
+    <div class="app-table-scroll app-table-stage">
+      <table class="app-data-table">
+        <thead>
+          <tr>
+            <th>Mã dự án</th>
+            <th>Tên dự án</th>
+            <th>Khu vực</th>
+            <th>Thời gian</th>
+            <th class="col-center">Tiến độ</th>
+            <th class="col-center">Trạng thái</th>
+            <th class="col-center col-sticky-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody [class.is-fetching]="fetching() && !initialLoading()">
+          @if (initialLoading()) {
+            @for (row of skeletonRows; track row) {
+              <tr aria-hidden="true">
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td><span class="app-skeleton-bar w-36"></span></td>
+                <td><span class="app-skeleton-bar w-32"></span></td>
+                <td><span class="app-skeleton-bar w-32"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
+                <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
+              </tr>
+            }
+          } @else if (!result().items.length) {
+            <tr>
+              <td colspan="7" class="app-empty-cell">{{ loadError() ? 'Chưa tải được danh sách dự án.' : 'Không có dự án nào phù hợp với bộ lọc.' }}</td>
+            </tr>
+          } @else {
+            @for (project of result().items; track project.id) {
+              <tr>
+                <td><span class="cell-primary cell-truncate" [title]="project.projectCode">{{ project.projectCode }}</span></td>
+                <td><span class="cell-secondary cell-truncate" [title]="project.name">{{ project.name }}</span></td>
+                <td><span class="cell-secondary cell-truncate">{{ project.regionName || '—' }}</span></td>
+                <td class="tabular-nums cell-secondary">{{ formatDate(project.startDate) }} – {{ formatDate(project.endDate) }}</td>
+                <td class="col-center tabular-nums">
+                  @if (project.progressPercent !== null) {
+                    {{ project.progressPercent | number: '1.0-1' }}%
+                    <span class="cell-secondary">({{ project.inspectedTowerCount ?? '—' }}/{{ project.totalScopeTowerCount ?? '—' }})</span>
+                  } @else {
+                    —
+                  }
+                </td>
+                <td class="col-center"><span [class]="statusClass(project.status)">{{ statusLabel(project.status) }}</span></td>
+                <td class="col-center col-sticky-right">
+                  <a class="app-btn-action" [routerLink]="['/projects', project.id]" [attr.aria-label]="'Chi tiết dự án ' + project.projectCode">Chi tiết</a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (result().pagination.totalItems > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination [page]="result().pagination.page" [totalPages]="result().pagination.totalPages" [totalCount]="result().pagination.totalItems" [pageSize]="pageSize" (pageChanged)="load($event)" />
+      </footer>
+    }
+  </section>
+
+  @if (formOpen()) {
+    <app-project-form-dialog
+      [regions]="regions()"
+      [lines]="lines()"
+      [busy]="saving()"
+      [errorMessage]="formError()"
+      (submitted)="create($event)"
+      (closed)="closeForm()"
+    />
+  }
+</div>

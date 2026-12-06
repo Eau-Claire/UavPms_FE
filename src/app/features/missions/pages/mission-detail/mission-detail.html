@@ -491,6 +491,10 @@
         <h2>Dữ liệu nhiệm vụ</h2>
         <dl>
           <div>
+            <dt>Dự án kiểm tra</dt>
+            <dd>{{ projectDisplay() }}</dd>
+          </div>
+          <div>
             <dt>Độ ưu tiên</dt>
             <dd>
               <span class="mission-priority-badge" [class]="priorityClass(mission.priority)">{{
@@ -570,6 +574,22 @@
                 </dl>
               </article>
             }
+          </section>
+        }
+
+        @if (missionSpans().length) {
+          <section class="mission-targets" aria-labelledby="mission-spans-title">
+            <div class="mission-targets-header">
+              <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
+            </div>
+            <dl>
+              @for (span of missionSpans(); track span.id) {
+                <div>
+                  <dt class="tabular-nums">#{{ span.sequenceOrder ?? '—' }}</dt>
+                  <dd>{{ span.spanCode || '—' }}</dd>
+                </div>
+              }
+            </dl>
           </section>
         }
       </aside>

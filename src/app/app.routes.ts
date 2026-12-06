@@ -24,6 +24,8 @@ export const routes: Routes = [
       { path: 'towers/:id', loadComponent: () => import('./features/towers/pages/tower-detail/tower-detail').then((m) => m.TowerDetail), title: 'Chi tiết cột điện | UAV-PMS' },
       { path: 'lines', canActivate: [roleGuard(ROUTE_ROLES.lineManagement)], loadComponent: () => import('./features/towers/pages/line-list/line-list').then((m) => m.LineList), title: 'Quản lý tuyến dây | UAV-PMS' },
       { path: 'lines/:id', canActivate: [roleGuard(ROUTE_ROLES.lineManagement)], loadComponent: () => import('./features/towers/pages/line-detail/line-detail').then((m) => m.LineDetail), title: 'Chi tiết tuyến dây | UAV-PMS' },
+      { path: 'projects', canActivate: [roleGuard(ROUTE_ROLES.projects)], loadComponent: () => import('./features/projects/pages/project-list/project-list').then((m) => m.ProjectList), title: 'Dự án kiểm tra | UAV-PMS' },
+      { path: 'projects/:id', canActivate: [roleGuard(ROUTE_ROLES.projects)], loadComponent: () => import('./features/projects/pages/project-detail/project-detail').then((m) => m.ProjectDetail), title: 'Chi tiết dự án kiểm tra | UAV-PMS' },
       { path: 'assets', pathMatch: 'full', redirectTo: 'towers' },
       { path: 'assets/:id', redirectTo: 'towers/:id' },
       { path: 'ai-analysis/upload', redirectTo: 'missions', pathMatch: 'full' },

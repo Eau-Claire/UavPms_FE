@@ -119,6 +119,7 @@ export class PreMissionApi {
     const analystCount = request.analystCount ?? request.requiredAnalysts ?? 1;
     const technicianCount = request.technicianCount ?? request.requiredTechnicians ?? 1;
     const payload = {
+      projectId: request.projectId,
       regionId: request.regionId,
       plannedStart: toBoundaryIsoString(request.plannedStart, 'start'),
       plannedEnd: toBoundaryIsoString(request.plannedEnd, 'end'),
@@ -841,6 +842,9 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
     managerId: stringOf(x['managerId']),
     regionId,
     regionName: stringOf(x['regionName']),
+    projectId: optionalStringOf(x['projectId']),
+    projectCode: optionalStringOf(x['projectCode']),
+    projectName: optionalStringOf(x['projectName']),
     plannedStart: stringOf(x['plannedStart']),
     plannedEnd: stringOf(x['plannedEnd']),
     status,
