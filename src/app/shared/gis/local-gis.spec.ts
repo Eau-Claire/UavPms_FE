@@ -4,7 +4,7 @@ import {
   attachLocalPmtilesFallback, buildLocalBasemapStyle, buildLocalGisStyle, buildLocalSchematicStyle,
   createLocalGisMap, ensurePmtilesProtocolRegistered, filterValidCoordinates, isLocalOnlyMapUrl,
   isValidCoordinate, isWithinEvnspcCoverage, LOCAL_GLYPHS_URL, LOCAL_PMTILES_URL,
-  resolveLocalMapMode, setLocalGisRouteLine, transformLocalMapRequest,
+  resolveLocalMapMode, setLocalGisLines, setLocalGisRouteLine, transformLocalMapRequest,
 } from './local-gis';
 
 const EXTERNAL_HTTP_PATTERN = /https?:\/\//i;
@@ -272,5 +272,40 @@ describe('setLocalGisRouteLine', () => {
     expect(layers.has('uav-local-route')).toBe(true);
     const restoredData = sources.get('uav-local-route')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
     expect(restoredData.features[0].geometry.coordinates).toEqual([p1, p2, p3]);
+  });
+});
+
+describe('setLocalGisLines (FE-REQ-201 span layer)', () => {
+  const a: [number, number] = [106.7, 10.78];
+  const b: [number, number] = [106.71, 10.79];
+  const c: [number, number] = [106.72, 10.8];
+
+  it('draws many solid LineStrings in one local GeoJSON source and skips paths with < 2 vertices', () => {
+    const { map, sources, layers } = createFakeRouteMap(true);
+    const mapArg = map as unknown as MapLibreMap;
+
+    setLocalGisLines(mapArg, [[a, b], [b, c], [c]], { sourceId: 'gis-span-lines', color: '#10387d', width: 2 });
+
+    const layer = layers.get('gis-span-lines') as { paint?: Record<string, unknown> } | undefined;
+    expect(layer?.paint?.['line-dasharray']).toBeUndefined();
+    expect(layer?.paint?.['line-color']).toBe('#10387d');
+    const data = sources.get('gis-span-lines')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
+    expect(data.features.map((feature) => feature.geometry.coordinates)).toEqual([[a, b], [b, c]]);
+  });
+
+  it('hides the layer with an empty set and restores it after a style switch', () => {
+    const { map, sources } = createFakeRouteMap(true);
+    const mapArg = map as unknown as MapLibreMap;
+
+    setLocalGisLines(mapArg, [[a, b]], { sourceId: 'gis-span-lines' });
+    setLocalGisLines(mapArg, [], { sourceId: 'gis-span-lines' });
+    const hidden = sources.get('gis-span-lines')?.data as { features: unknown[] };
+    expect(hidden.features).toHaveLength(0);
+
+    setLocalGisLines(mapArg, [[a, c]], { sourceId: 'gis-span-lines' });
+    map.wipeStyle();
+    map.emit('style.load');
+    const restored = sources.get('gis-span-lines')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
+    expect(restored.features[0].geometry.coordinates).toEqual([a, c]);
   });
 });

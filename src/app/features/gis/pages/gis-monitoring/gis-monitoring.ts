@@ -32,6 +32,7 @@ import {
   fitLocalGisBounds,
   isValidCoordinate,
   resolveLocalMapMode,
+  setLocalGisLines,
 } from '../../../../shared/gis/local-gis';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { GeoJsonPolygon, RegionLookup, SelectableAsset } from '../../../../models/assets.models';
@@ -47,6 +48,7 @@ import {
   GisAlert,
   GisAnomalyFeature,
   GisApi,
+  GisSpan,
   GisTower,
 } from '../../data-access/gis-api';
 
@@ -64,6 +66,10 @@ const SELECTION_SOURCE_ID = 'gis-selection-overlay';
 const SELECTION_FILL_LAYER_ID = 'gis-selection-fill';
 const SELECTION_LINE_LAYER_ID = 'gis-selection-line';
 const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Lớp khoảng cột (BE-REQ-201 FR-009): GeoJSON local, nét liền cùng màu viền cột điện. */
+const SPAN_SOURCE_ID = 'gis-span-lines';
+const SPAN_LINE_COLOR = '#10387d';
+const SPAN_LINE_WIDTH = 2;
 
 export const rectangleToPolygon = (first: { lat: number; lng: number }, second: { lat: number; lng: number }): GeoJsonPolygon => {
   const west = Math.min(first.lng, second.lng); const east = Math.max(first.lng, second.lng);
@@ -125,6 +131,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly towers = signal<readonly GisTower[]>([]);
   protected readonly anomalies = signal<readonly GisAnomalyFeature[]>([]);
   protected readonly alerts = signal<readonly GisAlert[]>([]);
+  protected readonly spans = signal<readonly GisSpan[]>([]);
   protected readonly regions = signal<readonly RegionLookup[]>([]);
   protected readonly regionFilter = signal('');
   private readonly regionNames = computed(() => new Map(this.regions().map((region) => [region.id, region.name])));
@@ -191,6 +198,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly showTowersLayer = signal(true);
   protected readonly showDefectsLayer = signal(true);
   protected readonly showAlertsLayer = signal(true);
+  protected readonly showSpansLayer = signal(true);
 
   // Assets panel state & synchronized region filtering
   protected readonly assetSearchQuery = signal('');
@@ -760,6 +768,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     this.error.set('');
 
     this.towers.set([]);
+    this.spans.set([]);
     this.anomalies.set([]);
     this.alerts.set([]);
     this.selectedEntity.set(null);
@@ -775,6 +784,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (data) => {
           this.towers.set(data.towers);
+          this.spans.set(data.spans);
           this.anomalies.set(data.anomalies);
           this.alerts.set(data.alerts);
           const validTowers = filterValidCoordinates(data.towers, (t) => ({ latitude: t.latitude, longitude: t.longitude }));
@@ -791,6 +801,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
           this.error.set(msg);
           this.toast.error(msg);
           this.towers.set([]);
+    this.spans.set([]);
           this.anomalies.set([]);
           this.alerts.set([]);
           this.renderAllLayers();
@@ -809,6 +820,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   }
 
   private renderAllLayers(): void {
+    this.renderSpans();
     this.renderTowers();
     this.renderDefects();
     this.renderAlerts();
@@ -895,6 +907,13 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     });
   }
 
+  /** Vẽ khoảng cột active do BE trả; tắt lớp = nạp tập rỗng. Không log tọa độ (dữ liệu GIS nhạy cảm). */
+  private renderSpans(): void {
+    if (!this.map) return;
+    const paths = this.showSpansLayer() ? this.spans().map((span) => span.coordinates) : [];
+    setLocalGisLines(this.map, paths, { sourceId: SPAN_SOURCE_ID, color: SPAN_LINE_COLOR, width: SPAN_LINE_WIDTH });
+  }
+
   private renderDefects(): void {
     // Toàn bộ bất thường gắn với cột điện được thể hiện trực quan bằng cột điện màu vàng (hoặc đỏ nếu khẩn cấp).
   }
@@ -921,8 +940,11 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     this.loadGisData();
   }
 
-  protected toggleLayer(type: 'towers' | 'defects' | 'alerts'): void {
-    if (type === 'towers') {
+  protected toggleLayer(type: 'towers' | 'defects' | 'alerts' | 'spans'): void {
+    if (type === 'spans') {
+      this.showSpansLayer.update((v) => !v);
+      this.renderSpans();
+    } else if (type === 'towers') {
       this.showTowersLayer.update((v) => !v);
       this.renderTowers();
     } else if (type === 'defects') {

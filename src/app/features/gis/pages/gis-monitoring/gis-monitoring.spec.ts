@@ -95,7 +95,7 @@ describe('GisMonitoring tower selection', () => {
   });
 
   it('keeps map tools visible without a manual base map switch', () => {
-    api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+    api.getAllGisData.mockReturnValue(of({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] }));
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.gis-map-type-switcher')).toBeNull();
@@ -184,7 +184,7 @@ describe('GisMonitoring tower selection', () => {
   });
 
   it('inspectAsset opens the tower drawer without the legacy Cảnh báo khẩn cấp row', () => {
-    api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+    api.getAllGisData.mockReturnValue(of({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] }));
     fixture.detectChanges();
     const component = fixture.componentInstance as unknown as GisHarness;
     component.resolveGeometry(polygon);
@@ -369,7 +369,7 @@ describe('GisMonitoring tower selection', () => {
     component.loadGisData();
     expect(component.loading()).toBe(true);
     expect(component.towers()).toEqual([]);
-    pending.next({ towers: [], anomalies: [], alerts: [] });
+    pending.next({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] });
     pending.complete();
     expect(component.loading()).toBe(false);
     expect(component.error()).toBe('');
@@ -386,7 +386,7 @@ describe('GisMonitoring tower selection', () => {
   });
 
   it('reloads GIS data for the selected region and scopes the spatial query to it', () => {
-    api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+    api.getAllGisData.mockReturnValue(of({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] }));
     const component = fixture.componentInstance as unknown as GisHarness & { changeRegion(id: string): void };
     component.changeRegion('r1');
     expect(api.getAllGisData).toHaveBeenLastCalledWith({ administrativeAreaId: 'r1' });
@@ -434,6 +434,8 @@ describe('GisMonitoring tower selection', () => {
     it('filters out resolved and rejected anomalies by default', () => {
       api.getAllGisData.mockReturnValue(
         of({
+          lines: [],
+          spans: [],
           towers: [],
           anomalies: [sampleOpenAnomaly, sampleResolvedAnomaly, sampleRejectedAnomaly],
           alerts: [],
@@ -452,6 +454,8 @@ describe('GisMonitoring tower selection', () => {
     it('counts only open anomalies for towers', () => {
       api.getAllGisData.mockReturnValue(
         of({
+          lines: [],
+          spans: [],
           towers: [],
           anomalies: [sampleOpenAnomaly, sampleResolvedAnomaly, sampleRejectedAnomaly],
           alerts: [],
@@ -469,6 +473,8 @@ describe('GisMonitoring tower selection', () => {
     it('shows resolved or rejected anomalies when explicitly filtered', () => {
       api.getAllGisData.mockReturnValue(
         of({
+          lines: [],
+          spans: [],
           towers: [],
           anomalies: [sampleOpenAnomaly, sampleResolvedAnomaly, sampleRejectedAnomaly],
           alerts: [],
@@ -504,6 +510,8 @@ describe('GisMonitoring tower selection', () => {
     it('matches anomalies for tower by both towerId and towerCode', () => {
       api.getAllGisData.mockReturnValue(
         of({
+          lines: [],
+          spans: [],
           towers: [],
           anomalies: [sampleOpenAnomaly, sampleResolvedAnomaly],
           alerts: [],
@@ -520,6 +528,8 @@ describe('GisMonitoring tower selection', () => {
     it('navigates to ai-review with anomaly item in navigation state', () => {
       api.getAllGisData.mockReturnValue(
         of({
+          lines: [],
+          spans: [],
           towers: [],
           anomalies: [sampleResolvedAnomaly],
           alerts: [],
@@ -546,7 +556,7 @@ describe('GisMonitoring tower selection', () => {
 
   describe('FE-UI-POLISH-05 toolbar & exclusive panel controls', () => {
     it('renders only Cột điện, Chú giải, and Căn giữa without a separate Bộ lọc button', () => {
-      api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+      api.getAllGisData.mockReturnValue(of({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] }));
       fixture.detectChanges();
 
       const buttons = Array.from(
@@ -557,7 +567,7 @@ describe('GisMonitoring tower selection', () => {
     });
 
     it('toggles Cột điện and Chú giải exclusively without header Đóng buttons', () => {
-      api.getAllGisData.mockReturnValue(of({ towers: [], anomalies: [], alerts: [] }));
+      api.getAllGisData.mockReturnValue(of({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] }));
       fixture.detectChanges();
 
       const root = fixture.nativeElement as HTMLElement;
@@ -586,6 +596,33 @@ describe('GisMonitoring tower selection', () => {
       expect(legendBtn.classList.contains('active')).toBe(false);
     });
 
+    it('FE-REQ-201: toggles the span layer from the legend without adding a toolbar button', () => {
+      api.getAllGisData.mockReturnValue(of({
+        towers: [], lines: [], anomalies: [], alerts: [],
+        spans: [{ id: 's1', transmissionLineId: 'l1', spanCode: 'L110-A:C1-C2', sequenceOrder: 1, lengthMeters: 1500, coordinates: [[106.1, 10.1], [106.2, 10.2]] }],
+      }));
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const component = fixture.componentInstance as unknown as { showSpansLayer: () => boolean; spans: () => readonly unknown[] };
+      expect(component.spans()).toHaveLength(1);
+      expect(component.showSpansLayer()).toBe(true);
+
+      root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button')[1].click();
+      fixture.detectChanges();
+      const toggle = root.querySelector<HTMLInputElement>('.gis-legend-panel .legend-toggle input[type="checkbox"]')!;
+      expect(toggle.checked).toBe(true);
+      expect(root.querySelector('.gis-legend-panel')?.textContent).toContain('Khoảng cột');
+
+      toggle.click();
+      fixture.detectChanges();
+      expect(component.showSpansLayer()).toBe(false);
+      expect(toggle.checked).toBe(false);
+
+      toggle.click();
+      fixture.detectChanges();
+      expect(component.showSpansLayer()).toBe(true);
+    });
+
     it('filters towers inside Cột điện panel by Khu vực / Vùng and reloads GIS data', () => {
       api.getRegions.mockReturnValue(
         of([
@@ -595,6 +632,8 @@ describe('GisMonitoring tower selection', () => {
       );
       api.getAllGisData.mockReturnValue(
         of({
+          lines: [],
+          spans: [],
           towers: [
             { id: 't1', regionId: 'reg-1', towerCode: 'TD-01', latitude: 10.8, longitude: 106.7 },
             { id: 't2', regionId: 'reg-2', towerCode: 'Q1-01', latitude: 10.77, longitude: 106.7 },

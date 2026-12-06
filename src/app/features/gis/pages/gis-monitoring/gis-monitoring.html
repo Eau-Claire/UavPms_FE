@@ -155,6 +155,11 @@
             <span class="legend-symbol sym-alert"></span>
             <span>Cột điện có cảnh báo khẩn cấp (Đỏ)</span>
           </div>
+          <label class="legend-item legend-toggle">
+            <input type="checkbox" [checked]="showSpansLayer()" (change)="toggleLayer('spans')" />
+            <span class="legend-symbol sym-span"></span>
+            <span>Khoảng cột (đường dây giữa 2 cột liền kề){{ spans().length ? ' · ' + spans().length : '' }}</span>
+          </label>
         </div>
       </section>
     }

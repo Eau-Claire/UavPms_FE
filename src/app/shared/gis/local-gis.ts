@@ -35,6 +35,8 @@ const MIN_LNG = -180;
 const MAX_LNG = 180;
 const PMTILES_SCHEME = 'pmtiles://';
 const DEFAULT_ROUTE_ID = 'uav-local-route';
+const DEFAULT_LINE_COLOR = '#1d4f91';
+const DEFAULT_LINE_WIDTH = 3;
 const SCHEMATIC_GRID_BOUNDS = { minLat: 6, maxLat: 24, minLng: 100, maxLng: 112, stepDeg: 1 } as const;
 const DEFAULT_FIT_PADDING_PX = 36;
 const DEFAULT_FIT_MAX_ZOOM = 16;
@@ -44,7 +46,12 @@ interface RouteLineState {
   readonly data: FeatureCollection<LineString>;
   readonly color: string;
   readonly width: number;
+  readonly dashed: boolean;
 }
+
+/** Tuple `[lng, lat]` cho một đỉnh của đường LineString. */
+export type LocalGisLinePath = readonly (readonly [number, number])[];
+export interface LocalGisLinesOptions { sourceId: string; color?: string; width?: number; dashed?: boolean; }
 
 const routeLineStates = new WeakMap<MapLibreMap, Map<string, RouteLineState>>();
 const routeStyleListeners = new WeakSet<MapLibreMap>();
@@ -265,12 +272,9 @@ function applyRouteLine(map: MapLibreMap, id: string, state: RouteLineState): bo
         type: 'line',
         source: id,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': state.color,
-          'line-width': state.width,
-          'line-opacity': 0.9,
-          'line-dasharray': [2, 2],
-        },
+        paint: state.dashed
+          ? { 'line-color': state.color, 'line-width': state.width, 'line-opacity': 0.9, 'line-dasharray': [2, 2] }
+          : { 'line-color': state.color, 'line-width': state.width, 'line-opacity': 0.9 },
       });
     } else if (typeof map.setPaintProperty === 'function') {
       map.setPaintProperty(id, 'line-color', state.color);
@@ -288,14 +292,32 @@ export function setLocalGisRouteLine(
   coordinates: readonly [number, number][],
   options: { sourceId?: string; color?: string; width?: number } = {},
 ): void {
-  const id = options.sourceId ?? DEFAULT_ROUTE_ID;
-  const features: Feature<LineString>[] = coordinates.length > 1
-    ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [...coordinates] } }]
-    : [];
+  setLocalGisLines(map, [coordinates], {
+    sourceId: options.sourceId ?? DEFAULT_ROUTE_ID,
+    color: options.color,
+    width: options.width,
+    dashed: true,
+  });
+}
+
+/**
+ * Vẽ nhiều đường LineString (ví dụ khoảng cột) vào một GeoJSON source local; đường < 2 đỉnh bị bỏ qua.
+ * Truyền mảng rỗng để ẩn lớp. Lớp được gắn lại sau mỗi lần `setStyle` (PMTiles ↔ schematic).
+ */
+export function setLocalGisLines(map: MapLibreMap, paths: readonly LocalGisLinePath[], options: LocalGisLinesOptions): void {
+  const id = options.sourceId;
+  const features: Feature<LineString>[] = paths
+    .filter((path) => path.length > 1)
+    .map((path) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: path.map(([lng, lat]) => [lng, lat]) },
+    }));
   const state: RouteLineState = {
     data: { type: 'FeatureCollection', features },
-    color: options.color ?? '#1d4f91',
-    width: options.width ?? 3,
+    color: options.color ?? DEFAULT_LINE_COLOR,
+    width: options.width ?? DEFAULT_LINE_WIDTH,
+    dashed: options.dashed ?? false,
   };
 
   let statesById = routeLineStates.get(map);

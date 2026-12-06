@@ -46,8 +46,28 @@ export interface GisAlert {
   readonly triggeredAt: string;
 }
 
+/** Tuyến dây từ GET /gis/infrastructure (GisLineDto, BE-REQ-201). */
+export interface GisLine {
+  readonly id: string;
+  readonly regionId: string;
+  readonly lineCode: string;
+  readonly name: string;
+}
+
+/** Khoảng cột active từ GET /gis/infrastructure (GisSpanDto); `coordinates` là các đỉnh `[lng, lat]` đã kiểm tra. */
+export interface GisSpan {
+  readonly id: string;
+  readonly transmissionLineId: string;
+  readonly spanCode: string;
+  readonly sequenceOrder: number | null;
+  readonly lengthMeters: number | null;
+  readonly coordinates: readonly (readonly [number, number])[];
+}
+
 export interface GisDataSnapshot {
   readonly towers: readonly GisTower[];
+  readonly lines: readonly GisLine[];
+  readonly spans: readonly GisSpan[];
   readonly anomalies: readonly GisAnomalyFeature[];
   readonly alerts: readonly GisAlert[];
 }
@@ -81,6 +101,8 @@ export class GisApi {
         if (!Array.isArray(data['towers'])) throw new Error('Invalid GIS infrastructure response');
         return {
           towers: data['towers'].map(normalizeGisTower).filter((tower) => tower.id && validCoordinates(tower.latitude, tower.longitude)),
+          lines: arrayOf(data['lines']).map(normalizeGisLine).filter((line) => line.id),
+          spans: arrayOf(data['spans']).flatMap(normalizeGisSpan),
           anomalies: arrayOf(data['anomalies']).map(normalizeGisAnomaly).filter((item) => item.id && validCoordinates(item.latitude, item.longitude)),
           alerts: arrayOf(data['alerts']).map(normalizeGisAlert).filter((item) => item.id && validCoordinates(item.latitude, item.longitude)),
         };
@@ -151,6 +173,50 @@ const normalizeGisTower = (item: unknown): GisTower => {
     latitude: numberValue(source['latitude'], Number.NaN),
     longitude: numberValue(source['longitude'], Number.NaN),
   };
+};
+
+const normalizeGisLine = (item: unknown): GisLine => {
+  const source = record(item);
+  return {
+    id: stringValue(source['id']),
+    regionId: stringValue(source['regionId']),
+    lineCode: stringValue(source['lineCode']),
+    name: stringValue(source['name']),
+  };
+};
+
+const optionalNumber = (value: unknown): number | null => {
+  const parsed = numberValue(value, Number.NaN);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/** Đỉnh `[lng, lat]` (BE trả `[X, Y]`); trả `null` nếu không vẽ được. */
+const readLngLat = (pair: unknown): readonly [number, number] | null => {
+  if (!Array.isArray(pair) || pair.length < 2) return null;
+  const longitude = numberValue(pair[0], Number.NaN);
+  const latitude = numberValue(pair[1], Number.NaN);
+  return validCoordinates(latitude, longitude) ? [longitude, latitude] : null;
+};
+
+/**
+ * GisSpanDto → khoảng cột vẽ được. Bỏ cả khoảng nếu thiếu id, có đỉnh hỏng hoặc < 2 đỉnh:
+ * vẽ một phần đường sẽ cho hình tuyến sai lệch so với thực địa.
+ */
+export const normalizeGisSpan = (item: unknown): GisSpan[] => {
+  const source = record(item);
+  const id = stringValue(source['id']);
+  const rawCoordinates = arrayOf(source['coordinates']);
+  const coordinates = rawCoordinates.map(readLngLat);
+  const allValid = coordinates.every((point) => point !== null);
+  if (!id || rawCoordinates.length < 2 || !allValid) return [];
+  return [{
+    id,
+    transmissionLineId: stringValue(source['transmissionLineId']),
+    spanCode: stringValue(source['spanCode']),
+    sequenceOrder: optionalNumber(source['sequenceOrder']),
+    lengthMeters: optionalNumber(source['lengthMeters']),
+    coordinates: coordinates as (readonly [number, number])[],
+  }];
 };
 
 const normalizeGisAnomaly = (item: unknown): GisAnomalyFeature => {
