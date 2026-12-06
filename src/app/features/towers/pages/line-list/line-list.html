@@ -109,8 +109,6 @@
                 <td class="col-center"><span [class]="statusClass(line)">{{ statusLabel(line) }}</span></td>
                 <td class="col-center col-sticky-right">
                   <a class="app-btn-action" [routerLink]="['/lines', line.id]" [attr.aria-label]="'Chi tiết tuyến ' + line.lineCode">Chi tiết</a>
-                  <button type="button" class="app-btn-action" [attr.aria-label]="'Sửa tuyến ' + line.lineCode" (click)="openEdit(line)">Sửa</button>
-                  <button type="button" class="app-btn-action" [attr.aria-label]="'Xóa tuyến ' + line.lineCode" (click)="askDelete(line)">Xóa</button>
                 </td>
               </tr>
             }
@@ -142,15 +140,4 @@
     />
   }
 
-  @if (deleting(); as line) {
-    <app-tower-confirm-dialog
-      title="Xóa tuyến dây"
-      [message]="'Xóa tuyến ' + line.lineCode + '? Tuyến còn cột điện sẽ không xóa được.'"
-      confirmLabel="Xóa tuyến"
-      [busy]="deleteBusy()"
-      [errorMessage]="deleteError()"
-      (confirmed)="confirmDelete()"
-      (closed)="closeDelete()"
-    />
-  }
 </div>

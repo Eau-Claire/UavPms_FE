@@ -6,7 +6,6 @@ import { finalize, Subscription } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { RegionLookup } from '../../../../models/assets.models';
 import { TransmissionLinePage, TransmissionLineSummary, TransmissionLineUpdateRequest } from '../../../../models/lines.models';
-import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
@@ -23,7 +22,7 @@ type StatusFilter = '' | 'active' | 'inactive';
 /** `/lines`: danh sách tuyến 110kV (SystemAdmin/Manager), tạo/sửa/xóa theo `/api/v1/lines*`. */
 @Component({
   selector: 'app-line-list',
-  imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast, LineFormDialog, ConfirmDialog],
+  imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast, LineFormDialog],
   templateUrl: './line-list.html',
   styleUrl: '../tower-list/tower-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,10 +53,6 @@ export class LineList implements OnDestroy {
   protected readonly editing = signal<TransmissionLineSummary | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
-
-  protected readonly deleting = signal<TransmissionLineSummary | null>(null);
-  protected readonly deleteBusy = signal(false);
-  protected readonly deleteError = signal('');
 
   constructor() {
     this.loadRegions();
@@ -149,12 +144,6 @@ export class LineList implements OnDestroy {
     this.formOpen.set(true);
   }
 
-  protected openEdit(line: TransmissionLineSummary): void {
-    this.editing.set(line);
-    this.formError.set('');
-    this.formOpen.set(true);
-  }
-
   protected closeForm(): void {
     this.formOpen.set(false);
     this.editing.set(null);
@@ -164,6 +153,7 @@ export class LineList implements OnDestroy {
     const current = this.editing();
     this.saving.set(true);
     this.formError.set('');
+    // Danh sách chỉ tạo mới; sửa/xóa nằm ở trang chi tiết (Quiet Chrome: bảng chỉ có "Chi tiết").
     const request$ = current ? this.api.update(current.id, request) : this.api.create(request);
     request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: () => {
@@ -174,34 +164,6 @@ export class LineList implements OnDestroy {
       error: (error: unknown) =>
         this.formError.set(describeHttpError(error, current ? 'Không thể cập nhật tuyến dây.' : 'Không thể tạo tuyến dây.')),
     });
-  }
-
-  protected askDelete(line: TransmissionLineSummary): void {
-    this.deleteError.set('');
-    this.deleting.set(line);
-  }
-
-  protected closeDelete(): void {
-    this.deleting.set(null);
-  }
-
-  protected confirmDelete(): void {
-    const line = this.deleting();
-    if (!line) return;
-    this.deleteBusy.set(true);
-    this.deleteError.set('');
-    this.api
-      .delete(line.id)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false)))
-      .subscribe({
-        next: () => {
-          this.deleting.set(null);
-          this.toast.success(`Đã xóa tuyến ${line.lineCode}.`);
-          this.load();
-        },
-        // LINE_HAS_TOWERS / RESOURCE_IN_ACTIVE_MISSION (409) hiện đúng lý do trong hộp xác nhận.
-        error: (error: unknown) => this.deleteError.set(describeHttpError(error, 'Không thể xóa tuyến dây.')),
-      });
   }
 
   private isActiveParam(): boolean | undefined {

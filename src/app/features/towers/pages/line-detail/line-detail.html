@@ -14,6 +14,10 @@
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/lines">Danh sách tuyến</a>
       <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
+      @if (detail()) {
+        <button type="button" class="app-btn-primary" (click)="openEdit()">Chỉnh sửa</button>
+        <button type="button" class="app-btn-danger" (click)="askDelete()">Xóa tuyến</button>
+      }
     </div>
   </header>
 
@@ -170,5 +174,28 @@
         </footer>
       }
     </section>
+  }
+
+  @if (formOpen() && detail(); as data) {
+    <app-line-form-dialog
+      [line]="data.line"
+      [regions]="regions()"
+      [busy]="saving()"
+      [errorMessage]="formError()"
+      (submitted)="save($event)"
+      (closed)="closeForm()"
+    />
+  }
+
+  @if (deleteOpen() && detail(); as data) {
+    <app-tower-confirm-dialog
+      title="Xóa tuyến dây"
+      [message]="'Xóa tuyến ' + data.line.lineCode + '? Tuyến còn cột điện sẽ không xóa được.'"
+      confirmLabel="Xóa tuyến"
+      [busy]="deleteBusy()"
+      [errorMessage]="deleteError()"
+      (confirmed)="confirmDelete()"
+      (closed)="closeDelete()"
+    />
   }
 </div>

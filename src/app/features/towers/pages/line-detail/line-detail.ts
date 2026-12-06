@@ -1,16 +1,20 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { TowerSummary } from '../../../../models/assets.models';
-import { SpanPage, TransmissionLineDetail } from '../../../../models/lines.models';
+import { RegionLookup } from '../../../../models/assets.models';
+import { SpanPage, TransmissionLineDetail, TransmissionLineUpdateRequest } from '../../../../models/lines.models';
+import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
+import { LineFormDialog } from '../../components/line-form-dialog/line-form-dialog';
 import { LinesApi } from '../../data-access/lines-api';
+import { RegionsApi } from '../../data-access/regions-api';
 
 const SPAN_PAGE_SIZE = 20;
 const HTTP_NOT_FOUND = 404;
@@ -22,13 +26,15 @@ const EMPTY_SPANS: SpanPage = { items: [], pagination: { page: 1, pageSize: SPAN
  */
 @Component({
   selector: 'app-line-detail',
-  imports: [DecimalPipe, RouterLink, DataState, Pagination, FeedbackToast],
+  imports: [DecimalPipe, RouterLink, DataState, Pagination, FeedbackToast, LineFormDialog, ConfirmDialog],
   templateUrl: './line-detail.html',
   styleUrl: './line-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LineDetail {
   private readonly api = inject(LinesApi);
+  private readonly regionsApi = inject(RegionsApi);
+  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -50,6 +56,14 @@ export class LineDetail {
   protected readonly spansLoading = signal(false);
   protected readonly spansError = signal('');
   protected readonly includeInactiveSpans = signal(false);
+
+  protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly formOpen = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly formError = signal('');
+  protected readonly deleteOpen = signal(false);
+  protected readonly deleteBusy = signal(false);
+  protected readonly deleteError = signal('');
 
   protected readonly inactiveTowers = computed(() => (this.detail()?.towers ?? []).filter((tower) => tower.isActive === false));
 
@@ -141,6 +155,66 @@ export class LineDetail {
         },
         // RESOURCE_IN_ACTIVE_MISSION / INVALID_TOWER_REORDER_LIST hiện đúng lý do, giữ thứ tự đang chỉnh để người dùng xem lại.
         error: (error: unknown) => this.reorderError.set(describeHttpError(error, 'Không thể lưu thứ tự cột.')),
+      });
+  }
+
+  protected openEdit(): void {
+    this.formError.set('');
+    this.formOpen.set(true);
+    if (this.regions().length) return;
+    this.regionsApi
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (regions) => this.regions.set(regions),
+        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể tải danh sách khu vực.')),
+      });
+  }
+
+  protected closeForm(): void {
+    this.formOpen.set(false);
+  }
+
+  protected save(request: TransmissionLineUpdateRequest): void {
+    this.saving.set(true);
+    this.formError.set('');
+    this.api
+      .update(this.id(), request)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: () => {
+          this.formOpen.set(false);
+          this.toast.success('Đã cập nhật tuyến dây.');
+          this.load();
+        },
+        // LINE_HAS_TOWERS (đổi vùng), RESOURCE_IN_ACTIVE_MISSION (tắt tuyến), DUPLICATE_LINE_CODE…
+        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể cập nhật tuyến dây.')),
+      });
+  }
+
+  protected askDelete(): void {
+    this.deleteError.set('');
+    this.deleteOpen.set(true);
+  }
+
+  protected closeDelete(): void {
+    this.deleteOpen.set(false);
+  }
+
+  protected confirmDelete(): void {
+    this.deleteBusy.set(true);
+    this.deleteError.set('');
+    this.api
+      .delete(this.id())
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.deleteOpen.set(false);
+          this.toast.success('Đã xóa tuyến dây.');
+          void this.router.navigate(['/lines']);
+        },
+        // LINE_HAS_TOWERS / RESOURCE_IN_ACTIVE_MISSION (409) hiện đúng lý do trong hộp xác nhận.
+        error: (error: unknown) => this.deleteError.set(describeHttpError(error, 'Không thể xóa tuyến dây.')),
       });
   }
 

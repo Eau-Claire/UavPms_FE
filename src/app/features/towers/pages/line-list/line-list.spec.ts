@@ -15,9 +15,6 @@ const line: TransmissionLineSummary = {
 const page = (items: readonly TransmissionLineSummary[]) => ({ items, pagination: { page: 1, pageSize: 10, totalItems: items.length, totalPages: 1 } });
 
 interface Harness {
-  askDelete(line: TransmissionLineSummary): void;
-  confirmDelete(): void;
-  deleteError(): string;
   save(request: unknown): void;
   formError(): string;
   openCreate(): void;
@@ -68,13 +65,11 @@ describe('LineList (FE-REQ-201)', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chưa tải được danh sách tuyến dây.');
   });
 
-  it('shows LINE_HAS_TOWERS (409) in the delete confirmation', () => {
-    api.delete.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'LINE_HAS_TOWERS', message: 'Cannot delete' } })));
+  it('Quiet Chrome: table rows only offer "Chi tiết"', () => {
     setup();
-    const component = fixture.componentInstance as unknown as Harness;
-    component.askDelete(line);
-    component.confirmDelete();
-    expect(component.deleteError()).toBe('Tuyến vẫn còn cột điện nên không thể xóa hoặc đổi khu vực. Hãy chuyển hoặc xóa các cột trước.');
+    const row = (fixture.nativeElement as HTMLElement).querySelector('tbody tr')!;
+    const actions = [...row.querySelectorAll('a, button')].map((el) => el.textContent?.trim());
+    expect(actions).toEqual(['Chi tiết']);
   });
 
   it('maps DUPLICATE_LINE_CODE and INVALID_VOLTAGE_LEVEL on save', () => {
