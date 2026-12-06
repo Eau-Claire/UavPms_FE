@@ -14,7 +14,8 @@ Load this skill before modifying or reviewing `core/auth/`, `features/gis/`, fil
    - Verify GIS/Mission maps use local PMTiles / local GeoJSON / local schematic fallback only.
    - Verify no real tokens, emails, GPS coordinates, UAV images, or production payloads exist in code, tests, fixtures, screenshots, or logs.
 2. **Auth, Session & RBAC**:
-   - Protected routes use `authGuard`; sensitive routes/actions use `roleGuard` with exact roles (`SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`).
+   - Protected routes use `authGuard`; sensitive routes/actions use `roleGuard` with exact roles (`SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`) matching `docs/contracts/rbac-matrix.md` (§4 role × endpoint, §2 region/assignment; `SystemAdmin` gets `403` on Technician-only ticket work — HANDOFF D-07).
+   - MQTT telemetry: connects only while the mission is `InProgress`, disconnects and clears memory otherwise; no long-lived shared broker credential in `src/environments/*` (HANDOFF D-02).
    - During token refresh / session verification, show a loading gate — never flash stale protected UI.
    - `401` triggers safe logout/login redirect; `403` renders a clear access-denied state without leaking data.
 3. **Untrusted Input & AI Output**:

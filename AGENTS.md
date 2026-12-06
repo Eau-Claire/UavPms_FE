@@ -1,73 +1,103 @@
 # UAV-PMS Frontend — AI-Native Engineering Map
 
-Angular 21 frontend for UAV Powerline Monitoring System (UAV-PMS).
-Keep this file concise (~100 lines). Detailed workflows live in `.agents/skills/` (load on demand) and `docs/`.
+Angular 21 frontend for UAV Powerline Monitoring System (UAV-PMS). Backend: `D:\UavPms_BEE`.
+This file is the always-on entry point (Layer 1). Scoped rules (Layer 2) live in `.claude/rules/`, on-demand skills (Layer 3) in `.agents/skills/`, single source of truth (Layer 4) in `.specify/` + `docs/`.
 
 ## 1. Fast Verification Commands
 
-Run the narrowest check during iteration and `npm run verify:all` before any PR:
+Run the narrowest check while iterating; run `npm run verify:all` once before any PR / Judge review.
 
 ```bash
-npm run verify:all                                  # policy + arch + lint + unit tests + build
+npm run verify:all                                  # policy + arch + lint:changed + unit tests + build
 npm run check:policy                                # UAV security guard (no online maps, secret/log leaks)
 npm run check:arch                                  # Feature/layer import boundary check
-npm run lint                                        # ESLint (TS + Angular + template a11y)
+npm run lint:changed                                # ESLint on changed files only
 npx ng test --watch=false --include=<spec-path>     # Targeted Vitest spec
 npx ng test --watch=false                           # Full Vitest suite
 npm run build                                       # Production bundle check
 npm run test:e2e                                    # Playwright E2E suite
 ```
 
-## 2. Repository Map
+## 2. Where to Look (Routing Table)
 
-- `src/app/core/` — Auth (`authGuard`, `roleGuard`, JWT interceptor), facility store, HTTP interceptors, layout shell, SignalR/serial services.
-- `src/app/models/` — Strict domain TypeScript interfaces (no Angular UI dependencies).
-- `src/app/shared/` — Reusable UI primitives, pipes, error/status mappers, idempotency helpers (must NOT import from `features/`).
-- `src/app/features/<domain>/` — Lazy-loaded feature modules:
-  - `data-access/` — API transport, payload normalizers, signal stores (ONLY layer allowed to parse raw API payloads or inject `HttpClient`).
-  - `pages/` & `components/` — Presentation & orchestration (`OnPush`, signals). Features must NOT cross-import each other.
-- `.specify/memory/constitution.md` — Immutable engineering & security invariants (`C-01..C-07`, locked by `.claude/hooks/`).
-- `CLAUDE.md` & `.claude/` — Runtime guardrails (`PreToolUse` `exit 2` with `SDD_PHASE=SPEC|RED|CODE`, `.claude/locked-tests.txt`, scoped `.claude/rules/`, `spec-checker` subagent).
-- `specs/` — EARS/GEARS living specs (`specs/_template/` `{spec,acceptance}.md`) and 10-column matrix (`specs/RTM.md`).
-- `docs/` — Single source of truth: `MASTER_SYSTEM_SPEC.md` (v2.0), `AI_SECURITY_AND_GOVERNANCE.md`, `contracts/openapi.json` & `contracts/HANDOFF.md`, `TEAM_MVP_ACTION_PLAN.md`, `ANGULAR_ARCHITECTURE.md`, `mainflows/`. *(Legacy `CODING_STANDARDS.md`/`api_spec.md` are marked `DEPRECATED`.)*
+| Need | Read |
+|---|---|
+| Immutable invariants `C-01..C-07` | `.specify/memory/constitution.md` |
+| Business flows, roles, state machines | `docs/MASTER_SYSTEM_SPEC.md` |
+| Route lookup before calling/changing an API | `docs/contracts/api-index.md` (+ `W-xx` legacy warnings) |
+| Request/response schema | `docs/contracts/openapi.json` |
+| Who may call what (role × endpoint, region/assignment) | `docs/contracts/rbac-matrix.md` |
+| SignalR notification events, MQTT telemetry lifecycle | `docs/contracts/realtime-events.md` |
+| Open BE ↔ FE deltas and Human Owner decisions | `docs/contracts/HANDOFF.md` |
+| FE-First routes not yet in BE | `docs/contracts/openapi.draft.yaml` |
+| Layer structure, Angular conventions | `docs/ANGULAR_ARCHITECTURE.md` |
+| Tokens, density, Quiet Chrome, table/filter/status | `docs/UI_DESIGN_TOKENS.md` |
+| Security & data classification | `docs/AI_SECURITY_AND_GOVERNANCE.md` |
+| Feature specs & traceability | `specs/<REQ-ID>/{spec,acceptance}.md`, `specs/RTM.md` |
 
-## 3. Non-Negotiable Engineering Rules
+Files under `docs/contracts/` except `HANDOFF.md` and `openapi.draft.yaml` are copied verbatim from BE — never hand-edit them in FE.
 
-- **TypeScript**: Strict mode; infer obvious types; never use `any` (use `unknown` + boundary validation).
-- **Angular 21**: Standalone components by default (**do NOT** set `standalone: true` in decorators); `ChangeDetectionStrategy.OnPush`; `inject()` instead of constructor DI; `input()`/`output()`/`computed()`; signals with `.set()`/`.update()` (never `.mutate()`).
-- **Templates**: Native control flow (`@if`, `@for`, `@switch`); no `ngClass`/`ngStyle` (use `[class.*]`/`[style.*]`); no `@HostBinding`/`@HostListener` (use `host` metadata); `NgOptimizedImage` for static images (not base64); Reactive forms; no unguarded globals (`new Date()`).
-- **Accessibility**: Must pass AXE / WCAG 2.2 AA (keyboard focus, contrast, ARIA, semantic roles).
-- **Status & Typography (No AI-Pill Borders)**: NEVER style status indicators with bordered/filled pill boxes (`border`, pastel `background`, `border-radius` chips). Always render status as plain semantic-colored text (`font-family: inherit`, `font-weight: 600`, `background: transparent`, `border: none`, `padding: 0`) using semantic text colors (`#15803d` success, `#b45309` warning, `#b91c1c` danger, `#1d4ed8` info, `#475569` neutral). Keep mission `Completed` label as `Hoàn thành` (never `Đã tạo nhiệm vụ`).
-- **Readability & Defense**: Write linear, plain, human-defendable code (no nested ternaries, no dense one-liners, no copy-pasted micro-helpers, plain comments explaining business WHY). Always load `.agents/skills/readable-code-defense/SKILL.md` for coding/review tasks.
-- **Zero Error Swallowing / No Bug Masking**: NEVER swallow HTTP errors (`401`/`403`/`404`/`5xx`) into fake empty or success UI states (e.g., `catchError(() => of([]))` displaying "0 khuyết tật" / "Không phát hiện"), and NEVER invent silent fallback endpoint workarounds to hide a backend RBAC or contract bug. Always surface the real backend error clearly via Popup Toast / error state so QA and developers can trace it immediately and log the BE defect in `docs/contracts/openapi.draft.yaml`. (Only exception: an explicitly documented FE-First draft endpoint returning `404`/`501` because BE has not implemented it yet.) Cấm cả việc tự bịa/tự bổ sung giá trị mặc định cho các field BE trả thiếu (`new Date()`, `'Pending'`, `'Active'`, `'Available'`, `'Modified'`, `'Inspector'`, BBox/title/percentage giả) — nếu thiếu hãy để rỗng/`null` để UI hiển thị `—` hoặc `Thiếu dữ liệu`.
+## 3. Repository Map
 
-## 4. Security & High-Risk Boundaries
+- `src/app/core/` — Auth (`authGuard`, `roleGuard`, JWT interceptor, silent refresh), facility store, HTTP interceptors, layout shell, SignalR notification service.
+- `src/app/models/` — Strict domain interfaces (no Angular/UI imports).
+- `src/app/shared/` — Reusable UI, pipes, error/status mappers, `utils/` (payload parsing, UTC → UTC+7 dates). Must NOT import from `features/`.
+- `src/app/features/<domain>/` — Lazy-loaded features:
+  - `data-access/` — the ONLY layer that injects `HttpClient`, parses raw payloads, owns signal stores.
+  - `pages/` & `components/` — presentation (`OnPush`, signals). Features must NOT cross-import.
+- `.claude/` — hooks (`PreToolUse` exit 2 by `SDD_PHASE=SPEC|RED|CODE`), `locked-tests.txt`, scoped `rules/`, `spec-checker` agent.
+- `specs/` — EARS specs from `specs/_template/`, `RTM.md`.
 
-Read `docs/AI_SECURITY_AND_GOVERNANCE.md` before touching auth, GIS, upload, or logging:
-- **Sensitive data**: GIS coordinates, UAV images, defects, maintenance tickets, emails, JWTs. Never send to third-party AI/map/analytics services or log raw payloads.
-- **Local-only GIS**: Maps MUST use local PMTiles / GeoJSON / local assets. Never add Google Maps, OSM, Mapbox, or remote tile/CDN fallbacks.
-- **RBAC**: Roles are strictly `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`. Never invent roles; backend enforces authority; handle 401/403/refresh-loading gates safely.
-- **Human-Approval-Required Zones** (stop & confirm plan before editing): `src/app/core/auth/**`, `src/app/features/gis/**`, `docs/AI_SECURITY_AND_GOVERNANCE.md`, `.github/workflows/**`.
+## 4. Contract-First & Zero Error Swallowing
 
-## 5. AI-Native Execution Workflow (v2.0 — Zero-Tradeoff Speed & Security)
+- **Before calling or changing any API**, look the route up in `docs/contracts/api-index.md` and its roles in `docs/contracts/rbac-matrix.md`. Use the standard route named in a `W-xx` row; never add calls to legacy routes. A route missing from BE goes into `openapi.draft.yaml` with `x-req-id` + `x-status: proposed` and a `HANDOFF.md` line.
+- **Never** turn `401/403/404/5xx` into empty arrays, "0 lỗi", or success UI (no `catchError(() => of([]))`). Surface the real error via toast / error state.
+- **Never** invent fallback values for missing BE fields (`new Date()`, `'Pending'`, `'Active'`, `'Inspector'`, fake BBox/percent). Keep `null` and render `—` / `Thiếu dữ liệu`.
+- Never add a silent fallback endpoint to dodge a BE RBAC/contract bug — log it in `HANDOFF.md`.
+- Only exception: a documented FE-First draft route returning `404`/`501` because BE has not built it yet.
 
-1. **Mainflow / Demo First**: Always ask the user's nearest deadline (Demo / Milestone) and verify real app bugs (screenshots / Network / Console) BEFORE proposing refactors or CI/YAML work.
-2. **Explore → Plan → Verify Plan → Code → Verify**: Read target files first, state scope & non-goals, get plan approval for non-trivial changes, then edit and verify.
-3. **Right-Sized Process & Gate 5**: For core features or mainflow/security changes, create `specs/<REQ-ID>-<slug>/` (`spec.md` + `acceptance.md`) and lock acceptance tests BEFORE coding, then update `specs/RTM.md`. For small UI hotfixes before a demo, 1 coding chat + targeted test + manual browser check is sufficient.
-4. **Vertical Slice Small Batches**: Scope 1 feature/security fix per slice (~250–450 lines). Mechanical refactors across homogeneous files or pure dead-code deletions may group by domain (~500 modified lines, excluding pure deletions).
-5. **Clean Working Tree**: Park unrelated WIP on a dedicated `wip/*` branch before starting a new `REQ` so `git diff` stays clean and never leaks WIP into PRs.
-6. **Targeted Iteration → Single Full Gate**: During iteration, run targeted Vitest (`npx ng test --watch=false --include=<spec>`) + `npm run lint:changed`. Run full `npm run verify:all` once before Judge review.
-7. **Risk-Tiered Pragmatic Judge (Anti-Banking Ceiling)**: Never let the coding session self-approve security/core logic. Run `.agents/skills/pr-review-judge/SKILL.md` in a clean session once per slice (target max 1 fix round; respect Human accept-risk overrides; never block on hypothetical enterprise SRE scenarios):
-   - **Tier 1 (Auth, GIS, RBAC, Upload, State Machine)**: Strict real-security & correctness gate.
-   - **Tier 2 (Standard UI / Refactor)**: 1 pragmatic pass — block only real logic/A11y/arch/test-integrity defects (max 3 non-blocking).
-   - **Tier 3 (CI/YAML/Docs)**: Static tools (`check:policy`, `check:arch`) + 1 pragmatic security pass (no over-engineering).
-8. **Domain Chat Reset**: Reset coding/judge sessions when switching domains or `REQ`s to prevent context compaction and token bloat.
+## 5. Angular 21 & TypeScript
 
-## 6. On-Demand Skills (`.agents/skills/`)
+- Strict TS; never `any` (use `unknown` + validation in `data-access/`).
+- Standalone components (do NOT write `standalone: true`), `ChangeDetectionStrategy.OnPush`, `inject()`, `input()`/`output()`/`computed()`, signals `.set()`/`.update()` (never `.mutate()`).
+- Templates: `@if`/`@for` (with `track`)/`@switch`; `[class.*]`/`[style.*]` (no `ngClass`/`ngStyle`); `host` metadata (no `@HostBinding`/`@HostListener`); Reactive Forms; `NgOptimizedImage` for static images; no unguarded globals.
+- Accessibility: WCAG 2.2 AA (keyboard, focus, contrast, ARIA, semantic roles).
+- Status labels: plain semantic-colored text, never bordered/filled pills; Mission `Completed` = `Hoàn thành`. Details: `docs/UI_DESIGN_TOKENS.md` §7.
 
-Load only the skill relevant to the current task:
-- `angular-feature/SKILL.md` — Implementing or refactoring Angular 21 features (`data-access` → store → UI → Vitest).
-- `readable-code-defense/SKILL.md` — Keeping FE & BE code simple, linear, helper-free, and easy to explain during live code inspection.
-- `uav-security-gate/SKILL.md` — Auditing UAV-PMS security, RBAC, local-only GIS, and PII/secret hygiene.
-- `playwright-e2e/SKILL.md` — Writing role-based Playwright E2E and WCAG AA accessibility tests.
-- `pr-review-judge/SKILL.md` — Running an independent LLM-as-Judge review on a PR diff against its spec.
+## 6. Code Discipline (`C-06`) & Locked TDD (`C-07`)
+
+- `C-06`: linear `if/return`, max 2 nesting levels, no nested ternaries or dense one-liners, no magic strings/numbers; reuse `src/app/shared/utils/` (no copy-pasted `record`/`stringValue`/`parseDate`); short comments explaining business *WHY*.
+- `C-07`: only implement `FR-xxx`/`HC-xx` of a `FROZEN` `spec.md`. Tier 1 slices follow `RED -> LOCK -> GREEN`: write failing tests (`SDD_PHASE=RED`), append their paths to `.claude/locked-tests.txt`, then code in `SDD_PHASE=CODE` without touching locked assertions.
+- Coding agents never edit `specs/`, the constitution, locked tests, or read `../UavPms_Holdout/`.
+
+## 7. Security & High-Risk Boundaries
+
+- Sensitive data: GIS coordinates, UAV images, defects, maintenance tickets, emails, JWTs. Never send to third-party AI/map/analytics services or log raw payloads.
+- Local-only GIS (`C-01`): local PMTiles / GeoJSON / schematic fallback. No Google Maps, OSM, Mapbox, Carto, ArcGIS or CDN tiles.
+- RBAC (`C-02`): exactly `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician`; BE is the authority. `SystemAdmin` gets `403` on Technician-only ticket work (start/proof/materials/submit) — HANDOFF D-07.
+- Telemetry (`C-04`): MQTT over WSS, RAM-only, connect only while mission is `InProgress` on the overview screen; disconnect + clear memory on leave/`Completed`. Broker ACL must limit each user to permitted mission topics; no long-lived shared credential in FE build vars (HANDOFF D-02). SignalR is for `/hubs/notifications` only.
+- Human-approval zones (stop & confirm a plan first): `src/app/core/auth/**`, `src/app/features/gis/**`, `docs/AI_SECURITY_AND_GOVERNANCE.md`, `.github/workflows/**`.
+
+## 8. Execution Workflow
+
+1. **Demo first**: ask the nearest deadline; reproduce real bugs (screenshot / Network / Console) before proposing refactors.
+2. **Explore → Plan → Code → Verify**: read target files, state scope & non-goals, get approval for non-trivial changes.
+3. **Right-sized Gate 5**: core/mainflow/security work needs `specs/<REQ-ID>/` + locked acceptance tests before code and an `RTM.md` row. Small UI hotfixes: 1 chat + targeted test + manual browser check.
+4. **Small batches**: one feature/fix per slice (~250–450 lines); park unrelated WIP on `wip/*`.
+5. **Independent Judge**: never self-approve Tier 1 (Auth, GIS, RBAC, Upload, State machine). Run `pr-review-judge` in a clean session, max 1 fix round.
+6. **Docs sync**: sync context docs from BE on a dedicated branch, in the right SDD phase, merging selectively — never overwrite the whole set.
+
+## 9. On-Demand Skills (`.agents/skills/`)
+
+Load only the skill that matches the current phase:
+
+| Skill | Load when |
+|---|---|
+| `spec-contract-architect` | Turning a request into `specs/<REQ-ID>/` (`SDD_PHASE=SPEC`, read-only code) |
+| `tdd-red-author` | Writing failing Vitest/Playwright tests and locking them (`SDD_PHASE=RED`) |
+| `angular-feature` | Implementing/refactoring a feature in `src/app/features/<domain>/` (`SDD_PHASE=CODE`) |
+| `cross-stack-bugfix` | A BE↔FE integration bug: unexpected `403`, missing DTO field, realtime/status drift |
+| `uav-security-gate` | Touching auth, GIS, upload, logging, telemetry, or AI-review flows |
+| `playwright-e2e` | Adding/updating role-based E2E or WCAG AA tests under `e2e/` |
+| `qa-contract-verifier` | Clean session after coding: verify `data-access/` against `openapi.json`, run tests |
+| `pr-review-judge` | Clean session: independent review of a slice diff against its spec |
