@@ -5,39 +5,30 @@ description: Independent LLM-as-Judge PR review rubric to run in a clean session
 
 # Independent PR Review Judge
 
-Run this skill in a **separate, clean agent session** (never the same session that generated the code).
+Run in a **separate, clean session** (never the session that wrote the code). Inputs: `git diff origin/main...HEAD`, `specs/<REQ-ID>/{spec,acceptance}.md`, `docs/contracts/{api-index,rbac-matrix}.md`.
 
-## Inputs Required
+## Review Rubric (in order)
 
-1. `git diff origin/main...HEAD` (or staged diff).
-2. Linked `specs/<REQ-ID>/spec.md` and `specs/<REQ-ID>/acceptance.md` (if feature PR).
+1. **Scope**: files outside the spec/task, drive-by refactors, diff > ~450 lines (excluding lockfiles), WIP leaks.
+2. **Correctness**: every acceptance criterion vs implementation and tests; race conditions, stale signal reads, missing `track`, unhandled `401/403/404`/empty/null.
+3. **Test integrity**: tests fail when core logic breaks; no mock-everything or trivial-render asserts; locked tests unchanged in `CODE` phase.
+4. **Contract & errors**: routes exist in `api-index.md` (not `W-xx` legacy) with roles from `rbac-matrix.md`; no swallowed HTTP errors, no invented default values.
+5. **Security & Angular**: `uav-security-gate` checks (local-only maps, RBAC, MQTT lifecycle/ACL, no secret/PII logs, no unsanitized HTML); no `any`, `OnPush`, signals, `inject()`, no cross-feature imports.
+6. **Readability (`C-06`)**: flag clever one-liners, nested ternaries, > 2 nesting levels, magic strings, copy-pasted helpers. If a developer cannot explain a function line by line in a live inspection, it is blocking.
+7. **Pragmatic ceiling**: graduation project / operational MVP, not banking SRE. Block only real defects (broken mainflow/acceptance, real P0 security/RBAC/PII/online-map/XSS, compile/runtime bugs, perpetually-green tests). Hypothetical enterprise scenarios → non-blocking. Max 1 fix round; respect Human Owner accept-risk decisions.
 
-## Review Rubric (Check in Order)
+## Defense Walkthrough (required from the coding session)
 
-1. **Scope Discipline**:
-   - Did the PR touch files outside the stated task/spec? Flag any unrequested refactors or "drive-by" edits.
-   - Is the PR size within Small Batches guidelines (≤ 400 lines excluding lockfiles)?
-2. **Correctness & Edge Cases**:
-   - Compare every acceptance criterion in `acceptance.md` against the implementation and tests.
-   - Look for subtle logic bugs: race conditions, stale signal reads, missing `track` keys, unhandled `401`/`403`/empty/null responses.
-3. **Test Integrity (Anti "Perpetually Green")**:
-   - Do tests actually fail if the core business logic is broken?
-   - Flag tests that only mock everything away or assert trivial rendering without checking behavior.
-4. **UAV-PMS Security & Angular Compliance**:
-   - Check `uav-security-gate` rules (local-only maps, RBAC, no secret/PII logging, no unsanitized HTML).
-   - Check Angular 21 rules (no `any`, `OnPush`, signals, `inject()`, no cross-feature imports).
-5. **Code Readability & Defense Readiness (`readable-code-defense/SKILL.md`)**:
-   - Flag overly clever one-liners, nested ternaries, cryptic abbreviations, jargon-heavy comments, or newly copy-pasted helper functions (`record`, `stringValue`, `parseDate`, etc.).
-   - If a developer cannot easily trace and explain a function line-by-line in a live code inspection, request simplification as a blocking issue.
-6. **Pragmatic Scope Ceiling (Anti-Banking Over-Engineering)**:
-   - Context: graduation project / real operational MVP — **NOT** Tier-1 Banking SRE.
-   - **Blocking ONLY for real defects**: broken Mainflow / acceptance criteria, real P0 security/RBAC/PII/online-map/XSS flaws, compile or runtime bugs, perpetually-green tests, or WIP leaks.
-   - **NEVER Blocking** for hypothetical enterprise SRE scenarios (e.g., internal runner tampering, cosmetic micro-refactors, or speculative edge cases outside spec) — put those in **Non-blocking (max 3)** or backlog.
-   - Target **at most 1 fix round** per slice. When the Human Owner explicitly accepts a risk or defers an item to backlog, immediately respect it and do not re-block.
+The PR must include **"Tóm tắt luồng để bảo vệ code"** (5–8 plain Vietnamese bullets):
+- Files changed and the role of each.
+- Data flow step by step (button/endpoint → processing → result).
+- Important edge cases blocked and the exact function holding each guard.
+- Which `FR-xxx`/`HC-xx` each change satisfies.
+Missing or vague walkthrough → `CHANGES_REQUESTED`.
 
-## Output Format
+## Output
 
-Return a concise verdict: **`APPROVE_FOR_HUMAN_REVIEW`** or **`CHANGES_REQUESTED`**, followed by:
-- **Blocking issues** (file:line + why + concrete fix)
-- **Non-blocking suggestions** (max 3)
-- **Uncovered acceptance criteria** (if any)
+Verdict **`APPROVE_FOR_HUMAN_REVIEW`** or **`CHANGES_REQUESTED`**, then:
+- Blocking issues (file:line + why + concrete fix)
+- Non-blocking suggestions (max 3)
+- Uncovered acceptance criteria (if any)

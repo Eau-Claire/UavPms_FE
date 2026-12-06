@@ -5,9 +5,5 @@
 # 3. Return to SDD_PHASE=CODE -> PreToolUse hook blocks any edits to listed files (exit 2).
 # 4. Clear slice paths only after Judge approval & merge.
 
-# FE-REQ-101 — Tier 1 Drone Detail BIST/FC + MF01 headcount/region scope
-src/app/features/drones/data-access/drone-management-api.spec.ts
-src/app/features/drones/pages/drone-detail/drone-detail.acceptance.spec.ts
-src/app/features/pre-mission/data-access/pre-mission-api.spec.ts
-src/app/features/pre-mission/pages/assessment-create/assessment-create.acceptance.spec.ts
-src/app/features/pre-mission/pages/assessment-workspace/assessment-workspace.acceptance.spec.ts
+# (empty) FE-REQ-101 cleared 2026-12-06: Codex R2 APPROVE + merged to main via PR #63.
+# Note: *.acceptance.spec.ts and e2e/** stay protected by the hook pattern regardless of this list.

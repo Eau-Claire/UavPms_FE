@@ -1,6 +1,6 @@
 # Angular Architecture (UAV-PMS Frontend v2.0)
 
-> **Nguồn sự thật bổ trợ**: Quy tắc bất biến nằm ở [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (`C-01..C-07`), đặc tả nghiệp vụ ở [`docs/MASTER_SYSTEM_SPEC.md`](./MASTER_SYSTEM_SPEC.md) (v2.0), và quy chuẩn coding tại [`AGENTS.md`](../AGENTS.md).
+> **Nguồn sự thật bổ trợ**: Quy tắc bất biến nằm ở [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) (`C-01..C-07`), đặc tả nghiệp vụ ở [`docs/MASTER_SYSTEM_SPEC.md`](./MASTER_SYSTEM_SPEC.md), hợp đồng API ở [`docs/contracts/`](./contracts/api-index.md), và quy chuẩn coding tại [`AGENTS.md`](../AGENTS.md).
 
 ## 1. Tech Stack & Runtime Principles
 
@@ -8,7 +8,7 @@
 - **Templates**: Native control flow (`@if`, `@for`, `@switch`), `[class.*]` / `[style.*]` (không `ngClass`/`ngStyle`), `host` metadata (không `@HostBinding`/`@HostListener`), Reactive Forms, WCAG 2.2 AA.
 - **TypeScript Strict**: Tuyệt đối không dùng `any`; validate `unknown` tại ranh giới `data-access/`.
 - **Local-Only GIS**: `MapLibre GL` + `pmtiles` (`/maps/evnspc-south-z12.pmtiles`) + schematic local fallback qua `src/app/shared/gis/local-gis.ts` (0 request bản đồ/tile/CDN ra ngoài).
-- **Realtime**: SignalR `@microsoft/signalr` (`/hubs/notifications` & `/hubs/telemetry` RAM-only) với dedupe popup ở FE và silent token refresh trong `core/auth/`.
+- **Realtime**: SignalR `@microsoft/signalr` chỉ cho `/hubs/notifications` (dedupe popup theo ID ở FE). Telemetry UAV đi **MQTT** qua WSS, RAM-only, chỉ kết nối khi mission `InProgress` trên màn tổng quan (`C-04`, `docs/contracts/realtime-events.md` §2). Silent token refresh nằm trong `core/auth/`.
 
 ## 2. Repository Structure (`src/app/`)
 
