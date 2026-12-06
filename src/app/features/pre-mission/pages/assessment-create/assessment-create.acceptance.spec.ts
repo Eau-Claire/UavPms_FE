@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { AssessmentTowerOption, PreMissionAssessment } from '../../../../models/pre-mission.models';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
+import { ProjectsApi } from '../../../../core/services/projects-api';
 import { PreMissionApi } from '../../data-access/pre-mission-api';
 import { AssessmentCreate } from './assessment-create';
 
@@ -17,7 +18,7 @@ function makeTower(overrides: Partial<AssessmentTowerOption> = {}): AssessmentTo
     towerCode: 'SYN-01',
     latitude: 10.5,
     longitude: 106.5,
-    poleType: 'Cột thép',
+    towerType: 'Cột thép',
     ...overrides,
   };
 }
@@ -44,6 +45,11 @@ function setupCreate(
     providers: [
       provideRouter([]),
       { provide: PreMissionApi, useValue: api },
+      // FE-REQ-202: picker MF01 chỉ hiện dự án Active (BE-REQ-202 bắt buộc projectId).
+      {
+        provide: ProjectsApi,
+        useValue: { listActive: vi.fn(() => of([{ id: 'p1', projectCode: 'DA-01', name: 'Dự án thử nghiệm', regionId: 'r1', status: 'Active' }])) },
+      },
       { provide: MissionTargetSelection, useValue: { selected: signal([]), clear: vi.fn() } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(edit ? { editId: edit.id } : {}) } } },
     ],
@@ -239,6 +245,10 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     regionSelect.value = 'r1';
     regionSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
+    const projectSelect = el.querySelector<HTMLSelectElement>('#projectId')!;
+    projectSelect.value = 'p1';
+    projectSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
 
     expect(el.querySelector('[data-testid^="drone-option-"]')).toBeNull();
     expect(el.querySelector('.drone-selection-block')).toBeNull();
@@ -287,6 +297,10 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     const regionSelect = el.querySelector<HTMLSelectElement>('#regionId')!;
     regionSelect.value = 'r1';
     regionSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const projectSelect = el.querySelector<HTMLSelectElement>('#projectId')!;
+    projectSelect.value = 'p1';
+    projectSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
     el.querySelector<HTMLInputElement>('.tower-pick-item input[type="checkbox"]')!.click();

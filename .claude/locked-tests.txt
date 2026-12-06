@@ -7,3 +7,4 @@
 
 # (empty) FE-REQ-101 cleared 2026-12-06: Codex R2 APPROVE + merged to main via PR #63.
 # Note: *.acceptance.spec.ts and e2e/** stay protected by the hook pattern regardless of this list.
+# 2026-12-07 Human Owner: BE-REQ-202 bắt buộc projectId → cập nhật setup FE-REQ-101 acceptance (mock ProjectsApi, chọn p1, poleType→towerType), giữ assertion
