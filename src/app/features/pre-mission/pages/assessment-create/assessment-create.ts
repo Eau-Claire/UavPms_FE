@@ -266,6 +266,13 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     return list.filter((project) => project.regionId === regionId);
   });
 
+  /** Dự án của hồ sơ đang sửa (chỉ đọc); thiếu dữ liệu thì hiện `—`, không bịa. */
+  protected readonly editProjectDisplay = computed(() => {
+    const current = this.editAssessment();
+    if (!current?.projectCode) return '—';
+    return `${current.projectCode} — ${current.projectName || '—'}`;
+  });
+
   protected readonly plannedStartValue = computed(() => this.formValue().plannedStart ?? '');
   protected readonly plannedEndValue = computed(() => this.formValue().plannedEnd ?? '');
   protected readonly minEndDate = computed(() => {

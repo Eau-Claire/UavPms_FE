@@ -26,7 +26,7 @@ const EMPTY_PAGE: ProjectPage = { items: [], pagination: { page: 1, pageSize: PA
   selector: 'app-project-list',
   imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast, ProjectFormDialog],
   templateUrl: './project-list.html',
-  styleUrl: '../../../towers/pages/tower-list/tower-list.scss',
+  styleUrl: './project-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectList implements OnDestroy {

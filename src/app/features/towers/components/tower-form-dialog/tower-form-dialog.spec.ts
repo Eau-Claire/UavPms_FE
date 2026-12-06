@@ -80,6 +80,13 @@ describe('TowerFormDialog (FE-REQ-201)', () => {
     expect(emitted[0]).toEqual(expect.objectContaining({ transmissionLineId: 'l1', sequenceOrder: 2, isActive: false }));
   });
 
+  it('FR-002 / HC-02: blocks saving an edit when BE did not return isActive (no guessed status)', () => {
+    setup({ id: 't1', regionId: 'r9', towerCode: 'C-01', latitude: 10, longitude: 106, transmissionLineId: 'l1', sequenceOrder: 2 });
+    expect(host().querySelector('[role="alert"]')?.textContent).toContain('Thiếu dữ liệu trạng thái cột');
+    submit();
+    expect(emitted).toEqual([]);
+  });
+
   it('shows a lines load error instead of an empty silent list', () => {
     setup(null, 'Không thể tải danh sách tuyến dây.');
     expect(host().querySelector('[role="alert"]')?.textContent).toContain('Không thể tải danh sách tuyến dây.');

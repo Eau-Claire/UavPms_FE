@@ -10,6 +10,10 @@
         <p class="tower-dialog-error" role="alert">{{ errorMessage() }}</p>
       }
 
+      @if (missingActiveFlag()) {
+        <p class="tower-dialog-error" role="alert">Thiếu dữ liệu trạng thái cột, vui lòng tải lại trang trước khi lưu.</p>
+      }
+
       @if (linesError()) {
         <p class="tower-dialog-error" role="alert">{{ linesError() }}</p>
       }

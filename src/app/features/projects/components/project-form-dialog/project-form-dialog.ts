@@ -22,7 +22,7 @@ const MAX_PROJECT_NAME_LENGTH = 200;
   imports: [ReactiveFormsModule, DateInput],
   templateUrl: './project-form-dialog.html',
   // Dùng chung style dialog của form cột điện để giao diện đồng nhất.
-  styleUrls: ['../../../towers/components/tower-form-dialog/tower-form-dialog.scss', './project-form-dialog.scss'],
+  styleUrl: './project-form-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectFormDialog implements OnInit {

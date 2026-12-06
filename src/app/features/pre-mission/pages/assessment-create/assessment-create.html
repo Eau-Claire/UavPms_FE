@@ -33,7 +33,7 @@
         <div class="form-grid">
           @if (editId) {
             <div class="form-group full-width">
-              <p class="muted"><strong>Dự án kiểm tra:</strong> {{ editAssessment()?.projectCode ? editAssessment()!.projectCode + ' — ' + (editAssessment()!.projectName || '—') : '—' }}</p>
+              <p class="muted"><strong>Dự án kiểm tra:</strong> {{ editProjectDisplay() }}</p>
             </div>
           } @else {
             <div class="form-group full-width">

@@ -24,7 +24,7 @@ type StatusFilter = '' | 'active' | 'inactive';
   selector: 'app-line-list',
   imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast, LineFormDialog],
   templateUrl: './line-list.html',
-  styleUrl: '../tower-list/tower-list.scss',
+  styleUrl: './line-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LineList implements OnDestroy {

@@ -801,7 +801,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
           this.error.set(msg);
           this.toast.error(msg);
           this.towers.set([]);
-    this.spans.set([]);
+          this.spans.set([]);
           this.anomalies.set([]);
           this.alerts.set([]);
           this.renderAllLayers();

@@ -32,7 +32,7 @@ export const MAX_REASON_LENGTH = 500;
       </footer>
     </dialog>
   `,
-  styleUrl: '../../../towers/components/tower-form-dialog/tower-form-dialog.scss',
+  styleUrl: './project-reason-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectReasonDialog {

@@ -62,6 +62,15 @@ export class TowerFormDialog implements OnInit {
     return line.regionName || region?.name || '—';
   });
 
+  /**
+   * Sửa cột mà BE không trả `isActive`: không đoán `true` (có thể vô tình kích hoạt lại cột đã ngừng),
+   * chặn lưu và yêu cầu tải lại dữ liệu cột.
+   */
+  protected readonly missingActiveFlag = computed(() => {
+    const current = this.tower();
+    return current !== null && typeof current.isActive !== 'boolean';
+  });
+
   constructor() {
     afterNextRender(() => {
       const dialog = this.dialog().nativeElement;
@@ -92,6 +101,7 @@ export class TowerFormDialog implements OnInit {
 
   protected submit(): void {
     if (this.busy()) return;
+    if (this.missingActiveFlag()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -103,8 +113,8 @@ export class TowerFormDialog implements OnInit {
       this.form.controls.transmissionLineId.markAsTouched();
       return;
     }
-    // Sửa cột giữ nguyên trạng thái hoạt động hiện tại; bật/tắt cột là thao tác riêng (BE-REQ-201 FR-006).
-    const current = this.tower();
+    // Sửa cột giữ nguyên trạng thái hoạt động hiện tại (đã chắc chắn là boolean ở trên); tạo mới luôn hoạt động.
+    const isActive = this.tower()?.isActive ?? true;
     this.submitted.emit({
       regionId: line.regionId,
       transmissionLineId: line.id,
@@ -114,7 +124,7 @@ export class TowerFormDialog implements OnInit {
       latitude: Number(value.latitude),
       longitude: Number(value.longitude),
       sequenceOrder: Number(value.sequenceOrder),
-      isActive: current ? current.isActive !== false : true,
+      isActive,
     });
   }
 

@@ -40,7 +40,7 @@ type PendingAction = 'activate' | 'complete' | 'cancel' | null;
   selector: 'app-project-detail',
   imports: [DecimalPipe, RouterLink, DataState, Pagination, FeedbackToast, ProjectFormDialog, ProjectReasonDialog, ConfirmDialog],
   templateUrl: './project-detail.html',
-  styleUrl: '../../../towers/pages/line-detail/line-detail.scss',
+  styleUrl: './project-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectDetail {
