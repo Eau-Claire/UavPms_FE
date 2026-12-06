@@ -7,16 +7,16 @@
 
 | Mục | Hiện trạng |
 |---|---|
-| Nguồn BE | `D:\UavPms_BEE` commit `eb495cd` (nhánh `chore/ai-context-4-layer`, chưa merge `main`) |
+| Nguồn BE | `D:\UavPms_BEE` commit `cfe26ee` (nhánh `chore/ai-context-4-layer`, chưa merge `main`) |
 | Đã chép nguyên văn | `openapi.json` (131 path / 166 op, xuất lại 2026-12-06 từ code BE `1dfd0e3` — khớp code), `api-index.md`, `rbac-matrix.md`, `realtime-events.md` |
-| Chờ duyệt tay (`SDD_PHASE=SPEC`) | `.specify/memory/constitution.md` v2.2 + ngoại lệ D-07; `docs/MASTER_SYSTEM_SPEC.md` trộn chọn lọc v2.2 |
+| Spec đã áp (2026-12-06) | `.specify/memory/constitution.md` v2.2 (giống BE, có ngoại lệ D-07, D-02 WSS); `docs/MASTER_SYSTEM_SPEC.md` v2.2-FE trộn chọn lọc (đã gồm D-02, D-07, D-11 của BE `572b41f`) |
 | Quy trình | Gate 5 cho mọi slice core/mainflow/security: spec + acceptance + test RED khóa trước khi code (`C-07`). Không còn chế độ "FE-First test nhẹ" |
 
 ## Quyết định Human Owner (2026-12-06)
 
 - **D-02 Telemetry**: Giữ FE kết nối **thẳng MQTT broker qua WSS** (không qua BE/SignalR) cho demo, **với điều kiện** broker ACL chỉ cho đọc topic của nhiệm vụ user được xem (khớp R5 `rbac-matrix.md`). Bắt buộc xoay credential cũ và dùng **token ngắn hạn**; secret trong biến build FE **không giấu được** (lộ trong bundle). Broker không giới hạn được quyền → chuyển telemetry qua BE. **Chưa gỡ `/hubs/telemetry`** khi chưa kiểm thử xong.
 - **D-07 RBAC**: **Giữ `403` cho `SystemAdmin`** ở start/proof/materials/gửi nghiệm thu phiếu bảo trì (chỉ Technician được giao). Sửa spec/constitution cho khớp code; không mở thêm quyền sát demo.
-- **D-05 OpenAPI**: Bổ sung response schema dần khi chạm endpoint. (D-01 đã đóng 2026-12-06: BE xuất lại `openapi.json` + `api-index.md`.)
+- **D-05 OpenAPI**: Bổ sung response schema dần khi chạm endpoint. (Đóng 2026-12-06: D-01 — BE xuất lại `openapi.json` + `api-index.md`; D-11 — bỏ Standalone `STD-` khỏi MASTER §4B cả BE và FE.)
 - **Đồng bộ tài liệu**: làm trên nhánh riêng, đúng pha SDD, trộn có chọn lọc — không ghi đè cả bộ.
 
 ## Delta còn mở
@@ -29,11 +29,10 @@
 | D-04 | BE | `pageIndex` ở `/anomalies`, `/anomalies/pending`, `/maintenance/tickets` (W-12) | Chuẩn `page`/`pageSize`; giữ alias tới khi FE đổi |
 | D-05 | BE | 153/162 op thiếu response schema | Bổ sung dần khi chạm controller |
 | D-06 | FE | FE còn gọi route legacy (ví dụ `GET /missions/{id}/detections`, W-02) | Chuyển sang route chuẩn trong `api-index.md` theo từng slice |
-| D-07 | Spec | Constitution C-02 còn ghi "Superuser 100%" | Áp patch ngoại lệ D-07 ở pha `SPEC` (cả BE và FE) |
+| D-07 | BE | `SystemAdmin` nhận `403 TICKET_WORK_REQUIRES_TECHNICIAN` ở start, gửi nghiệm thu, proof, materials | **Đã chốt:** giữ 403 (ngoại lệ C-02, `rbac-matrix.md` R2) — constitution/spec đã áp 2026-12-06. FE hiển thị lỗi 403, không ẩn lỗi |
 | D-08 | BE | FR-006 khóa mission sau dispatch; FR-012 EXIF upload; HC-04 bằng chứng telemetry ≤10 s / offline >30 s | Theo `specs/RTM.md` (BE) |
 | D-09 | BE | Bảng legacy `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`, `DroneTelemetry` | Drop qua GitHub Actions khi được duyệt |
 | D-10 | BE | Gán vùng cho user chưa có vùng; `CheckInGeofenceRadiusMeters = 50` | Checklist deploy |
-| D-11 | Spec | MASTER §4B Standalone `STD-` (BE) mâu thuẫn bản FE (đã bỏ Standalone) | Human Owner chốt 1 phiên bản |
 | F-01 | BE | FE-First chưa có ở BE: `trusted-devices` (6 op), `PATCH towers\|drones\|regions/{id}/status`, `reports/missions` (3 op) | Xem `openapi.draft.yaml` (`x-req-id`) |
 | F-02 | BE | Lọc `GET /anomalies?status=Reviewed` chưa hỗ trợ (FE phải ghép 3 request) | Hỗ trợ `Reviewed` (`Confirmed`+`Rejected`+`Resolved`) |
 | F-03 | BE | `GET /audit-logs` không khớp → cần `200` + `items: []`; Ocelot/Nginx chưa chuyển IP/User-Agent thật | Trả `200`; bật `UseForwardedHeaders` |
