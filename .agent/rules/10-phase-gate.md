@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Phase Gate (Antigravity) — dừng và nhắc tách phiên
 
 Antigravity không chạy hook `.claude/hooks/` và không đọc `SDD_PHASE`. Luật này thay hook bằng kỷ luật: **mỗi conversation = 1 pha, hết pha phải dừng và nhắc người dùng.**

@@ -3,6 +3,8 @@
 Angular 21 frontend for UAV Powerline Monitoring System (UAV-PMS). Backend: `D:\UavPms_BEE`.
 This file is the always-on entry point (Layer 1). Scoped rules (Layer 2) live in `.claude/rules/`, on-demand skills (Layer 3) in `.agents/skills/`, single source of truth (Layer 4) in `.specify/` + `docs/`.
 
+**Antigravity / agent không có hook:** BẮT BUỘC theo `.agent/rules/10-phase-gate.md` — in khối STATUS đầu mỗi yêu cầu, mỗi conversation 1 pha, hết pha dừng và in khối "⏸ HẾT PHA".
+
 ## 1. Fast Verification Commands
 
 Run the narrowest check while iterating; run `npm run verify:all` once before any PR / Judge review.
