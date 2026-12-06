@@ -3,12 +3,12 @@
 > ≤ 50 dòng: chỉ **trạng thái hiện tại + delta còn mở**. Lịch sử cũ: `git log -p docs/contracts/HANDOFF.md`.
 > REST: `openapi.json` + `api-index.md` · Quyền: `rbac-matrix.md` · Realtime: `realtime-events.md` · Delta FE-First: `openapi.draft.yaml` · Spec: `docs/MASTER_SYSTEM_SPEC.md`.
 
-## Trạng thái (2026-12-06)
+## Trạng thái (2026-12-07)
 
 | Mục | Hiện trạng |
 |---|---|
-| Nguồn BE | `D:\UavPms_BEE` commit `cfe26ee` (nhánh `chore/ai-context-4-layer`, chưa merge `main`) |
-| Đã chép nguyên văn | `openapi.json` (131 path / 166 op, xuất lại 2026-12-06 từ code BE `1dfd0e3` — khớp code), `api-index.md`, `rbac-matrix.md`, `realtime-events.md` |
+| Nguồn BE | `D:/UavPms_BEE` commit `9d4fc44` (nhánh `spec/v3-scope`, BE-REQ-201 & BE-REQ-202 đã CODE/VERIFY; migrations chờ GitHub Actions) |
+| Đã chép nguyên văn | `openapi.json`, `api-index.md`, `rbac-matrix.md` (2026-12-07, BE `9d4fc44`, có `/lines*`, `/spans*`, `/projects*`); `realtime-events.md` (không đổi) |
 | Spec đã áp (2026-12-06) | `.specify/memory/constitution.md` v2.2 (giống BE, có ngoại lệ D-07, D-02 WSS); `docs/MASTER_SYSTEM_SPEC.md` v2.2-FE trộn chọn lọc (đã gồm D-02, D-07, D-11 của BE `572b41f`) |
 | Quy trình | Gate 5 cho mọi slice core/mainflow/security: spec + acceptance + test RED khóa trước khi code (`C-07`). Không còn chế độ "FE-First test nhẹ" |
 
@@ -33,6 +33,12 @@
 | D-08 | BE | FR-006 khóa mission sau dispatch; FR-012 EXIF upload; HC-04 bằng chứng telemetry ≤10 s / offline >30 s | Theo `specs/RTM.md` (BE) |
 | D-09 | BE | Bảng legacy `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`, `DroneTelemetry` | Drop qua GitHub Actions khi được duyệt |
 | D-10 | BE | Gán vùng cho user chưa có vùng; `CheckInGeofenceRadiusMeters = 50` | Checklist deploy |
+| D-13 | FE | V3 (`BE-REQ-201`): `/lines*`, `/lines/{id}/towers/reorder`, `/spans[/{id}]` (`includeInactive`); `/towers*` & `/gis/infrastructure` đổi `poleType→towerType`, thêm `transmissionLineId` (bắt buộc API V3), `transmissionLineCode`, `sequenceOrder`; CSV 7 cột; đọc ID ngoài vùng `404`, ghi sai vùng `403`; `409 RESOURCE_IN_ACTIVE_MISSION`/`LINE_HAS_TOWERS` | FE `FE-REQ-201`: model/normalizer/form/import + màn quản lý tuyến (Admin/Manager). Layer span GIS chờ Human duyệt |
+| D-14 | FE | V3 (`BE-REQ-202`): `/projects*` (chỉ Admin/Manager), `/projects/{id}/towers`, `activate`/`complete`/`cancel`, `makeup-towers`; bắt buộc `projectId` ở `POST /pre-mission-assessments` (`400 PROJECT_REQUIRED`); MF01 & Mission DTO có `projectId`/`projectCode`/`projectName`, `GET /missions/{id}` trả `spans[]`; `409 TOWER_LOCKED_IN_PROJECT`, `MISSION_LOCKED_AFTER_DISPATCH`, `PROJECT_HAS_ACTIVE_MISSIONS` | FE `FE-REQ-202`: màn dự án, picker dự án ở MF01, hiển thị dự án + spans ở mission-detail |
+| D-15 | BE+FE | V3 (`BE-REQ-203`) báo lỗi hiện trường, `targetAssetType`/`spanId`/`AnomalyMedia` | **BE chưa code** — FE chưa làm |
+| D-16 | BE+FE | V3 (`BE-REQ-204`) `POST /maintenance/tickets/{id}/materials` → `410`, trường RCA/rework | **BE chưa code** — FE chưa làm |
+| D-17 | BE+FE | V3 (`BE-REQ-205`) tách `aiProcessingStatus`/`reviewStatus`, Analyst frame `<canvas>`, `complete` cần media | **BE chưa code** — FE chưa làm |
+| D-18 | BE+FE | V3 (`BE-REQ-206`) `/reports*` chỉ Manager + SystemAdmin, 2 PDF snapshot | **BE chưa code** — FE chưa làm |
 | F-01 | BE | FE-First chưa có ở BE: `trusted-devices` (6 op), `PATCH towers\|drones\|regions/{id}/status`, `reports/missions` (3 op) | Xem `openapi.draft.yaml` (`x-req-id`) |
 | F-02 | BE | Lọc `GET /anomalies?status=Reviewed` chưa hỗ trợ (FE phải ghép 3 request) | Hỗ trợ `Reviewed` (`Confirmed`+`Rejected`+`Resolved`) |
 | F-03 | BE | `GET /audit-logs` không khớp → cần `200` + `items: []`; Ocelot/Nginx chưa chuyển IP/User-Agent thật | Trả `200`; bật `UseForwardedHeaders` |

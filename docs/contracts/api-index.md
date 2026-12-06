@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **131 path / 166 operation.** Thiếu response schema 200: **157/166**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **166/166**.
+> **143 path / 183 operation.** Thiếu response schema 200: **148/183**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **157/183**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -19,7 +19,7 @@
 | W-09 | Cùng request schema `identity_RefreshTokenRequest` trên nhiều route | `POST /auth/refresh-token`<br>`POST /auth/validate-session` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-10 | Cùng request schema `operations_PostponeAssignmentRequest` trên nhiều route | `POST /missions/{id}/assignments/postpone`<br>`POST /missions/{id}/postpone` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-11 | Schema `operations_DroneTelemetryDto` dùng snake_case (16 field: drone_id, flight_mode, alt_relative_m, alt_msl_m…) | `GET /drones/{droneCode}/telemetry/latest` | Vi phạm `C-05` camelCase. Không thêm field snake_case mới; đổi tên cần mục HANDOFF + FE cùng đợt. |
-| W-12 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (11 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
+| W-12 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (15 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
 
 ## Bảng tra cứu
 
@@ -66,10 +66,19 @@
 | POST | `/uavs/{droneId}/inspections` | DroneTechnicalInspection | operations_DroneInspectionSubmitRequest | — | W-01 |
 | GET | `/uavs/{droneId}/inspections/latest` | DroneTechnicalInspection | — | — | W-01 |
 | GET | `/flight-controllers/{uid}/drone` | FlightControllers | — | operations_FlightControllerResolveResponseDto |  |
-| GET | `/gis/infrastructure` | Gis | — | — | q: administrativeAreaId |
+| GET | `/gis/infrastructure` | Gis | — | operations_ApiResponse | q: administrativeAreaId |
 | GET | `/inspections/mission/{missionId}` | Inspection | — | — |  |
 | GET | `/inspections/report/{id}` | Inspection | — | — |  |
 | POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | — | W-03 |
+| GET | `/projects` | InspectionProject | — | operations_ApiResponse | q: page,pageSize,regionId,status,search |
+| POST | `/projects` | InspectionProject | operations_CreateInspectionProjectRequest | operations_ApiResponse |  |
+| GET | `/projects/{id}` | InspectionProject | — | operations_ApiResponse |  |
+| PUT | `/projects/{id}` | InspectionProject | operations_UpdateInspectionProjectRequest | operations_ApiResponse |  |
+| POST | `/projects/{id}/activate` | InspectionProject | — | operations_ApiResponse |  |
+| POST | `/projects/{id}/cancel` | InspectionProject | operations_CancelInspectionProjectRequest | operations_ApiResponse |  |
+| POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_ApiResponse |  |
+| GET | `/projects/{id}/makeup-towers` | InspectionProject | — | operations_ApiResponse | q: page,pageSize |
+| PUT | `/projects/{id}/towers` | InspectionProject | operations_UpdateProjectTowersRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets` | MaintenanceTicket | — | — | W-12; q: pageIndex,pageSize,status,priority,search |
 | POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | — |  |
 | GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | — |  |
@@ -165,19 +174,27 @@
 | PUT | `/reports/{id}/reject` | Report | operations_RejectReportRequest | — |  |
 | PUT | `/reports/{id}/submit` | Report | — | — |  |
 | GET | `/reports/statistics` | Report | — | — | q: from,to,period |
+| GET | `/spans` | Span | — | operations_ApiResponse | q: page,pageSize,regionId,transmissionLineId,includeInactive,search,sortBy,sortOrder |
+| GET | `/spans/{id}` | Span | — | operations_ApiResponse |  |
 | GET | `/system-settings` | SystemSettings | — | — | q: category |
 | GET | `/system-settings/{key}` | SystemSettings | — | — |  |
 | PUT | `/system-settings/{key}` | SystemSettings | operations_UpdateSystemSettingRequest | — |  |
 | POST | `/system-settings/reload` | SystemSettings | — | — |  |
-| GET | `/towers` | Tower | — | — | q: page,pageSize,regionId,search |
-| POST | `/towers` | Tower | operations_CreateTowerRequest | — |  |
-| DELETE | `/towers/{id}` | Tower | — | — |  |
-| GET | `/towers/{id}` | Tower | — | — |  |
-| PUT | `/towers/{id}` | Tower | operations_UpdateTowerRequest | — |  |
-| GET | `/towers/{id}/history` | Tower | — | — | q: page,pageSize,validationStatus,from,to |
-| POST | `/towers/import` | Tower | multipart(file) | — |  |
-| POST | `/towers/spatial-query` | Tower | operations_SpatialQueryRequest | — |  |
-| GET | `/health` | UavPms.NotificationService.API | — | — |  |
+| GET | `/towers` | Tower | — | operations_ApiResponse | q: page,pageSize,regionId,search,transmissionLineId,isActive,sortBy,sortOrder |
+| POST | `/towers` | Tower | operations_CreateTowerRequest | operations_ApiResponse |  |
+| DELETE | `/towers/{id}` | Tower | — | operations_ApiResponse |  |
+| GET | `/towers/{id}` | Tower | — | operations_ApiResponse |  |
+| PUT | `/towers/{id}` | Tower | operations_UpdateTowerRequest | operations_ApiResponse |  |
+| GET | `/towers/{id}/history` | Tower | — | operations_ApiResponse | q: page,pageSize,validationStatus,from,to |
+| POST | `/towers/import` | Tower | multipart(file) | operations_ApiResponse |  |
+| POST | `/towers/spatial-query` | Tower | operations_SpatialQueryRequest | operations_ApiResponse |  |
+| GET | `/lines` | TransmissionLine | — | operations_ApiResponse | q: page,pageSize,regionId,isActive,search,sortBy,sortOrder |
+| POST | `/lines` | TransmissionLine | operations_CreateTransmissionLineRequest | operations_ApiResponse |  |
+| DELETE | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse |  |
+| GET | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse | q: includeInactive |
+| PUT | `/lines/{id}` | TransmissionLine | operations_UpdateTransmissionLineRequest | operations_ApiResponse |  |
+| PUT | `/lines/{id}/towers/reorder` | TransmissionLine | operations_ReorderLineTowersRequest | operations_ApiResponse |  |
+| GET | `/health` | UavPms.OperationsService.API | — | — |  |
 | GET | `/users` | User | — | — | q: page,pageSize,search |
 | POST | `/users` | User | identity_CreateUserCommand | — |  |
 | DELETE | `/users/{id}` | User | — | — |  |
