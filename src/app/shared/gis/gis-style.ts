@@ -1,38 +1,34 @@
 import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 
 /**
- * FE-REQ-206 / FE-REQ-207 — style dùng chung cho bản đồ local: màu tuyến, mức lỗi, tầng zoom theo cấp nghiệp vụ.
+ * FE-REQ-206 / FE-REQ-207 — style dùng chung cho bản đồ local: màu dây, mức lỗi, tầng zoom theo cấp nghiệp vụ.
  * Mọi hàm thuần (không chạm MapLibre runtime) để test được trong jsdom không có WebGL.
  * FE-REQ-207: không còn cluster/icon lỗi/vòng Emergency — trạng thái thể hiện bằng màu tài sản.
  */
 
-export type GisSeverityLevel = 'low' | 'medium' | 'high';
+/**
+ * G4 (góp ý UI Human Owner 2026-12-07): 2 mức theo dữ liệu thật (severity 3.0 / 4.5).
+ * Không có lỗi mở = `null` ở cấp tổng hợp, `'none'` khi phân loại 1 giá trị severity.
+ */
+export type GisSeverityLevel = 'watch' | 'emergency';
+export type GisSeverityGrade = GisSeverityLevel | 'none';
 export type GisZoomBand = 'province' | 'ward' | 'line' | 'tower';
 
-/** Bảng categorical cho tuyến (Human Owner duyệt Q3) — không có đỏ/cam/vàng vì các màu đó dành cho lỗi. */
-export const GIS_LINE_PALETTE: readonly string[] = [
-  '#1d4f91',
-  '#0891b2',
-  '#7c3aed',
-  '#0f766e',
-  '#4d7c0f',
-  '#475569',
-  '#a21caf',
-  '#0369a1',
-];
-/** Cột/khoảng cột chưa gắn tuyến: xám nhạt, tránh trùng `#475569` trong bảng. */
-export const GIS_LINE_NONE_COLOR = '#94a3b8';
+/** Ngưỡng khẩn cấp = `DetectedAnomaly.IsEmergencySeverity()` phía BE (SeverityWeight ≥ 4). */
+export const GIS_EMERGENCY_SEVERITY = 4;
+/** G5: mọi tuyến cùng 1 màu tím trung tính (token `--color-gis-line`); đỏ/cam dành cho lỗi. */
+export const GIS_LINE_COLOR = '#7c3aed';
+/** Màu = token `--color-status-warning` / `--color-status-danger` (MapLibre không đọc biến CSS). */
 export const GIS_SEVERITY_COLORS: Readonly<Record<GisSeverityLevel, string>> = {
-  low: '#ca8a04',
-  medium: '#ea580c',
-  high: '#b91c1c',
+  watch: '#92400e',
+  emergency: '#991b1b',
 };
 export const GIS_SEVERITY_LABELS: Readonly<Record<GisSeverityLevel, string>> = {
-  low: 'Thấp',
-  medium: 'Trung bình',
-  high: 'Cao',
+  watch: 'Cần theo dõi',
+  emergency: 'Khẩn cấp',
 };
-export const GIS_SEVERITY_LEVELS: readonly GisSeverityLevel[] = ['low', 'medium', 'high'];
+/** Thứ tự nhẹ → nặng. */
+export const GIS_SEVERITY_LEVELS: readonly GisSeverityLevel[] = ['watch', 'emergency'];
 
 /** FE-REQ-207 FR-006: cột bình thường = chấm trắng viền xám đậm; cột có lỗi = nền màu mức, viền trắng. */
 export const GIS_TOWER_NORMAL_FILL = '#ffffff';
@@ -45,18 +41,25 @@ export const TOWER_LABEL_MIN_ZOOM = 14;
 
 /** FE-REQ-207 Q1: ranh giới tầng zoom nửa mở `[min, max)`. */
 export const GIS_ZOOM_BANDS = { provinceMax: 9, wardMax: 11, lineMax: 13 } as const;
-/** Nhãn nút dài hơn ngưỡng này → hiện mã vùng (FR-009). */
 /** G2 (góp ý UI Human Owner 2026-12-07): nút Tỉnh/Phường nhỏ gọn, chỉ chữ viết tắt. */
 export const GIS_REGION_NODE_RADIUS_PX = 15;
 /** Ảnh đĩa tròn SDF sinh tại chỗ (không URL) — cho phép né chồng bằng symbol layer. */
 export const GIS_REGION_NODE_ICON_ID = 'gis-region-node-disc';
+/** G3: thẻ tuyến chữ nhật nằm ngang ~28×14px, ảnh SDF sinh tại chỗ. */
+export const GIS_LINE_BADGE_ICON_ID = 'gis-line-badge';
+export const GIS_LINE_BADGE_WIDTH_PX = 28;
+export const GIS_LINE_BADGE_HEIGHT_PX = 14;
+/** G3: lớp dây trong suốt làm vùng bấm (nét vẽ hiển thị không đổi). */
+export const SPAN_HIT_WIDTH_PX = 12;
 /** Tiền tố hành chính bỏ khỏi nhãn nút (Human Owner 2026-12-07). */
 const REGION_NAME_PREFIXES: readonly string[] = ['Thành phố', 'Tỉnh', 'Phường', 'Xã'];
 
-/** Thang severity BE = SeverityWeight × 5 (0–5). */
-const SEVERITY_MEDIUM_MIN = 2.5;
-const SEVERITY_HIGH_MIN = 4;
-const SEVERITY_RANK: Readonly<Record<GisSeverityLevel, number>> = { low: 1, medium: 2, high: 3 };
+const SEVERITY_RANK: Readonly<Record<GisSeverityLevel, number>> = { watch: 1, emergency: 2 };
+/** Số lộ = nhóm chữ số cuối mã tuyến ("LN-110-HCM-182" → "182"). */
+const LINE_NUMBER_SUFFIX = /(\d+)$/;
+const LINE_BADGE_FALLBACK_CHARS = 4;
+const LINE_BADGE_CORNER_RADIUS_PX = 4;
+const LINE_BADGE_TEXT_SIZE_PX = 10;
 
 const WHITE = '#ffffff';
 const LABEL_TEXT_COLOR = '#1e293b';
@@ -69,27 +72,8 @@ const NODE_ICON_EDGE_SOFTNESS_PX = 1;
 const OPAQUE_ALPHA = 255;
 const SINGLE_WORD_ABBREVIATION_CHARS = 3;
 const FIRST_DUPLICATE_SUFFIX = 2;
-const LINE_LABEL_DOT_RADIUS_PX = 6;
 const NODE_STROKE_WIDTH_PX = 3;
-const FNV_OFFSET = 2166136261;
-const FNV_PRIME = 16777619;
-
 type ZoomRange = Pick<LayerSpecification, 'minzoom' | 'maxzoom'>;
-
-/** Hash FNV-1a: cùng id luôn ra cùng màu ở mọi lần tải, không phụ thuộc thứ tự BE trả. */
-function stableHash(value: string): number {
-  let hash = FNV_OFFSET;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, FNV_PRIME);
-  }
-  return hash >>> 0;
-}
-
-export function lineColorFor(id: string | null | undefined): string {
-  if (!id) return GIS_LINE_NONE_COLOR;
-  return GIS_LINE_PALETTE[stableHash(id) % GIS_LINE_PALETTE.length];
-}
 
 /** Cột lẻ nhỏ ở zoom xa, to dần khi zoom gần: z9 3px → z12 5px → z15 8px (FE-REQ-206). */
 export function towerCircleRadiusExpression(): ExpressionSpecification {
@@ -123,10 +107,17 @@ export function spanLayerWidthExpression(): ExpressionSpecification {
   return ['interpolate', ['linear'], ['zoom'], 10, ['*', 1, factor], 15, ['*', 3, factor]];
 }
 
-export function severityLevel(severity: number): GisSeverityLevel {
-  if (severity >= SEVERITY_HIGH_MIN) return 'high';
-  if (severity >= SEVERITY_MEDIUM_MIN) return 'medium';
-  return 'low';
+/** G4: phân loại 1 giá trị severity (0–5); thiếu hoặc 0 → 'none' (không bịa mức). */
+export function severityLevel(severity: number | null | undefined): GisSeverityGrade {
+  if (typeof severity !== 'number' || !(severity > 0)) return 'none';
+  if (severity >= GIS_EMERGENCY_SEVERITY) return 'emergency';
+  return 'watch';
+}
+
+/** Như `severityLevel` nhưng 'none' → `null` cho phép gộp mức cao nhất. */
+export function openSeverityLevel(severity: number | null | undefined): GisSeverityLevel | null {
+  const grade = severityLevel(severity);
+  return grade === 'none' ? null : grade;
 }
 
 /** Thứ hạng để sắp xếp; không có lỗi = 0. */
@@ -166,6 +157,7 @@ function stripRegionPrefix(name: string): string {
 
 /** Bỏ phần trong ngoặc, ví dụ "(khu Bình Thạnh cũ)". */
 const PARENTHESIZED_PART = /\s*\([^)]*\)/g;
+/** Dấu thanh/dấu phụ Unicode U+0300–U+036F sau khi tách NFD. */
 const COMBINING_MARKS = /[̀-ͯ]/g;
 const DIGITS_ONLY = /^\d+$/;
 const WHITESPACE = /\s+/;
@@ -219,6 +211,55 @@ export function assignRegionAbbreviations(
   return result;
 }
 
+/** G3: chữ trên thẻ tuyến = số lộ; mã sai mẫu → 4 ký tự cuối. */
+export function lineBadgeLabel(lineCode: string): string {
+  const code = lineCode.trim();
+  const match = LINE_NUMBER_SUFFIX.exec(code);
+  if (match) return match[1];
+  return code.slice(-LINE_BADGE_FALLBACK_CHARS);
+}
+
+interface RgbaImage {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
+/** Ảnh trắng có alpha theo hàm khoảng cách (âm = trong hình), khử răng cưa 1px. */
+function maskImage(
+  width: number,
+  height: number,
+  distance: (x: number, y: number) => number,
+): RgbaImage {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const coverage = Math.min(1, Math.max(0, 0.5 - distance(x + 0.5, y + 0.5)));
+      const offset = (y * width + x) * 4;
+      data[offset] = OPAQUE_ALPHA;
+      data[offset + 1] = OPAQUE_ALPHA;
+      data[offset + 2] = OPAQUE_ALPHA;
+      data[offset + 3] = Math.round(coverage * OPAQUE_ALPHA);
+    }
+  }
+  return { width, height, data };
+}
+
+/** G3: ảnh chữ nhật bo góc (SDF) cho thẻ tuyến — tô bằng icon-color theo mức lỗi. */
+export function buildLineBadgeIcon(): RgbaImage {
+  const width = GIS_LINE_BADGE_WIDTH_PX * NODE_ICON_PIXEL_RATIO;
+  const height = GIS_LINE_BADGE_HEIGHT_PX * NODE_ICON_PIXEL_RATIO;
+  const radius = LINE_BADGE_CORNER_RADIUS_PX * NODE_ICON_PIXEL_RATIO;
+  const halfWidth = width / 2 - radius;
+  const halfHeight = height / 2 - radius;
+  // Khoảng cách có dấu tới hình chữ nhật bo góc (tâm ảnh).
+  return maskImage(width, height, (x, y) => {
+    const dx = Math.max(Math.abs(x - width / 2) - halfWidth, 0);
+    const dy = Math.max(Math.abs(y - height / 2) - halfHeight, 0);
+    return Math.hypot(dx, dy) - radius;
+  });
+}
+
 /** Ảnh đĩa tròn SDF (RGBA) cho nút vùng: tô bằng icon-color, viền bằng icon-halo. */
 export function buildRegionNodeIcon(): { width: number; height: number; data: Uint8ClampedArray } {
   const size = GIS_REGION_NODE_RADIUS_PX * 2 * NODE_ICON_PIXEL_RATIO;
@@ -237,29 +278,6 @@ export function buildRegionNodeIcon(): { width: number; height: number; data: Ui
     }
   }
   return { width: size, height: size, data };
-}
-
-function labelLayer(
-  id: string,
-  sourceId: string,
-  zoom: ZoomRange,
-  filter: ExpressionSpecification | null,
-  layout: Record<string, unknown>,
-): LayerSpecification {
-  const base = {
-    id,
-    type: 'symbol',
-    source: sourceId,
-    ...zoom,
-    layout: {
-      'text-field': ['get', 'label'],
-      'text-font': LOCAL_FONT_STACK,
-      'text-allow-overlap': true,
-      ...layout,
-    },
-    paint: { 'text-color': LABEL_TEXT_COLOR, 'text-halo-color': WHITE, 'text-halo-width': 1.5 },
-  };
-  return (filter ? { ...base, filter } : base) as LayerSpecification;
 }
 
 function regionNodeLayer(
@@ -324,34 +342,44 @@ export function buildRegionNodeLayers(
   ];
 }
 
-/** Nhãn mã tuyến ở cột giữa (11 – < 13): chấm màu mức lỗi + mã tuyến. */
+/**
+ * G3: thẻ tuyến (11 – < 13) — chữ nhật nằm ngang không xoay theo dây, chữ = số lộ, nền màu mức lỗi.
+ * Ẩn từ zoom 13 để cột được ưu tiên hiện; né chồng + tuyến lỗi nặng đặt trước (sortKey nhỏ).
+ */
 export function buildLineLabelLayers(
   sourceId: string,
   options: { withText: boolean },
 ): LayerSpecification[] {
-  const zoom: ZoomRange = { minzoom: GIS_ZOOM_BANDS.wardMax, maxzoom: GIS_ZOOM_BANDS.lineMax };
-  const dot: LayerSpecification = {
-    id: `${sourceId}-dots`,
-    type: 'circle',
+  const text = options.withText
+    ? {
+        'text-field': ['get', 'badge'],
+        'text-font': LOCAL_FONT_STACK,
+        'text-size': LINE_BADGE_TEXT_SIZE_PX,
+        'text-allow-overlap': false,
+      }
+    : {};
+  const badge = {
+    id: `${sourceId}-badges`,
+    type: 'symbol',
     source: sourceId,
-    ...zoom,
-    paint: {
-      'circle-color': ['get', 'color'],
-      'circle-radius': LINE_LABEL_DOT_RADIUS_PX,
-      'circle-stroke-color': WHITE,
-      'circle-stroke-width': TOWER_STROKE_WIDTH_PX,
+    minzoom: GIS_ZOOM_BANDS.wardMax,
+    maxzoom: GIS_ZOOM_BANDS.lineMax,
+    layout: {
+      'icon-image': GIS_LINE_BADGE_ICON_ID,
+      'icon-rotation-alignment': 'viewport',
+      'icon-allow-overlap': false,
+      'symbol-sort-key': ['get', 'sortKey'],
+      ...text,
     },
+    paint: { 'icon-color': ['get', 'color'], 'text-color': WHITE },
   };
-  if (!options.withText) return [dot];
-  const layout = {
-    'text-size': LABEL_TEXT_SIZE_PX,
-    'text-anchor': 'left',
-    'text-offset': [0.8, 0],
-  };
-  return [dot, labelLayer(`${sourceId}-labels`, sourceId, zoom, null, layout)];
+  return [badge as LayerSpecification];
 }
 
-/** Dây khoảng cột từ zoom 11: màu tuyến hoặc màu mức lỗi (thuộc tính `color`), rộng × `widthFactor`. */
+/**
+ * Dây khoảng cột từ zoom 11: màu tím chung hoặc màu mức lỗi (`color`), rộng × `widthFactor`.
+ * G3: thêm lớp trong suốt rộng `SPAN_HIT_WIDTH_PX` làm vùng bấm, không đổi nét hiển thị.
+ */
 export function buildSpanLayers(sourceId: string): LayerSpecification[] {
   return [
     {
@@ -365,6 +393,13 @@ export function buildSpanLayers(sourceId: string): LayerSpecification[] {
         'line-width': spanLayerWidthExpression(),
         'line-opacity': 0.9,
       },
+    },
+    {
+      id: `${sourceId}-hit`,
+      type: 'line',
+      source: sourceId,
+      minzoom: GIS_ZOOM_BANDS.wardMax,
+      paint: { 'line-color': WHITE, 'line-width': SPAN_HIT_WIDTH_PX, 'line-opacity': 0 },
     },
   ];
 }

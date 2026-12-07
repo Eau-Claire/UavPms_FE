@@ -37,7 +37,10 @@ import {
   buildLineLabelLayers,
   buildRegionNodeLayers,
   buildSpanLayers,
+  buildLineBadgeIcon,
   buildRegionNodeIcon,
+  GIS_LINE_BADGE_ICON_ID,
+  GIS_LINE_COLOR,
   GIS_NEUTRAL_NODE_COLOR,
   GIS_REGION_NODE_ICON_ID,
   GIS_SEVERITY_COLORS,
@@ -47,10 +50,10 @@ import {
   GIS_TOWER_NORMAL_STROKE,
   GisSeverityLevel,
   GisZoomBand,
-  lineColorFor,
+  lineBadgeLabel,
   SPAN_DEFECT_WIDTH_FACTOR,
   severityFillColor,
-  severityLevel,
+  openSeverityLevel,
   severityRank,
   TOWER_DEFECT_RADIUS_BUMP_PX,
   zoomBandFor,
@@ -171,20 +174,20 @@ const SPAN_SOURCE_ID = 'gis-span-lines';
 const TOWER_SOURCE_ID = 'gis-towers';
 const PROVINCE_LAYER_ID = `${NODE_SOURCE_ID}-province`;
 const WARD_LAYER_ID = `${NODE_SOURCE_ID}-ward`;
-const LINE_DOT_LAYER_ID = `${LINE_LABEL_SOURCE_ID}-dots`;
-const LINE_TEXT_LAYER_ID = `${LINE_LABEL_SOURCE_ID}-labels`;
-const SPAN_LAYER_ID = `${SPAN_SOURCE_ID}-lines`;
+const LINE_BADGE_LAYER_ID = `${LINE_LABEL_SOURCE_ID}-badges`;
+/** G3: bấm/hover dây qua lớp trong suốt 12px (nét vẽ hiển thị là `-lines`). */
+const SPAN_LAYER_ID = `${SPAN_SOURCE_ID}-hit`;
 const TOWER_POINTS_LAYER_ID = `${TOWER_SOURCE_ID}-points`;
 /** Ảnh đĩa nút vùng vẽ ở mật độ 2× cho màn hình nét. */
 const REGION_NODE_ICON_PIXEL_RATIO = 2;
 /** sortKey nhỏ được đặt trước khi né chồng: lỗi Cao = 0 … không lỗi = 3. */
 const MAX_SEVERITY_RANK = 3;
-const REGION_NODE_LAYER_IDS = [PROVINCE_LAYER_ID, WARD_LAYER_ID];
+/** Hover hiện tooltip từ thuộc tính `tooltip` của feature (G2 tên vùng, G3 mã · tên · số cột). */
+const TOOLTIP_LAYER_IDS = [PROVINCE_LAYER_ID, WARD_LAYER_ID, LINE_BADGE_LAYER_ID];
 const HOVER_LAYER_IDS = [
   PROVINCE_LAYER_ID,
   WARD_LAYER_ID,
-  LINE_DOT_LAYER_ID,
-  LINE_TEXT_LAYER_ID,
+  LINE_BADGE_LAYER_ID,
   SPAN_LAYER_ID,
   TOWER_POINTS_LAYER_ID,
 ];
@@ -370,7 +373,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     const list = this.lines().filter((line) => this.lineAllowed(line, regionId, allowed));
     return list.sort((a, b) => a.lineCode.localeCompare(b.lineCode, 'vi'));
   });
-  protected readonly lineColor = lineColorFor;
+  protected readonly lineColor = GIS_LINE_COLOR;
   protected readonly severityLevels = GIS_SEVERITY_LEVELS;
   protected readonly severityLevelsDesc: readonly GisSeverityLevel[] = [
     ...GIS_SEVERITY_LEVELS,
@@ -541,7 +544,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
           id: span.id,
           lineId: span.transmissionLineId,
           level: level ?? '',
-          color: severityFillColor(level, lineColorFor(span.transmissionLineId)),
+          color: severityFillColor(level, GIS_LINE_COLOR),
           widthFactor: level ? SPAN_DEFECT_WIDTH_FACTOR : 1,
         },
         geometry: {
@@ -568,6 +571,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
         level: node.level,
         name: node.name,
         label: node.label,
+        tooltip: node.name,
         color: severityFillColor(node.severity, GIS_NEUTRAL_NODE_COLOR),
         sortKey: MAX_SEVERITY_RANK - severityRank(node.severity),
       },
@@ -575,7 +579,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     })),
   }));
 
-  /** FR-008: nhãn mã tuyến ở cột giữa (zoom 11 – < 13). */
+  /** G3: thẻ tuyến (zoom 11 – < 13) ở điểm giữa theo chiều dài span, chữ = số lộ. */
   protected readonly lineLabelFeatures = computed<FeatureCollection<Point>>(() => {
     const allowed = new Set(this.lineOptions().map((line) => line.id));
     const lineId = this.selectedLineId();
@@ -588,8 +592,11 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
         type: 'Feature',
         properties: {
           id: line.id,
-          label: line.lineCode,
+          badge: lineBadgeLabel(line.lineCode),
+          lineCode: line.lineCode,
+          tooltip: this.lineTooltip(line),
           color: severityFillColor(line.severity, GIS_NEUTRAL_NODE_COLOR),
+          sortKey: MAX_SEVERITY_RANK - severityRank(line.severity),
         },
         geometry: { type: 'Point', coordinates: [line.center[0], line.center[1]] },
       });
@@ -618,14 +625,27 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
         text: `${node.label} — ${node.name} · ${node.lineIds.length} tuyến · ${node.towerIds.length} cột`,
       }));
   });
-  /** Chú giải màu tuyến: chỉ tuyến có cột đang hiện. */
-  protected readonly legendLines = computed(() => {
-    const shownLineIds = new Set(this.visibleTowers().map((tower) => tower.transmissionLineId));
-    return this.lineOptions().filter((line) => shownLineIds.has(line.id));
+  /** G3: bảng số lộ cho thẻ tuyến đang trong khung nhìn (tầng tuyến), sắp theo mức lỗi rồi mã. */
+  protected readonly legendLineBadges = computed(() => {
+    if (this.zoomBand() !== 'line') return [];
+    const bounds = this.viewBounds();
+    const byId = new Map(this.hierarchy().lines.map((line) => [line.id, line]));
+    return this.lineLabelFeatures()
+      .features.map((feature) => byId.get(String(feature.properties?.['id'])))
+      .filter(
+        (line): line is GisLineNode => !!line && !!line.center && inBounds(line.center, bounds),
+      )
+      .sort(
+        (left, right) =>
+          severityRank(right.severity) - severityRank(left.severity) ||
+          left.lineCode.localeCompare(right.lineCode, 'vi'),
+      )
+      .map((line) => ({
+        target: { kind: 'line', id: line.id } as GisCardTarget,
+        color: severityFillColor(line.severity, GIS_NEUTRAL_NODE_COLOR),
+        text: `${lineBadgeLabel(line.lineCode)} — ${line.lineCode} · ${line.name || MISSING}`,
+      }));
   });
-  protected readonly hasTowerWithoutLine = computed(() =>
-    this.visibleTowers().some((tower) => !tower.transmissionLineId),
-  );
   protected readonly filteredAssets = computed(() => {
     const q = this.assetSearchQuery().trim().toLowerCase();
     const list = this.visibleTowers();
@@ -807,8 +827,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       this.onFeatureClick(e, 'province'),
     );
     map.on('click', WARD_LAYER_ID, (e: MapLayerMouseEvent) => this.onFeatureClick(e, 'ward'));
-    map.on('click', LINE_DOT_LAYER_ID, (e: MapLayerMouseEvent) => this.onFeatureClick(e, 'line'));
-    map.on('click', LINE_TEXT_LAYER_ID, (e: MapLayerMouseEvent) => this.onFeatureClick(e, 'line'));
+    map.on('click', LINE_BADGE_LAYER_ID, (e: MapLayerMouseEvent) => this.onFeatureClick(e, 'line'));
     map.on('click', SPAN_LAYER_ID, (e: MapLayerMouseEvent) => this.onSpanClick(e));
     map.on('click', TOWER_POINTS_LAYER_ID, (e: MapLayerMouseEvent) =>
       this.onFeatureClick(e, 'tower'),
@@ -817,9 +836,9 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       map.on('mouseenter', layerId, () => this.setMapCursor('pointer'));
       map.on('mouseleave', layerId, () => this.setMapCursor(''));
     }
-    for (const layerId of REGION_NODE_LAYER_IDS) {
+    for (const layerId of TOOLTIP_LAYER_IDS) {
       map.on('mousemove', layerId, (e: MapLayerMouseEvent) =>
-        this.setMapTooltip(String(e.features?.[0]?.properties?.['name'] ?? '')),
+        this.setMapTooltip(String(e.features?.[0]?.properties?.['tooltip'] ?? '')),
       );
       map.on('mouseleave', layerId, () => this.setMapTooltip(''));
     }
@@ -1382,23 +1401,30 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   }
 
   private renderLineLabels(): void {
+    this.ensureLocalIcon(GIS_LINE_BADGE_ICON_ID, buildLineBadgeIcon);
     this.upsertGeoJsonLayer(LINE_LABEL_SOURCE_ID, this.lineLabelFeatures(), () =>
       buildLineLabelLayers(LINE_LABEL_SOURCE_ID, { withText: this.withText() }),
     );
   }
 
   private renderRegionNodes(): void {
-    this.ensureRegionNodeIcon();
+    this.ensureLocalIcon(GIS_REGION_NODE_ICON_ID, buildRegionNodeIcon);
     this.upsertGeoJsonLayer(NODE_SOURCE_ID, this.regionNodeFeatures(), () =>
       buildRegionNodeLayers(NODE_SOURCE_ID, { withText: this.withText() }),
     );
   }
 
-  /** Ảnh đĩa sinh tại chỗ (không tải URL); setStyle xóa ảnh nên kiểm tra mỗi lần vẽ. */
-  private ensureRegionNodeIcon(): void {
+  /**
+   * Ảnh nền nút vùng / thẻ tuyến sinh tại chỗ (không tải URL) — ngoại lệ FR-005 Human Owner duyệt.
+   * setStyle xóa ảnh nên kiểm tra mỗi lần vẽ.
+   */
+  private ensureLocalIcon(
+    id: string,
+    build: () => { width: number; height: number; data: Uint8ClampedArray },
+  ): void {
     const map = this.map;
-    if (!map || map.hasImage(GIS_REGION_NODE_ICON_ID)) return;
-    map.addImage(GIS_REGION_NODE_ICON_ID, buildRegionNodeIcon(), {
+    if (!map || map.hasImage(id)) return;
+    map.addImage(id, build(), {
       pixelRatio: REGION_NODE_ICON_PIXEL_RATIO,
       sdf: true,
     });
@@ -1417,9 +1443,13 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   }
 
   private onFeatureClick(event: MapLayerMouseEvent, kind: GisCardKind): void {
-    if (this.drawMode() !== 'none') return;
-    const id = String(event.features?.[0]?.properties?.['id'] ?? '');
-    if (id) this.openCard({ kind, id });
+    this.onMapFeatureClick(kind, String(event.features?.[0]?.properties?.['id'] ?? ''));
+  }
+
+  /** Bấm nút / thẻ tuyến / cột trên bản đồ = zoom + mở thẻ (không xử lý khi đang vẽ vùng chọn). */
+  protected onMapFeatureClick(kind: GisCardKind, id: string): void {
+    if (this.drawMode() !== 'none' || !id) return;
+    this.openCard({ kind, id });
   }
 
   /** Dây: tầng tuyến → thẻ Tuyến; tầng cột → thẻ Khoảng cột. Bấm trúng cột thì để handler cột xử lý. */
@@ -1540,8 +1570,8 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     return `Cột ${code || MISSING}`;
   }
 
-  protected levelOf(anomaly: GisAnomalyFeature): GisSeverityLevel {
-    return severityLevel(anomaly.severity);
+  protected levelOf(anomaly: GisAnomalyFeature): GisSeverityLevel | null {
+    return openSeverityLevel(anomaly.severity);
   }
 
   protected levelText(level: GisSeverityLevel | null): string {
@@ -1550,6 +1580,10 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
 
   protected levelColor(level: GisSeverityLevel | null): string {
     return severityFillColor(level, GIS_NEUTRAL_NODE_COLOR);
+  }
+
+  private lineTooltip(line: GisLineNode): string {
+    return `${line.lineCode} · ${line.name || MISSING} · ${line.towerIds.length} cột`;
   }
 
   private regionNode(id: string): GisRegionNode | undefined {

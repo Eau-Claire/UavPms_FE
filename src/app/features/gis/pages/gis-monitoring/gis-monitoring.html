@@ -228,23 +228,7 @@
           <h4>Chú giải bản đồ</h4>
         </div>
         <div class="legend-items">
-          <div class="legend-group-title">Theo cấp (zoom xa → gần)</div>
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-node"
-              [style.border-color]="neutralNodeColor"
-              aria-hidden="true"
-            ></span>
-            <span>Nút Tỉnh/Thành, Phường/Xã — bấm để xem các tuyến</span>
-          </div>
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-line-label"
-              [style.background-color]="neutralNodeColor"
-              aria-hidden="true"
-            ></span>
-            <span>Nhãn tuyến (mã tuyến) — bấm để xem cột</span>
-          </div>
+          <!-- Chú giải gọn (G4/G5): cột, dây tím, 2 mức lỗi, thẻ tuyến, nút vùng -->
           <div class="legend-item">
             <span
               class="legend-symbol sym-tower"
@@ -254,8 +238,14 @@
             ></span>
             <span>Cột bình thường</span>
           </div>
-
-          <div class="legend-group-title">Có lỗi đang mở (màu theo mức cao nhất)</div>
+          <div class="legend-item">
+            <span
+              class="legend-symbol sym-line"
+              [style.background-color]="lineColor"
+              aria-hidden="true"
+            ></span>
+            <span>Dây bình thường (tím)</span>
+          </div>
           @for (level of severityLevels; track level) {
             <div class="legend-item">
               <span
@@ -263,48 +253,32 @@
                 [style.background-color]="severityColors[level]"
                 aria-hidden="true"
               ></span>
-              <span>Cột / nút / dây — Mức {{ severityLabels[level] }}</span>
+              <span>{{ severityLabels[level] }}</span>
             </div>
           }
-
-          <div class="legend-group-title">Dây (khoảng cột)</div>
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-line"
-              [style.background-color]="lineColor(legendLines()[0]?.id)"
-              aria-hidden="true"
-            ></span>
-            <span>Dây bình thường (màu tuyến)</span>
-          </div>
           <div class="legend-item">
             <span
               class="legend-symbol sym-line sym-line-defect"
-              [style.background-color]="severityColors.high"
+              [style.background-color]="severityColors.emergency"
               aria-hidden="true"
             ></span>
             <span>Dây có lỗi (màu mức lỗi, dày gấp đôi)</span>
           </div>
-          <div class="legend-scroll">
-            @for (line of legendLines(); track line.id) {
-              <div class="legend-item">
-                <span
-                  class="legend-symbol sym-line"
-                  [style.background-color]="lineColor(line.id)"
-                  aria-hidden="true"
-                ></span>
-                <span>{{ line.lineCode }}</span>
-              </div>
-            }
-            @if (hasTowerWithoutLine()) {
-              <div class="legend-item">
-                <span
-                  class="legend-symbol sym-line"
-                  [style.background-color]="lineColor(null)"
-                  aria-hidden="true"
-                ></span>
-                <span>Chưa gắn tuyến</span>
-              </div>
-            }
+          <div class="legend-item">
+            <span
+              class="legend-symbol sym-badge"
+              [style.background-color]="neutralNodeColor"
+              aria-hidden="true"
+            ></span>
+            <span>Thẻ tuyến = số lộ — bấm để xem cột</span>
+          </div>
+          <div class="legend-item">
+            <span
+              class="legend-symbol sym-node"
+              [style.border-color]="neutralNodeColor"
+              aria-hidden="true"
+            ></span>
+            <span>Nút tỉnh/phường = viết tắt — bấm để xem các tuyến</span>
           </div>
           <label class="legend-item legend-toggle">
             <input type="checkbox" [checked]="showSpansLayer()" (change)="toggleLayer('spans')" />
@@ -321,6 +295,23 @@
             <div class="legend-group-title">Nút đang xem (viết tắt — tên)</div>
             <ul class="gis-legend-nodes">
               @for (row of legendNodes(); track row.target.id) {
+                <li>
+                  <button
+                    type="button"
+                    [style.border-left-color]="row.color"
+                    (click)="openCard(row.target)"
+                  >
+                    {{ row.text }}
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          <!-- G3: bảng số lộ cho thẻ tuyến đang trong khung nhìn -->
+          @if (legendLineBadges().length) {
+            <div class="legend-group-title">Tuyến đang xem (số lộ — mã · tên)</div>
+            <ul class="gis-legend-nodes gis-legend-lines">
+              @for (row of legendLineBadges(); track row.target.id) {
                 <li>
                   <button
                     type="button"
@@ -442,8 +433,8 @@
                       {{ anomalyAssetLabel(anomaly) }}
                     </button>
                     <span>{{ anomaly.category || '—' }}</span>
-                    <span [style.color]="severityColors[levelOf(anomaly)]">{{
-                      severityLabels[levelOf(anomaly)]
+                    <span [style.color]="levelColor(levelOf(anomaly))">{{
+                      levelOf(anomaly) ? levelText(levelOf(anomaly)) : '—'
                     }}</span>
                     <span>{{ anomalyStatusLabel(effectiveAnomalyStatus(anomaly)) }}</span>
                     <span class="tabular-nums">{{

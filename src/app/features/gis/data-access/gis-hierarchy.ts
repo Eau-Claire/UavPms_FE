@@ -2,7 +2,7 @@ import type { RegionLookup } from '../../../models/assets.models';
 import {
   GisSeverityLevel,
   maxSeverityLevel,
-  severityLevel,
+  openSeverityLevel,
   severityRank,
   assignRegionAbbreviations,
 } from '../../../shared/gis/gis-style';
@@ -125,7 +125,7 @@ export const computeTowerLevels = (
   for (const anomaly of anomalies) {
     if (anomalyAssetType(anomaly) !== 'Tower' || !anomaly.towerId || !isOpen(anomaly)) continue;
     const current = levels.get(anomaly.towerId) ?? null;
-    const highest = maxSeverityLevel([current, severityLevel(anomaly.severity)]);
+    const highest = maxSeverityLevel([current, openSeverityLevel(anomaly.severity)]);
     if (highest) levels.set(anomaly.towerId, highest);
   }
   return levels;
@@ -138,8 +138,8 @@ export const computeSpanLevels = (
   const levels = new Map<string, GisSeverityLevel>();
   for (const span of spans) {
     const hasOpen = (span.openAnomalyCount ?? 0) > 0;
-    if (!hasOpen || span.maxSeverity === null || span.maxSeverity === undefined) continue;
-    levels.set(span.id, severityLevel(span.maxSeverity));
+    const level = hasOpen ? openSeverityLevel(span.maxSeverity) : null;
+    if (level) levels.set(span.id, level);
   }
   return levels;
 };
@@ -238,7 +238,10 @@ function toRegionNode(
 const byName = (a: { name: string }, b: { name: string }): number =>
   a.name.localeCompare(b.name, 'vi');
 
-function compareSequence(a: GisTower, b: GisTower): number {
+function compareSequence(
+  a: { readonly sequenceOrder?: number | null },
+  b: { readonly sequenceOrder?: number | null },
+): number {
   const left = a.sequenceOrder ?? Number.MAX_SAFE_INTEGER;
   const right = b.sequenceOrder ?? Number.MAX_SAFE_INTEGER;
   return left - right;
@@ -252,6 +255,63 @@ function totalLength(spans: readonly GisSpan[]): number | null {
   return lengths.reduce((sum, value) => sum + value, 0);
 }
 
+export interface GisMidpointSpan {
+  readonly coordinates: readonly (readonly [number, number])[];
+  readonly lengthMeters?: number | null;
+}
+
+const planarLength = (points: readonly (readonly [number, number])[]): number => {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  }
+  return total;
+};
+
+/** Điểm cách đầu polyline một tỉ lệ `fraction` (0–1) chiều dài hình học. */
+function pointAlong(
+  points: readonly (readonly [number, number])[],
+  fraction: number,
+): [number, number] {
+  let remaining = planarLength(points) * fraction;
+  for (let i = 1; i < points.length; i += 1) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const segment = Math.hypot(x1 - x0, y1 - y0);
+    if (remaining <= segment && segment > 0) {
+      const t = remaining / segment;
+      return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+    }
+    remaining -= segment;
+  }
+  const last = points[points.length - 1];
+  return [last[0], last[1]];
+}
+
+/**
+ * G3: điểm giữa tuyến theo chiều dài các span (đã sắp theo thứ tự trên tuyến).
+ * Dùng `lengthMeters` khi mọi span có; thiếu 1 span → dùng độ dài hình học cho tất cả (không trộn đơn vị).
+ */
+export function lineMidpoint(spans: readonly GisMidpointSpan[]): [number, number] | null {
+  const drawable = spans.filter((span) => span.coordinates.length >= 2);
+  if (drawable.length === 0) return null;
+  const useMeters = drawable.every(
+    (span) => typeof span.lengthMeters === 'number' && span.lengthMeters > 0,
+  );
+  const lengths = drawable.map((span) =>
+    useMeters ? (span.lengthMeters as number) : planarLength(span.coordinates),
+  );
+  let remaining = lengths.reduce((sum, value) => sum + value, 0) / 2;
+  for (let i = 0; i < drawable.length; i += 1) {
+    if (remaining <= lengths[i] || i === drawable.length - 1) {
+      const fraction = lengths[i] > 0 ? Math.min(1, remaining / lengths[i]) : 0;
+      return pointAlong(drawable[i].coordinates, fraction);
+    }
+    remaining -= lengths[i];
+  }
+  return null;
+}
+
 function buildLineNodes(
   input: GisHierarchyInput,
   towerPlacement: ReadonlyMap<string, GisTowerPlacement>,
@@ -262,7 +322,9 @@ function buildLineNodes(
     const towers = input.towers
       .filter((tower) => tower.transmissionLineId === line.id)
       .sort(compareSequence);
-    const spans = input.spans.filter((span) => span.transmissionLineId === line.id);
+    const spans = input.spans
+      .filter((span) => span.transmissionLineId === line.id)
+      .sort(compareSequence);
     const towerIds = towers.map((tower) => tower.id);
     const spanIds = spans.map((span) => span.id);
     const wardIds = new Set<string>();
@@ -270,8 +332,9 @@ function buildLineNodes(
       const wardId = towerPlacement.get(towerId)?.wardId;
       if (wardId) wardIds.add(wardId);
     }
-    // Nhãn tuyến đặt tại cột giữa theo thứ tự trên tuyến (Human Owner mục 5).
+    // G3: thẻ tuyến ở điểm giữa theo chiều dài span; tuyến chưa có span → cột giữa theo thứ tự.
     const middle = towers[Math.floor(towers.length / 2)];
+    const midpoint = lineMidpoint(spans);
     return {
       id: line.id,
       lineCode: line.lineCode,
@@ -281,7 +344,7 @@ function buildLineNodes(
       spanIds,
       lineIds: [line.id],
       wardIds: [...wardIds],
-      center: middle ? [middle.longitude, middle.latitude] : null,
+      center: midpoint ?? (middle ? [middle.longitude, middle.latitude] : null),
       severity: scopeSeverity(towerIds, spanIds, towerLevels, spanLevels),
       totalLengthMeters: totalLength(spans),
     };
@@ -378,8 +441,11 @@ export const summarizeScope = (
   const scoped = anomaliesInScope(scope, input.anomalies);
   const open = scoped.filter(input.isOpen).sort(newestFirst);
   const history = scoped.filter((anomaly) => !input.isOpen(anomaly)).sort(newestFirst);
-  const openBySeverity: Record<GisSeverityLevel, number> = { low: 0, medium: 0, high: 0 };
-  for (const anomaly of open) openBySeverity[severityLevel(anomaly.severity)] += 1;
+  const openBySeverity: Record<GisSeverityLevel, number> = { watch: 0, emergency: 0 };
+  for (const anomaly of open) {
+    const level = openSeverityLevel(anomaly.severity);
+    if (level) openBySeverity[level] += 1;
+  }
 
   const lineIds = new Set(scope.lineIds);
   const lines = hierarchy.lines
