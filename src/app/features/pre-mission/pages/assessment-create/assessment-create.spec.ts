@@ -133,7 +133,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     errorSpy.mockRestore();
   });
 
-  it('switches to local schematic mode automatically when synthetic towers fall outside PMTiles coverage', () => {
+  it('keeps PMTiles when synthetic towers fall outside PMTiles coverage', () => {
     const { instance } = createComponent();
     const towersSignal = instance['towers'] as { set: (v: readonly AssessmentTowerOption[]) => void };
     const setMapType = (instance['setMapType'] as (mode: LocalMapMode) => void).bind(instance);
@@ -144,7 +144,8 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     towersSignal.set([makeTower({ id: 'syn-north', towerCode: 'SYN-N1', latitude: 21.0, longitude: 105.5 })]);
     renderMap(false);
 
-    expect(currentMapType()).toBe('schematic');
+    // FE-REQ-206 FR-001 supersede FE-REQ-004: điểm ngoài vùng phủ không làm tụt cả bản đồ (Human Owner duyệt 2026-12-07, Q6).
+    expect(currentMapType()).toBe('pmtiles');
   });
 
   it('builds marker DOM elements with textContent and aria-label without HTML injection', () => {

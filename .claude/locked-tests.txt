@@ -8,7 +8,7 @@
 # (empty) FE-REQ-101 cleared 2026-12-06: Codex R2 APPROVE + merged to main via PR #63.
 # Note: *.acceptance.spec.ts and e2e/** stay protected by the hook pattern regardless of this list.
 # 2026-12-07 Human Owner: BE-REQ-202 bắt buộc projectId → cập nhật setup FE-REQ-101 acceptance (mock ProjectsApi, chọn p1, poleType→towerType), giữ assertion
-# FE-REQ-206-gis-ux (RED 2026-12-07). local-gis.spec.ts:139 đổi 'schematic'→'pmtiles': FE-REQ-206 FR-001 supersede FE-REQ-004: không tụt cả bản đồ về schematic vì điểm ngoài vùng phủ — Human Owner duyệt 2026-12-07
+# FE-REQ-206-gis-ux (RED 2026-12-07). local-gis.spec.ts:139 đổi 'schematic'→'pmtiles': FE-REQ-206 FR-001 supersede FE-REQ-004: không tụt cả bản đồ về schematic vì điểm ngoài vùng phủ — Human Owner duyệt 2026-12-07; Q6 cùng lý do: assessment-create.spec.ts:147 + assessment-workspace.spec.ts:209 'schematic'→'pmtiles' (2 file này không thuộc danh sách khóa)
 src/app/shared/gis/local-gis-ux.spec.ts
 src/app/shared/gis/local-gis.spec.ts
 src/app/features/gis/data-access/gis-api-206.spec.ts
