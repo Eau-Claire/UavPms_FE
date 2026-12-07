@@ -158,6 +158,15 @@ export type RegionType =
   | typeof REGION_TYPE_WARD
   | typeof REGION_TYPE_COMMUNE;
 
+/** Phân biệt vùng cấp 1 (City/Province) chỉ dùng để gom nhóm kỹ thuật, không dùng để vận hành. */
+export function isLevel1RegionType(type: string | null | undefined): boolean {
+  const normalized = (type ?? '').trim().toLowerCase();
+  return (
+    normalized === REGION_TYPE_CITY.toLowerCase() ||
+    normalized === REGION_TYPE_PROVINCE.toLowerCase()
+  );
+}
+
 export interface RegionLookup {
   readonly id: string;
   readonly name: string;

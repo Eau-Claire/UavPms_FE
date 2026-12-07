@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { isLevel1RegionType, REGION_TYPE_WARD } from '../../../models/assets.models';
 import { formatVietnamDateTime } from '../../../shared/utils/date-format.util';
 import { asRecord, readArray, readOptionalNumber } from '../../../shared/utils';
 import {
@@ -231,13 +232,18 @@ export class PreMissionApi {
   // --- Danh mục phục vụ lập hồ sơ ---
 
   getRegions(): Observable<readonly RegionOption[]> {
-    const params = new HttpParams().set('page', 1).set('pageSize', 100);
+    const params = new HttpParams()
+      .set('page', 1)
+      .set('pageSize', 100)
+      .set('type', REGION_TYPE_WARD);
     return this.http.get<unknown>(`${this.baseUrl}/regions`, { params }).pipe(
       map((response) =>
-        itemsOf(unwrapApiData(response)).map((item) => {
-          const r = objectOf(item);
-          return { id: stringOf(r['id']), name: stringOf(r['regionName'] ?? r['name']) };
-        }),
+        itemsOf(unwrapApiData(response))
+          .filter((item) => !isLevel1RegionType(stringOf(objectOf(item)['type'])))
+          .map((item) => {
+            const r = objectOf(item);
+            return { id: stringOf(r['id']), name: stringOf(r['regionName'] ?? r['name']) };
+          }),
       ),
     );
   }

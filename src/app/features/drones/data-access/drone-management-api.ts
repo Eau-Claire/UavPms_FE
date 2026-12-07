@@ -17,7 +17,7 @@ import {
   UpdateUavRequest,
 } from '../../../models/drone-management.models';
 import { PairFlightControllerPayload } from '../../../models/flight-controller.models';
-import { RegionLookup } from '../../../models/assets.models';
+import { isLevel1RegionType, REGION_TYPE_WARD, RegionLookup } from '../../../models/assets.models';
 import { asRecord, readArray, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
 
 const MAX_REGION_PAGE_SIZE = 100;
@@ -163,17 +163,23 @@ export class DroneManagementApi {
     return this.http.delete<unknown>(`${this.baseUrl}/${droneId}`).pipe(map(() => void 0));
   }
 
-  /** `GET /regions`: nạp đủ các trang để form UAV chỉ cho chọn Region ID hợp lệ từ backend. */
+  /** `GET /regions?type=Ward`: nạp đủ các trang để form UAV chỉ cho chọn Phường đang hoạt động. */
   getRegions(): Observable<readonly RegionLookup[]> {
     const getPage = (page: number) => {
-      const params = new HttpParams().set('page', page).set('pageSize', MAX_REGION_PAGE_SIZE);
+      const params = new HttpParams()
+        .set('page', page)
+        .set('pageSize', MAX_REGION_PAGE_SIZE)
+        .set('type', REGION_TYPE_WARD);
       return this.http.get<unknown>(`${this.apiBase}/regions`, { params }).pipe(
         map((response) => {
           const unwrapped = unwrapApiData<unknown>(response);
           const data = asRecord(unwrapped);
           const pagination = asRecord(data?.['pagination']);
           const items = Array.isArray(unwrapped) ? unwrapped : readArray(data?.['items']);
-          const regions = items.map(normalizeRegion).filter((region) => region.id && region.name);
+          const regions = items
+            .filter((item) => !isLevel1RegionType(readString(asRecord(item), 'type')))
+            .map(normalizeRegion)
+            .filter((region) => region.id && region.name);
           return {
             page,
             totalPages: readNumber(pagination, 'totalPages', 1) || 1,

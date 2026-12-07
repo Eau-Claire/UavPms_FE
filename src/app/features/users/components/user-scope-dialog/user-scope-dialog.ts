@@ -14,8 +14,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, forkJoin } from 'rxjs';
-import { RegionLookup } from '../../../../models/assets.models';
+import { isLevel1RegionType, RegionLookup } from '../../../../models/assets.models';
 import { UserGeographicScopes, UserRecord } from '../../../../models/users.models';
+import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { RegionsApi } from '../../../towers/data-access/regions-api';
 import { UsersApi } from '../../data-access/users-api';
 
@@ -75,13 +76,15 @@ export class UserScopeDialog implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
       .subscribe({
         next: ({ regions, scopes }) => {
-          // Keep scope regions the region list might not return (e.g. soft-deleted) so they stay visible.
-          const known = new Set(regions.map((region) => region.id));
-          const extra = scopes.regions
-            .filter((region) => !known.has(region.regionId))
-            .map((region) => ({ id: region.regionId, name: region.name || region.code || region.regionId }));
-          this.regions.set([...regions, ...extra].sort((a, b) => a.name.localeCompare(b.name, 'vi')));
-          this.selected.set(new Set(scopes.regions.map((region) => region.regionId)));
+          // BE-REQ-209 (D-22): chỉ hiển thị Phường đang hoạt động; bỏ qua scope cấp 1 cũ.
+          const wards = regions
+            .filter((region) => !isLevel1RegionType(region.type))
+            .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+          const known = new Set(wards.map((region) => region.id));
+          this.regions.set(wards);
+          this.selected.set(
+            new Set(scopes.regions.map((region) => region.regionId).filter((id) => known.has(id))),
+          );
         },
         error: () => this.error.set('Không thể tải phạm vi khu vực của người dùng.'),
       });
@@ -109,14 +112,21 @@ export class UserScopeDialog implements OnInit {
     if (!this.editable() || this.saving() || this.loading()) return;
     this.saving.set(true);
     this.error.set('');
+    const knownWards = new Set(this.regions().map((region) => region.id));
+    const wardIds = [...this.selected()].filter((id) => knownWards.has(id));
     this.usersApi
-      .setGeographicScopes(this.user().id, [...this.selected()])
+      .setGeographicScopes(this.user().id, wardIds)
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
       .subscribe({
         next: (scopes) => this.saved.emit(scopes),
         error: (error: unknown) => {
           const status = Number((error as { status?: number } | null)?.status ?? 0);
-          this.error.set(status === 403 ? 'Chỉ Quản trị viên hệ thống hoặc Quản lý được cập nhật phạm vi khu vực.' : 'Không thể lưu phạm vi khu vực.');
+          const message = describeHttpError(error, '');
+          if (status === 403 && (!message || message === 'Bạn không có quyền thực hiện thao tác này.')) {
+            this.error.set('Chỉ Quản trị viên hệ thống hoặc Quản lý được cập nhật phạm vi khu vực.');
+            return;
+          }
+          this.error.set(message || 'Không thể lưu phạm vi khu vực.');
         },
       });
   }

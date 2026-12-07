@@ -50,7 +50,7 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   ASSESSMENT_CONCURRENCY_CONFLICT:
     'Hồ sơ đánh giá vừa được thay đổi ở phiên làm việc khác. Vui lòng tải lại dữ liệu.',
   ASSESSMENT_DRONE_MISMATCH: 'UAV này không thuộc danh sách UAV ứng viên của hồ sơ đánh giá.',
-  REGION_INACTIVE: 'Khu vực của hồ sơ không còn hoạt động.',
+  REGION_INACTIVE: 'Khu vực đã ngừng hoạt động, không thể chọn hoặc gán mới.',
   INVALID_PROPOSED_SCOPE: 'Cần chọn ít nhất một cột điện và không được trùng lặp.',
   INVALID_PLANNED_TIME: 'Thời điểm kết thúc phải sau thời điểm bắt đầu và ở tương lai.',
   TOWER_MISSING_GEOLOCATION: 'Có cột điện chưa có tọa độ, không thể đánh giá phạm vi bay.',
@@ -145,6 +145,15 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVALID_VOLTAGE_LEVEL: 'Hệ thống chỉ hỗ trợ tuyến điện 110kV.',
   RESOURCE_IN_ACTIVE_MISSION:
     'Cột hoặc tuyến đang thuộc nhiệm vụ bay chưa kết thúc nên chưa thể thay đổi. Hãy đợi nhiệm vụ hoàn thành hoặc hủy.',
+
+  // --- V3 Phân cấp khu vực 2 cấp & trạng thái vùng (BE-REQ-208 / BE-REQ-209) ---
+  REGION_LEVEL_NOT_OPERATIONAL:
+    'Chỉ được chọn khu vực cấp Phường đang hoạt động (không chọn cấp Tỉnh/Thành phố).',
+  REGION_HAS_ACTIVE_ASSETS:
+    'Không thể ngừng hoạt động hoặc đổi cấp khu vực khi vẫn còn tuyến, cột, UAV, dự án hoặc khu vực con đang hoạt động.',
+  REGION_TYPE_INVALID: 'Loại khu vực không hợp lệ.',
+  REGION_PARENT_REQUIRED: 'Khu vực cấp Phường cần gắn với một Thành phố/Tỉnh đang hoạt động.',
+  REGION_PARENT_INVALID: 'Khu vực cấp cha không hợp lệ hoặc đã ngừng hoạt động.',
 
   // --- V3 Dự án kiểm tra (BE-REQ-202) ---
   PROJECT_REQUIRED: 'Vui lòng chọn dự án kiểm tra cho hồ sơ đánh giá.',
