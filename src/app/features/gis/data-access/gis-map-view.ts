@@ -16,9 +16,7 @@ import {
   gradeOf,
   lineBadgeLabel,
   openSeverityLevel,
-  wardShortName,
 } from '../../../shared/gis/gis-style';
-import { statusLabel } from '../../../shared/status/status';
 import type { GisAnomalyFeature, GisSpan, GisTower } from './gis-api';
 import {
   anomalyAssetType,
@@ -48,8 +46,6 @@ const MISSING = '—';
 const NO_OPEN_TOOLTIP = 'Không có lỗi mở';
 /** Cột Khẩn cấp = hình bia: viền trắng là vòng trong, vòng tối ở layer `-ring`. */
 const EMERGENCY_TOWER_STROKE = '#ffffff';
-/** FR-014: popover liệt kê tối đa 3 lỗi mở; còn lại gộp "và N lỗi khác". */
-export const GIS_POPOVER_DEFECT_LIMIT = 3;
 /** `symbol-sort-key`: nhỏ hơn = đặt trước khi né chồng → lỗi nặng, rồi nhiều cột hơn. */
 const GRADE_ORDER: Readonly<Record<GisSeverityGrade, number>> = { emergency: 0, watch: 1, none: 2 };
 const SORT_BAND = 100_000;
@@ -311,21 +307,9 @@ export function formatMeters(value: number | null | undefined): string {
   return `${Math.round(value).toLocaleString('vi-VN')} m`;
 }
 
-export interface GisDefectRef {
-  readonly id: string;
-  readonly label: string;
-}
-
 interface AssetPopoverBase {
   readonly id: string;
   readonly level: GisSeverityLevel | null;
-  readonly levelLabel: string | null;
-  readonly topDefect: string | null;
-  /** Trạng thái thẩm định của lỗi nặng nhất (tạm tới BE-REQ-210). */
-  readonly status: string | null;
-  readonly statusLabel: string | null;
-  readonly defects: readonly GisDefectRef[];
-  readonly moreCount: number;
 }
 export interface GisTowerPopover extends AssetPopoverBase {
   readonly kind: 'tower';
@@ -349,32 +333,9 @@ export interface GisLinePopover {
   readonly name: string;
   readonly towerCount: number;
   readonly length: string;
-  readonly counts: GisOpenCounts;
-  readonly hasOpen: boolean;
-  readonly wards: readonly GisDefectRef[];
+  readonly level: GisSeverityLevel | null;
 }
 export type GisPopoverView = GisTowerPopover | GisSpanPopover | GisLinePopover;
-
-function assetBase(
-  id: string,
-  level: GisSeverityLevel | null,
-  open: readonly GisAnomalyFeature[],
-): AssetPopoverBase {
-  const [top] = open;
-  return {
-    id,
-    level,
-    levelLabel: level ? GIS_SEVERITY_LABELS[level] : null,
-    topDefect: top ? top.category || MISSING : null,
-    status: top?.status || null,
-    statusLabel: top ? (top.status ? statusLabel(top.status) : MISSING) : null,
-    defects: open.slice(0, GIS_POPOVER_DEFECT_LIMIT).map((anomaly) => ({
-      id: anomaly.anomalyId || anomaly.id,
-      label: anomaly.category || MISSING,
-    })),
-    moreCount: Math.max(0, open.length - GIS_POPOVER_DEFECT_LIMIT),
-  };
-}
 
 /** FR-014: dữ liệu popover; `null` khi đối tượng không còn trong dữ liệu đã tải. */
 export function buildPopoverView(
@@ -394,7 +355,8 @@ function towerPopover(towerId: string, lookup: GisTooltipLookup): GisTowerPopove
   const placement = lookup.hierarchy.towerPlacement.get(tower.id);
   const lineId = tower.transmissionLineId;
   return {
-    ...assetBase(tower.id, level, openAnomaliesOf(lookup.input, 'tower', tower.id)),
+    id: tower.id,
+    level,
     kind: 'tower',
     code: tower.towerCode || MISSING,
     lineCode: (lineId && lookup.lineCodes.get(lineId)) || null,
@@ -413,7 +375,8 @@ function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover |
   const level = lookup.hierarchy.spanLevels.get(span.id) ?? null;
   const lineId = span.transmissionLineId || null;
   return {
-    ...assetBase(span.id, level, openAnomaliesOf(lookup.input, 'span', span.id)),
+    id: span.id,
+    level,
     kind: 'span',
     codes: spanTowerCodes(span, lookup.towers),
     lineId,
@@ -425,11 +388,6 @@ function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover |
 function linePopover(lineId: string, lookup: GisTooltipLookup): GisLinePopover | null {
   const line = lookup.hierarchy.lines.find((item) => item.id === lineId);
   if (!line) return null;
-  const wardsById = new Map(lookup.hierarchy.wards.map((ward) => [ward.id, ward]));
-  const wards = line.wardIds
-    .map((id) => wardsById.get(id))
-    .filter((ward): ward is GisRegionNode => Boolean(ward))
-    .map((ward) => ({ id: ward.id, label: wardShortName(ward.name) }));
   return {
     kind: 'line',
     id: line.id,
@@ -437,9 +395,7 @@ function linePopover(lineId: string, lookup: GisTooltipLookup): GisLinePopover |
     name: line.name,
     towerCount: line.towerIds.length,
     length: formatMeters(line.totalLengthMeters),
-    counts: line.openCounts,
-    hasOpen: hasOpen(line.openCounts),
-    wards,
+    level: line.severity,
   };
 }
 

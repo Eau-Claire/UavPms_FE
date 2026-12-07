@@ -24,7 +24,7 @@
       [counts]="hotspotCounts()"
       [areaRows]="areaRows()"
       [tab]="sideTab()"
-      (tabChange)="sideTab.set($event)"
+      (tabChange)="changeSideTab($event)"
       (collapse)="setPanelCollapsed(true)"
       (hotspotSelect)="selectHotspot($event)"
       (areaSelect)="selectArea($event)"
@@ -97,7 +97,7 @@
         [style.top.px]="popoverPoint()?.y ?? null"
         [view]="view"
         (closed)="closePopover()"
-        (fitLine)="fitLine($event)"
+        (openingDetail)="saveDetailView()"
       />
     }
 

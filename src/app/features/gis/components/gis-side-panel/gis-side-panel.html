@@ -21,20 +21,20 @@
     <button
       type="button"
       role="tab"
-      [attr.aria-selected]="tab() === 'hotspots'"
-      [class.is-active]="tab() === 'hotspots'"
-      (click)="tabChange.emit('hotspots')"
-    >
-      Điểm nóng
-    </button>
-    <button
-      type="button"
-      role="tab"
       [attr.aria-selected]="tab() === 'areas'"
       [class.is-active]="tab() === 'areas'"
       (click)="tabChange.emit('areas')"
     >
       Khu vực &amp; tuyến
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [attr.aria-selected]="tab() === 'hotspots'"
+      [class.is-active]="tab() === 'hotspots'"
+      (click)="tabChange.emit('hotspots')"
+    >
+      Điểm nóng
     </button>
   </div>
 

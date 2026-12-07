@@ -6,6 +6,7 @@ import {
   NavigationControl,
   type ExpressionSpecification,
   type GeoJSONSource,
+  type PaddingOptions,
   type RequestParameters,
   type StyleSpecification,
 } from 'maplibre-gl';
@@ -59,7 +60,15 @@ const DEFAULT_LINE_COLOR = '#1d4f91';
 const DEFAULT_LINE_WIDTH = 3;
 const BASEMAP_SOURCE_ID = 'basemap';
 /** Đường tuyến bay (mission/assessment) co theo zoom, đủ dày để nhìn rõ nét đứt: z10 2px → z15 4px. */
-const ROUTE_LINE_WIDTH_EXPRESSION: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, 2, 15, 4];
+const ROUTE_LINE_WIDTH_EXPRESSION: ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  2,
+  15,
+  4,
+];
 const SCHEMATIC_GRID_BOUNDS = {
   minLat: 6,
   maxLat: 24,
@@ -549,18 +558,25 @@ export function setLocalGisLines(
 export function fitLocalGisBounds(
   map: MapLibreMap,
   coordinates: readonly [number, number][],
-  padding = DEFAULT_FIT_PADDING_PX,
+  padding: number | PaddingOptions = DEFAULT_FIT_PADDING_PX,
   maxZoom = DEFAULT_FIT_MAX_ZOOM,
+  animation?: { duration: number; essential: boolean },
 ): void {
   if (coordinates.length === 0) {
-    map.jumpTo({ center: [...DEFAULT_LOCAL_MAP_CENTER], zoom: DEFAULT_LOCAL_MAP_ZOOM });
+    const center: [number, number] = [...DEFAULT_LOCAL_MAP_CENTER];
+    const zoom = DEFAULT_LOCAL_MAP_ZOOM;
+    if (animation) map.easeTo({ center, zoom, ...animation });
+    else map.jumpTo({ center, zoom });
     return;
   }
   if (coordinates.length === 1) {
-    map.jumpTo({ center: coordinates[0], zoom: Math.min(maxZoom, SINGLE_POINT_MAX_ZOOM) });
+    const center = coordinates[0];
+    const zoom = Math.min(maxZoom, SINGLE_POINT_MAX_ZOOM);
+    if (animation) map.easeTo({ center, zoom, ...animation });
+    else map.jumpTo({ center, zoom });
     return;
   }
   const bounds = new LngLatBounds(coordinates[0], coordinates[0]);
   for (const point of coordinates) bounds.extend(point);
-  map.fitBounds(bounds, { padding, maxZoom, duration: 0 });
+  map.fitBounds(bounds, { padding, maxZoom, duration: 0, ...animation });
 }

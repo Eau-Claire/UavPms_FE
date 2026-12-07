@@ -6,142 +6,40 @@
   (keydown.escape)="closed.emit()"
 >
   <button type="button" class="gis-popover-close" aria-label="Đóng" (click)="closed.emit()">
-    <span nz-icon nzType="close"></span>
+    <span nz-icon nzType="close" aria-hidden="true"></span>
   </button>
 
   @if (tower(); as tower) {
-    <h3 class="gis-popover-title">
-      Cột <app-entity-link type="tower" [id]="tower.id" [label]="tower.code" />
-      @if (tower.lineCode) {
-        · {{ tower.lineCode }}
-      }
-    </h3>
+    <h3 class="gis-popover-title">Cột {{ tower.code }} · {{ tower.lineCode ?? '—' }}</h3>
     <p class="gis-popover-line">
       <app-entity-link type="region" [id]="tower.placeId" [label]="tower.placeLabel" /> ·
       {{ tower.towerType }}
     </p>
-    @if (tower.level) {
-      <p class="gis-popover-line">
-        <span class="gis-status-text" [class]="'gis-status-text grade-' + tower.level">{{
-          tower.levelLabel
-        }}</span>
-        · {{ tower.topDefect }}
-      </p>
-      <p class="gis-popover-line">
-        Xử lý:
-        <span class="gis-status-text" [class]="'gis-status-text ' + toneClass(tower.status)">{{
-          tower.statusLabel
-        }}</span>
-      </p>
-      <ul class="gis-popover-defects" aria-label="Chi tiết lỗi">
-        @for (defect of tower.defects; track defect.id) {
-          <li><app-entity-link type="anomaly" [id]="defect.id" [label]="defect.label" /></li>
-        }
-      </ul>
-      @if (tower.moreCount > 0) {
-        <p class="gis-popover-more">
-          <app-entity-link
-            type="tower"
-            [id]="tower.id"
-            [label]="'và ' + tower.moreCount + ' lỗi khác'"
-          />
-        </p>
-      }
-    } @else {
-      <p class="gis-popover-line">Không có lỗi đang mở</p>
-    }
-    <div class="gis-popover-actions">
-      <app-entity-link type="tower" [id]="tower.id" label="Xem chi tiết cột" />
-    </div>
   }
   @if (span(); as span) {
-    <h3 class="gis-popover-title">
-      Khoảng cột
-      <app-entity-link type="span" [id]="span.id" [lineId]="span.lineId" [label]="span.codes" />
-    </h3>
-    <p class="gis-popover-line">
-      <app-entity-link type="line" [id]="span.lineId" [label]="span.lineCode" /> · dài
-      {{ span.length }}
-    </p>
-    @if (span.level) {
-      <p class="gis-popover-line">
-        <span class="gis-status-text" [class]="'gis-status-text grade-' + span.level">{{
-          span.levelLabel
-        }}</span>
-        @if (span.topDefect) {
-          · {{ span.topDefect }}
-        }
-      </p>
-      @if (span.statusLabel) {
-        <p class="gis-popover-line">
-          Xử lý:
-          <span class="gis-status-text" [class]="'gis-status-text ' + toneClass(span.status)">{{
-            span.statusLabel
-          }}</span>
-        </p>
-      }
-      <ul class="gis-popover-defects" aria-label="Chi tiết lỗi">
-        @for (defect of span.defects; track defect.id) {
-          <li><app-entity-link type="anomaly" [id]="defect.id" [label]="defect.label" /></li>
-        }
-      </ul>
-      @if (span.moreCount > 0) {
-        <p class="gis-popover-more">
-          <app-entity-link
-            type="span"
-            [id]="span.id"
-            [lineId]="span.lineId"
-            [label]="'và ' + span.moreCount + ' lỗi khác'"
-          />
-        </p>
-      }
-    } @else {
-      <p class="gis-popover-line">Không có lỗi đang mở</p>
-    }
-    @if (canOpenLines() && span.lineId) {
-      <div class="gis-popover-actions">
-        <app-entity-link
-          type="span"
-          [id]="span.id"
-          [lineId]="span.lineId"
-          label="Xem chi tiết tuyến"
-        />
-      </div>
-    }
+    <h3 class="gis-popover-title">Khoảng cột {{ span.codes }}</h3>
+    <p class="gis-popover-line">{{ span.lineCode ?? '—' }} · dài {{ span.length }}</p>
   }
   @if (line(); as line) {
-    <h3 class="gis-popover-title">
-      <app-entity-link type="line" [id]="line.id" [label]="line.code" />
-      @if (line.name) {
-        · {{ line.name }}
-      }
-    </h3>
+    <h3 class="gis-popover-title">{{ line.code }} · {{ line.name || '—' }}</h3>
     <p class="gis-popover-line">{{ line.towerCount }} cột · {{ line.length }}</p>
-    @if (line.hasOpen) {
-      <p class="gis-popover-line">
-        <span class="gis-status-text grade-emergency">{{ line.counts.emergency }} khẩn cấp</span>
-        ·
-        <span class="gis-status-text grade-watch">{{ line.counts.watch }} cần theo dõi</span>
-      </p>
+  }
+
+  <p class="gis-popover-line">
+    @if (level(); as grade) {
+      <span class="gis-status-text" [class]="'gis-status-text grade-' + grade">{{
+        severityLabels[grade]
+      }}</span>
     } @else {
-      <p class="gis-popover-line">Không có lỗi đang mở</p>
+      Không có lỗi mở
     }
-    @if (line.wards.length > 0) {
-      <p class="gis-popover-line">
-        @for (ward of line.wards; track ward.id) {
-          <span class="gis-ward"
-            ><app-entity-link type="region" [id]="ward.id" [label]="ward.label"
-          /></span>
-        }
-      </p>
-    }
+  </p>
+
+  @if (tower() || canOpenLines()) {
     <div class="gis-popover-actions">
-      <button type="button" class="gis-popover-button" (click)="fitLine.emit(line.id)">
-        Zoom vừa tuyến
+      <button type="button" nz-button nzBlock (click)="openDetail()">
+        {{ tower() ? 'Xem chi tiết cột' : 'Xem chi tiết tuyến' }}
       </button>
-      @if (canOpenLines()) {
-        <app-entity-link type="line" [id]="line.id" label="Xem chi tiết tuyến" />
-      }
     </div>
   }
 </div>
