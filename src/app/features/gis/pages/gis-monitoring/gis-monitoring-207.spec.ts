@@ -243,7 +243,11 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       getRegions: vi.fn().mockReturnValue(of(options.regions ?? REGIONS)),
       getDefectCategories: vi.fn().mockReturnValue(options.categoryError
         ? throwError(() => ({ status: options.categoryError }))
-        : of([{ categoryName: ' LỖI A3 ', isEmergencyClass: true }])),
+        : of([
+          { categoryName: ' LỖI A3 ', isEmergencyClass: true },
+          { categoryName: 'Lỗi a9', isEmergencyClass: true },
+          { categoryName: 'Lỗi a5', isEmergencyClass: false },
+        ])),
     };
     toast = {
       info: vi.fn(),
@@ -491,7 +495,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
           ...data,
           anomalies: [
             ...data.anomalies,
-            anomaly('a9', 'Tower', 't2', 4.5, 'Pending', '2026-12-04T00:00:00Z', T2),
+            anomaly('a9', 'Tower', 't2', 1, 'Pending', '2026-12-04T00:00:00Z', T2),
           ],
         },
       });

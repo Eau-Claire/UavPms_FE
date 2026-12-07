@@ -90,7 +90,7 @@ function anomaly(
     spanId: target === 'Span' ? assetId : undefined,
     spanCode: target === 'Span' ? `code-${assetId}` : undefined,
     targetAssetType: target,
-    category: 'Nứt sứ',
+    category: id === 'a3' ? 'Lỗi a3' : 'Nứt sứ',
     severity,
     latitude: 10.8,
     longitude: 106.7,

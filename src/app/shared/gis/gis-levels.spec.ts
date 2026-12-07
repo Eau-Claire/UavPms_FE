@@ -209,7 +209,6 @@ describe('FE-REQ-207 FR-009 4 tầng zoom (nửa mở)', () => {
 
   it('nút và thẻ số lộ né chồng, ưu tiên lỗi nặng (sortKey), ảnh theo feature', () => {
     const symbols = [
-      byId(buildRegionNodeLayers('nodes', { withText: true }), '-province'),
       byId(buildRegionNodeLayers('nodes', { withText: true }), '-ward'),
       byId(buildLineLabelLayers('badges', { withText: true }), '-badges'),
     ];
@@ -301,7 +300,6 @@ describe('FE-REQ-207 FR-012 bảng màu ký hiệu', () => {
       expect(indexOf(haloSuffix)).toBeLessThan(indexOf('towers-points'));
     }
     // Nút và thẻ số lộ nằm trên cùng.
-    expect(indexOf('nodes-province')).toBeGreaterThan(indexOf('towers-points'));
     expect(indexOf('badges-badges')).toBeGreaterThan(indexOf('spans-lines'));
   });
 
@@ -384,7 +382,7 @@ describe('FE-REQ-207 FR-005 / HC-01 không cluster, không icon lỗi, không UR
     expect(json).not.toMatch(/https?:\/\//);
     const iconLayers = layers.filter((layer) => (layer as Layer).layout?.['icon-image']);
     expect(iconLayers.map((layer) => layer.id).sort()).toEqual(
-      ['badges-badges', 'nodes-province', 'nodes-ward'].map((id) => `gis-${id}`).sort(),
+      ['badges-badges', 'nodes-ward'].map((id) => `gis-${id}`).sort(),
     );
   });
 });
