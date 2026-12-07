@@ -296,17 +296,6 @@ const normalizeMaintenance = (value: unknown): TowerMaintenanceRecord => {
         uploadedAt: readString(proof, 'uploadedAt'),
       };
     }),
-    materials: readArray(source?.['materials']).map((item) => {
-      const material = asRecord(item);
-      return {
-        id: readString(material, 'id'),
-        componentCode: readString(material, 'componentCode'),
-        componentName: readString(material, 'componentName'),
-        quantityUsed: readNumber(material, 'quantityUsed'),
-        unit: readString(material, 'unit'),
-        loggedAt: readString(material, 'loggedAt'),
-      };
-    }),
   };
 };
 

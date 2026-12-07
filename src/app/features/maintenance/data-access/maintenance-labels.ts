@@ -1,21 +1,50 @@
 import { UserRole } from '../../../models/auth.models';
-import { priorityLabel, statusLabel, statusTone } from '../../../shared/status/status';
+import { statusLabel, statusTone } from '../../../shared/status/status';
 
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
+const NORMAL_PRIORITY_KEYS = new Set(['HIGH', 'MEDIUM', 'LOW', 'NORMAL']);
+
 export const maintenanceStatusLabel = (status: string): string => (status ? statusLabel(status) : '—');
 export const maintenanceStatusTone = (status: string): Tone => (status ? statusTone(status) : 'neutral');
-export const maintenancePriorityLabel = (priority: string): string => (priority ? priorityLabel(priority) : '—');
-export const maintenancePriorityColorClass = (_priority?: string | null): string => '';
-export const maintenanceProofTypeLabel = (_proofType?: string | null): string => '';
-export const maintenanceExecutionMethodLabel = (_method?: string | null): string => '';
-export const isEmergencyPriority = (_priority?: string | null): boolean => false;
+
+export const isEmergencyPriority = (priority?: string | null): boolean =>
+  (priority ?? '').trim().toUpperCase() === 'EMERGENCY';
+
+/** Nhãn mức độ V3 (FR-008): Emergency → Nghiêm trọng; High/Medium/Low/Normal → Thông thường; rỗng/lạ → —. */
+export const maintenancePriorityLabel = (priority?: string | null): string => {
+  const key = (priority ?? '').trim().toUpperCase();
+  if (!key) return '—';
+  if (key === 'EMERGENCY') return 'Nghiêm trọng';
+  if (NORMAL_PRIORITY_KEYS.has(key)) return 'Thông thường';
+  return '—';
+};
+
+export const maintenancePriorityColorClass = (priority?: string | null): string => {
+  const key = (priority ?? '').trim().toUpperCase();
+  if (key === 'EMERGENCY') return 'text-rose-600 font-medium';
+  if (NORMAL_PRIORITY_KEYS.has(key)) return 'text-slate-700 font-medium';
+  return 'text-slate-500';
+};
+
 export const maintenancePriorityTone = (priority: string): Tone => {
-  const key = (priority || '').toUpperCase();
-  if (key === 'EMERGENCY' || key === 'CRITICAL') return 'danger';
-  if (key === 'HIGH') return 'warning';
-  if (key === 'MEDIUM') return 'info';
+  const key = (priority || '').trim().toUpperCase();
+  if (key === 'EMERGENCY') return 'danger';
   return 'neutral';
+};
+
+export const maintenanceProofTypeLabel = (proofType?: string | null): string => {
+  const key = (proofType ?? '').trim().toUpperCase();
+  if (key === 'BEFORE') return 'Trước sửa';
+  if (key === 'AFTER') return 'Sau sửa';
+  return '—';
+};
+
+export const maintenanceExecutionMethodLabel = (method?: string | null): string => {
+  const key = (method ?? '').trim().toUpperCase();
+  if (key === 'POWERCUT') return 'Cắt điện';
+  if (key === 'HOTLINE') return 'Hotline';
+  return '—';
 };
 
 /** Bỏ hậu tố vai trò như "(Technician)" khỏi tên hiển thị, giữ nguyên tên thật. */

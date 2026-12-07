@@ -200,7 +200,6 @@ describe('TowerDetail', () => {
             createdAt: '2026-10-02T00:00:00Z',
             dueDate: '2026-10-10T00:00:00Z',
             proofs: [{ id: 'p1', proofType: 'After', fileUrl: '/p1.jpg', technicianNotes: '', uploadedAt: '2026-10-05T00:00:00Z' }],
-            materials: [{ id: 'mat-1', componentCode: 'INS', componentName: 'Sứ', quantityUsed: 2, unit: 'cái', loggedAt: '2026-10-05T00:00:00Z' }],
           },
         ],
         maintenancePagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },

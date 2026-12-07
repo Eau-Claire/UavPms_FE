@@ -109,15 +109,6 @@ export interface TowerMaintenanceProof {
   readonly uploadedAt: string;
 }
 
-export interface TowerMaterialLog {
-  readonly id: string;
-  readonly componentCode: string;
-  readonly componentName: string;
-  readonly quantityUsed: number;
-  readonly unit: string;
-  readonly loggedAt: string;
-}
-
 export interface TowerMaintenanceRecord {
   readonly id: string;
   readonly ticketCode: string;
@@ -132,7 +123,6 @@ export interface TowerMaintenanceRecord {
   readonly startedAt?: string;
   readonly resolvedAt?: string;
   readonly proofs: readonly TowerMaintenanceProof[];
-  readonly materials: readonly TowerMaterialLog[];
 }
 
 /** Live counts for the whole tower (not affected by the history filters). */

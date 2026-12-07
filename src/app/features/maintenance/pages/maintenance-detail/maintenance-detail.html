@@ -40,6 +40,10 @@
       <app-data-state kind="error" [message]="error()" (retry)="load()" />
     </section>
   } @else if (ticket(); as data) {
+    @if (actionError(); as err) {
+      <p class="md-banner-error" role="alert">{{ err }}</p>
+    }
+
     <div class="md-layout" [attr.aria-busy]="loading()">
       <div class="md-main">
         <section class="tower-card md-card" aria-labelledby="md-info-title">
@@ -59,7 +63,6 @@
               <span class="md-sep" aria-hidden="true">·</span>
               <span
                 [class]="priorityColorClass(data.priority)"
-                [style.font-weight]="'600'"
                 [style.background]="'transparent'"
                 [style.border]="'none'"
                 [style.padding]="'0'"
@@ -118,7 +121,7 @@
             <div>
               <dt>Hạn xử lý</dt>
               <dd [class.md-overdue]="isOverdue()">
-                {{ data.dueDate ? (data.dueDate | date: 'dd/MM/yyyy') : '—' }}
+                {{ formatDate(data.dueDate, '—') }}
                 @if (isOverdue()) {
                   <span>(quá hạn)</span>
                 }
@@ -126,12 +129,16 @@
             </div>
             <div>
               <dt>Ngày tạo</dt>
-              <dd>{{ data.createdAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+              <dd>{{ formatDateTime(data.createdAt, '—') }}</dd>
+            </div>
+            <div>
+              <dt>Bắt đầu sửa lúc</dt>
+              <dd>{{ formatDateTime(data.actualStartedAt || data.startedAt, '—') }}</dd>
             </div>
             @if (data.resolvedAt) {
               <div>
                 <dt>Đóng lúc</dt>
-                <dd>{{ data.resolvedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+                <dd>{{ formatDateTime(data.resolvedAt, '—') }}</dd>
               </div>
             }
             @if (cleanNote(data.description); as desc) {
@@ -147,7 +154,7 @@
           <div class="md-card-head">
             <h2 id="md-defect-title">Khuyết tật cần sửa chữa</h2>
             @if (data.anomaly?.isEmergencyClass) {
-              <span class="text-rose-600 font-medium">Khẩn cấp</span>
+              <span class="text-rose-600 font-medium">Nghiêm trọng</span>
             }
           </div>
           @if (data.anomaly; as anomaly) {
@@ -167,11 +174,7 @@
                 </div>
                 <div>
                   <dt>Xác nhận lúc</dt>
-                  <dd>
-                    {{
-                      anomaly.validatedAt ? (anomaly.validatedAt | date: 'dd/MM/yyyy HH:mm') : '—'
-                    }}
-                  </dd>
+                  <dd>{{ formatDateTime(anomaly.validatedAt, '—') }}</dd>
                 </div>
                 @if (cleanNote(anomaly.analystNotes); as note) {
                   <div class="md-meta-wide">
@@ -205,16 +208,15 @@
                     >
                       <img
                         [src]="proof.fileUrl"
-                        [alt]="'Ảnh minh chứng ' + (index + 1)"
+                        [alt]="'Ảnh minh chứng ' + proofTypeLabel(proof.proofType) + ' ' + (index + 1)"
                         loading="lazy"
                         width="220"
                         height="165"
                       />
                     </a>
                     <figcaption>
-                      <span class="tower-muted">{{
-                        proof.uploadedAt | date: 'dd/MM/yyyy HH:mm'
-                      }}</span>
+                      <span class="md-proof-type">{{ proofTypeLabel(proof.proofType) }}</span>
+                      <span class="tower-muted">{{ formatDateTime(proof.uploadedAt, '—') }}</span>
                       @if (proof.technicianNotes) {
                         <span>{{ proof.technicianNotes }}</span>
                       }
@@ -224,7 +226,7 @@
               }
             </ul>
           } @else {
-            <p class="md-empty">Chưa có ảnh minh chứng sau sửa chữa.</p>
+            <p class="md-empty">Chưa có ảnh minh chứng Trước/Sau sửa chữa.</p>
           }
           @if (canAddEvidence()) {
             <div class="md-subform">
@@ -232,6 +234,63 @@
             </div>
           }
         </section>
+
+        @if (hasTechnicalReport()) {
+          <section class="tower-card md-card" aria-labelledby="md-report-title">
+            <div class="md-card-head">
+              <h2 id="md-report-title">Báo cáo kỹ thuật &amp; Nghiệm thu</h2>
+            </div>
+            <dl class="md-meta">
+              <div>
+                <dt>Hình thức thi công</dt>
+                <dd>{{ executionMethodLabel(data.executionMethod) }}</dd>
+              </div>
+              <div>
+                <dt>Hoàn thành thực tế (UTC+7)</dt>
+                <dd>{{ formatDateTime(data.actualCompletedAt, '—') }}</dd>
+              </div>
+              <div class="md-meta-wide">
+                <dt>Nguyên nhân sự cố</dt>
+                <dd class="md-description">{{ data.rootCause || '—' }}</dd>
+              </div>
+              <div class="md-meta-wide">
+                <dt>Biện pháp khắc phục</dt>
+                <dd class="md-description">{{ data.correctiveAction || '—' }}</dd>
+              </div>
+              @if (data.verificationNotes || isClosed()) {
+                <div class="md-meta-wide">
+                  <dt>Ghi chú nghiệm thu</dt>
+                  <dd class="md-description">{{ data.verificationNotes || '—' }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+
+        @if (sortedReworks().length) {
+          <section class="tower-card md-card" aria-labelledby="md-reworks-title">
+            <div class="md-card-head">
+              <h2 id="md-reworks-title">
+                Lịch sử trả làm lại <span class="md-count">{{ sortedReworks().length }}</span>
+              </h2>
+            </div>
+            <ul class="md-reworks-list">
+              @for (item of sortedReworks(); track item.reworkNumber) {
+                <li class="md-rework-item">
+                  <div class="md-rework-head">
+                    <strong>Lần #{{ item.reworkNumber }}</strong>
+                    <span class="tower-muted">Yêu cầu lúc: {{ formatDateTime(item.requestedAt, '—') }}</span>
+                  </div>
+                  <p class="md-rework-reason">{{ item.reason || '—' }}</p>
+                  <div class="md-rework-meta">
+                    <span>Người yêu cầu: {{ item.requestedById || '—' }}</span>
+                    <span>Gửi lại lúc: {{ formatDateTime(item.resubmittedAt, '—') }}</span>
+                  </div>
+                </li>
+              }
+            </ul>
+          </section>
+        }
       </div>
 
       <aside class="md-side" aria-label="Tiến độ và thao tác">
@@ -247,9 +306,9 @@
             <p class="md-note">Phiếu đã được nghiệm thu và đóng.</p>
           } @else if (isCancelled()) {
             <p class="md-note">Phiếu đã bị hủy.</p>
-          } @else if (data.status === 'InProgress' && canAddEvidence() && !hasProof()) {
+          } @else if (data.status === 'InProgress' && canAddEvidence() && !hasRequiredProofs()) {
             <p class="md-note">
-              Vui lòng tải lên ít nhất 1 ảnh minh chứng sau sửa chữa để mở nút Gửi nghiệm thu.
+              Vui lòng tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa để mở nút Gửi nghiệm thu.
             </p>
           } @else if (!hasActions() && !canAddEvidence()) {
             <p class="md-note">
@@ -273,21 +332,26 @@
             />
           }
 
-          @if (canStart() || canSubmit() || canClose() || canCancel()) {
+          @if (canStart() || canSubmit() || canClose() || canRework() || canCancel()) {
             <div class="md-buttons">
               @if (canStart()) {
-                <button type="button" class="app-btn-primary" (click)="ask('start')">
+                <button type="button" class="app-btn-primary" (click)="openStartConfirm()">
                   Bắt đầu sửa chữa
                 </button>
               }
               @if (canSubmit()) {
-                <button type="button" class="app-btn-primary" (click)="ask('submit')">
+                <button type="button" class="app-btn-primary" (click)="openSubmitDialog()">
                   Gửi nghiệm thu
                 </button>
               }
               @if (canClose()) {
-                <button type="button" class="app-btn-primary" (click)="ask('close')">
+                <button type="button" class="app-btn-primary" (click)="openCloseDialog()">
                   Nghiệm thu &amp; đóng phiếu
+                </button>
+              }
+              @if (canRework()) {
+                <button type="button" class="app-btn-secondary" (click)="openReworkDialog()">
+                  Trả làm lại
                 </button>
               }
               @if (canCancel()) {
@@ -307,36 +371,237 @@
       </aside>
     </div>
 
-    @if (actionConfig(); as config) {
+    @if (startConfirmOpen()) {
       <app-tower-confirm-dialog
-        [title]="config.title"
-        [message]="config.message"
-        [confirmLabel]="config.label"
+        title="Bắt đầu sửa chữa"
+        message="Chuyển phiếu sang trạng thái Đang sửa chữa? Sau khi bắt đầu không thể đổi kỹ thuật viên."
+        confirmLabel="Bắt đầu sửa chữa"
         tone="primary"
         [busy]="actionBusy()"
-        (confirmed)="runAction()"
-        (closed)="cancelAction()"
+        (confirmed)="confirmStartRepair()"
+        (closed)="closeStartConfirm()"
       />
+    }
+
+    @if (submitDialogOpen()) {
+      <dialog
+        id="submit-verification-dialog"
+        open
+        class="tower-dialog md-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="submit-verification-title"
+      >
+        <header class="md-card-head">
+          <h2 id="submit-verification-title">Báo cáo kỹ thuật &amp; Gửi nghiệm thu</h2>
+          <button
+            type="button"
+            class="app-btn-secondary"
+            aria-label="Đóng hộp thoại gửi nghiệm thu"
+            [disabled]="submitBusy()"
+            (click)="closeSubmitDialog()"
+          >
+            ×
+          </button>
+        </header>
+        <div class="md-dialog-body">
+          @if (submitFormError()) {
+            <p class="md-dialog-error" role="alert">{{ submitFormError() }}</p>
+          }
+
+          <label for="submit-root-cause" class="md-dialog-label">Nguyên nhân sự cố (10–2000 ký tự)</label>
+          <textarea
+            id="submit-root-cause"
+            rows="3"
+            maxlength="2000"
+            [value]="submitRootCause()"
+            (input)="onSubmitRootCauseInput($event)"
+            placeholder="Mô tả nguyên nhân kỹ thuật gây ra khuyết tật..."
+            [disabled]="submitBusy()"
+          ></textarea>
+
+          <label for="submit-corrective-action" class="md-dialog-label">Biện pháp khắc phục (10–2000 ký tự)</label>
+          <textarea
+            id="submit-corrective-action"
+            rows="3"
+            maxlength="2000"
+            [value]="submitCorrectiveAction()"
+            (input)="onSubmitCorrectiveActionInput($event)"
+            placeholder="Mô tả chi tiết phương án và kết quả xử lý..."
+            [disabled]="submitBusy()"
+          ></textarea>
+
+          <label for="submit-execution-method" class="md-dialog-label">Hình thức thi công</label>
+          <select
+            id="submit-execution-method"
+            [value]="submitExecutionMethod()"
+            (change)="onSubmitExecutionMethodChange($event)"
+            [disabled]="submitBusy()"
+          >
+            <option value="">-- Chọn hình thức thi công --</option>
+            <option value="PowerCut">Cắt điện</option>
+            <option value="Hotline">Hotline</option>
+          </select>
+
+          <label for="submit-actual-completed-at" class="md-dialog-label">Thời điểm hoàn thành thực tế (UTC+7)</label>
+          <input
+            id="submit-actual-completed-at"
+            type="text"
+            [value]="submitActualCompletedAt()"
+            (input)="onSubmitActualCompletedAtInput($event)"
+            placeholder="dd/MM/yyyy HH:mm"
+            [disabled]="submitBusy()"
+          />
+        </div>
+        <footer class="md-dialog-actions">
+          <button
+            type="button"
+            class="app-btn-secondary"
+            [disabled]="submitBusy()"
+            (click)="closeSubmitDialog()"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="submitBusy()"
+            (click)="confirmSubmitVerification()"
+          >
+            {{ submitBusy() ? 'Đang gửi...' : 'Xác nhận gửi nghiệm thu' }}
+          </button>
+        </footer>
+      </dialog>
+    }
+
+    @if (closeDialogOpen()) {
+      <dialog
+        id="close-ticket-dialog"
+        open
+        class="tower-dialog md-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="close-ticket-title"
+      >
+        <header class="md-card-head">
+          <h2 id="close-ticket-title">Nghiệm thu &amp; đóng phiếu</h2>
+          <button
+            type="button"
+            class="app-btn-secondary"
+            aria-label="Đóng hộp thoại nghiệm thu"
+            [disabled]="closeBusy()"
+            (click)="closeCloseDialog()"
+          >
+            ×
+          </button>
+        </header>
+        <div class="md-dialog-body">
+          <p class="md-note">
+            Xác nhận công việc đạt yêu cầu và đóng phiếu <strong>{{ data.ticketCode }}</strong>?
+          </p>
+          <label for="close-verification-notes" class="md-dialog-label">Ghi chú nghiệm thu (1–2000 ký tự)</label>
+          <textarea
+            id="close-verification-notes"
+            rows="3"
+            maxlength="2000"
+            [value]="closeNotes()"
+            (input)="onCloseNotesInput($event)"
+            placeholder="Nhập kết quả kiểm tra và ghi chú nghiệm thu..."
+            [disabled]="closeBusy()"
+          ></textarea>
+          @if (closeNotesError()) {
+            <p class="md-dialog-error" role="alert">{{ closeNotesError() }}</p>
+          }
+        </div>
+        <footer class="md-dialog-actions">
+          <button
+            type="button"
+            class="app-btn-secondary"
+            [disabled]="closeBusy()"
+            (click)="closeCloseDialog()"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="closeBusy()"
+            (click)="confirmCloseTicket()"
+          >
+            {{ closeBusy() ? 'Đang xử lý...' : 'Xác nhận đóng phiếu' }}
+          </button>
+        </footer>
+      </dialog>
+    }
+
+    @if (reworkDialogOpen()) {
+      <dialog
+        id="rework-ticket-dialog"
+        open
+        class="tower-dialog md-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="rework-ticket-title"
+      >
+        <header class="md-card-head">
+          <h2 id="rework-ticket-title">Trả phiếu bảo trì làm lại</h2>
+          <button
+            type="button"
+            class="app-btn-secondary"
+            aria-label="Đóng hộp thoại trả làm lại"
+            [disabled]="reworkBusy()"
+            (click)="closeReworkDialog()"
+          >
+            ×
+          </button>
+        </header>
+        <div class="md-dialog-body">
+          <p class="md-note">
+            Trả phiếu <strong>{{ data.ticketCode }}</strong> về cho kỹ thuật viên sửa lại.
+          </p>
+          <label for="rework-reason" class="md-dialog-label">Lý do trả làm lại (1–2000 ký tự)</label>
+          <textarea
+            id="rework-reason"
+            rows="3"
+            maxlength="2000"
+            [value]="reworkReason()"
+            (input)="onReworkReasonInput($event)"
+            placeholder="Nêu rõ hạng mục chưa đạt hoặc ảnh minh chứng cần bổ sung..."
+            [disabled]="reworkBusy()"
+          ></textarea>
+          @if (reworkReasonError()) {
+            <p class="md-dialog-error" role="alert">{{ reworkReasonError() }}</p>
+          }
+        </div>
+        <footer class="md-dialog-actions">
+          <button
+            type="button"
+            class="app-btn-secondary"
+            [disabled]="reworkBusy()"
+            (click)="closeReworkDialog()"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="reworkBusy()"
+            (click)="confirmReworkTicket()"
+          >
+            {{ reworkBusy() ? 'Đang gửi...' : 'Xác nhận trả làm lại' }}
+          </button>
+        </footer>
+      </dialog>
     }
 
     @if (cancelDialogOpen()) {
       <dialog
+        id="cancel-ticket-dialog"
         open
-        class="tower-dialog"
+        class="tower-dialog md-dialog"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="cancel-ticket-title"
-        [style.position]="'fixed'"
-        [style.inset]="'0'"
-        [style.margin]="'auto'"
-        [style.z-index]="'1000'"
-        [style.max-width]="'460px'"
-        [style.width]="'calc(100% - 32px)'"
-        [style.border]="'1px solid #cbd5e1'"
-        [style.border-radius]="'10px'"
-        [style.padding]="'20px'"
-        [style.background]="'#ffffff'"
-        [style.box-shadow]="'0 20px 50px rgba(15, 23, 42, 0.25)'"
       >
         <header class="md-card-head">
           <h2 id="cancel-ticket-title">Hủy phiếu bảo trì</h2>
@@ -350,12 +615,12 @@
             ×
           </button>
         </header>
-        <div>
+        <div class="md-dialog-body">
           <p class="md-note">
             Xác nhận hủy phiếu <strong>{{ data.ticketCode }}</strong
             >? Thao tác này không thể hoàn tác.
           </p>
-          <label for="cancel-ticket-reason" class="filter-label">Lý do hủy phiếu</label>
+          <label for="cancel-ticket-reason" class="md-dialog-label">Lý do hủy phiếu (1–500 ký tự)</label>
           <textarea
             id="cancel-ticket-reason"
             rows="3"
@@ -364,32 +629,12 @@
             (input)="onCancelReasonInput($event)"
             placeholder="Nhập lý do hủy phiếu bảo trì..."
             [disabled]="cancelBusy()"
-            [style.width]="'100%'"
-            [style.margin-top]="'6px'"
-            [style.padding]="'8px 10px'"
-            [style.border]="'1px solid #cbd5e1'"
-            [style.border-radius]="'6px'"
-            [style.font-family]="'inherit'"
-            [style.font-size]="'13.5px'"
           ></textarea>
           @if (cancelReasonError()) {
-            <p
-              role="alert"
-              [style.color]="'#b91c1c'"
-              [style.font-size]="'12.5px'"
-              [style.margin]="'6px 0 0'"
-            >
-              {{ cancelReasonError() }}
-            </p>
+            <p class="md-dialog-error" role="alert">{{ cancelReasonError() }}</p>
           }
         </div>
-        <footer
-          class="md-buttons"
-          [style.display]="'flex'"
-          [style.justify-content]="'flex-end'"
-          [style.gap]="'8px'"
-          [style.margin-top]="'16px'"
-        >
+        <footer class="md-dialog-actions">
           <button
             type="button"
             class="app-btn-secondary"

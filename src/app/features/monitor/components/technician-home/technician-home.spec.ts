@@ -28,7 +28,6 @@ const ticket = (id: string, status: string, dueDate?: string): MaintenanceTicket
   createdAt: '2026-10-01T00:00:00Z',
   tower: { id: 't1', towerCode: 'T-101' },
   proofs: [],
-  materials: [],
 });
 
 const drone = (code: string, technicalHealth: string, inspected = true): UavRecord => ({

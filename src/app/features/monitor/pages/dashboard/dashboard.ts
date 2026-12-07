@@ -148,7 +148,7 @@ export class Dashboard {
       });
 
     this.maintenanceApi
-      .list({ pageIndex: 0, pageSize: 50 })
+      .list({ page: 1, pageSize: 50 })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (maintenance) => {

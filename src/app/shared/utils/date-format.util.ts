@@ -9,12 +9,17 @@ interface CalendarDateParts {
 const VIETNAMESE_DATE_PATTERN = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 // `<input type="date">` luôn trả về yyyy-MM-dd.
 const NATIVE_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const VIETNAMESE_DATETIME_PATTERN = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/;
+const ISO_LOCAL_DATETIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
 const MAX_DATE_DIGITS = 8;
 const DAY_DIGITS_END = 2;
 const MONTH_DIGITS_END = 4;
 const MIN_MONTH = 1;
 const MAX_MONTH = 12;
 const MIN_DAY = 1;
+const MAX_HOUR = 23;
+const MAX_MINUTE = 59;
+const MAX_SECOND = 59;
 const END_OF_DAY_HOUR = 23;
 const END_OF_DAY_MINUTE = 59;
 const END_OF_DAY_SECOND = 59;
@@ -140,10 +145,78 @@ export function formatVietnamDateTimeWithSeconds(value: string | Date | null | u
   return `${day}/${month}/${shifted.getUTCFullYear()} ${hours}:${minutes}:${seconds}`;
 }
 
-export function parseVietnamDateTimeToIso(_input: string | null | undefined): string | null {
-  return null;
+interface CalendarDateTimeParts extends CalendarDateParts {
+  readonly hour: number;
+  readonly minute: number;
+  readonly second: number;
 }
 
-export function formatVietnamDateTimeLocalInput(_value: string | Date | null | undefined): string {
-  return '';
+function parseVietnamDateTimeParts(input: string): CalendarDateTimeParts | null {
+  const trimmed = input.trim();
+  const vnMatch = VIETNAMESE_DATETIME_PATTERN.exec(trimmed);
+  const isoMatch = ISO_LOCAL_DATETIME_PATTERN.exec(trimmed);
+
+  let year: number;
+  let month: number;
+  let day: number;
+  let hour: number;
+  let minute: number;
+  let second = 0;
+
+  if (vnMatch) {
+    day = Number(vnMatch[1]);
+    month = Number(vnMatch[2]);
+    year = Number(vnMatch[3]);
+    hour = Number(vnMatch[4]);
+    minute = Number(vnMatch[5]);
+  } else if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+    hour = Number(isoMatch[4]);
+    minute = Number(isoMatch[5]);
+    second = isoMatch[6] ? Number(isoMatch[6]) : 0;
+  } else {
+    return null;
+  }
+
+  if (month < MIN_MONTH || month > MAX_MONTH || day < MIN_DAY) return null;
+  if (hour < 0 || hour > MAX_HOUR || minute < 0 || minute > MAX_MINUTE || second < 0 || second > MAX_SECOND) {
+    return null;
+  }
+
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  const isRealCalendarDate =
+    probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+  if (!isRealCalendarDate) return null;
+
+  return { year, month, day, hour, minute, second };
+}
+
+/**
+ * Chuyển chuỗi ngày giờ UTC+7 (`dd/MM/yyyy HH:mm` hoặc `yyyy-MM-ddTHH:mm`) thành UTC ISO-8601 kết thúc bằng `Z`.
+ */
+export function parseVietnamDateTimeToIso(input: string | null | undefined): string | null {
+  if (typeof input !== 'string') return null;
+  const parts = parseVietnamDateTimeParts(input);
+  if (!parts) return null;
+
+  const vnAsUtcMs = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second, 0);
+  return new Date(vnAsUtcMs - VIETNAM_UTC_OFFSET_MS).toISOString();
+}
+
+/**
+ * Định dạng mốc UTC sang `yyyy-MM-ddTHH:mm` theo `UTC+7` cho input ngày giờ nội bộ.
+ */
+export function formatVietnamDateTimeLocalInput(value: string | Date | null | undefined): string {
+  const timestampMs = parseTimestampMs(value);
+  if (timestampMs === null) return '';
+
+  const shifted = new Date(timestampMs + VIETNAM_UTC_OFFSET_MS);
+  const year = shifted.getUTCFullYear();
+  const month = padTwoDigits(shifted.getUTCMonth() + 1);
+  const day = padTwoDigits(shifted.getUTCDate());
+  const hours = padTwoDigits(shifted.getUTCHours());
+  const minutes = padTwoDigits(shifted.getUTCMinutes());
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
 }

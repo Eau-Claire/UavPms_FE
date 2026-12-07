@@ -77,20 +77,6 @@ export interface MaintenanceProof extends BaseAuditableEntity {
   readonly updatedAt?: string | null;
 }
 
-export interface MaterialLog extends BaseAuditableEntity {
-  readonly id: string;
-  readonly componentName: string;
-  readonly componentCode: string;
-  readonly quantityUsed: number;
-  readonly unit: string;
-  readonly fieldObservations: string;
-  readonly loggedAt: string;
-  readonly createdBy?: string | null;
-  readonly updatedBy?: string | null;
-  readonly createdAt?: string | null;
-  readonly updatedAt?: string | null;
-}
-
 export interface MaintenanceTicket extends BaseAuditableEntity {
   readonly id: string;
   readonly ticketCode: string;
@@ -122,21 +108,18 @@ export interface MaintenanceTicket extends BaseAuditableEntity {
   readonly manager?: MaintenancePerson;
   readonly technician?: MaintenancePerson;
   readonly proofs: readonly MaintenanceProof[];
-  readonly materials?: readonly MaterialLog[];
   readonly missionTechnicianIds?: readonly string[];
 }
 
 export interface MaintenanceTicketPage {
   readonly items: readonly MaintenanceTicket[];
   readonly totalCount: number;
-  readonly page?: number;
-  readonly pageIndex?: number;
+  readonly page: number;
   readonly pageSize: number;
 }
 
 export interface MaintenanceTicketFilters {
-  readonly page?: number;
-  readonly pageIndex?: number;
+  readonly page: number;
   readonly pageSize: number;
   readonly status?: TicketStatus | '';
   readonly priority?: TicketPriority | MaintenancePriorityFilter | '';
@@ -164,12 +147,4 @@ export interface AssignTechnicianRequest {
   readonly technicianId: string;
   /** yyyy-MM-dd (local day) or an ISO instant. */
   readonly dueDate?: string;
-}
-
-export interface LogMaterialRequest {
-  readonly componentName: string;
-  readonly componentCode?: string;
-  readonly quantityUsed: number;
-  readonly unit: string;
-  readonly fieldObservations?: string;
 }

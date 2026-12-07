@@ -93,7 +93,7 @@ async function setup(role: string, overrides: SetupOverrides = {}) {
         provide: MaintenanceApi,
         useValue: {
           mine: () => of([]),
-          list: () => overrides.maintenance ?? of({ items: [], totalCount: 0, pageIndex: 0, pageSize: 50 }),
+          list: () => overrides.maintenance ?? of({ items: [], totalCount: 0, page: 1, pageSize: 50 }),
         },
       },
       {

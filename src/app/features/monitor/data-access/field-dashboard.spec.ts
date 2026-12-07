@@ -62,7 +62,6 @@ const ticket = (id: string, status: string, extra: Partial<MaintenanceTicket> = 
   description: '',
   createdAt: '2026-10-01T00:00:00Z',
   proofs: [],
-  materials: [],
   ...extra,
 });
 
