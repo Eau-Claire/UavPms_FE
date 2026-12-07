@@ -1,26 +1,13 @@
-import type { FeatureCollection, Point } from 'geojson';
-import type {
-  ExpressionSpecification,
-  GeoJSONSourceSpecification,
-  LayerSpecification,
-} from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 
 /**
- * FE-REQ-206 — style dùng chung cho bản đồ local: màu tuyến, gom cụm cột, icon lỗi theo severity.
+ * FE-REQ-206 / FE-REQ-207 — style dùng chung cho bản đồ local: màu tuyến, mức lỗi, tầng zoom theo cấp nghiệp vụ.
  * Mọi hàm thuần (không chạm MapLibre runtime) để test được trong jsdom không có WebGL.
+ * FE-REQ-207: không còn cluster/icon lỗi/vòng Emergency — trạng thái thể hiện bằng màu tài sản.
  */
 
 export type GisSeverityLevel = 'low' | 'medium' | 'high';
-export interface TowerDefectSummary {
-  level: GisSeverityLevel | null;
-  emergency: boolean;
-  openCount: number;
-}
-export interface GisIconImage {
-  width: number;
-  height: number;
-  data: Uint8Array;
-}
+export type GisZoomBand = 'province' | 'ward' | 'line' | 'tower';
 
 /** Bảng categorical cho tuyến (Human Owner duyệt Q3) — không có đỏ/cam/vàng vì các màu đó dành cho lỗi. */
 export const GIS_LINE_PALETTE: readonly string[] = [
@@ -46,12 +33,22 @@ export const GIS_SEVERITY_LABELS: Readonly<Record<GisSeverityLevel, string>> = {
   high: 'Cao',
 };
 export const GIS_SEVERITY_LEVELS: readonly GisSeverityLevel[] = ['low', 'medium', 'high'];
-export const GIS_CLUSTER_COLOR = '#1d4f91';
-export const GIS_DEFECT_ICON_SIZE_PX = 18;
 
-export const TOWER_CLUSTER_RADIUS = 40;
-export const TOWER_CLUSTER_MAX_ZOOM = 13;
+/** FE-REQ-207 FR-006: cột bình thường = chấm trắng viền xám đậm; cột có lỗi = nền màu mức, viền trắng. */
+export const GIS_TOWER_NORMAL_FILL = '#ffffff';
+export const GIS_TOWER_NORMAL_STROKE = '#475569';
+/** Nút Tỉnh/Phường, nhãn tuyến khi không có lỗi mở: trung tính (HC-04). */
+export const GIS_NEUTRAL_NODE_COLOR = '#475569';
+export const TOWER_DEFECT_RADIUS_BUMP_PX = 1;
+export const SPAN_DEFECT_WIDTH_FACTOR = 2;
 export const TOWER_LABEL_MIN_ZOOM = 14;
+
+/** FE-REQ-207 Q1: ranh giới tầng zoom nửa mở `[min, max)`. */
+export const GIS_ZOOM_BANDS = { provinceMax: 9, wardMax: 11, lineMax: 13 } as const;
+/** Nhãn nút dài hơn ngưỡng này → hiện mã vùng (FR-009). */
+export const MAX_LABEL_CHARS = 14;
+/** Tiền tố hành chính bỏ khỏi nhãn nút (Human Owner 2026-12-07). */
+const REGION_NAME_PREFIXES: readonly string[] = ['Thành phố', 'Tỉnh', 'Phường', 'Xã'];
 
 /** Thang severity BE = SeverityWeight × 5 (0–5). */
 const SEVERITY_MEDIUM_MIN = 2.5;
@@ -59,15 +56,19 @@ const SEVERITY_HIGH_MIN = 4;
 const SEVERITY_RANK: Readonly<Record<GisSeverityLevel, number>> = { low: 1, medium: 2, high: 3 };
 
 const WHITE = '#ffffff';
+const LABEL_TEXT_COLOR = '#1e293b';
 const LOCAL_FONT_STACK = ['Noto Sans Regular'];
 const TOWER_STROKE_WIDTH_PX = 1.5;
 const LABEL_TEXT_SIZE_PX = 11;
-const DEFECT_ICON_OFFSET_Y_PX = -12;
-const EMERGENCY_RING_RADIUS_PX = 12;
-const EMERGENCY_RING_WIDTH_PX = 2.5;
-const DEFECT_ICON_PREFIX = 'gis-defect-';
+const NODE_TEXT_SIZE_PX = 12;
+const PROVINCE_NODE_RADIUS_PX = 24;
+const WARD_NODE_RADIUS_PX = 20;
+const LINE_LABEL_DOT_RADIUS_PX = 6;
+const NODE_STROKE_WIDTH_PX = 3;
 const FNV_OFFSET = 2166136261;
 const FNV_PRIME = 16777619;
+
+type ZoomRange = Pick<LayerSpecification, 'minzoom' | 'maxzoom'>;
 
 /** Hash FNV-1a: cùng id luôn ra cùng màu ở mọi lần tải, không phụ thuộc thứ tự BE trả. */
 function stableHash(value: string): number {
@@ -84,14 +85,36 @@ export function lineColorFor(id: string | null | undefined): string {
   return GIS_LINE_PALETTE[stableHash(id) % GIS_LINE_PALETTE.length];
 }
 
-/** Cột lẻ nhỏ ở zoom xa, to dần khi zoom gần: z9 3px → z12 5px → z15 8px. */
+/** Cột lẻ nhỏ ở zoom xa, to dần khi zoom gần: z9 3px → z12 5px → z15 8px (FE-REQ-206). */
 export function towerCircleRadiusExpression(): ExpressionSpecification {
   return ['interpolate', ['linear'], ['zoom'], 9, 3, 12, 5, 15, 8];
 }
 
-/** Dây khoảng cột mảnh ở zoom xa: z10 1px → z15 3px. */
+/** Dây khoảng cột mảnh ở zoom xa: z10 1px → z15 3px (FE-REQ-206). */
 export function spanLineWidthExpression(): ExpressionSpecification {
   return ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 3];
+}
+
+/** FE-REQ-207 FR-006: như FE-REQ-206 nhưng cộng `radiusBump` (cột có lỗi to hơn 1px). */
+export function towerLayerRadiusExpression(): ExpressionSpecification {
+  const bump: ExpressionSpecification = ['get', 'radiusBump'];
+  return [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    9,
+    ['+', 3, bump],
+    12,
+    ['+', 5, bump],
+    15,
+    ['+', 8, bump],
+  ];
+}
+
+/** FE-REQ-207 FR-007: như FE-REQ-206 nhưng nhân `widthFactor` (dây có lỗi ×2). */
+export function spanLayerWidthExpression(): ExpressionSpecification {
+  const factor: ExpressionSpecification = ['get', 'widthFactor'];
+  return ['interpolate', ['linear'], ['zoom'], 10, ['*', 1, factor], 15, ['*', 3, factor]];
 }
 
 export function severityLevel(severity: number): GisSeverityLevel {
@@ -100,89 +123,195 @@ export function severityLevel(severity: number): GisSeverityLevel {
   return 'low';
 }
 
-/** Mức cao nhất của cột; có cảnh báo mở thì luôn là Emergency (mức cao) dù chưa có bất thường mở. */
-export function summarizeTowerDefects(
-  openSeverities: readonly number[],
-  hasOpenAlert: boolean,
-): TowerDefectSummary {
-  const openCount = openSeverities.length;
-  if (hasOpenAlert) return { level: 'high', emergency: true, openCount };
-  if (openCount === 0) return { level: null, emergency: false, openCount };
-
-  let level: GisSeverityLevel = 'low';
-  for (const severity of openSeverities) {
-    const current = severityLevel(severity);
-    if (SEVERITY_RANK[current] > SEVERITY_RANK[level]) level = current;
-  }
-  return { level, emergency: false, openCount };
+/** Thứ hạng để sắp xếp; không có lỗi = 0. */
+export function severityRank(level: GisSeverityLevel | null): number {
+  return level ? SEVERITY_RANK[level] : 0;
 }
 
-export function buildTowerClusterSource(
-  data: FeatureCollection<Point>,
-): GeoJSONSourceSpecification {
+export function maxSeverityLevel(
+  levels: readonly (GisSeverityLevel | null)[],
+): GisSeverityLevel | null {
+  let highest: GisSeverityLevel | null = null;
+  for (const level of levels) {
+    if (severityRank(level) > severityRank(highest)) highest = level;
+  }
+  return highest;
+}
+
+/** Màu theo mức lỗi mở; không có lỗi → màu trung tính của loại tài sản (HC-04). */
+export function severityFillColor(level: GisSeverityLevel | null, neutral: string): string {
+  return level ? GIS_SEVERITY_COLORS[level] : neutral;
+}
+
+export function zoomBandFor(zoom: number): GisZoomBand {
+  if (zoom < GIS_ZOOM_BANDS.provinceMax) return 'province';
+  if (zoom < GIS_ZOOM_BANDS.wardMax) return 'ward';
+  if (zoom < GIS_ZOOM_BANDS.lineMax) return 'line';
+  return 'tower';
+}
+
+function stripRegionPrefix(name: string): string {
+  const trimmed = name.trim();
+  for (const prefix of REGION_NAME_PREFIXES) {
+    if (trimmed.startsWith(`${prefix} `)) return trimmed.slice(prefix.length + 1).trim();
+  }
+  return trimmed;
+}
+
+/** FR-009: bỏ tiền tố hành chính; còn dài hơn `MAX_LABEL_CHARS` và có mã vùng → hiện mã (có chú giải). */
+export function shortRegionLabel(
+  name: string,
+  code: string | undefined,
+): { label: string; abbreviated: boolean } {
+  const label = stripRegionPrefix(name);
+  if (label.length <= MAX_LABEL_CHARS || !code) return { label, abbreviated: false };
+  return { label: code, abbreviated: true };
+}
+
+function labelLayer(
+  id: string,
+  sourceId: string,
+  zoom: ZoomRange,
+  filter: ExpressionSpecification | null,
+  layout: Record<string, unknown>,
+): LayerSpecification {
+  const base = {
+    id,
+    type: 'symbol',
+    source: sourceId,
+    ...zoom,
+    layout: {
+      'text-field': ['get', 'label'],
+      'text-font': LOCAL_FONT_STACK,
+      'text-allow-overlap': true,
+      ...layout,
+    },
+    paint: { 'text-color': LABEL_TEXT_COLOR, 'text-halo-color': WHITE, 'text-halo-width': 1.5 },
+  };
+  return (filter ? { ...base, filter } : base) as LayerSpecification;
+}
+
+function nodeCircle(
+  id: string,
+  sourceId: string,
+  zoom: ZoomRange,
+  filter: ExpressionSpecification,
+  radius: number,
+): LayerSpecification {
   return {
-    type: 'geojson',
-    data,
-    cluster: true,
-    clusterRadius: TOWER_CLUSTER_RADIUS,
-    clusterMaxZoom: TOWER_CLUSTER_MAX_ZOOM,
+    id,
+    type: 'circle',
+    source: sourceId,
+    ...zoom,
+    filter,
+    paint: {
+      'circle-color': WHITE,
+      'circle-opacity': 0.92,
+      'circle-radius': radius,
+      'circle-stroke-color': ['get', 'color'],
+      'circle-stroke-width': NODE_STROKE_WIDTH_PX,
+    },
   };
 }
 
-/**
- * Layer cột: cụm (vòng tròn + số), cột lẻ (chấm màu tuyến), nhãn mã cột.
- * `withText = false` cho nền schematic (style không có glyph) để tránh lỗi tải font.
- */
-export function buildTowerLayers(
+/** Nút Tỉnh (zoom < 9) và Phường (9 – < 11): vòng tròn viền màu mức lỗi + nhãn nhiều dòng. */
+export function buildRegionNodeLayers(
   sourceId: string,
   options: { withText: boolean },
 ): LayerSpecification[] {
-  const isCluster: ExpressionSpecification = ['has', 'point_count'];
-  const isSingle: ExpressionSpecification = ['!', ['has', 'point_count']];
+  const provinceFilter: ExpressionSpecification = ['==', ['get', 'level'], 'province'];
+  const wardFilter: ExpressionSpecification = ['==', ['get', 'level'], 'ward'];
+  const provinceZoom: ZoomRange = { maxzoom: GIS_ZOOM_BANDS.provinceMax };
+  const wardZoom: ZoomRange = {
+    minzoom: GIS_ZOOM_BANDS.provinceMax,
+    maxzoom: GIS_ZOOM_BANDS.wardMax,
+  };
+  const circles = [
+    nodeCircle(
+      `${sourceId}-province`,
+      sourceId,
+      provinceZoom,
+      provinceFilter,
+      PROVINCE_NODE_RADIUS_PX,
+    ),
+    nodeCircle(`${sourceId}-ward`, sourceId, wardZoom, wardFilter, WARD_NODE_RADIUS_PX),
+  ];
+  if (!options.withText) return circles;
+  const textLayout = { 'text-size': NODE_TEXT_SIZE_PX };
+  return [
+    ...circles,
+    labelLayer(`${sourceId}-province-label`, sourceId, provinceZoom, provinceFilter, textLayout),
+    labelLayer(`${sourceId}-ward-label`, sourceId, wardZoom, wardFilter, textLayout),
+  ];
+}
 
-  const clusters: LayerSpecification = {
-    id: `${sourceId}-clusters`,
+/** Nhãn mã tuyến ở cột giữa (11 – < 13): chấm màu mức lỗi + mã tuyến. */
+export function buildLineLabelLayers(
+  sourceId: string,
+  options: { withText: boolean },
+): LayerSpecification[] {
+  const zoom: ZoomRange = { minzoom: GIS_ZOOM_BANDS.wardMax, maxzoom: GIS_ZOOM_BANDS.lineMax };
+  const dot: LayerSpecification = {
+    id: `${sourceId}-dots`,
     type: 'circle',
     source: sourceId,
-    filter: isCluster,
+    ...zoom,
     paint: {
-      'circle-color': GIS_CLUSTER_COLOR,
-      'circle-opacity': 0.85,
-      'circle-radius': ['step', ['get', 'point_count'], 12, 10, 15, 50, 19],
+      'circle-color': ['get', 'color'],
+      'circle-radius': LINE_LABEL_DOT_RADIUS_PX,
       'circle-stroke-color': WHITE,
       'circle-stroke-width': TOWER_STROKE_WIDTH_PX,
     },
   };
-  const clusterCount: LayerSpecification = {
-    id: `${sourceId}-cluster-count`,
-    type: 'symbol',
-    source: sourceId,
-    filter: isCluster,
-    layout: {
-      'text-field': ['get', 'point_count_abbreviated'],
-      'text-font': LOCAL_FONT_STACK,
-      'text-size': LABEL_TEXT_SIZE_PX,
-      'text-allow-overlap': true,
-    },
-    paint: { 'text-color': WHITE },
+  if (!options.withText) return [dot];
+  const layout = {
+    'text-size': LABEL_TEXT_SIZE_PX,
+    'text-anchor': 'left',
+    'text-offset': [0.8, 0],
   };
+  return [dot, labelLayer(`${sourceId}-labels`, sourceId, zoom, null, layout)];
+}
+
+/** Dây khoảng cột từ zoom 11: màu tuyến hoặc màu mức lỗi (thuộc tính `color`), rộng × `widthFactor`. */
+export function buildSpanLayers(sourceId: string): LayerSpecification[] {
+  return [
+    {
+      id: `${sourceId}-lines`,
+      type: 'line',
+      source: sourceId,
+      minzoom: GIS_ZOOM_BANDS.wardMax,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': spanLayerWidthExpression(),
+        'line-opacity': 0.9,
+      },
+    },
+  ];
+}
+
+/** Chấm cột từ zoom 13 (nền/viền đọc từ feature), nhãn mã cột từ zoom 14. */
+export function buildAssetTowerLayers(
+  sourceId: string,
+  options: { withText: boolean },
+): LayerSpecification[] {
   const points: LayerSpecification = {
     id: `${sourceId}-points`,
     type: 'circle',
     source: sourceId,
-    filter: isSingle,
+    minzoom: GIS_ZOOM_BANDS.lineMax,
     paint: {
-      'circle-color': ['get', 'color'],
-      'circle-radius': towerCircleRadiusExpression(),
-      'circle-stroke-color': WHITE,
+      'circle-color': ['get', 'fill'],
+      'circle-radius': towerLayerRadiusExpression(),
+      'circle-stroke-color': ['get', 'stroke'],
       'circle-stroke-width': TOWER_STROKE_WIDTH_PX,
     },
   };
+  if (!options.withText) return [points];
   const labels: LayerSpecification = {
     id: `${sourceId}-labels`,
     type: 'symbol',
     source: sourceId,
-    filter: isSingle,
     minzoom: TOWER_LABEL_MIN_ZOOM,
     layout: {
       'text-field': ['get', 'code'],
@@ -191,131 +320,7 @@ export function buildTowerLayers(
       'text-anchor': 'top',
       'text-offset': [0, 0.9],
     },
-    paint: { 'text-color': '#1e293b', 'text-halo-color': WHITE, 'text-halo-width': 1.25 },
+    paint: { 'text-color': LABEL_TEXT_COLOR, 'text-halo-color': WHITE, 'text-halo-width': 1.25 },
   };
-
-  if (!options.withText) return [clusters, points];
-  return [clusters, clusterCount, points, labels];
-}
-
-export function defectIconImageId(level: GisSeverityLevel): string {
-  return `${DEFECT_ICON_PREFIX}${level}`;
-}
-
-/** Lớp lỗi không gom cụm để cột có Emergency vẫn thấy ở zoom xa. */
-export function buildDefectLayers(sourceId: string): LayerSpecification[] {
-  const ring: LayerSpecification = {
-    id: `${sourceId}-emergency-ring`,
-    type: 'circle',
-    source: sourceId,
-    filter: ['==', ['get', 'emergency'], true],
-    paint: {
-      'circle-radius': EMERGENCY_RING_RADIUS_PX,
-      'circle-color': GIS_SEVERITY_COLORS.high,
-      'circle-opacity': 0,
-      'circle-stroke-color': GIS_SEVERITY_COLORS.high,
-      'circle-stroke-width': EMERGENCY_RING_WIDTH_PX,
-      'circle-stroke-opacity': 0.9,
-    },
-  };
-  const icons: LayerSpecification = {
-    id: `${sourceId}-icons`,
-    type: 'symbol',
-    source: sourceId,
-    layout: {
-      'icon-image': ['concat', DEFECT_ICON_PREFIX, ['get', 'defectLevel']],
-      'icon-offset': [0, DEFECT_ICON_OFFSET_Y_PX],
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
-    },
-  };
-  return [ring, icons];
-}
-
-function hexToRgb(hex: string): readonly [number, number, number] {
-  const value = hex.replace('#', '');
-  return [
-    parseInt(value.slice(0, 2), 16),
-    parseInt(value.slice(2, 4), 16),
-    parseInt(value.slice(4, 6), 16),
-  ];
-}
-
-/** Dấu "!" trắng ở giữa icon (cột giữa, thân + chấm). */
-function isExclamationPixel(x: number, y: number, size: number): boolean {
-  const centerLeft = size / 2 - 1;
-  const onColumn = x >= centerLeft && x <= centerLeft + 1;
-  if (!onColumn) return false;
-  const stem = y >= Math.round(size * 0.22) && y <= Math.round(size * 0.58);
-  const dot = y >= Math.round(size * 0.68) && y <= Math.round(size * 0.78);
-  return stem || dot;
-}
-
-/**
- * Icon tròn màu severity, viền trắng, dấu "!" — vẽ bằng mảng RGBA thuần để không tải sprite ngoài (C-01)
- * và chạy được cả khi không có canvas.
- */
-export function buildDefectIconImage(color: string, size = GIS_DEFECT_ICON_SIZE_PX): GisIconImage {
-  const data = new Uint8Array(size * size * 4);
-  const [r, g, b] = hexToRgb(color);
-  const center = size / 2;
-  const outerRadius = size / 2;
-  const fillRadius = outerRadius - TOWER_STROKE_WIDTH_PX;
-
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const distance = Math.hypot(x + 0.5 - center, y + 0.5 - center);
-      if (distance > outerRadius) continue;
-      const offset = (y * size + x) * 4;
-      const isBorder = distance > fillRadius;
-      const isWhite = isBorder || isExclamationPixel(x, y, size);
-      data[offset] = isWhite ? 255 : r;
-      data[offset + 1] = isWhite ? 255 : g;
-      data[offset + 2] = isWhite ? 255 : b;
-      data[offset + 3] = 255;
-    }
-  }
-  return { width: size, height: size, data };
-}
-
-// ── FE-REQ-207 stub (bước TEST): sẽ triển khai ở bước CODE ──
-export type GisZoomBand = 'province' | 'ward' | 'line' | 'tower';
-export const GIS_ZOOM_BANDS = { provinceMax: 0, wardMax: 0, lineMax: 0 } as const;
-export const MAX_LABEL_CHARS = 0;
-export const TOWER_DEFECT_RADIUS_BUMP_PX = 0;
-export const GIS_TOWER_NORMAL_FILL = '';
-export const GIS_TOWER_NORMAL_STROKE = '';
-export const GIS_NEUTRAL_NODE_COLOR = '';
-const notImplemented = (): never => {
-  throw new Error('FE-REQ-207: chưa triển khai');
-};
-export function zoomBandFor(_zoom: number): GisZoomBand {
-  return notImplemented();
-}
-export function maxSeverityLevel(_levels: readonly (GisSeverityLevel | null)[]): GisSeverityLevel | null {
-  return notImplemented();
-}
-export function severityFillColor(_level: GisSeverityLevel | null, _neutral: string): string {
-  return notImplemented();
-}
-export function shortRegionLabel(_name: string, _code: string | undefined): { label: string; abbreviated: boolean } {
-  return notImplemented();
-}
-export function towerLayerRadiusExpression(): ExpressionSpecification {
-  return notImplemented();
-}
-export function spanLayerWidthExpression(): ExpressionSpecification {
-  return notImplemented();
-}
-export function buildRegionNodeLayers(_sourceId: string, _options: { withText: boolean }): LayerSpecification[] {
-  return notImplemented();
-}
-export function buildLineLabelLayers(_sourceId: string, _options: { withText: boolean }): LayerSpecification[] {
-  return notImplemented();
-}
-export function buildSpanLayers(_sourceId: string): LayerSpecification[] {
-  return notImplemented();
-}
-export function buildAssetTowerLayers(_sourceId: string, _options: { withText: boolean }): LayerSpecification[] {
-  return notImplemented();
+  return [points, labels];
 }

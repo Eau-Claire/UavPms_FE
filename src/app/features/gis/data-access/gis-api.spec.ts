@@ -60,10 +60,10 @@ describe('GisApi', () => {
         alerts: [{ id: 'al1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', latitude: 20.86, longitude: 106.68, status: 'Active', priority: 'Critical', title: 'Cháy', triggeredAt: '2026-10-01T00:00:00Z' }],
       } });
       expect(result).toEqual({
-        towers: [{ id: 't1', towerCode: 'NPC_HP_01_001', regionId: 'r1', towerType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542 }],
+        towers: [{ id: 't1', towerCode: 'NPC_HP_01_001', regionId: 'r1', towerType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542, sequenceOrder: null }],
         lines: [],
         spans: [],
-        anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', imageUrl: undefined, detectedAt: '2026-10-01T00:00:00Z' }],
+        anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', imageUrl: undefined, detectedAt: '2026-10-01T00:00:00Z', targetAssetType: 'Tower' }],
         alerts: [{ id: 'al1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', latitude: 20.86, longitude: 106.68, status: 'Active', priority: 'Critical', title: 'Cháy', triggeredAt: '2026-10-01T00:00:00Z' }],
       });
     });
@@ -100,9 +100,9 @@ describe('GisApi', () => {
         ],
         anomalies: [], alerts: [],
       } });
-      expect(result?.lines).toEqual([{ id: 'l1', regionId: 'r1', lineCode: 'L110-A', name: 'Tuyến A' }]);
+      expect(result?.lines).toEqual([{ id: 'l1', regionId: 'r1', lineCode: 'L110-A', name: 'Tuyến A', voltageKv: 110 }]);
       expect(result?.spans).toEqual([
-        { id: 's1', transmissionLineId: 'l1', spanCode: 'L110-A:C1-C2', sequenceOrder: 1, lengthMeters: 1500.5, coordinates: [[106.1, 10.1], [106.2, 10.2]] },
+        { id: 's1', transmissionLineId: 'l1', fromTowerId: 't1', toTowerId: 't2', spanCode: 'L110-A:C1-C2', sequenceOrder: 1, lengthMeters: 1500.5, coordinates: [[106.1, 10.1], [106.2, 10.2]], openAnomalyCount: 0, maxSeverity: null },
       ]);
     });
 
@@ -138,6 +138,9 @@ describe('GisApi', () => {
     first.flush({ data: { items: [{ id: 'r1', regionName: 'Hải Phòng' }], pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 2 } } });
     http.expectOne((req) => req.url === `${environment.apiBaseUrl}/regions` && req.params.get('page') === '2')
       .flush({ data: { items: [{ id: 'r2', regionName: 'Hà Nội' }], pagination: { page: 2, pageSize: 100, totalItems: 2, totalPages: 2 } } });
-    expect(result).toEqual([{ id: 'r1', name: 'Hải Phòng' }, { id: 'r2', name: 'Hà Nội' }]);
+    expect(result).toEqual([
+      { id: 'r1', name: 'Hải Phòng', parentId: null, type: '' },
+      { id: 'r2', name: 'Hà Nội', parentId: null, type: '' },
+    ]);
   });
 });

@@ -623,7 +623,7 @@ describe('GisMonitoring tower selection', () => {
       expect(component.showSpansLayer()).toBe(true);
     });
 
-    it('filters towers inside Cột điện panel by Khu vực / Vùng and reloads GIS data', () => {
+    it('filters towers by Tỉnh/Thành filter bar (FE-REQ-207 Q7) and reloads GIS data', () => {
       api.getRegions.mockReturnValue(
         of([
           { id: 'reg-1', name: 'Thủ Đức' },
@@ -651,7 +651,7 @@ describe('GisMonitoring tower selection', () => {
 
       expect(root.querySelectorAll('.asset-list-card')).toHaveLength(2);
 
-      const regionSelect = root.querySelector<HTMLSelectElement>('#region-select');
+      const regionSelect = root.querySelector<HTMLSelectElement>('#gis-filter-province');
       expect(regionSelect).not.toBeNull();
       regionSelect!.value = 'reg-1';
       regionSelect!.dispatchEvent(new Event('change'));

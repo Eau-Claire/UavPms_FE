@@ -4,7 +4,14 @@ import { EMPTY, expand, map, Observable, reduce, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { unwrapApiData } from '../../models/api.models';
 import { RegionLookup, RegionUpsertRequest } from '../../models/assets.models';
-import { asRecord, readArray, readFirstString, readNumber, readOptionalString, readString } from '../../shared/utils';
+import {
+  asRecord,
+  readArray,
+  readFirstString,
+  readNumber,
+  readOptionalString,
+  readString,
+} from '../../shared/utils';
 
 const MAX_PAGE_SIZE = 100;
 
@@ -23,7 +30,9 @@ export class RegionsApi {
   /** Lấy tất cả khu vực đang hoạt động (cache theo phiên; truyền `refresh = true` để tải lại). */
   getAll(refresh = false): Observable<readonly RegionLookup[]> {
     if (!this.cache$ || refresh) {
-      const request$ = this.fetchAllPages(false).pipe(shareReplay({ bufferSize: 1, refCount: false }));
+      const request$ = this.fetchAllPages(false).pipe(
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
       this.cache$ = request$;
       // Xóa cache nếu request lỗi để lần gọi sau thử lại.
       request$.subscribe({
@@ -118,13 +127,18 @@ export const normalizeRegion = (value: unknown): RegionLookup => {
   const source = asRecord(value);
   const code = readFirstString(source, ['code', 'regionCode']);
   const description = readOptionalString(source, 'description') ?? undefined;
-  const hasActiveFlag = source && ('isActive' in source || 'isDeleted' in source || 'status' in source);
+  const hasActiveFlag =
+    source && ('isActive' in source || 'isDeleted' in source || 'status' in source);
   let isActive: boolean | undefined;
   if (hasActiveFlag) {
     const rawStatus = readOptionalString(source, 'status')?.toLowerCase();
     if (source['isActive'] === false || source['isDeleted'] === true || rawStatus === 'inactive') {
       isActive = false;
-    } else if (source['isActive'] === true || source['isDeleted'] === false || rawStatus === 'active') {
+    } else if (
+      source['isActive'] === true ||
+      source['isDeleted'] === false ||
+      rawStatus === 'active'
+    ) {
       isActive = true;
     }
   }
@@ -137,5 +151,8 @@ export const normalizeRegion = (value: unknown): RegionLookup => {
     ...(isActive !== undefined ? { isActive } : {}),
     createdAt: readOptionalString(source, 'createdAt') ?? undefined,
     updatedAt: readOptionalString(source, 'updatedAt') ?? undefined,
+    // BE-REQ-207 (D-20): dựng cây Tỉnh/Thành → Phường/Xã; thiếu thì không bịa cấp cha.
+    parentId: readOptionalString(source, 'parentId'),
+    type: readString(source, 'type'),
   };
 };

@@ -209,6 +209,7 @@ const normalizeGisTower = (item: unknown): GisTower => {
     latitude: numberValue(source['latitude'], Number.NaN),
     longitude: numberValue(source['longitude'], Number.NaN),
     transmissionLineId: optionalString(source['transmissionLineId']),
+    sequenceOrder: optionalNumber(source['sequenceOrder']),
   };
 };
 
@@ -219,8 +220,17 @@ const normalizeGisLine = (item: unknown): GisLine => {
     regionId: stringValue(source['regionId']),
     lineCode: stringValue(source['lineCode']),
     name: stringValue(source['name']),
+    voltageKv: optionalNumber(source['voltageKv']),
   };
 };
+
+/** BE-REQ-207: `targetAssetType` Tower|Span; dữ liệu cũ thiếu field → Tower (lỗi khi đó luôn gắn cột). */
+const readAssetType = (value: unknown): GisAssetType =>
+  stringValue(value) === 'Span' ? 'Span' : 'Tower';
+
+/** Tọa độ neo tài sản (anchor*); thiếu → undefined, không tự tính từ GPS thô. */
+const optionalCoordinate = (value: unknown): number | undefined =>
+  optionalNumber(value) ?? undefined;
 
 const optionalNumber = (value: unknown): number | null => {
   const parsed = numberValue(value, Number.NaN);
@@ -253,6 +263,10 @@ export const normalizeGisSpan = (item: unknown): GisSpan[] => {
       spanCode: stringValue(source['spanCode']),
       sequenceOrder: optionalNumber(source['sequenceOrder']),
       lengthMeters: optionalNumber(source['lengthMeters']),
+      fromTowerId: optionalString(source['fromTowerId']),
+      toTowerId: optionalString(source['toTowerId']),
+      openAnomalyCount: numberValue(source['openAnomalyCount']),
+      maxSeverity: optionalNumber(source['maxSeverity']),
       coordinates: coordinates as (readonly [number, number])[],
     },
   ];
@@ -273,6 +287,12 @@ const normalizeGisAnomaly = (item: unknown): GisAnomalyFeature => {
     status: stringValue(source['status']),
     imageUrl: optionalString(source['imageUrl']),
     detectedAt: optionalString(source['detectedAt']),
+    targetAssetType: readAssetType(source['targetAssetType']),
+    spanId: optionalString(source['spanId']),
+    spanCode: optionalString(source['spanCode']),
+    transmissionLineId: optionalString(source['transmissionLineId']),
+    anchorLatitude: optionalCoordinate(source['anchorLatitude']),
+    anchorLongitude: optionalCoordinate(source['anchorLongitude']),
   };
 };
 
