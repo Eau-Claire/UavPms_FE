@@ -2,6 +2,7 @@
 
 - **Req ID**: `FE-REQ-207-gis-anchor`
 - **Status**: `FROZEN — Human Owner Approved 2026-12-07 qua Control Tower` (FR-001..FR-033)
+- **Amendment G17**: `FROZEN — Approved 2026-12-07 qua Control Tower` (FR-034..FR-039, base `de7d057`).
 - **Risk Tier**: `Tier 1 (GIS)`
 - **Owner (BA/PO)**: Human Owner
 - **Named Approver (Judge)**: phiên JUDGE độc lập + Human Owner (GIS là vùng cần Human duyệt)
@@ -198,3 +199,24 @@
 ## 9. Quyết định vòng G10–G16
 
 - **Q-G16 — Human Owner Approved 2026-12-07 qua Control Tower**: theo HC-09, URL giữ `z`, `sel`, `tab` và deep-link hiện có. Tâm chính xác chỉ lưu trong `history.state` của từng entry. Khi reload hoặc mở URL không có history state, fit theo `sel` hợp lệ hoặc dùng view mặc định.
+
+## 10. Amendment G17 — Demo GIS TP.HCM
+
+Phạm vi: `src/app/features/gis/` và helper GIS dùng chung bị tác động trực tiếp. Giữ nền local, phân quyền BE và điều hướng chi tiết đã chốt. Giữ cách hiển thị tự nhiên của bản đồ ở các màn mission/assessment. FE-204 và JUDGE nằm ngoài vòng SPEC này.
+
+- **FR-034 [State] G17-1 — Bản đồ toàn chiều rộng**: Khi mở `/gis`, FE hiển thị thanh công cụ, tìm kiếm, bản đồ và popover. Gỡ toàn bộ bảng trái, hai tab, nút mở lại, component `gis-side-panel` và việc đọc/ghi `uavpms.gis.panelCollapsed`. Xóa logic thống kê trong khung nhìn, sắp xếp và hiển thị Điểm nóng chỉ phục vụ bảng. Giữ helper dữ liệu còn được map hoặc search dùng. Supersede FR-006/015/016/017/029/030 và phần bảng trái của FR-004/025/031.
+- **FR-035 [State] G17-2 — Ba lựa chọn lọc**: Toolbar có đúng `Tất cả` · `Nghiêm trọng` · `Thông thường`, mặc định `Tất cả`, giữ `aria-pressed`. Hai chip mức lỗi chỉ hiện tài sản có mức gộp tương ứng theo FR-036. Bỏ chip và logic `isUnprocessedStatus` phục vụ GIS. Supersede FR-018.
+- **FR-036 [Data] G17-3 — Phân loại lỗi theo danh mục**: Khi `GET /defect-categories` thành công, ghép `anomalies[].category` từ infrastructure (BE trả `CategoryName`) với `categoryName` của danh mục bằng tên đã trim và so không phân biệt hoa/thường. Lỗi mở chỉ là `Nghiêm trọng` nếu ghép được mục có `isEmergencyClass === true`. Mục false, tên thiếu hoặc không ghép được → `Thông thường`. Cột và khoảng cột lấy mức cao nhất của các lỗi mở gắn đúng tài sản; tuyến/phường gộp mức cao nhất của các tài sản trong phạm vi demo. Lỗi đóng giữ quy tắc FR-001; tài sản không có lỗi mở giữ màu trung tính và nhãn `Không có lỗi mở` trong popover. Tô đỏ `--color-gis-emergency` và cam `--color-gis-watch`; chú giải, tooltip và popover dùng hai nhãn mới, trạng thái chữ màu theo §7. Bỏ ngưỡng GIS 4 điểm. `severity`/`maxSeverity` không quyết định màu hay chip. Supersede FR-002/003, phần phân loại/nhãn của FR-012/014/020/027/028 và HC-04/06/08 ở phần tên mức.
+- **FR-037 [Event] G17-4 — Phạm vi theo dữ liệu BE**: Script dữ liệu demo đảm nhiệm chuyển vùng ngoài TP.HCM sang Ngừng hoạt động. FE hiển thị tất cả tài sản BE trả về trong phạm vi người dùng. Tầng cao nhất là Phường, nhóm theo `regionId` của tuyến/cột; lấy nhãn theo `GET /regions`, thiếu nhãn hiển thị `—`. Role chỉ thấy phường vẫn dùng được bản đồ. Khi vào không deep link hoặc bấm `Toàn bộ`, fit tất cả cột BE trả về; nếu rỗng, hiện trạng thái trống và giữ nền local. Bỏ tầng, nút, nhãn và bộ chọn Tỉnh cùng `pickInitialProvince`; giữ Phường/Tuyến/Cột và bộ chọn Phường. Logic phạm vi không chứa ID, mã, tên hay tọa độ TP.HCM. Supersede FR-005/009/011 và phần thao tác Tỉnh của FR-013/019/021/022.
+- **FR-038 [Event] G17-5 — Tương tác sau khi bỏ bảng trái**: Popover gọn và quyền nút chi tiết giữ theo FR-027/028. Giữ FR-031 về chuyển động và reduced motion, FR-032 về bấm đúp Tuyến/Khoảng cột để fit toàn tuyến trong phạm vi TP.HCM và bấm đúp Cột không đổi camera; dùng padding đều theo khung bản đồ mới. Giữ push khi đi sâu Phường → Tuyến/Khoảng cột → Cột và replace khi kéo/zoom. Back khôi phục camera chính xác từ `history.state`, cùng selection/popover. Giữ deep link hiện có trong phạm vi TP.HCM. Bỏ `tab` khỏi query do đã bỏ UI tương ứng, chấp nhận URL cũ có `tab` và bỏ qua giá trị đó. HC-09 tiếp tục cấm tọa độ thô trong URL, log và artifact. Supersede phần tab và bước Tỉnh của FR-033, phần padding trái của FR-032.
+- **FR-039 [Error] Danh mục lỗi không tải được**: Giữ luồng phiên khi `401`, báo không có quyền khi `403`, báo không tải được danh mục khi `404/5xx`. Khi chưa có danh mục đã tải thành công, FE hiển thị lỗi và chưa phân loại/màu lỗi hay áp chip mức. Trường hợp này khác với tên không khớp sau khi tải thành công. Bổ sung HC-05 cho nguồn dữ liệu thứ ba.
+
+### Contract dùng cho G17
+
+- `GET /defect-categories` có sẵn trong `api-index.md` dòng 46. OpenAPI mô tả envelope `aiinspection_ApiResponse`. BE `DefectCategoriesController` cho `AllAuthenticatedRoles` và `DefectCategoryDto` xác nhận `categoryName`, `isEmergencyClass`. RBAC matrix hiện chưa liệt kê riêng route danh mục.
+- Giữ `GET /gis/infrastructure` và `GET /regions` theo `api-index.md` dòng 72, 167 và `rbac-matrix.md` dòng 137, 229. Phạm vi TP.HCM là phạm vi hiển thị trong tập BE đã cấp, không mở rộng quyền. Không cần delta OpenAPI hay endpoint mới.
+
+### Quyết định Control Tower
+
+- **Q-G17-TP.HCM** (Approved 2026-12-07 qua Control Tower): phạm vi demo do dữ liệu BE quyết định theo FR-037. Khi FR-038 nhắc phạm vi TP.HCM, đó là tập dữ liệu demo BE trả về.
+- **FR-036 — Ghép tạm thời**: chuẩn hóa `categoryName` bằng trim và không phân biệt hoa thường. Khi BE-REQ-210 bổ sung `isEmergency` vào `GisAnomalyDto`, ưu tiên trường đó trong lát sau.

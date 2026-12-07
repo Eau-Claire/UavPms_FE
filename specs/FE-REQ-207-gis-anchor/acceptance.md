@@ -72,3 +72,31 @@ File viết tắt: `levels` = `src/app/shared/gis/gis-levels.spec.ts`; `hier` = 
 
 - `/gis` dữ liệu thật: vào thẳng tỉnh nhiều lỗi Khẩn cấp nhất (tầng Phường); không footer, không thanh cuộn trang; z8 nút tỉnh xanh; z10 nút phường trắng + dây mờ; z12 thẻ số lộ + chấm cột; z14 nhãn VT; cột lỗi to + màu đúng; hover → tooltip chữ; bấm cột → popover + link `/towers/:id` mở đúng; Điểm nóng đổi khi kéo bản đồ; thu gọn bảng → F5 vẫn thu gọn; `/gis?tower=<id>` mở popover; Console sạch.
 - Vòng G10–G16: popover Cột/Tuyến/Khoảng cột gọn và nút full-width; `Khu vực & tuyến` mở mặc định; mọi camera programmatic chuyển mượt (reduced-motion = tức thời); dblclick tuyến/khoảng cột vừa khung và không bật double-click zoom mặc định; đi sâu tới Cột → mở chi tiết → Back nhiều lần khôi phục đúng từng cấp/tab/popup, URL không có tọa độ thô.
+
+## 4. G17 — FROZEN (Approved 2026-12-07 qua Control Tower)
+
+| Mã | Given / When / Then | File |
+|---|---|---|
+| FR-034 | Vào `/gis` → có toolbar/tìm kiếm/map/popover, không có bảng trái, hai tab hoặc nút mở lại, không đọc/ghi khóa panel cũ | `page` |
+| FR-035 | Toolbar có đúng ba chip, mặc định Tất cả, `aria-pressed` đúng; chọn từng mức → chỉ giữ tài sản có mức gộp tương ứng | `page` |
+| FR-036 | Lỗi điểm thấp + danh mục true → đỏ/Nghiêm trọng; điểm cao + false hoặc không khớp → cam/Thông thường. Nhiều lỗi trên cùng cột/span → lấy mức mở cao nhất. Lỗi đóng và `maxSeverity` không tô màu; popover/chú giải hiển thị đúng hai nhãn | `hier`, `page`, `levels` |
+| FR-037 | Role chỉ có phường, không có bản ghi City → vào trang/Toàn bộ fit tất cả cột BE trả về; vùng thiếu nhãn → `—`; tập cột rỗng → trạng thái trống và giữ nền local. Chỉ có Phường/Tuyến/Cột. Logic phạm vi không chứa chuỗi cứng `HCM` hay `Hồ Chí Minh` | `hier`, `page`, `levels` |
+| FR-038 / HC-09 | Giữ popover và quyền nút chi tiết, camera mượt/reduced-motion, dblclick tuyến/span fit tuyến với padding đều; dblclick cột không đổi camera. Push khi đi sâu, replace khi pan/zoom; Back giữ view/selection/popover. URL cũ có `tab` vẫn mở và bỏ qua tab; query sau thao tác không chứa tab hoặc tọa độ | `page`; giữ nguyên ca animation helper trong `basemap` |
+| FR-039 | Danh mục đọc theo envelope và boolean thật; với 401/403/404/500 giữ lỗi HTTP tới UI. UI chưa tô mức lỗi, chip mức không khả dụng và có thông báo phù hợp. 200 với loại không khớp vẫn là Thông thường | `api`, `page` |
+
+### Assertion khóa được phép cập nhật trong RED G17
+
+| File | Phần supersede và lý do |
+|---|---|
+| `gis-monitoring-207.spec.ts` | FR-004/005/006/009/011/013/014/015/016/017/018/019/020/021/025/027–030/032/033 và HC-09, giới hạn ở bố cục bảng trái, tầng/lọc Tỉnh, chip/nhãn/mức lỗi, dữ liệu ngoài TP.HCM và query tab/padding cũ. Giữ kiểm tra nút, quyền, deep link, camera, push/replace và URL sạch. |
+| `gis-monitoring-ux.spec.ts` | Thay kỳ vọng bộ chọn Tỉnh, nhãn mức hoặc panel/chú giải cũ khi chúng phụ thuộc hành vi bị thay. |
+| `gis-levels.spec.ts`, `local-gis-ux.spec.ts` | Thay kiểm tra ngưỡng số, nhãn cũ và biểu tượng/ngưỡng tầng Tỉnh. Giữ kiểm tra màu/token, nền local và ý nghĩa của trạng thái không lỗi. |
+| `gis-hierarchy.spec.ts` | Thay case tính severity từ điểm, chọn tỉnh mặc định, chip cũ và các case chỉ dành cho Điểm nóng. Giữ kiểm tra gộp tài sản, tìm kiếm và liên kết theo dữ liệu còn dùng. |
+| `gis-api-207.spec.ts` | Thêm kiểm tra danh mục: route, envelope, boolean và HTTP 401/403/404/500; giữ assertion parsing của API hiện có. |
+
+### Kiểm tay G17
+
+1. Vào `/gis` với role demo. Kiểm tra camera fit các cột TP.HCM, tầng cao nhất là Phường, toolbar còn tìm kiếm và bộ chọn Phường, bản đồ không có bảng trái.
+2. Lần lượt bấm ba chip. Đối chiếu một loại true và một loại false trong danh mục với màu cột/span, nhãn chú giải và popover.
+3. Bấm đúp tuyến/span rồi bấm đúp cột. Kiểm tra fit tuyến, cột không đổi camera. Bật reduced motion và lặp lại thao tác.
+4. Chọn phường rồi tuyến/cột, kéo hoặc zoom, mở chi tiết và Back. Kiểm tra view và popover được khôi phục, Back tiếp lùi theo cấp, URL không mang tọa độ. Mở deep link ở tab mới để kiểm tra fit theo selection.
