@@ -1,10 +1,10 @@
 # [FE-REQ-201] Tuyến dây 110kV, khoảng cột, towerType và import 7 cột (V3)
 
 - **Req ID**: `FE-REQ-201`
-- **Status**: `RETRO-SPEC (code trước do prompt overnight 2026-12-06/07; Human Owner duyệt bù 2026-12-07)` — chờ `FROZEN` sau JUDGE
+- **Status**: `FROZEN` (Human Owner 2026-12-07, JUDGE vòng 2 PASS @`edd93f0`) — retro-spec: code trước do prompt overnight 2026-12-06/07, Human Owner duyệt bù 2026-12-07; §6 "Quyết định tạm" đã được JUDGE chấp nhận
 - **Risk Tier**: `Tier 1 (GIS + RBAC)`
 - **Owner (BA/PO)**: Human Owner
-- **Named Approver (Judge)**: phiên `pr-review-judge` độc lập (chưa chạy)
+- **Named Approver (Judge)**: phiên `pr-review-judge` độc lập — vòng 2 PASS @`edd93f0` (2026-12-07)
 - **Data Classification**: `Sensitive` (tọa độ cột, hình học khoảng cột)
 - **Hợp đồng nguồn**: BE `9d4fc44` (`BE-REQ-201`), `HANDOFF.md` D-13
 - **Commits**: `52f3ef1`, `6277810`, `871488a`

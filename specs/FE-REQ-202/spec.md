@@ -1,10 +1,10 @@
 # [FE-REQ-202] Dự án kiểm tra, projectId bắt buộc ở MF01, khoảng cột của nhiệm vụ (V3)
 
 - **Req ID**: `FE-REQ-202`
-- **Status**: `RETRO-SPEC (code trước do prompt overnight 2026-12-06/07; Human Owner duyệt bù 2026-12-07)` — chờ `FROZEN` sau JUDGE
+- **Status**: `FROZEN` (Human Owner 2026-12-07, JUDGE vòng 2 PASS @`edd93f0`) — retro-spec: code trước do prompt overnight 2026-12-06/07, Human Owner duyệt bù 2026-12-07; §6 "Quyết định tạm" đã được JUDGE chấp nhận
 - **Risk Tier**: `Tier 1 (RBAC + State machine)`
 - **Owner (BA/PO)**: Human Owner
-- **Named Approver (Judge)**: phiên `pr-review-judge` độc lập (chưa chạy)
+- **Named Approver (Judge)**: phiên `pr-review-judge` độc lập — vòng 2 PASS @`edd93f0` (2026-12-07)
 - **Data Classification**: `Internal` (dự án, phạm vi cột) / `Sensitive` (hình học khoảng cột)
 - **Hợp đồng nguồn**: BE `9d4fc44` (`BE-REQ-202`), `HANDOFF.md` D-14
 - **Commit**: `17597f5`
