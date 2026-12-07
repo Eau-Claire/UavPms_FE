@@ -165,6 +165,10 @@ export interface RegionLookup {
   readonly isActive?: boolean;
   readonly createdAt?: string | null;
   readonly updatedAt?: string | null;
+  /** BE-REQ-207 (D-20): vùng cha; null = vùng cấp 1 (Tỉnh/Thành). */
+  readonly parentId?: string | null;
+  /** BE-REQ-207 (D-20): City / Province / Ward. */
+  readonly type?: string;
 }
 
 export interface RegionUpsertRequest {

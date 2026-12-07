@@ -13,3 +13,9 @@ src/app/shared/gis/local-gis-ux.spec.ts
 src/app/shared/gis/local-gis.spec.ts
 src/app/features/gis/data-access/gis-api-206.spec.ts
 src/app/features/gis/pages/gis-monitoring/gis-monitoring-ux.spec.ts
+# FE-REQ-207-gis-anchor (RED 2026-12-07). Sửa file khóa FE-REQ-206 (local-gis-ux.spec.ts, gis-monitoring-ux.spec.ts) CHỈ các case acceptance.md §2:
+# "FE-REQ-207 supersede theo Human Owner 2026-12-07 (bỏ icon cảnh báo, cluster, popup; trạng thái bằng màu tài sản, zoom theo cấp, lọc 2 cấp)". gis-api-206.spec.ts không đổi.
+src/app/shared/gis/gis-levels.spec.ts
+src/app/features/gis/data-access/gis-hierarchy.spec.ts
+src/app/features/gis/data-access/gis-api-207.spec.ts
+src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts

@@ -4,16 +4,15 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { FeatureCollection, Point } from 'geojson';
 import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { lineColorFor } from '../../../../shared/gis/gis-style';
+import { GIS_TOWER_NORMAL_FILL } from '../../../../shared/gis/gis-style';
 import { GisApi, GisDataSnapshot } from '../../data-access/gis-api';
 import { GisMonitoring } from './gis-monitoring';
-import { buildTowerPopupContent } from './gis-tower-popup';
 
 /** FE-REQ-206-gis-ux Phần A — trang /gis. Dữ liệu synthetic, tọa độ giả. */
 
 interface UxHarness {
   outsideCoverageCount(): number;
-  regionOptions(): readonly { id: string; name: string }[];
+  provinceOptions(): readonly { id: string; name: string }[];
   lineOptions(): readonly { id: string; lineCode: string }[];
   selectLine(lineId: string): void;
   selectedLineId(): string;
@@ -24,7 +23,6 @@ interface UxHarness {
   showFullExtent(): void;
   regionsError(): string;
   towerFeatures(): FeatureCollection<Point>;
-  defectFeatures(): FeatureCollection<Point>;
 }
 
 const REGIONS = [
@@ -138,88 +136,34 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
     });
   });
 
-  describe('FR-003 / FR-005 dữ liệu cột cho layer cluster', () => {
-    it('mỗi cột là 1 Point [lng, lat] mang id, mã cột và màu tuyến; thiếu tuyến → màu trung tính', () => {
+  // FE-REQ-207 supersede (Human Owner 2026-12-07): cột không còn tô màu tuyến; bình thường = nền trắng (FE-REQ-207 FR-006).
+  describe('FR-003 / FR-005 dữ liệu cột cho layer cột', () => {
+    it('mỗi cột là 1 Point [lng, lat] mang id, mã cột; cột không lỗi nền trắng', () => {
       const { component } = setup();
       const features = component.towerFeatures().features;
       expect(features).toHaveLength(4);
       const t1 = features.find((f) => f.properties?.['id'] === 't1')!;
       expect(t1.geometry.coordinates).toEqual([106.7, 10.8]);
       expect(t1.properties?.['code']).toBe('VT01');
-      expect(t1.properties?.['color']).toBe(lineColorFor('l171'));
+      expect(t1.properties?.['fill']).toBe(GIS_TOWER_NORMAL_FILL);
       const t4 = features.find((f) => f.properties?.['id'] === 't4')!;
-      expect(t4.properties?.['color']).toBe(lineColorFor(null));
+      expect(t4.properties?.['fill']).toBe(GIS_TOWER_NORMAL_FILL);
     });
   });
 
-  describe('FR-007 lỗi/cảnh báo trên cột', () => {
-    it('chỉ tính lỗi đang mở, lấy mức cao nhất; cột có cảnh báo mở là Emergency', () => {
-      const anomaly = (id: string, towerId: string, severity: number, status: string) => ({
-        id,
-        anomalyId: id,
-        towerId,
-        towerCode: '',
-        category: 'Nứt sứ',
-        severity,
-        latitude: 10.8,
-        longitude: 106.7,
-        status,
-      });
-      const { component } = setup(
-        snapshot({
-          anomalies: [
-            anomaly('a1', 't1', 3, 'Pending'),
-            anomaly('a2', 't1', 4.5, 'Resolved'),
-            anomaly('a3', 't2', 3, 'Confirmed'),
-            anomaly('a4', 't2', 4.5, 'InReview'),
-            anomaly('a5', 't3', 4.5, 'Rejected'),
-          ],
-          alerts: [
-            {
-              id: 'al1',
-              anomalyId: 'a9',
-              towerId: 't4',
-              towerCode: 'VT09',
-              latitude: 10.76,
-              longitude: 106.68,
-              status: 'Open',
-              priority: 'Critical',
-              title: 'Cháy',
-              triggeredAt: '2026-12-01T00:00:00Z',
-            },
-          ],
-        }),
-      );
-      const byTower = new Map(
-        component
-          .defectFeatures()
-          .features.map((f) => [f.properties?.['towerId'], f.properties ?? {}]),
-      );
-      expect(byTower.get('t1')).toMatchObject({
-        defectLevel: 'medium',
-        emergency: false,
-        openCount: 1,
-      });
-      expect(byTower.get('t2')).toMatchObject({
-        defectLevel: 'high',
-        emergency: false,
-        openCount: 2,
-      });
-      expect(byTower.has('t3')).toBe(false);
-      expect(byTower.get('t4')).toMatchObject({ defectLevel: 'high', emergency: true });
-    });
-  });
+  // FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ case FR-007 icon lỗi / Emergency (defectFeatures).
 
   describe('FR-008 thanh lọc Khu vực → Tuyến', () => {
-    it('Khu vực sắp theo tên, chỉ gồm khu vực có tuyến', () => {
+    // FE-REQ-207 supersede (Human Owner 2026-12-07): ô Khu vực phẳng → ô Tỉnh/Thành của lọc 2 cấp (vùng không có parentId là cấp 1).
+    it('Tỉnh/Thành sắp theo tên, chỉ gồm vùng có cột', () => {
       const { component, root } = setup();
       fixture.detectChanges();
-      expect(component.regionOptions().map((r) => r.name)).toEqual(['Quận 1', 'Thủ Đức']);
+      expect(component.provinceOptions().map((r) => r.name)).toEqual(['Quận 1', 'Thủ Đức']);
       const options = Array.from(
-        root.querySelectorAll<HTMLOptionElement>('#gis-filter-region option'),
+        root.querySelectorAll<HTMLOptionElement>('#gis-filter-province option'),
       ).map((o) => o.textContent?.trim());
       expect(options.slice(1)).toEqual(['Quận 1', 'Thủ Đức']);
-      expect(root.querySelector('label[for="gis-filter-region"]')).not.toBeNull();
+      expect(root.querySelector('label[for="gis-filter-province"]')).not.toBeNull();
       expect(root.querySelector('label[for="gis-filter-line"]')).not.toBeNull();
     });
 
@@ -268,7 +212,8 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
   });
 
   describe('FR-009 chú giải', () => {
-    it('liệt kê mã tuyến đang hiện, 3 mức severity bằng chữ, Emergency và cụm', () => {
+    // FE-REQ-207 supersede (Human Owner 2026-12-07): chú giải không còn Emergency / cụm cột → cột bình thường, dây có lỗi.
+    it('liệt kê mã tuyến đang hiện, 3 mức severity bằng chữ, cột bình thường và dây có lỗi', () => {
       const { root } = setup();
       const legendButton = Array.from(
         root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'),
@@ -281,8 +226,8 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       expect(text).toContain('Thấp');
       expect(text).toContain('Trung bình');
       expect(text).toContain('Cao');
-      expect(text).toContain('Khẩn cấp');
-      expect(text).toContain('Cụm cột');
+      expect(text).toContain('Cột bình thường');
+      expect(text).toContain('Dây có lỗi');
       expect(text).toContain('Khoảng cột');
     });
   });
@@ -300,43 +245,4 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
   });
 });
 
-describe('FE-REQ-206 FR-004 popup cột', () => {
-  it('có mã cột, mã – tên tuyến, loại cột, địa chỉ, số lỗi mở và link Chi tiết; không lộ tọa độ', () => {
-    const el = buildTowerPopupContent({
-      towerId: 't1',
-      towerCode: 'VT01',
-      lineCode: 'LN-110-HCM-171',
-      lineName: 'Tuyến 171',
-      towerType: 'Cột thép',
-      address: 'Phường Thủ Đức',
-      openDefects: 2,
-    });
-    const text = el.textContent ?? '';
-    expect(text).toContain('VT01');
-    expect(text).toContain('LN-110-HCM-171 – Tuyến 171');
-    expect(text).toContain('Cột thép');
-    expect(text).toContain('Phường Thủ Đức');
-    expect(text).toContain('2');
-    expect(text).not.toMatch(/10\.\d{3}|106\.\d{3}/);
-    const link = el.querySelector('a');
-    expect(link?.textContent?.trim()).toBe('Chi tiết');
-    expect(link?.getAttribute('href')).toBe('/towers/t1?from=gis');
-  });
-
-  it('thiếu tuyến / loại cột / địa chỉ → "—", không bịa', () => {
-    const el = buildTowerPopupContent({
-      towerId: 't4',
-      towerCode: 'VT09',
-      lineCode: null,
-      lineName: null,
-      towerType: undefined,
-      address: undefined,
-      openDefects: 0,
-    });
-    const text = el.textContent ?? '';
-    expect(text).toContain('VT09');
-    expect((text.match(/—/g) ?? []).length).toBeGreaterThanOrEqual(3);
-    expect(text).not.toContain('undefined');
-    expect(text).not.toContain('null');
-  });
-});
+// FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ FR-004 popup MapLibre — thẻ chi tiết thay thế (FE-REQ-207 FR-013).

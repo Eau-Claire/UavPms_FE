@@ -1,21 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FeatureCollection, Point } from 'geojson';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { countOutsideCoverage, resolveLocalMapMode, setLocalGisLines } from './local-gis';
 import {
-  buildDefectIconImage,
-  buildDefectLayers,
-  buildTowerClusterSource,
-  buildTowerLayers,
-  defectIconImageId,
-  GIS_DEFECT_ICON_SIZE_PX,
+  buildAssetTowerLayers,
+  buildRegionNodeLayers,
+  buildSpanLayers,
   GIS_LINE_NONE_COLOR,
   GIS_LINE_PALETTE,
   GIS_SEVERITY_COLORS,
   lineColorFor,
   severityLevel,
   spanLineWidthExpression,
-  summarizeTowerDefects,
   towerCircleRadiusExpression,
 } from './gis-style';
 
@@ -88,18 +83,8 @@ describe('FE-REQ-206 FR-002 đếm điểm ngoài vùng bản đồ nội bộ',
   });
 });
 
-describe('FE-REQ-206 FR-003 cột gom cụm + bán kính theo zoom', () => {
-  const data: FeatureCollection<Point> = {
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        properties: { id: 't1', code: 'VT01', color: '#1d4f91' },
-        geometry: { type: 'Point', coordinates: [106.7, 10.78] },
-      },
-    ],
-  };
-
+// FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ case cluster source/layer/schematic; giữ bán kính theo zoom.
+describe('FE-REQ-206 FR-003 bán kính cột theo zoom', () => {
   it('bán kính cột lẻ nội suy tuyến tính z9:3 → z12:5 → z15:8', () => {
     expect(towerCircleRadiusExpression()).toEqual([
       'interpolate',
@@ -112,52 +97,6 @@ describe('FE-REQ-206 FR-003 cột gom cụm + bán kính theo zoom', () => {
       15,
       8,
     ]);
-  });
-
-  it('source cột bật cluster với clusterRadius 40, clusterMaxZoom 13 và giữ nguyên dữ liệu', () => {
-    const source = buildTowerClusterSource(data);
-    expect(source.type).toBe('geojson');
-    expect(source.cluster).toBe(true);
-    expect(source.clusterRadius).toBe(40);
-    expect(source.clusterMaxZoom).toBe(13);
-    expect(source.data).toEqual(data);
-  });
-
-  it('layer: cụm có số đếm, cột lẻ circle màu tuyến viền trắng 1.5px, nhãn mã cột từ zoom 14', () => {
-    const layers = buildTowerLayers('gis-towers', { withText: true });
-    const byId = new Map(
-      layers.map((layer) => [layer.id, layer as unknown as Record<string, unknown>]),
-    );
-
-    const clusters = byId.get('gis-towers-clusters')!;
-    expect(clusters['type']).toBe('circle');
-    expect(clusters['source']).toBe('gis-towers');
-    expect(clusters['filter']).toEqual(['has', 'point_count']);
-
-    const count = byId.get('gis-towers-cluster-count')!;
-    expect(count['type']).toBe('symbol');
-    expect(JSON.stringify(count['layout'])).toContain('point_count');
-
-    const points = byId.get('gis-towers-points')!;
-    const paint = points['paint'] as Record<string, unknown>;
-    expect(points['type']).toBe('circle');
-    expect(points['filter']).toEqual(['!', ['has', 'point_count']]);
-    expect(paint['circle-radius']).toEqual(towerCircleRadiusExpression());
-    expect(paint['circle-color']).toEqual(['get', 'color']);
-    expect(paint['circle-stroke-color']).toBe('#ffffff');
-    expect(paint['circle-stroke-width']).toBe(1.5);
-
-    const labels = byId.get('gis-towers-labels')!;
-    expect(labels['type']).toBe('symbol');
-    expect(labels['minzoom']).toBe(14);
-    expect(labels['filter']).toEqual(['!', ['has', 'point_count']]);
-    expect(JSON.stringify(labels['layout'])).toContain('"code"');
-  });
-
-  it('nền schematic (không glyph) chỉ dùng layer circle, không layer chữ', () => {
-    const layers = buildTowerLayers('gis-towers', { withText: false });
-    expect(layers.map((layer) => layer.id)).toEqual(['gis-towers-clusters', 'gis-towers-points']);
-    expect(layers.every((layer) => layer.type === 'circle')).toBe(true);
   });
 });
 
@@ -263,82 +202,16 @@ describe('FE-REQ-206 FR-007 mức severity và lỗi trên cột', () => {
   it('màu severity vàng / cam / đỏ', () => {
     expect(GIS_SEVERITY_COLORS).toEqual({ low: '#ca8a04', medium: '#ea580c', high: '#b91c1c' });
   });
-
-  it('tóm tắt cột: lấy mức cao nhất; cảnh báo mở = Emergency; không có gì → null', () => {
-    expect(summarizeTowerDefects([3, 4.5, 1], false)).toEqual({
-      level: 'high',
-      emergency: false,
-      openCount: 3,
-    });
-    expect(summarizeTowerDefects([3], false)).toEqual({
-      level: 'medium',
-      emergency: false,
-      openCount: 1,
-    });
-    expect(summarizeTowerDefects([3], true)).toEqual({
-      level: 'high',
-      emergency: true,
-      openCount: 1,
-    });
-    expect(summarizeTowerDefects([], true)).toEqual({
-      level: 'high',
-      emergency: true,
-      openCount: 0,
-    });
-    expect(summarizeTowerDefects([], false)).toEqual({
-      level: null,
-      emergency: false,
-      openCount: 0,
-    });
-  });
-
-  it('icon lỗi ≤ 18px tạo cục bộ (RGBA), góc trong suốt, có pixel đúng màu severity', () => {
-    expect(GIS_DEFECT_ICON_SIZE_PX).toBeLessThanOrEqual(18);
-    const image = buildDefectIconImage(GIS_SEVERITY_COLORS.high);
-    expect(image.width).toBe(GIS_DEFECT_ICON_SIZE_PX);
-    expect(image.height).toBe(GIS_DEFECT_ICON_SIZE_PX);
-    expect(image.data.length).toBe(image.width * image.height * 4);
-    expect(image.data[3]).toBe(0);
-    let hasSeverityPixel = false;
-    for (let i = 0; i < image.data.length; i += 4) {
-      if (
-        image.data[i] === 0xb9 &&
-        image.data[i + 1] === 0x1c &&
-        image.data[i + 2] === 0x1c &&
-        image.data[i + 3] === 255
-      ) {
-        hasSeverityPixel = true;
-        break;
-      }
-    }
-    expect(hasSeverityPixel).toBe(true);
-  });
-
-  it('layer lỗi: vòng Emergency (circle) + icon theo mức đặt phía trên cột', () => {
-    const layers = buildDefectLayers('gis-defects');
-    const byId = new Map(
-      layers.map((layer) => [layer.id, layer as unknown as Record<string, unknown>]),
-    );
-    const ring = byId.get('gis-defects-emergency-ring')!;
-    expect(ring['type']).toBe('circle');
-    expect(ring['filter']).toEqual(['==', ['get', 'emergency'], true]);
-    const icons = byId.get('gis-defects-icons')!;
-    expect(icons['type']).toBe('symbol');
-    const layout = icons['layout'] as Record<string, unknown>;
-    expect(JSON.stringify(layout['icon-image'])).toContain('defectLevel');
-    expect(layout['icon-allow-overlap']).toBe(true);
-    expect(Array.isArray(layout['icon-offset'])).toBe(true);
-    expect((layout['icon-offset'] as number[])[1]).toBeLessThan(0);
-    expect(defectIconImageId('high')).not.toBe(defectIconImageId('low'));
-  });
+  // FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ case tóm tắt Emergency, icon RGBA, layer vòng Emergency.
 });
 
 describe('FE-REQ-206 HC-01 không URL ngoài trong source/layer mới', () => {
-  it('cluster source, tower layers, defect layers không chứa http(s)://', () => {
+  // FE-REQ-207 supersede (Human Owner 2026-12-07): builder cluster/lỗi đã bỏ → kiểm tra builder thay thế.
+  it('layer cột, khoảng cột, nút vùng không chứa http(s)://', () => {
     const serialized = JSON.stringify([
-      buildTowerClusterSource({ type: 'FeatureCollection', features: [] }),
-      buildTowerLayers('gis-towers', { withText: true }),
-      buildDefectLayers('gis-defects'),
+      buildAssetTowerLayers('gis-towers', { withText: true }),
+      buildSpanLayers('gis-spans'),
+      buildRegionNodeLayers('gis-nodes', { withText: true }),
     ]);
     expect(serialized).not.toMatch(/https?:\/\//i);
   });

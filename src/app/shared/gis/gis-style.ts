@@ -277,3 +277,45 @@ export function buildDefectIconImage(color: string, size = GIS_DEFECT_ICON_SIZE_
   }
   return { width: size, height: size, data };
 }
+
+// ── FE-REQ-207 stub (bước TEST): sẽ triển khai ở bước CODE ──
+export type GisZoomBand = 'province' | 'ward' | 'line' | 'tower';
+export const GIS_ZOOM_BANDS = { provinceMax: 0, wardMax: 0, lineMax: 0 } as const;
+export const MAX_LABEL_CHARS = 0;
+export const TOWER_DEFECT_RADIUS_BUMP_PX = 0;
+export const GIS_TOWER_NORMAL_FILL = '';
+export const GIS_TOWER_NORMAL_STROKE = '';
+export const GIS_NEUTRAL_NODE_COLOR = '';
+const notImplemented = (): never => {
+  throw new Error('FE-REQ-207: chưa triển khai');
+};
+export function zoomBandFor(_zoom: number): GisZoomBand {
+  return notImplemented();
+}
+export function maxSeverityLevel(_levels: readonly (GisSeverityLevel | null)[]): GisSeverityLevel | null {
+  return notImplemented();
+}
+export function severityFillColor(_level: GisSeverityLevel | null, _neutral: string): string {
+  return notImplemented();
+}
+export function shortRegionLabel(_name: string, _code: string | undefined): { label: string; abbreviated: boolean } {
+  return notImplemented();
+}
+export function towerLayerRadiusExpression(): ExpressionSpecification {
+  return notImplemented();
+}
+export function spanLayerWidthExpression(): ExpressionSpecification {
+  return notImplemented();
+}
+export function buildRegionNodeLayers(_sourceId: string, _options: { withText: boolean }): LayerSpecification[] {
+  return notImplemented();
+}
+export function buildLineLabelLayers(_sourceId: string, _options: { withText: boolean }): LayerSpecification[] {
+  return notImplemented();
+}
+export function buildSpanLayers(_sourceId: string): LayerSpecification[] {
+  return notImplemented();
+}
+export function buildAssetTowerLayers(_sourceId: string, _options: { withText: boolean }): LayerSpecification[] {
+  return notImplemented();
+}

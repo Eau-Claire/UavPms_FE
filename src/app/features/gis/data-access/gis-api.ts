@@ -3,7 +3,11 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable, timeout } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
-import { RegionLookup, SelectableAsset, SpatialTowerQueryRequest } from '../../../models/assets.models';
+import {
+  RegionLookup,
+  SelectableAsset,
+  SpatialTowerQueryRequest,
+} from '../../../models/assets.models';
 import { RegionsApi } from '../../towers/data-access/regions-api';
 
 /** Tower marker from GET /gis/infrastructure (GisTowerDto). */
@@ -17,9 +21,14 @@ export interface GisTower {
   readonly longitude: number;
   /** Tuyến của cột (GisTowerDto.TransmissionLineId); thiếu → undefined, không bịa. */
   readonly transmissionLineId?: string;
+  /** Thứ tự cột trên tuyến (GisTowerDto.SequenceOrder); dùng đặt nhãn tuyến ở cột giữa. */
+  readonly sequenceOrder?: number | null;
 }
 
-/** Open anomaly from GET /gis/infrastructure (GisAnomalyDto). */
+/** Tài sản mà lỗi được neo vào (BE-REQ-207). */
+export type GisAssetType = 'Tower' | 'Span';
+
+/** Anomaly from GET /gis/infrastructure (GisAnomalyDto) — gồm cả lỗi đã đóng (BE-REQ-207). */
 export interface GisAnomalyFeature {
   readonly id: string;
   readonly anomalyId: string;
@@ -32,6 +41,13 @@ export interface GisAnomalyFeature {
   readonly status: string;
   readonly imageUrl?: string;
   readonly detectedAt?: string;
+  /** BE-REQ-207: lỗi gắn cột hay khoảng cột; thiếu ở dữ liệu cũ → Tower khi có towerId. */
+  readonly targetAssetType?: GisAssetType;
+  readonly spanId?: string;
+  readonly spanCode?: string;
+  readonly transmissionLineId?: string;
+  readonly anchorLatitude?: number;
+  readonly anchorLongitude?: number;
 }
 
 /** Active alert from GET /gis/infrastructure (GisAlertDto). */
@@ -54,6 +70,7 @@ export interface GisLine {
   readonly regionId: string;
   readonly lineCode: string;
   readonly name: string;
+  readonly voltageKv?: number | null;
 }
 
 /** Khoảng cột active từ GET /gis/infrastructure (GisSpanDto); `coordinates` là các đỉnh `[lng, lat]` đã kiểm tra. */
@@ -63,6 +80,11 @@ export interface GisSpan {
   readonly spanCode: string;
   readonly sequenceOrder: number | null;
   readonly lengthMeters: number | null;
+  readonly fromTowerId?: string;
+  readonly toTowerId?: string;
+  /** BE-REQ-207: số lỗi mở gắn trực tiếp khoảng cột và mức cao nhất (0–5, null khi không có). */
+  readonly openAnomalyCount?: number;
+  readonly maxSeverity?: number | null;
   readonly coordinates: readonly (readonly [number, number])[];
 }
 
@@ -102,11 +124,19 @@ export class GisApi {
         const data = record(unwrapApiData<unknown>(response));
         if (!Array.isArray(data['towers'])) throw new Error('Invalid GIS infrastructure response');
         return {
-          towers: data['towers'].map(normalizeGisTower).filter((tower) => tower.id && validCoordinates(tower.latitude, tower.longitude)),
-          lines: arrayOf(data['lines']).map(normalizeGisLine).filter((line) => line.id),
+          towers: data['towers']
+            .map(normalizeGisTower)
+            .filter((tower) => tower.id && validCoordinates(tower.latitude, tower.longitude)),
+          lines: arrayOf(data['lines'])
+            .map(normalizeGisLine)
+            .filter((line) => line.id),
           spans: arrayOf(data['spans']).flatMap(normalizeGisSpan),
-          anomalies: arrayOf(data['anomalies']).map(normalizeGisAnomaly).filter((item) => item.id && validCoordinates(item.latitude, item.longitude)),
-          alerts: arrayOf(data['alerts']).map(normalizeGisAlert).filter((item) => item.id && validCoordinates(item.latitude, item.longitude)),
+          anomalies: arrayOf(data['anomalies'])
+            .map(normalizeGisAnomaly)
+            .filter((item) => item.id && validCoordinates(item.latitude, item.longitude)),
+          alerts: arrayOf(data['alerts'])
+            .map(normalizeGisAlert)
+            .filter((item) => item.id && validCoordinates(item.latitude, item.longitude)),
         };
       }),
     );
@@ -160,9 +190,13 @@ const numberValue = (value: unknown, fallback = 0): number => {
 
 /** TowerDto/GisTowerDto report 0,0 when a tower has no geometry; such points are not drawable. */
 const validCoordinates = (latitude: number, longitude: number): boolean =>
-  Number.isFinite(latitude) && Number.isFinite(longitude)
-  && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180
-  && !(latitude === 0 && longitude === 0);
+  Number.isFinite(latitude) &&
+  Number.isFinite(longitude) &&
+  latitude >= -90 &&
+  latitude <= 90 &&
+  longitude >= -180 &&
+  longitude <= 180 &&
+  !(latitude === 0 && longitude === 0);
 
 const normalizeGisTower = (item: unknown): GisTower => {
   const source = record(item);
@@ -212,14 +246,16 @@ export const normalizeGisSpan = (item: unknown): GisSpan[] => {
   const coordinates = rawCoordinates.map(readLngLat);
   const allValid = coordinates.every((point) => point !== null);
   if (!id || rawCoordinates.length < 2 || !allValid) return [];
-  return [{
-    id,
-    transmissionLineId: stringValue(source['transmissionLineId']),
-    spanCode: stringValue(source['spanCode']),
-    sequenceOrder: optionalNumber(source['sequenceOrder']),
-    lengthMeters: optionalNumber(source['lengthMeters']),
-    coordinates: coordinates as (readonly [number, number])[],
-  }];
+  return [
+    {
+      id,
+      transmissionLineId: stringValue(source['transmissionLineId']),
+      spanCode: stringValue(source['spanCode']),
+      sequenceOrder: optionalNumber(source['sequenceOrder']),
+      lengthMeters: optionalNumber(source['lengthMeters']),
+      coordinates: coordinates as (readonly [number, number])[],
+    },
+  ];
 };
 
 const normalizeGisAnomaly = (item: unknown): GisAnomalyFeature => {
