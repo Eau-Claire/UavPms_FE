@@ -1,10 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import {
-  attachLocalPmtilesFallback, buildLocalBasemapStyle, buildLocalGisStyle, buildLocalSchematicStyle,
-  createLocalGisMap, ensurePmtilesProtocolRegistered, filterValidCoordinates, isLocalOnlyMapUrl,
-  isValidCoordinate, isWithinEvnspcCoverage, LOCAL_GLYPHS_URL, LOCAL_PMTILES_URL,
-  resolveLocalMapMode, setLocalGisLines, setLocalGisRouteLine, transformLocalMapRequest,
+  attachLocalPmtilesFallback,
+  buildLocalBasemapStyle,
+  buildLocalGisStyle,
+  buildLocalSchematicStyle,
+  createLocalGisMap,
+  ensurePmtilesProtocolRegistered,
+  filterValidCoordinates,
+  isLocalOnlyMapUrl,
+  isValidCoordinate,
+  isWithinEvnspcCoverage,
+  LOCAL_GLYPHS_URL,
+  LOCAL_PMTILES_URL,
+  resolveLocalMapMode,
+  setLocalGisLines,
+  setLocalGisRouteLine,
+  transformLocalMapRequest,
 } from './local-gis';
 
 const EXTERNAL_HTTP_PATTERN = /https?:\/\//i;
@@ -89,10 +101,17 @@ describe('local-gis (FE-REQ-004a)', () => {
 
   it('rejects null, undefined, NaN, Infinity, out-of-range, and garbage strings safely', () => {
     const invalidCases: [unknown, unknown][] = [
-      [null, 106.5], [10.5, undefined], [Number.NaN, 106.5],
-      [10.5, Number.POSITIVE_INFINITY], [Number.NEGATIVE_INFINITY, 106.5],
-      [90.001, 106.5], [-90.001, 106.5], [10.5, 180.001], [10.5, -180.001],
-      ['10.5', '106.5'], ['not-a-coord', {}],
+      [null, 106.5],
+      [10.5, undefined],
+      [Number.NaN, 106.5],
+      [10.5, Number.POSITIVE_INFINITY],
+      [Number.NEGATIVE_INFINITY, 106.5],
+      [90.001, 106.5],
+      [-90.001, 106.5],
+      [10.5, 180.001],
+      [10.5, -180.001],
+      ['10.5', '106.5'],
+      ['not-a-coord', {}],
     ];
     for (const [lat, lng] of invalidCases) expect(isValidCoordinate(lat, lng)).toBe(false);
   });
@@ -108,7 +127,10 @@ describe('local-gis (FE-REQ-004a)', () => {
       { id: 'bad-null', latitude: null as unknown as number, longitude: 106.25 },
       { id: 'syn-2', latitude: 11.75, longitude: 107.25 },
     ];
-    expect(filterValidCoordinates(snapshot, (item) => item).map((item) => item.id)).toEqual(['syn-1', 'syn-2']);
+    expect(filterValidCoordinates(snapshot, (item) => item).map((item) => item.id)).toEqual([
+      'syn-1',
+      'syn-2',
+    ]);
     expect(logSpy).not.toHaveBeenCalled();
     expect(warnSpy).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
@@ -136,8 +158,11 @@ describe('local-gis (FE-REQ-004a)', () => {
     expect(isWithinEvnspcCoverage(10.5, 106.5)).toBe(true);
     expect(isWithinEvnspcCoverage(21.0, 105.8)).toBe(false);
     expect(resolveLocalMapMode([{ latitude: 10.5, longitude: 106.5 }])).toBe('pmtiles');
-    expect(resolveLocalMapMode([{ latitude: 21.0, longitude: 105.8 }])).toBe('schematic');
-    expect(resolveLocalMapMode([{ latitude: 10.5, longitude: 106.5 }], 'schematic')).toBe('schematic');
+    // FE-REQ-206 FR-001 supersede FE-REQ-004: điểm ngoài vùng phủ không làm tụt cả bản đồ (Human Owner duyệt 2026-12-07).
+    expect(resolveLocalMapMode([{ latitude: 21.0, longitude: 105.8 }])).toBe('pmtiles');
+    expect(resolveLocalMapMode([{ latitude: 10.5, longitude: 106.5 }], 'schematic')).toBe(
+      'schematic',
+    );
 
     let errorHandler: ((event?: { error?: { name?: string } }) => void) | null = null;
     const setStyle = vi.fn();
@@ -163,7 +188,9 @@ describe('local-gis (FE-REQ-004a)', () => {
 
     const container = document.createElement('div');
     const onWebGlFallback = vi.fn();
-    expect(createLocalGisMap(container, { mode: 'pmtiles', onFallbackToSchematic: onWebGlFallback })).toBeNull();
+    expect(
+      createLocalGisMap(container, { mode: 'pmtiles', onFallbackToSchematic: onWebGlFallback }),
+    ).toBeNull();
     expect(container.dataset['gisFallback']).toBe('schematic');
     expect(onWebGlFallback).toHaveBeenCalledTimes(1);
   });
@@ -234,7 +261,9 @@ describe('setLocalGisRouteLine', () => {
     setLocalGisRouteLine(mapArg, [p2, p3]);
     expect(map.addSource).toHaveBeenCalledTimes(1);
     expect(sources.get('uav-local-route')?.setData).toHaveBeenCalledTimes(1);
-    const updatedData = sources.get('uav-local-route')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
+    const updatedData = sources.get('uav-local-route')?.data as {
+      features: { geometry: { coordinates: unknown[] } }[];
+    };
     expect(updatedData.features[0].geometry.coordinates).toEqual([p2, p3]);
   });
 
@@ -251,7 +280,9 @@ describe('setLocalGisRouteLine', () => {
     map.emit('style.load');
 
     expect(layers.has('uav-local-route')).toBe(true);
-    const appliedData = sources.get('uav-local-route')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
+    const appliedData = sources.get('uav-local-route')?.data as {
+      features: { geometry: { coordinates: unknown[] } }[];
+    };
     expect(appliedData.features).toHaveLength(1);
     expect(appliedData.features[0].geometry.coordinates).toEqual([p1, p2]);
   });
@@ -270,7 +301,9 @@ describe('setLocalGisRouteLine', () => {
 
     map.emit('style.load');
     expect(layers.has('uav-local-route')).toBe(true);
-    const restoredData = sources.get('uav-local-route')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
+    const restoredData = sources.get('uav-local-route')?.data as {
+      features: { geometry: { coordinates: unknown[] } }[];
+    };
     expect(restoredData.features[0].geometry.coordinates).toEqual([p1, p2, p3]);
   });
 });
@@ -284,13 +317,22 @@ describe('setLocalGisLines (FE-REQ-201 span layer)', () => {
     const { map, sources, layers } = createFakeRouteMap(true);
     const mapArg = map as unknown as MapLibreMap;
 
-    setLocalGisLines(mapArg, [[a, b], [b, c], [c]], { sourceId: 'gis-span-lines', color: '#10387d', width: 2 });
+    setLocalGisLines(mapArg, [[a, b], [b, c], [c]], {
+      sourceId: 'gis-span-lines',
+      color: '#10387d',
+      width: 2,
+    });
 
     const layer = layers.get('gis-span-lines') as { paint?: Record<string, unknown> } | undefined;
     expect(layer?.paint?.['line-dasharray']).toBeUndefined();
     expect(layer?.paint?.['line-color']).toBe('#10387d');
-    const data = sources.get('gis-span-lines')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
-    expect(data.features.map((feature) => feature.geometry.coordinates)).toEqual([[a, b], [b, c]]);
+    const data = sources.get('gis-span-lines')?.data as {
+      features: { geometry: { coordinates: unknown[] } }[];
+    };
+    expect(data.features.map((feature) => feature.geometry.coordinates)).toEqual([
+      [a, b],
+      [b, c],
+    ]);
   });
 
   it('hides the layer with an empty set and restores it after a style switch', () => {
@@ -305,7 +347,9 @@ describe('setLocalGisLines (FE-REQ-201 span layer)', () => {
     setLocalGisLines(mapArg, [[a, c]], { sourceId: 'gis-span-lines' });
     map.wipeStyle();
     map.emit('style.load');
-    const restored = sources.get('gis-span-lines')?.data as { features: { geometry: { coordinates: unknown[] } }[] };
+    const restored = sources.get('gis-span-lines')?.data as {
+      features: { geometry: { coordinates: unknown[] } }[];
+    };
     expect(restored.features[0].geometry.coordinates).toEqual([a, c]);
   });
 });

@@ -15,6 +15,8 @@ export interface GisTower {
   readonly address?: string;
   readonly latitude: number;
   readonly longitude: number;
+  /** Tuyến của cột (GisTowerDto.TransmissionLineId); thiếu → undefined, không bịa. */
+  readonly transmissionLineId?: string;
 }
 
 /** Open anomaly from GET /gis/infrastructure (GisAnomalyDto). */

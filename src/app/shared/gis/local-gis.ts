@@ -4,6 +4,7 @@ import {
   LngLatBounds,
   Map as MapLibreMap,
   NavigationControl,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type RequestParameters,
   type StyleSpecification,
@@ -45,13 +46,19 @@ const SINGLE_POINT_MAX_ZOOM = 15;
 interface RouteLineState {
   readonly data: FeatureCollection<LineString>;
   readonly color: string;
-  readonly width: number;
+  readonly width: number | ExpressionSpecification;
   readonly dashed: boolean;
 }
 
 /** Tuple `[lng, lat]` cho một đỉnh của đường LineString. */
 export type LocalGisLinePath = readonly (readonly [number, number])[];
-export interface LocalGisLinesOptions { sourceId: string; color?: string; width?: number; dashed?: boolean; }
+export interface LocalGisLinesOptions {
+  sourceId: string;
+  color?: string;
+  width?: number | ExpressionSpecification;
+  dashed?: boolean;
+  featureColors?: readonly (string | undefined)[];
+}
 
 const routeLineStates = new WeakMap<MapLibreMap, Map<string, RouteLineState>>();
 const routeStyleListeners = new WeakSet<MapLibreMap>();
@@ -84,6 +91,9 @@ export function isWithinEvnspcCoverage(latitude: number, longitude: number): boo
   const { minLat, maxLat, minLng, maxLng } = EVNSPC_COVERAGE_BOUNDS;
   return latitude >= minLat && latitude <= maxLat && longitude >= minLng && longitude <= maxLng;
 }
+
+// FE-REQ-206 stub (bước TEST).
+export function countOutsideCoverage(_points: readonly LocalGisCoordinate[]): number { return -1; }
 
 /** Ngoài vùng phủ PMTiles nội bộ sẽ tự chuyển sang schematic local, không gọi tile online. */
 export function resolveLocalMapMode(points: readonly LocalGisCoordinate[], preferredMode: LocalMapMode = 'pmtiles'): LocalMapMode {
