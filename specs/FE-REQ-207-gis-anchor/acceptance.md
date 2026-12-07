@@ -1,48 +1,60 @@
-# [FE-REQ-207-gis-anchor] Agreed Acceptance Test List
+# [FE-REQ-207-gis-anchor] Agreed Acceptance Test List — bản chốt
 
-- **Approved By**: Human Owner ("DUYỆT FE-REQ-207-gis-anchor", Q1–Q7 đồng ý)
-- **Approved Date**: 2026-12-07
-- **Trạng thái**: FROZEN — test khóa ở bước TEST.
+- **Nguồn**: bản chốt cuối Human Owner 2026-12-07 (mục A–L, mockup `control-tower/mockup-gis`).
+- **Trạng thái**: DRAFT — chờ DUYỆT Q-A..Q-D (`spec.md` §7), sau đó khóa ở pha RED.
+- **Lý do đổi test khóa cũ** (ghi vào `.claude/locked-tests.txt`): *"FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07"*.
 
-## 1. Ánh xạ FR / HC ↔ Test (Vitest, khóa ở bước TEST)
+## 1. Ánh xạ FR / HC ↔ Test (Vitest)
 
-| Mã | Given / When / Then | File test |
+File viết tắt: `levels` = `src/app/shared/gis/gis-levels.spec.ts`; `hier` = `src/app/features/gis/data-access/gis-hierarchy.spec.ts`; `page` = `src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts`; `link` = `src/app/shared/components/entity-link/entity-link.spec.ts` (mới); `api` = `src/app/features/gis/data-access/gis-api-207.spec.ts`; `basemap` = `src/app/shared/gis/local-gis.spec.ts`.
+
+| Mã | Given / When / Then | File |
 |---|---|---|
-| `FR-001` / `FR-002` | Cột có lỗi Tower 3 (Pending) + 4.5 (Resolved) → `medium`; chỉ Rejected → `null`; lỗi Span không tính vào cột | `src/app/features/gis/data-access/gis-hierarchy.spec.ts` |
-| `FR-003` | Span `openAnomalyCount 2, maxSeverity 4.5` → `high`; `0 / null` → `null` | `gis-hierarchy.spec.ts` |
-| `FR-004` | Tỉnh có Phường A (cột `medium`) + Phường B (span `high`) → Tỉnh `high`, A `medium`, tuyến chỉ có lỗi đóng → `null` | `gis-hierarchy.spec.ts` |
-| `FR-005` | Không còn export `buildTowerClusterSource`/`buildDefectLayers`/`buildDefectIconImage`; layer `/gis` không có `cluster`, không `icon-image`, không `addImage` | `src/app/shared/gis/gis-levels.spec.ts`, `src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts` |
-| `FR-006` | Layer cột: `circle-color` = trắng khi không lỗi, màu mức khi lỗi; viền `#475569`; bán kính `z9:3/12:5/15:8` +1 khi lỗi; `minzoom` 13; nhãn `minzoom` 14 | `gis-levels.spec.ts` |
-| `FR-007` | Feature dây: không lỗi → màu tuyến, hệ số rộng 1; có lỗi → màu mức, hệ số 2; layer `minzoom` 11 | `gis-levels.spec.ts`, `gis-monitoring-207.spec.ts` |
-| `FR-008` | `GIS_ZOOM_BANDS` = tỉnh `<9`, phường `9–<11`, tuyến `11–<13`, cột `≥13`; `zoomBandFor(8.9/9/10.9/11/12.9/13)`; layer nút tỉnh `maxzoom 9`, phường `minzoom 9 maxzoom 11`, nhãn tuyến `minzoom 11 maxzoom 13`; nút phường đặt tại tâm cột, đếm `N tuyến · M cột`; phường không cột → không nút; **Q3**: tuyến qua 2 phường → mỗi phường đếm 1, Tỉnh đếm 1 (distinct); **Q2**: cột gắn thẳng tỉnh chỉ tính ở Tỉnh, phường thiếu cha → cấp 1 | `gis-levels.spec.ts`, `gis-hierarchy.spec.ts` |
-| `FR-009` / `FR-018` | `shortRegionLabel('Phường Bình Thạnh')` = `Bình Thạnh`; tên > 14 ký tự → `code`; chú giải có dòng `HCM-BT → Phường …` chỉ khi có nhãn rút gọn đang hiện; chú giải có `Cột bình thường`, 3 mức bằng chữ, `Dây có lỗi`, `bấm để xem các tuyến`, không có `Cụm cột`/`Khẩn cấp` | `gis-levels.spec.ts`, `gis-monitoring-207.spec.ts` |
-| `FR-010` | Zoom 10 → gợi ý `Đang xem theo phường — bấm để xem tuyến` | `gis-monitoring-207.spec.ts` |
-| `FR-011` / `FR-012` | Bấm nút phường → `fitBounds` theo cột của phường **và** thẻ Phường mở; breadcrumb `Tỉnh › Phường`; bấm Tỉnh trên breadcrumb → thẻ Tỉnh; đóng thẻ không gọi `fitBounds`/`jumpTo` | `gis-monitoring-207.spec.ts` |
-| `FR-013` | Thẻ Phường: đếm tuyến/cột/khoảng cột, lỗi mở theo 3 mức, tuyến sắp theo mức lỗi giảm dần; thẻ Tuyến: tổng chiều dài = Σ `lengthMeters`; thẻ Khoảng cột: mã + chiều dài | `gis-hierarchy.spec.ts`, `gis-monitoring-207.spec.ts` |
-| `FR-014` | Tách `Đang mở`/`Lịch sử` (Resolved/Rejected), mới nhất trước, trang 10; thẻ Cột tab Lịch sử gọi `TowersApi.history(id, {page:1,pageSize:10})`; lỗi 500 → hiện thông báo lỗi | `gis-hierarchy.spec.ts`, `gis-monitoring-207.spec.ts` |
-| `FR-015` | Ô `Tỉnh/Thành` chỉ vùng cấp 1 có cột; chọn tỉnh → ô `Phường/Xã` chỉ phường con có cột, `getAllGisData({administrativeAreaId})`; `Tuyến` theo vùng đã chọn | `gis-hierarchy.spec.ts`, `gis-monitoring-207.spec.ts` |
-| `FR-016` | Bật `Chỉ hiện tài sản có lỗi` → feature cột/dây/nhãn/nút chỉ còn phần có lỗi mở | `gis-monitoring-207.spec.ts` |
-| `FR-017` | Tìm `VT01-VT02` → kết quả khoảng cột; `182` → tuyến; chọn → mở thẻ | `gis-hierarchy.spec.ts`, `gis-monitoring-207.spec.ts` |
-| `FR-019` | Thanh thống kê vẫn có `Cột điện`/`Sự cố`/`Cảnh báo` | `gis-monitoring-207.spec.ts` |
-| `FR-020` | Parse `targetAssetType`, `spanId`, `spanCode`, `anchor*`, `openAnomalyCount`, `maxSeverity`, `voltageKv`; `RegionsApi` đọc `parentId`/`type` | `src/app/features/gis/data-access/gis-api-207.spec.ts` |
-| `HC-01` | Source/layer mới không chứa `http(s)://` | `gis-levels.spec.ts` |
-| `HC-04` | Không lỗi mở → màu trung tính (không thuộc họ đỏ/cam/vàng) | `gis-levels.spec.ts` |
+| `FR-001` | Cột có lỗi Tower 3 (Pending) + 4.5 (Resolved) → `watch`; chỉ Rejected/Dismissed → `null`; lỗi Span không tính vào cột | `hier` |
+| `FR-002` | `severityLevel(4.5/4/3.9/3/0/null)` = `emergency/emergency/watch/watch/none/none`; `GIS_EMERGENCY_SEVERITY === 4`; nhãn đúng `Khẩn cấp`/`Cần theo dõi`; không còn `low/medium/high` | `levels` |
+| `FR-003` | Span `openAnomalyCount 2, maxSeverity 4.5` → `emergency`; `0/null` → `null`; Tỉnh = max(Phường A `watch`, Phường B `emergency`) | `hier` |
+| `FR-004` | Shell: route `/gis` không render footer; trang không có `h1`/breadcrumb lớn/`.gis-page-wrapper` card; scss `/gis` không chứa `calc(100vh` | `page`, `src/app/core/layout/shell/shell.spec.ts` |
+| `FR-005` | DOM thứ tự: ô tìm kiếm, `#gis-filter-province`, `›`, `#gis-filter-ward`, nhóm chip, nút `Toàn bộ`; option đầu `Tỉnh: Tất cả`/`Phường: Tất cả`; có `aria-label`; không còn `#gis-filter-line` và chữ `Chỉ hiện tài sản có lỗi`; `Toàn bộ` xóa lọc + `fitBounds` mọi cột | `page` |
+| `FR-006` | Bấm thu gọn → bảng ẩn, nút `Điểm nóng (N)` hiện, `localStorage['uavpms.gis.panelCollapsed'] = 'true'`; tạo lại component với giá trị đó → vẫn thu gọn; bấm nút → mở lại | `page` |
+| `FR-007` | Thẻ thống kê có `Cột`/`Sự cố`/`Cảnh báo`; nút `Phóng to`/`Thu nhỏ` gọi `zoomIn`/`zoomOut` | `page` |
+| `FR-008` | DOM không có chữ `Chú giải`(nút), `Cột điện`(nút), `Căn giữa`, `Lịch sử`, `.gis-detail-drawer`; component không inject `TowersApi`; không `new Popup` | `page` |
+| `FR-009` | `GIS_ZOOM_BANDS = {provinceMax:9, wardMax:12, lineMax:14}`; `zoomBandFor(8.9/9/11.9/12/13.9/14)`; layer nút tỉnh `maxzoom 9`; nút phường `9–12`; dây mờ phường `9–12` width 1.5 opacity 0.35; dây rõ `minzoom 12`; chấm cột `minzoom 12`; thẻ số lộ `12–14`; nhãn VT `minzoom 14` có `symbol-sort-key`; nút/thẻ `icon-allow-overlap false`; gợi ý theo 4 tầng | `levels`, `page` |
+| `FR-010` | `maxBounds` = `EVNSPC_COVERAGE_BOUNDS`; `buildLocalBasemapStyle({ variant: 'light' })` ẩn layer POI/đường nhỏ, không thêm URL ngoài; mặc định (không tham số) giữ nguyên style cũ | `basemap`, `page` |
+| `FR-011` | `pickInitialProvince`: nhiều Khẩn cấp hơn thắng; hòa → nhiều cột; hòa → tên; danh sách rỗng → `null`; trang mở → `fitBounds` cột tỉnh được chọn | `hier`, `page` |
+| `FR-012` | Hằng màu: dây `#7c3aed`, watch `#ea580c`, emergency `#b91c1c`, viền ký hiệu `#1e293b`, brand `#1d4f91`; hệ số rộng dây 1 / 1.6 / 2; cột thường nền trắng viền tím; `buildGisSymbolImages()` trả 9 ảnh (3 loại × 3 trạng thái) đúng kích thước, pixel viền đúng màu mức; token `--color-gis-*` có trong `styles.scss` cùng giá trị; layer quầng sáng nằm **trước** (dưới) layer dây/cột, màu brand | `levels` |
+| `FR-013` | Hover nút tỉnh → tooltip `TP. Hồ Chí Minh · 1 khẩn cấp · 2 cần theo dõi`; tooltip không chứa `<button>`/`<a>`; bấm nút tỉnh → `fitBounds` + ô Tỉnh đổi; bấm thẻ số lộ → popover Tuyến; bấm đúp tuyến → `fitBounds` tuyến; bấm cột → popover Cột; `doubleClickZoom` tắt trên đối tượng | `page` |
+| `FR-014` | Popover Cột: tiêu đề `Cột VT04 · LN-110-HCM-171`, ≤ 4 dòng nội dung, `Xem chi tiết cột` → `/towers/:id`, `Chi tiết lỗi` ≤ 3 + `và N lỗi khác`; popover Khoảng cột → `/lines/:lineId?span=`; popover Tuyến có `Zoom vừa tuyến`; `Xử lý: Chờ duyệt` lấy từ trạng thái thẩm định; `Esc` đóng; mở popover mới đóng cái cũ; role Inspector → không có link `/lines` | `page` |
+| `FR-015` | Đầu bảng `N khẩn cấp · M cần theo dõi` đếm theo bbox + chip | `hier`, `page` |
+| `FR-016` | `buildHotspots(anomalies, bbox)`: chỉ lỗi mở trong bbox (anchor, thiếu → tọa độ cột); sắp Khẩn cấp → Pending → mới nhất; dòng `VT04 · HCM-171` / `VT02–VT03 · HCM-171`, `P. …`; `moveend` cập nhật sau debounce; bấm dòng → `flyTo` zoom ≥ 15 + popover; rỗng → `Không có lỗi đang mở trong khung nhìn` | `hier`, `page` |
+| `FR-017` | Tab `Khu vực & tuyến` ở tầng Phường liệt kê `viết tắt ↔ tên` các phường trong khung; bấm dòng → như bấm nút | `page` |
+| `FR-018` | Chip `Khẩn cấp` → feature chỉ còn emergency; `Chưa xử lý` → lỗi mở Pending/InReview; chip có `aria-pressed`; chip đang chọn không có nền đỏ/cam (class segmented chung) | `hier`, `page` |
+| `FR-019` | Mỗi tham số `?tower=`, `?line=`, `?span=`, `?anomaly=` → `flyTo`/`fitBounds` + popover đúng loại; id không có → toast thông tin, giữ view `pickInitialProvince` | `page` |
+| `FR-020` | Thanh chú giải luôn có 7 mục + `Tầng: Phường/Xã` ở zoom 10; không có nút ẩn | `page` |
+| `FR-021` | `searchGisAssets('VT04 171')` khớp cột VT04 của `LN-110-HCM-171`; nhãn ghép `VT04 · LN-110-HCM-171 · P. Thạnh Mỹ Tây`; không dấu (`thanh my`); chọn vùng → `fitBounds`; placeholder `Tìm mã cột, tuyến, phường…` | `hier`, `page` |
+| `FR-022` | `regionAbbreviation`: `TP. Hồ Chí Minh` → `HCM`, `Thành phố Thủ Đức` → `TD`, `Phường Bến Nghé` → `BN`, `Tân Định (cũ)` → `TD`, `Phường 12` → `12`, 1 từ → 3 chữ; trùng → `TH`, `TH2` | `levels` |
+| `FR-023` | `lineBadgeLabel('LN-110-HCM-182')` = `182`, sai mẫu → 4 ký tự cuối; `lineMidpoint` theo `lengthMeters` | `levels`, `hier` |
+| `FR-024` | Mỗi `type` render đúng `href` (9 case); role không có quyền (Inspector + `line`) → không có `<a>`, chỉ chữ; thiếu `id` → chữ; thiếu `label` → `—` | `link` |
+| `FR-025` | Popover/Điểm nóng/tab Khu vực dùng `app-entity-link` (query `app-entity-link` trong DOM); (Q-A) `tower-list` đọc `?regionId=` → gọi API với `regionId` | `page`, `src/app/features/towers/pages/tower-list/tower-list.spec.ts` |
+| `FR-026` | Parse `targetAssetType`, `spanId`, `spanCode`, `anchor*`, `openAnomalyCount`, `maxSeverity`, `voltageKv`; `RegionsApi` `parentId`/`type` (giữ) | `api` |
+| `HC-01` | Source/layer/basemap không chứa `http(s)://`; `addImage` chỉ với id trong `GIS_SYMBOL_IMAGE_IDS` | `levels`, `page` |
+| `HC-04` | Không lỗi mở → màu ký hiệu không thuộc `#ea580c`/`#b91c1c` | `levels` |
+| `HC-07` | Template `/gis` không có emoji (regex khoảng Unicode emoji) và không có `nzType="search"` | `page` |
+| `HC-08` | Chữ mức lỗi ngoài bản đồ có class status (`status-text`), không class `pill`/`tag`/`badge` | `page` |
 
-## 2. Test khóa FE-REQ-206 phải đổi (FE-REQ-207 supersede theo Human Owner 2026-12-07)
-
-Lý do ghi vào `.claude/locked-tests.txt`: *"FE-REQ-207 supersede theo Human Owner 2026-12-07 (bỏ icon cảnh báo, cluster, popup; trạng thái bằng màu tài sản, zoom theo cấp, lọc 2 cấp)"*.
+## 2. Test khóa cũ phải đổi ở pha RED
 
 | File | Case | Đổi |
 |---|---|---|
-| `src/app/shared/gis/local-gis-ux.spec.ts` | FR-003 cluster source/layer, schematic chỉ circle | Xóa (thay bằng `gis-levels.spec.ts` FR-006/FR-008) |
-| | FR-007 tóm tắt Emergency, icon RGBA, layer vòng Emergency | Xóa phần Emergency/icon; giữ ngưỡng `severityLevel` + màu |
-| | HC-01 dùng `buildTowerClusterSource`/`buildDefectLayers` | Đổi sang builder mới |
-| `src/app/features/gis/pages/gis-monitoring/gis-monitoring-ux.spec.ts` | FR-003/005 `towerFeatures().color` = màu tuyến | Màu cột = trắng / mức lỗi |
-| | FR-007 `defectFeatures` | Xóa |
-| | FR-008 `#gis-filter-region` phẳng | Đổi sang `#gis-filter-province` / `#gis-filter-ward` |
-| | FR-009 chú giải `Khẩn cấp`, `Cụm cột` | Đổi theo FR-018 |
-| | FR-004 popup `buildTowerPopupContent` | Xóa (thẻ chi tiết FR-013 thay popup) |
+| `gis-levels.spec.ts` | `GIS_ZOOM_BANDS` 9/11/13, minzoom thẻ/cột 11/13 | Theo FR-009 (9/12/14) |
+| | `GIS_SEVERITY_COLORS` `#92400e`/`#991b1b`; viền cột `#475569`; hệ số rộng 2 cho mọi mức | Theo FR-012 |
+| | Ảnh nút/thẻ 1 ảnh SDF (`buildRegionNodeIcon`/`buildLineBadgeIcon`) | Theo FR-012 (`buildGisSymbolImages`, 9 ảnh) |
+| `gis-monitoring-207.spec.ts` | Thẻ chi tiết/breadcrumb/tab Lịch sử/`TowersApi.history` | Xóa (FR-008) |
+| | Ô `Tuyến`, `Chỉ hiện tài sản có lỗi`, chú giải bật/tắt, `not.toContain('Khẩn cấp')` | Thay bằng FR-005/FR-018/FR-020 |
+| | Gợi ý tầng và ngưỡng zoom cũ | Theo FR-009 |
+| `gis-monitoring-ux.spec.ts` | Nút `Cột điện`/`Chú giải`/`Căn giữa`, panel cột | Xóa (FR-008) |
+| `local-gis-ux.spec.ts` | Kiểm tra màu mức cũ | Theo FR-012 |
+| `gis-hierarchy.spec.ts` | `searchGisAssets` nhãn cũ; `openBySeverity` 3 mức nếu còn | Theo FR-021/FR-002 |
 
 ## 3. Kiểm tay (browser, stack local)
 
-- `/gis` dữ liệu thật: z8 thấy nút TP.HCM; z10 nút phường `N tuyến · M cột`; z12 dây + nhãn mã tuyến; z14 chấm cột + nhãn VT01; cột/dây có lỗi đổi màu; bấm mỗi tầng → zoom + thẻ; tab Lịch sử cột tải được; Console sạch.
+- `/gis` dữ liệu thật: vào thẳng tỉnh nhiều lỗi Khẩn cấp nhất (tầng Phường); không footer, không thanh cuộn trang; z8 nút tỉnh xanh; z10 nút phường trắng + dây mờ; z12 thẻ số lộ + chấm cột; z14 nhãn VT; cột lỗi to + màu đúng; hover → tooltip chữ; bấm cột → popover + link `/towers/:id` mở đúng; Điểm nóng đổi khi kéo bản đồ; thu gọn bảng → F5 vẫn thu gọn; `/gis?tower=<id>` mở popover; Console sạch.

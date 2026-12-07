@@ -1,109 +1,184 @@
-# [FE-REQ-207-gis-anchor] Bản đồ GIS theo cấp nghiệp vụ, trạng thái tài sản bằng màu, thẻ chi tiết
+# [FE-REQ-207-gis-anchor] Bản đồ GIS lưới điện — bản chốt theo mockup Human Owner
 
 - **Req ID**: `FE-REQ-207-gis-anchor`
-- **Status**: `FROZEN (Human Owner "DUYỆT FE-REQ-207-gis-anchor" 2026-12-07, Q1–Q7 đồng ý — xem §6)`
+- **Status**: `DRAFT — bản chốt (Human Owner mockup 2026-12-07), chờ DUYỆT Q-A..Q-D ở §7`
 - **Risk Tier**: `Tier 1 (GIS)`
 - **Owner (BA/PO)**: Human Owner
 - **Named Approver (Judge)**: phiên JUDGE độc lập + Human Owner (GIS là vùng cần Human duyệt)
 - **Data Classification**: `Sensitive` (tọa độ GIS, lỗi)
-- **Nguồn**: quyết định Human Owner 2026-12-07 (10 mục); contract BE `BE-REQ-207` @`37d18c2` (HANDOFF D-19, D-20).
-- **Supersede**: `FE-REQ-206-gis-ux` FR-003 (cluster), FR-004 (popup MapLibre), FR-005 phần "màu cột theo tuyến", FR-007 (icon lỗi + vòng Emergency nhấp nháy), FR-008 (ô "Khu vực" phẳng), FR-009 (chú giải cụm/icon/Emergency); mục 3b (FR-B01..B03). Giữ nguyên FR-001, FR-002, FR-005 (bảng màu tuyến cho dây), FR-006 (độ rộng dây), FR-010, FR-011.
+- **Nguồn**: prompt "BẢN CHỐT CUỐI" + "BỔ SUNG BẢN CHỐT" (mục A–L) Human Owner 2026-12-07; mockup `C:\Users\ACER\control-tower\mockup-gis\index.html` (chỉ lấy bố cục + tương tác; nền bản đồ và mã màu trong mockup là tạm); contract BE `BE-REQ-207` @`37d18c2` (HANDOFF D-19, D-20).
+- **Supersede**:
+  - Bản FROZEN trước của REQ này: FR-008 (ngưỡng zoom), FR-009 (`shortRegionLabel`/`MAX_LABEL_CHARS`), FR-011..FR-014 (drawer thẻ chi tiết, breadcrumb, tab `Đang mở`/`Lịch sử`, `GET /towers/{id}/history` trên bản đồ), FR-015 (ô `Tuyến`, nhãn tách dòng), FR-016 (nút `Chỉ hiện tài sản có lỗi`), FR-017 (tìm kiếm), FR-018 (chú giải bật/tắt), HC-01 (cấm `addImage`), HC-04 (3 mức vàng/cam/đỏ), HC-06 (`Thấp`/`Trung bình`/`Cao`).
+  - Góp ý lẻ G1–G9 cùng ngày (giữ phần đúng, sửa phần trái theo bản này; xem §8).
+  - `FE-REQ-206-gis-ux`: FR-005 (bảng 8 màu theo tuyến), FR-007 (3 mức), FR-009 (chú giải), thanh công cụ `Cột điện`/`Chú giải`/`Căn giữa`. Giữ FR-001, FR-002 (badge ngoài vùng phủ), FR-006 (độ rộng nội suy), FR-010 (bản đồ nhỏ mission/assessment), FR-011 (lỗi tải khu vực).
 
 ---
 
 ## 1. Problem & Goal
 
-- FE-REQ-206 vẽ icon lỗi + vòng Emergency trên cột và gom cụm theo khoảng cách: cụm không theo ranh giới hành chính, icon chồng lên cột, lỗi trên dây (Span) không hiện.
-- BE-REQ-207 đã trả lỗi neo theo tài sản (`targetAssetType`, `spanId`, `anchor*`), thống kê lỗi mở trên span (`openAnomalyCount`, `maxSeverity`) và cây khu vực (`RegionDto.parentId`, `type`).
-- Mục tiêu: người dùng nhìn **màu tài sản** để biết chỗ có lỗi; zoom theo cấp **Tỉnh → Phường → Tuyến → Cột**; bấm vào đâu cũng vừa zoom vừa mở **thẻ chi tiết** có tab `Đang mở` / `Lịch sử`.
+- Bản đồ cũ: tiêu đề + card bao làm hẹp bản đồ, footer đè bản đồ, chú giải phải bật mới thấy, drawer chi tiết lớn che bản đồ, 3 mức lỗi trong khi dữ liệu thật chỉ có severity `3.0` và `4.5`, mỗi tuyến 1 màu khó đọc, mã thực thể là chữ chết.
+- Mục tiêu: bản đồ chiếm toàn bộ vùng nội dung; nhìn **màu ký hiệu** biết chỗ có lỗi; đi xuống theo cấp **Tỉnh → Phường → Tuyến → Cột**; bảng trái liệt kê **điểm nóng trong khung nhìn**; bấm đối tượng → **popover gọn** có liên kết sang trang chi tiết; mọi mã thực thể là **liên kết theo quyền**.
 
 ---
 
 ## 2. Hard Constraints
 
-- **HC-01** (`C-01`): Mọi bản đồ qua `src/app/shared/gis/local-gis.ts`; không tile/glyph/sprite/URL ngoài. Không dùng `addImage`/sprite cho lớp mới (chỉ `circle`/`line`/`symbol` chữ với glyph local).
-- **HC-02** (`C-03`): Không log tọa độ/payload GIS. Không bịa dữ liệu: thiếu tên/mã/ngày/chiều dài → `—`; thiếu `anchor*` không tự tính.
-- **HC-03** (`C-06`): Hàm thuần có test: màu/mức/ngưỡng zoom/nhãn rút gọn ở `src/app/shared/gis/gis-style.ts`; gộp cấp Tỉnh/Phường/Tuyến + tóm tắt thẻ ở `src/app/features/gis/data-access/gis-hierarchy.ts`. Tối đa 2 cấp lồng; hằng số có tên (`GIS_ZOOM_BANDS`, `MAX_LABEL_CHARS = 14`, `HISTORY_PAGE_SIZE = 10`).
-- **HC-04**: Họ đỏ/cam/vàng **chỉ** dùng cho mức lỗi mở (`#ca8a04` / `#ea580c` / `#b91c1c`, token FE-REQ-206). Không có lỗi mở → trung tính. Lỗi `Resolved`/`Rejected` không tô màu.
-- **HC-05** (`C-02`): Không lọc quyền ở FE; dữ liệu = đúng `GET /gis/infrastructure` + `GET /regions` theo phạm vi user. Lỗi `403/5xx` (gồm `GET /towers/{id}/history`) hiện thông báo, không thành danh sách rỗng.
-- **HC-06**: WCAG 2.2 AA cho thanh lọc, thẻ chi tiết, tab, breadcrumb, chú giải (label, bàn phím, focus, `role="tablist"`); mức lỗi luôn kèm chữ (`Thấp`/`Trung bình`/`Cao`). Không còn hiệu ứng nhấp nháy.
+- **HC-01** (`C-01`): Mọi bản đồ qua `src/app/shared/gis/local-gis.ts` (PMTiles local + glyph local). Không tile/glyph/sprite/URL ngoài. `addImage` **chỉ** cho ảnh nút Tỉnh/Phường và thẻ số lộ, sinh bằng code (mảng RGBA), không URL (Human Owner duyệt). Cấm icon lỗi, cluster, vòng nhấp nháy.
+- **HC-02** (`C-03`): Không log tọa độ/payload GIS. Không bịa dữ liệu: thiếu tên/mã/ngày/chiều dài/trạng thái → `—`; không `N/A`; thiếu `anchor*` không tự tính; không bịa trạng thái phiếu bảo trì (chưa có ở BE, chờ `BE-REQ-210`).
+- **HC-03** (`C-06`): Hàm thuần có test trong `src/app/shared/gis/gis-style.ts` (màu, mức, tầng zoom, viết tắt, số lộ, ảnh ký hiệu) và `src/app/features/gis/data-access/gis-hierarchy.ts` (gộp cấp, điểm giữa tuyến, điểm nóng, tìm kiếm, view ban đầu). Hằng số có tên (`GIS_ZOOM_BANDS`, `GIS_EMERGENCY_SEVERITY`, …). Tối đa 2 cấp lồng.
+- **HC-04 — Màu**: Đỏ/cam **chỉ** cho lỗi mở. Không có lỗi mở → ký hiệu trung tính (tím/primary/trắng). Lỗi đã đóng không tô màu. Màu lấy từ token `src/styles.scss`, giá trị lặp trong `gis-style.ts` (MapLibre không đọc biến CSS); không định nghĩa màu cục bộ trong component.
+- **HC-05** (`C-02`): Không lọc quyền ở FE ngoài việc ẩn liên kết theo `ROUTE_ROLES`/`canAccess` hiện có; dữ liệu = đúng `GET /gis/infrastructure` + `GET /regions` theo phạm vi user. Lỗi `401/403/5xx` hiện thông báo, không thành danh sách rỗng.
+- **HC-06** (WCAG 2.2 AA): thanh công cụ, chip, bảng trái, tab, popover, nút zoom có nhãn/`aria-label`, dùng được bằng bàn phím, focus nhìn thấy; popover `role="dialog"` đóng được bằng `Esc`. Mức lỗi luôn kèm chữ (`Cần theo dõi`/`Khẩn cấp`). Không hiệu ứng nhấp nháy.
+- **HC-07 — Icon hạn chế**: Không emoji, không icon trang trí (ô tìm kiếm không kính lúp; `Toàn bộ` không icon). Chỉ dùng ký hiệu khi không có chữ thay được: đóng popover, thu gọn/mở bảng trái, `+`/`−` zoom — bằng `nz-icon` đã đăng ký (`close`, `left`, `right`, `plus`, `minus`) như phần còn lại của app, có `aria-label`. Không thêm thư viện icon.
+- **HC-08 — Trạng thái là chữ màu** (`UI_DESIGN_TOKENS.md` §7): mọi chữ trạng thái/mức lỗi ngoài bản đồ (đầu bảng trái, mức trong popover, dòng Điểm nóng, tooltip) là chữ màu ngữ nghĩa `font-weight: 600`, không nền/viền/padding. Ngoại lệ có nền màu duy nhất: ký hiệu **trên bản đồ** và ô màu trong thanh chú giải.
 
 ---
 
 ## 3. Functional Requirements
 
-### Trạng thái tài sản
+### 3.1 Trạng thái tài sản (giữ, đổi sang 2 mức)
 
-- **FR-001 [State] Lỗi mở**: THE FE SHALL coi 1 lỗi là **mở** khi trạng thái (sau ghi đè thẩm định cục bộ `AnomalyHistoryService` như hiện tại) khác `Resolved`, `Rejected`, `Dismissed`. Chỉ lỗi mở được dùng để tô màu và đếm `Đang mở`.
-- **FR-002 [State] Trạng thái cột**: THE FE SHALL tính mức của cột = mức cao nhất trong các lỗi mở có `targetAssetType = Tower` và `towerId` = cột (`severityLevel`: `< 2.5` Thấp, `2.5 – < 4` Trung bình, `≥ 4` Cao). Không có lỗi mở → `null` (bình thường).
-- **FR-003 [State] Trạng thái khoảng cột**: THE FE SHALL lấy mức khoảng cột từ `spans[].maxSeverity` khi `spans[].openAnomalyCount > 0`; ngược lại `null`. Danh sách lỗi của khoảng cột lấy từ `anomalies[]` có `targetAssetType = Span` và `spanId` khớp.
-- **FR-004 [State] Lan mức lên cấp trên**: Mức của Tuyến / Phường / Tỉnh SHALL = mức cao nhất của mọi cột và khoảng cột mở bên trong; không có → `null`.
+- **FR-001 [State] Lỗi mở**: Lỗi **mở** khi trạng thái (sau ghi đè thẩm định cục bộ `AnomalyHistoryService`) khác `Resolved`, `Rejected`, `Dismissed`. Chỉ lỗi mở tô màu và được đếm.
+- **FR-002 [State] 2 mức lỗi**: `severityLevel(severity)` trả `'none' | 'watch' | 'emergency'`: `severity ≥ GIS_EMERGENCY_SEVERITY (= 4, khớp BE DetectedAnomaly.IsEmergencySeverity)` → `emergency` (`Khẩn cấp`); `> 0` → `watch` (`Cần theo dõi`); thiếu/0 → `none`. Không còn `Thấp`/`Trung bình`/`Cao`, không còn màu vàng.
+- **FR-003 [State] Mức tài sản**: Cột = mức cao nhất các lỗi mở `targetAssetType = Tower` của cột. Khoảng cột = `spans[].maxSeverity` khi `openAnomalyCount > 0`. Tuyến/Phường/Tỉnh = mức cao nhất của cột + khoảng cột bên trong. Không có → `null`. Quy tắc gộp cấp giữ Q2/Q3 (§7 cũ, chép ở §6).
 
-### Vẽ bản đồ (không icon lỗi, không cluster)
+### 3.2 Bố cục trang `/gis` (mục A)
 
-- **FR-005 [State] Bỏ lớp cũ**: THE `/gis` SHALL KHÔNG có source/layer cluster, icon lỗi, vòng Emergency, ảnh `addImage`, và không có điểm GPS rời của lỗi/cảnh báo. Không còn toggle lớp `Sự cố`/`Cảnh báo`.
-- **FR-006 [State] Cột**: Cột bình thường = chấm nền trắng viền `#475569`; cột có lỗi mở = nền màu mức lỗi (viền trắng). Bán kính nội suy theo zoom như FE-REQ-206 (`z9:3 → z12:5 → z15:8`), cột có lỗi **+1 px**. Nhãn mã cột từ zoom ≥ 14.
-- **FR-007 [State] Khoảng cột**: Bình thường = màu tuyến (`lineColorFor`, FE-REQ-206 FR-005) với độ rộng `z10:1 → z15:3`; có lỗi mở = màu mức lỗi, độ rộng **×2**.
-- **FR-008 [State] Zoom theo cấp** (ngưỡng là hằng `GIS_ZOOM_BANDS`, dùng layer `minzoom`/`maxzoom` + GeoJSON tính sẵn):
+- **FR-004 [State] Toàn màn hình**: Trang `/gis` không có tiêu đề lớn, breadcrumb lớn, card bao bản đồ và **không có footer ứng dụng** (shell ẩn footer trên route `/gis`). Bố cục flex cột: thanh công cụ → thân (bảng trái + bản đồ) chiếm toàn bộ chiều cao còn lại; không dùng `calc(100vh - Npx)`.
+- **FR-005 [State] Thanh công cụ 1 hàng** (~52px, nền `--color-surface-panel`, viền dưới `--color-border-default`, xuống dòng khi hẹp), theo thứ tự: ô tìm kiếm · ô `Tỉnh: …` · `›` · ô `Phường: …` · nhóm chip mức lỗi · (đẩy phải) nút `Toàn bộ`.
+  - Ô nhập/ô chọn: nền trắng, viền 1px `--color-border-default`, cao 38px, bo `--radius-md`; tên ô nằm trong giá trị (`Tỉnh: Tất cả`, `Tỉnh: TP. Hồ Chí Minh`), không có dòng nhãn riêng; có `aria-label` (`Tỉnh/Thành`, `Phường/Xã`).
+  - Không còn ô `Tuyến` (Q-D) và nút `Chỉ hiện tài sản có lỗi`.
+  - `Toàn bộ`: nút viền `--color-brand-primary`, chỉ chữ; xóa lọc Tỉnh/Phường/chip + tải lại toàn phạm vi + fitBounds mọi cột.
+- **FR-006 [State] Bảng trái "Trong khung nhìn"**: rộng 320–340px; nút thu gọn (`nz-icon left`, `aria-label="Thu gọn bảng"`) và mở lại; trạng thái thu gọn lưu `localStorage` (khóa `uavpms.gis.panelCollapsed`) và khôi phục khi vào lại. Khi thu gọn, trên bản đồ có nút `Điểm nóng (N)` (N = số lỗi Khẩn cấp đang đếm ở FR-014) mở lại bảng.
+- **FR-007 [State] Trong khung bản đồ**: góc trên-trái = thẻ thống kê `Cột N · Sự cố N · Cảnh báo N` (giữ chỉ số cũ; `Cảnh báo` là chữ màu nguy hiểm khi > 0); góc trên-phải = nút `+`/`−` (`aria-label` `Phóng to`/`Thu nhỏ`); giữa-dưới = dòng gợi ý theo tầng (FR-009); đáy = thanh chú giải cố định (FR-020). Popover và tooltip nằm trong khung bản đồ.
+- **FR-008 [State] Bỏ**: nút `Chú giải`, `Cột điện`, `Căn giữa`; panel danh sách cột; drawer chi tiết bên phải; breadcrumb thẻ; tab `Lịch sử` và lời gọi `GET /towers/{id}/history` trên bản đồ (lịch sử lỗi chỉ ở trang chi tiết); popup MapLibre.
 
-  | Zoom | Hiện | Bấm |
+### 3.3 Tầng zoom & nền bản đồ (mục C)
+
+- **FR-009 [State] 4 tầng** — hằng `GIS_ZOOM_BANDS = { provinceMax: 9, wardMax: 12, lineMax: 14 }`, khoảng nửa mở, layer `minzoom`/`maxzoom` + GeoJSON tính sẵn:
+
+  | Tầng | Zoom | Vẽ | Gợi ý (giữa-dưới) |
+  |---|---|---|---|
+  | Tỉnh/Thành | `< 9` | 1 nút/tỉnh (viết tắt) tại tâm các cột của tỉnh; không dây, không cột | `Đang xem theo tỉnh/thành — bấm nút tỉnh để xem phường` |
+  | Phường/Xã | `9 – < 12` | 1 nút/phường (viết tắt); dây mảnh mờ (1.5px, opacity 0.35) làm nền định hướng; không cột | `Đang xem theo phường — bấm nút phường để xem tuyến` |
+  | Tuyến | `12 – < 14` | Dây rõ + chấm cột nhỏ (cột lỗi to hơn) + thẻ số lộ ở điểm giữa tuyến; không nhãn VT | `Đang xem tuyến — bấm thẻ số lộ để xem thông tin` |
+  | Cột | `≥ 14` | Cột + dây rõ + nhãn `VT01…` (né chồng, cột lỗi ưu tiên giữ nhãn bằng `symbol-sort-key`) | `Đang xem cột — bấm cột hoặc dây để xem lỗi` |
+
+  Không vẽ ranh giới hành chính. Nút Tỉnh/Phường và thẻ số lộ là `symbol` né chồng (`icon/text-allow-overlap: false`, `symbol-sort-key` ưu tiên lỗi nặng); phần tử bị ẩn vẫn có trong bảng trái (tab `Khu vực & tuyến`) và tìm kiếm.
+- **FR-010 [State] Giới hạn & nền**: `maxBounds` = `EVNSPC_COVERAGE_BOUNDS` (vùng phủ PMTiles). Nền `/gis` dùng biến thể **nhạt** của style local (tông xám nhạt; giữ đường chính, sông, tên phường; ẩn POI/đường nhỏ) bằng tùy chọn trong `local-gis.ts`; bản đồ mission/assessment giữ style cũ. Nút đổi nền `Chi tiết / Đơn giản` → BACKLOG.
+- **FR-011 [Event] View ban đầu**: WHEN vào `/gis` không có deep link (FR-019), THE FE SHALL `pickInitialProvince(provinces)` = tỉnh có **nhiều lỗi mở Khẩn cấp nhất**; hòa → nhiều cột hơn; hòa → theo tên (`localeCompare 'vi'`); rồi fitBounds các cột của tỉnh đó (rơi vào tầng Phường). Không có tỉnh có cột → giữ tâm/zoom mặc định. `Toàn bộ` mới về toàn vùng.
+
+### 3.4 Ký hiệu & màu (mục D)
+
+- **FR-012 [State] Bảng màu** (token mới `--color-gis-*` trong `src/styles.scss`, lặp trong `gis-style.ts`):
+
+  | Thành phần | Quy cách |
+  |---|---|
+  | Dây bình thường (mọi tuyến) | `--color-gis-line` `#7c3aed`; tầng Tuyến/Cột rộng `z12:2 → z15:3.5`; tầng Phường 1.5px opacity 0.35 |
+  | Dây có lỗi | Cần theo dõi: `--color-gis-watch` `#ea580c`, rộng ×1.6; Khẩn cấp: `--color-gis-emergency` `#b91c1c`, rộng ×2 |
+  | Cột bình thường | nền trắng, viền `#7c3aed` |
+  | Cột Cần theo dõi | nền `#ea580c`, viền tối `--color-gis-symbol-outline` `#1e293b` 1.5px, to hơn cột thường |
+  | Cột Khẩn cấp | hình bia: nền `#b91c1c` + vòng trắng + viền ngoài tối `#1e293b`; to nhất |
+  | Nút Tỉnh | đường kính ~42px, nền `--color-brand-primary` `#1d4f91`, chữ trắng đậm, viền trắng 2px; có lỗi → vòng ngoài 4px màu mức |
+  | Nút Phường | đường kính ~34px, nền trắng, viền 2px `--color-brand-primary`, chữ `--color-brand-primary` đậm; có lỗi → viền màu mức |
+  | Thẻ số lộ | chữ nhật bo 5px ~40×20, nền trắng, viền `#7c3aed`, chữ `--color-brand-primary-strong` đậm; có lỗi → viền màu mức; không xoay theo dây |
+  | Hover / đang chọn | quầng sáng `--color-brand-primary` opacity ~0.35, nét rộng, **dưới** dây/cột (không dùng vàng) |
+  | Chữ trạng thái ngoài bản đồ (HC-08) | Khẩn cấp `#b91c1c`, Cần theo dõi `#b45309` (`--color-gis-watch-text`), thẩm định theo §7 (`Pending` thông tin `#1d4ed8`, …) |
+
+  Ảnh nút Tỉnh/Phường/thẻ số lộ: 3 loại × 3 trạng thái (`none`/`watch`/`emergency`) = 9 ảnh RGBA sinh bằng code (`buildGisSymbolImages()`), layer chọn ảnh theo thuộc tính `icon` của feature. Font: `var(--font-sans)` cho UI, glyph local cho chữ trên bản đồ.
+
+### 3.5 Tương tác (mục E)
+
+- **FR-013 [Event] Bảng tương tác chuẩn**:
+
+  | Đối tượng | Rê chuột (tooltip 1 dòng, chỉ chữ) | Bấm | Bấm đúp |
+  |---|---|---|---|
+  | Nút Tỉnh | `<tên đầy đủ> · N khẩn cấp · M cần theo dõi` (không lỗi: `<tên> · Không có lỗi mở`) | fitBounds cột của tỉnh → tầng Phường; ô Tỉnh cập nhật | không zoom mặc định |
+  | Nút Phường | như trên | fitBounds cột của phường → tầng Tuyến; ô Phường cập nhật | không zoom mặc định |
+  | Tuyến / thẻ số lộ | quầng sáng cả tuyến + `<mã> · <tên> · N cột` | popover Tuyến | fitBounds tuyến |
+  | Khoảng cột | quầng sáng đoạn + `VTxx–VTyy · <mức> · <tên lỗi>` | popover Khoảng cột | zoom gần (≥ 15) |
+  | Cột | quầng sáng + `VTxx · <mã tuyến> · <mức>` | popover Cột | zoom gần (≥ 15) |
+
+  `N`/`M` đếm **lỗi mở** theo mức. Tooltip không có nút/link. Bấm đúp mặc định của MapLibre tắt trên các đối tượng này.
+- **FR-014 [State] Popover** (~300px, neo tại đối tượng, trong khung bản đồ, `role="dialog"`, nút đóng `nz-icon close` + `Esc`; tối đa 4 dòng nội dung + hàng nút; chỉ 1 popover tại một thời điểm):
+  - **Cột**: tiêu đề `Cột VT04 · LN-110-HCM-171` (mã là entity-link); `<Phường> · <loại cột>`; mức (chữ màu) + tên lỗi nặng nhất; `Xử lý: <trạng thái thẩm định>`; `Chi tiết lỗi` cho tối đa 3 lỗi mở (→ `/ai-review/:id`), > 3 → `và N lỗi khác` (→ trang cột); nút `Xem chi tiết cột` → `/towers/:id`.
+  - **Khoảng cột**: `Khoảng cột VT02–VT03`; `<mã tuyến> · dài <m> m`; mức + tên lỗi; `Xử lý: …`; `Chi tiết lỗi` như Cột; nút `Xem chi tiết tuyến` → `/lines/:lineId?span=:spanId`.
+  - **Tuyến**: `<mã> · <tên>`; `N cột · <tổng chiều dài>`; `N khẩn cấp · M cần theo dõi` (hoặc `Không có lỗi đang mở`); phường đi qua; nút `Zoom vừa tuyến` + `Xem chi tiết tuyến` → `/lines/:id`.
+  - `Xử lý` = trạng thái thẩm định của lỗi nặng nhất (`Chờ duyệt`/`Đã xác nhận`/…) bằng chữ màu §7 — tạm tới khi `BE-REQ-210` trả trạng thái phiếu; không bịa dữ liệu phiếu.
+  - Nút/link chỉ hiện khi role vào được route đích (qua entity-link, FR-021); không vào được → chữ thường, không nút.
+
+### 3.6 Bảng trái (mục F)
+
+- **FR-015 [State] Đầu bảng**: `TRONG KHUNG NHÌN` + `N khẩn cấp · M cần theo dõi` (chữ màu, HC-08), đếm lỗi mở có anchor trong khung nhìn hiện tại và qua chip lọc.
+- **FR-016 [State] Tab `Điểm nóng`**: lỗi **mở** có anchor (`anchorLatitude/Longitude`, thiếu → tọa độ cột) trong bbox khung nhìn, cập nhật khi `moveend` (debounce `GIS_VIEWPORT_DEBOUNCE_MS = 200`); sắp **Khẩn cấp trước → chưa thẩm định (`Pending`/`InReview`) trước → mới nhất**. Dòng: chấm màu mức · `VT04 · HCM-171` (cột) hoặc `VT02–VT03 · HCM-171` (khoảng cột; mã tuyến bỏ tiền tố `LN-<kV>-`) · tên lỗi · `P. <tên phường> · <trạng thái thẩm định>`. Bấm thân dòng → flyTo tài sản (zoom ≥ 15) + quầng sáng + mở popover; mã lỗi là entity-link `/ai-review/:id`. Rỗng → `Không có lỗi đang mở trong khung nhìn`.
+- **FR-017 [State] Tab `Khu vực & tuyến`**: bảng `viết tắt ↔ tên đầy đủ` cho phần tử đang thấy theo tầng (Tỉnh: tỉnh; Phường: phường; Tuyến: tuyến `số lộ ↔ mã · tên`; Cột: tuyến trong khung), viền ô viết tắt theo mức lỗi; sắp theo mức rồi tên; bấm dòng = như bấm nút đó trên bản đồ (FR-013); tên là entity-link (phường → `/towers?regionId=`, tuyến → `/lines/:id`).
+- **FR-018 [Event] Chip lọc mức lỗi**: `Tất cả` | `Khẩn cấp` | `Cần theo dõi` | `Chưa xử lý` — kiểu nút nhóm/segmented sẵn có của app (đang chọn = kiểu brand chuẩn, `aria-pressed`), không nền đỏ/cam. Chip áp cho ký hiệu trên bản đồ (cột, dây, nút, thẻ số lộ chỉ còn phần có lỗi khớp; `Tất cả` hiện cả tài sản bình thường), Điểm nóng và đầu bảng. `Chưa xử lý` (tạm tới `BE-REQ-210`) = lỗi mở có trạng thái thẩm định `Pending`/`InReview`.
+
+### 3.7 Tìm kiếm, deep link, chú giải
+
+- **FR-019 [Event] Deep link**: `/gis?tower=:id | ?line=:id | ?span=:id | ?anomaly=:id` → flyTo + quầng sáng + mở popover tài sản (anomaly → tài sản của lỗi). Không thấy trong dữ liệu (ngoài phạm vi/không quyền) → toast thông tin `Không tìm thấy … trong phạm vi bản đồ của bạn`, giữ view ban đầu (FR-011).
+- **FR-020 [State] Chú giải cố định**: thanh đáy bản đồ 1 hàng, luôn hiện, không ẩn được: `Cột` · `Dây bình thường` · `Cần theo dõi` · `Khẩn cấp` · `Tỉnh/Thành` · `Phường/Xã` · `Số lộ tuyến` · (phải) `Tầng: <tên tầng>`. Không danh sách màu từng tuyến, không cluster/icon lỗi.
+- **FR-021 [Event] Tìm kiếm** (placeholder `Tìm mã cột, tuyến, phường…`, không kính lúp): gợi ý thả xuống, dòng ghép để không nhầm: `VT04 · LN-110-HCM-171 · P. Thạnh Mỹ Tây` (cột), `VT01–VT02 · LN-110-HCM-171` (khoảng cột), `LN-110-HCM-171 · <tên tuyến>` (tuyến), `P. Thạnh Mỹ Tây` / `TP. Hồ Chí Minh` (vùng). Nhiều từ = AND trên chuỗi ghép không dấu (`VT04 171` khớp `VT04 · LN-110-HCM-171`). Chọn cột/khoảng cột/tuyến → flyTo + popover; vùng → fitBounds (như bấm nút).
+
+### 3.8 Viết tắt, số lộ, điểm giữa (giữ G2/G3, thêm G9)
+
+- **FR-022 [State] Viết tắt vùng** `regionAbbreviation(name)`: bỏ phần trong ngoặc, bỏ tiền tố `Thành phố`, `TP.`, `Tp.`, `TP`, `Tỉnh`, `Phường`, `Xã`; bỏ dấu (`đ` → `d`); chữ cái đầu mỗi từ, viết hoa; tên 1 từ → 3 chữ cái đầu; từ là số giữ nguyên. Trùng trong cùng cấp cha → thêm số theo tên (`TH`, `TH2`). (`TP. Hồ Chí Minh` → `HCM`.)
+- **FR-023 [State] Số lộ & vị trí thẻ**: `lineBadgeLabel(lineCode)` = nhóm chữ số cuối (`LN-110-HCM-182` → `182`), sai mẫu → 4 ký tự cuối. Thẻ đặt tại `lineMidpoint(spans)` (điểm giữa theo `lengthMeters`, thiếu 1 span → độ dài hình học); tuyến chưa có span → cột giữa theo `sequenceOrder`.
+
+### 3.9 Liên kết chéo (mục L)
+
+- **FR-024 [State] `app-entity-link`** (`src/app/shared/components/entity-link/`, dùng chung, không nhân bản): `<app-entity-link type [id] [label] [lineId]>`; bảng route tập trung:
+
+  | type | route | quyền (`ROUTE_ROLES`) |
   |---|---|---|
-  | `< 9` | 1 nút / Tỉnh-Thành (vùng cấp 1): nhãn ngắn + `N tuyến` | fitBounds các cột của tỉnh + mở thẻ Tỉnh |
-  | `9 – < 11` | 1 nút / Phường-Xã (cấp 2) tại tâm các cột của phường: nhãn ngắn + `N tuyến · M cột`; phường không có cột → không có nút | fitBounds phường + mở thẻ Phường |
-  | `11 – < 13` | Dây từng tuyến (spans) + nhãn mã tuyến ở cột giữa tuyến; chưa vẽ cột | fitBounds tuyến + mở thẻ Tuyến |
-  | `≥ 13` | Chấm cột + dây; nhãn mã cột từ 14 | Cột → thẻ Cột; dây → thẻ Khoảng cột |
+  | `tower` | `/towers/:id` | mọi role đăng nhập |
+  | `line` | `/lines/:id` | `lineManagement` |
+  | `span` | `/lines/:lineId?span=:id` | `lineManagement` |
+  | `anomaly` | `/ai-review/:id` | `aiReview` |
+  | `ticket` | `/maintenance/:id` | `maintenance` |
+  | `mission` | `/missions/:id` | mọi role đăng nhập |
+  | `project` | `/projects/:id` | `projects` |
+  | `drone` | `/drones/:id` | mọi role đăng nhập |
+  | `region` | `/towers?regionId=:id` | mọi role đăng nhập |
 
-  Nút Tỉnh/Phường và nhãn tuyến SHALL tô nền/viền theo mức lỗi mở cao nhất bên trong (FR-004); không có → trung tính.
-- **FR-009 [State] Nhãn rút gọn**: Nhãn nút bỏ tiền tố `Thành phố`, `Tỉnh`, `Phường`, `Xã`; nếu phần còn lại dài hơn `MAX_LABEL_CHARS` (14) → hiện `Region.code`. Nhãn tuyến dùng `lineCode`.
-- **FR-010 [Event] Gợi ý theo zoom**: WHEN zoom thay đổi, THE `/gis` SHALL hiện 1 dòng gợi ý theo tầng hiện tại (vd. `Đang xem theo phường — bấm để xem tuyến`).
+  Có quyền → `<a routerLink>`; không quyền hoặc thiếu `id` → chữ thường (không bấm rồi 403); thiếu `label` → `—`.
+- **FR-025 [State] Dùng trong GIS**: mã cột/tuyến/khoảng cột/phường trong popover, Điểm nóng, tab Khu vực & tuyến dùng `app-entity-link`. (Q-A) Trang `/towers` đọc `?regionId=` lúc mở để lọc sẵn theo phường.
 
-### Thẻ chi tiết
+### 3.10 Dữ liệu (giữ)
 
-- **FR-011 [Event] Bấm = zoom + mở thẻ**: WHEN bấm nút Tỉnh/Phường, nhãn/dây tuyến, cột hoặc khoảng cột (trên bản đồ, kết quả tìm kiếm, hoặc dòng trong thẻ), THE `/gis` SHALL fitBounds tới đối tượng **và** mở thẻ của nó trong drawer chi tiết hiện có (không popup MapLibre, không màn mới). Đóng thẻ không đổi zoom.
-- **FR-012 [State] Breadcrumb**: Đầu thẻ SHALL có breadcrumb `Tỉnh › Phường › Tuyến › Cột/Khoảng cột` (chỉ các cấp có dữ liệu); bấm 1 cấp → mở thẻ cấp đó (FR-011).
-- **FR-013 [State] Nội dung thẻ**:
-  - **Tỉnh/Phường**: tên đầy đủ, cấp cha (Phường); số tuyến / cột / khoảng cột; số lỗi mở theo 3 mức; danh sách tuyến sắp theo mức lỗi giảm dần rồi `lineCode` (mã, tên, số lỗi mở; bấm → thẻ Tuyến); danh sách lỗi mở (Cột/Dây + mã tài sản, loại lỗi, mức, trạng thái, ngày; bấm → thẻ tài sản).
-  - **Tuyến**: mã, tên, cấp điện áp (`voltageKv`), phường; số cột, tổng chiều dài (`Σ spans.lengthMeters`, bỏ giá trị thiếu; không có → `—`); lỗi mở theo cột/khoảng cột.
-  - **Cột**: mã, tuyến (mã – tên), loại cột, địa chỉ (`—` khi thiếu), lỗi mở, link `Chi tiết` → `/towers/:id?from=gis`.
-  - **Khoảng cột**: mã, chiều dài, lỗi mở của dây.
-- **FR-014 [State] Tab `Đang mở` | `Lịch sử`**:
-  - `Lịch sử` của Tỉnh/Phường/Tuyến/Khoảng cột = lỗi `Resolved`/`Rejected` trong `anomalies[]`, mới nhất trước, 10 dòng/trang.
-  - `Lịch sử` của Cột gọi `GET /towers/{id}/history?page=&pageSize=10` (route có sẵn); lỗi HTTP → thông báo lỗi trong tab, không danh sách rỗng.
-  - Mỗi dòng lỗi có nút mở chi tiết lỗi: role được vào `/ai-review` → `/ai-review/:id` (màn đó gọi `GET /anomalies/{id}`); role khác → không có nút.
-  - Rỗng → `Không có lỗi đang mở` / `Chưa có lịch sử lỗi`.
-
-### Lọc, tìm kiếm, chú giải
-
-- **FR-015 [Event] Lọc 2 cấp**: Thanh lọc SHALL có `Tỉnh/Thành` → `Phường/Xã` (từ `RegionLookup.parentId`/`type`, chỉ vùng có cột hoặc tuyến) và `Tuyến`. Chọn Tỉnh/Phường → tải lại `GET /gis/infrastructure?administrativeAreaId=` (BE lọc cả vùng con) + fitBounds; danh sách `Tuyến` = tuyến có cột trong vùng đã chọn. Giữ `Toàn bộ` và `Căn giữa`.
-- **FR-016 [State] Chỉ hiện tài sản có lỗi**: Nút bật/tắt `Chỉ hiện tài sản có lỗi` SHALL ẩn cột, khoảng cột, nhãn tuyến và nút Tỉnh/Phường không có lỗi mở.
-- **FR-017 [Event] Tìm kiếm**: Ô tìm kiếm SHALL tìm theo mã cột, mã khoảng cột (`LN-110-HCM-182:VT01-VT02`), mã/tên tuyến; chọn kết quả → FR-011.
-- **FR-018 [State] Chú giải**: nút Tỉnh/Phường (`bấm để xem các tuyến`), nhãn tuyến, cột bình thường, cột có lỗi (3 mức bằng chữ), dây bình thường (màu tuyến), dây có lỗi; bảng `mã → tên đầy đủ` cho các nút đang hiện trên màn hình đang dùng nhãn rút gọn.
-- **FR-019 [State] Thống kê**: Thanh `Cột điện / Sự cố / Cảnh báo` giữ nguyên (chỉ số, không vẽ lên bản đồ).
-- **FR-020 [Data] Parse contract**: `GisApi` SHALL đọc thêm `anomalies[]/alerts[].targetAssetType, spanId, spanCode, transmissionLineId, anchorLatitude, anchorLongitude`; `spans[].openAnomalyCount, maxSeverity, fromTowerId, toTowerId`; `lines[].voltageKv`; `towerCode` null → `''` hiển thị `—`. `RegionsApi` SHALL đọc `parentId` (thiếu → `null`), `type` (thiếu → `''`). Thiếu `targetAssetType` → coi `Tower` khi có `towerId` (dữ liệu trước BE-REQ-207).
+- **FR-026 [Data] Parse contract** (giữ FR-020 cũ): `GisApi` đọc `targetAssetType, spanId, spanCode, transmissionLineId, anchorLatitude/Longitude`; `spans[].openAnomalyCount, maxSeverity, fromTowerId, toTowerId`; `lines[].voltageKv`; `RegionsApi` đọc `parentId` (thiếu → `null`), `type` (thiếu → `''`). Thiếu `targetAssetType` → `Tower` khi có `towerId`.
 
 ---
 
 ## 4. API / RBAC Contract
 
-- `GET /gis/infrastructure?administrativeAreaId=` — DTO theo BE `GisInfrastructureQuery.cs` @`37d18c2` (openapi chỉ có `operations_ApiResponse`). `anomalies[]` gồm cả lỗi đã đóng (`LoadScopedAnomaliesAsync` không lọc trạng thái).
-- `GET /regions` — `RegionDto` thêm `parentId`, `type` (D-20).
-- `GET /towers/{id}/history?page&pageSize` — route có sẵn, `TowersApi.history`.
-- Không thêm route mới; RBAC `/gis` không đổi.
+- `GET /gis/infrastructure?administrativeAreaId=` — DTO theo BE `GisInfrastructureQuery.cs` @`37d18c2`; `anomalies[]` gồm cả lỗi đã đóng.
+- `GET /regions` — `RegionDto.parentId`, `type` (D-20).
+- Không thêm route BE; không gọi `GET /towers/{id}/history` từ `/gis` nữa. RBAC `/gis` không đổi.
+- Lưu ý quyền: `/lines/:id` chỉ `Admin/SystemAdmin/Manager` → Inspector/Analyst/Technician thấy mã tuyến/khoảng cột là chữ thường, popover Tuyến/Khoảng cột không có nút `Xem chi tiết tuyến`.
 
----
+## 5. Kiến trúc (để giữ file nhỏ, thay BACKLOG B-02)
 
-## 5. Out of Scope
+- `gis-monitoring` chỉ điều phối bản đồ MapLibre + state; tách component con trong `src/app/features/gis/components/`: `gis-toolbar`, `gis-side-panel` (2 tab), `gis-popover`, `gis-legend-bar`. Hàm thuần ở `shared/gis/gis-style.ts` + `features/gis/data-access/gis-hierarchy.ts` (+ file `gis-hotspots.ts`, `gis-search.ts` nếu `gis-hierarchy.ts` > ~400 dòng).
+- Bỏ phụ thuộc `TowersApi` (không còn tab Lịch sử) → xóa dòng baseline arch `gis-monitoring.ts → towers-api` (đóng BACKLOG B-01).
 
-- Vùng chọn/spatial-query/lập đánh giá tiền bay (giữ nguyên). Bản đồ nhỏ ở mission/assessment (giữ FE-REQ-206 FR-010).
-- Ranh giới hành chính dạng polygon; snapping GPS; telemetry.
-- Chữ trên nút/nhãn ở nền schematic (không có glyph): chỉ vẽ hình tròn/dây.
+## 6. Quy tắc giữ từ bản trước
 
-## 6. Quyết định Human Owner (2026-12-07)
+- **Q2**: Cột có `regionId` là vùng cấp 1 → chỉ tính ở nút Tỉnh. Phường có `parentId` ngoài `GET /regions` của user → coi như cấp 1. Không gọi thêm API lấy cha.
+- **Q3**: Tuyến thuộc mọi phường có ≥ 1 cột của tuyến; Tỉnh đếm tuyến **không trùng**.
+- Lỗi mở/đóng theo FR-001; Tỉnh/Phường không có cột → không có nút.
 
-- **Q1**: Ngưỡng zoom nửa mở `tỉnh < 9 | phường 9 – < 11 | tuyến 11 – < 13 | cột ≥ 13` (hằng `GIS_ZOOM_BANDS`).
-- **Q2**: Cột có `regionId` là vùng cấp 1 → chỉ tính ở nút Tỉnh, không có nút Phường. Phường có `parentId` không nằm trong `GET /regions` của user (do scope) → coi như vùng cấp 1. Không gọi thêm API để lấy vùng cha.
-- **Q3**: Tuyến thuộc mọi phường có ≥ 1 cột của tuyến; nút/thẻ Tỉnh đếm tuyến **không trùng** (distinct `lineId`). Có test.
-- **Q4**: Bỏ popup MapLibre (FE-REQ-206 FR-004); thẻ chi tiết thay thế. **Q5**: đổi assertion `towerFeatures.color` và `#gis-filter-region`. Lý do khóa: *"FE-REQ-207 supersede theo Human Owner 2026-12-07 (bỏ icon cảnh báo, cluster, popup; trạng thái bằng màu tài sản, zoom theo cấp, lọc 2 cấp)"*.
-- **Q6**: Nút `/ai-review/:id` chỉ hiện khi `canAccess(role, ROUTE_ROLES.aiReview)` (guard hiện có, không hardcode role).
-- **Q7**: Bỏ ô `Khu vực / Vùng` phẳng ở panel `Cột điện`.
-- Slice lớn (> 450 dòng) vì gộp 10 quyết định trong 1 REQ theo yêu cầu Human Owner.
+## 7. Câu hỏi chờ Human Owner (🟡 CHỜ DUYỆT — kèm khuyến nghị)
+
+- **Q-A — `/towers?regionId=`**: trang `/towers` hiện **không đọc** query `regionId` → link vùng (FR-024) sẽ mở danh sách không lọc. *Khuyến nghị*: sửa nhỏ `tower-list` đọc `regionId` lúc khởi tạo (~10 dòng, feature `towers`) trong REQ này.
+- **Q-B — Công cụ vẽ vùng chọn**: code vẽ polygon/spatial-query/tạo nhiệm vụ trong `gis-monitoring.ts` (~400 dòng) **không còn nút nào trong giao diện** (code chết). *Khuyến nghị*: xóa khỏi `/gis` khi tách component (§5); tạo nhiệm vụ vẫn ở `/missions/new`.
+- **Q-C — `?span=` ở trang tuyến**: `/lines/:id` chưa đọc `?span=` để làm nổi khoảng cột. *Khuyến nghị*: giữ link (trang tuyến vẫn mở đúng), làm nổi khoảng cột → FE-REQ-210 (sơ đồ metro).
+- **Q-D — Bỏ ô `Tuyến`**: thanh công cụ bản chốt không có ô chọn tuyến. *Khuyến nghị*: bỏ (tìm kiếm + tab `Khu vực & tuyến` thay thế).
+
+## 8. Out of Scope
+
+- Sơ đồ tuyến kiểu metro ở trang chi tiết tuyến → `FE-REQ-210`. Trạng thái phiếu/người xử lý theo lỗi → chờ `BE-REQ-210`.
+- Lớp lịch sử đã xử lý trên bản đồ, ảnh UAV trong popover, 3D.
+- Link `Xem trên bản đồ` ở trang chi tiết cột/tuyến/lỗi và quét toàn app thay chữ chết bằng `app-entity-link` → `FE-REQ-211` (quy tắc đã ghi trong `docs/UI_DESIGN_TOKENS.md`).
+- Nút đổi nền `Chi tiết / Đơn giản` → BACKLOG. Ranh giới hành chính dạng polygon; telemetry.
+- Đối chiếu G1–G9: G1 (lọc ngoài bản đồ) → FR-005; G2 (viết tắt) → FR-022 (ảnh nút đổi theo FR-012); G3 (thẻ số lộ) → FR-023/FR-012 (40×20, nền trắng viền tím thay nền màu 28×14; ngưỡng tầng đổi 12–<14); G4 → FR-002 (màu ký hiệu `#ea580c`/`#b91c1c` thay token `#92400e`/`#991b1b`); G5 → FR-012; G6 → FR-004; G7 → FR-011; G8 → FR-012; G9 → FR-022 (bỏ dòng "Tên đầy đủ" không còn áp dụng vì bỏ drawer).

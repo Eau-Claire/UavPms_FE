@@ -35,7 +35,8 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 - Khung trang: `PageHeader → Toolbar → FilterBar → DataTable → Pagination`.
 - Bảng danh sách tài sản/nhiệm vụ chỉ giữ 1 thao tác **`Chi tiết`** ở cột *Thao tác*. Sửa, xóa mềm, ngừng hoạt động đặt trong màn Chi tiết (`tower-detail`, `drone-detail`).
 - Bản đồ luồng Mission (trừ `/gis`): pin cột **Đầu `#1d4f91` / Giữa `#0284c7` / Cuối `#0f766e`**.
-- Bản đồ `/gis` (FE-REQ-206): màu tuyến `--color-gis-line-1..8` = `#1d4f91 #0891b2 #7c3aed #0f766e #4d7c0f #475569 #a21caf #0369a1` (không đỏ/cam/vàng — dành cho lỗi), cột chưa gắn tuyến `--color-gis-line-none` `#94a3b8`. Lỗi trên cột theo severity (thang 0–5): `Thấp` < 2.5 `#ca8a04`, `Trung bình` 2.5–< 4 `#ea580c`, `Cao` ≥ 4 `#b91c1c`; Emergency (cảnh báo đang mở) có vòng nhấp nháy, tắt khi `prefers-reduced-motion`. MapLibre không đọc biến CSS nên giá trị lặp trong `src/app/shared/gis/gis-style.ts` — đổi màu phải sửa cả hai.
+- Bản đồ `/gis` (FE-REQ-207 bản chốt, thay FE-REQ-206): toàn màn hình, không footer; mọi tuyến **1 màu** `--color-gis-line` `#7c3aed`. **2 mức lỗi** theo severity BE (`≥ 4` = Emergency): `Cần theo dõi` ký hiệu `--color-gis-watch` `#ea580c` (dây ×1.6), `Khẩn cấp` `--color-gis-emergency` `#b91c1c` dạng bia vòng trắng (dây ×2); viền ký hiệu `--color-gis-symbol-outline` `#1e293b`. Cột thường nền trắng viền tím; nút Tỉnh nền `--color-brand-primary` chữ trắng; nút Phường và thẻ số lộ nền trắng, có lỗi → viền màu mức; hover/chọn = quầng `--color-brand-primary` ~35% (không vàng). Chữ mức lỗi ngoài bản đồ theo §7 (`Cần theo dõi` `#b45309`, `Khẩn cấp` `#b91c1c`). Không icon lỗi, không cluster, không nhấp nháy, không emoji. MapLibre không đọc biến CSS nên giá trị lặp trong `src/app/shared/gis/gis-style.ts` — đổi màu phải sửa cả hai.
+- Chip lọc (segmented): dùng kiểu nút nhóm chung, đang chọn = brand + `aria-pressed`; không nền đỏ/cam.
 - Không thêm nút điều khiển kỹ thuật thừa (ví dụ nút `Ngắt MQTT`); vòng đời kết nối do trạng thái nhiệm vụ quyết định (`C-04`).
 - Dùng lại component chung trong `src/app/shared/components/`; cấm bản sao theo từng trang.
 
@@ -66,6 +67,13 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 | Nguy hiểm | Critical, NotReady, Failed, Unavailable, Emergency |
 | Thông tin | InProgress, Evaluating, Pending |
 | Trung tính | Draft, Unknown, Cancelled |
+
+## 7a. Liên kết chéo
+
+- Mọi mã thực thể hiển thị (cột, tuyến, khoảng cột, lỗi, phiếu, nhiệm vụ, dự án, UAV, khu vực) dùng `app-entity-link` (`src/app/shared/components/entity-link/`); không tự viết `routerLink` cho mã thực thể.
+- Route lấy từ bảng tập trung của component: tower `/towers/:id`, line `/lines/:id`, span `/lines/:lineId?span=`, anomaly `/ai-review/:id`, ticket `/maintenance/:id`, mission `/missions/:id`, project `/projects/:id`, drone `/drones/:id`, region `/towers?regionId=:id`.
+- Role không vào được route đích (`ROUTE_ROLES`) → hiện chữ thường, không link (không để người dùng bấm rồi gặp 403). Thiếu nhãn → `—`.
+- Bản đồ `/gis` nhận deep link `?tower= | ?line= | ?span= | ?anomaly=`. Link `Xem trên bản đồ` ở trang chi tiết và quét toàn app → FE-REQ-211.
 
 ## 8. Lỗi, Loading, Empty, Accessibility
 
