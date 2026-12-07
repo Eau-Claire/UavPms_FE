@@ -19,3 +19,9 @@ src/app/shared/gis/gis-levels.spec.ts
 src/app/features/gis/data-access/gis-hierarchy.spec.ts
 src/app/features/gis/data-access/gis-api-207.spec.ts
 src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts
+# RED vòng 2 (2026-12-07): gis-api-206.spec.ts:60 thêm voltageKv: 110 — "FE-REQ-207 FR-020 thêm voltageKv (Human Owner 2026-12-07)".
+# gis-levels.spec.ts, gis-hierarchy.spec.ts, gis-monitoring-207.spec.ts: "FE-REQ-207 góp ý UI Human Owner 2026-12-07 (viết tắt + chú giải, lọc ngoài bản đồ)".
+#   G2 thay FR-009 (shortRegionLabel/MAX_LABEL_CHARS → regionAbbreviation/assignRegionAbbreviations); nút vùng = symbol icon đĩa local
+#   (GIS_REGION_NODE_ICON_ID, bán kính 14–16px, allow-overlap=false, symbol-sort-key) — ngoại lệ có chủ đích cho FR-005 "không addImage/icon-image",
+#   FR-005 vẫn cấm icon lỗi/cluster. FR-018 bảng "mã → tên" thành bảng nút đang xem (viết tắt — tên · N tuyến · M cột). G1: thanh lọc + tìm kiếm ngoài khung map.
+#   Tên 1 từ → 3 chữ cái đầu; số giữ nguyên (quyết định tạm, chờ Human Owner xác nhận). specs/ bị khóa → spec.md cập nhật ở phiên SPEC sau / JUDGE đối chiếu ghi chú này.

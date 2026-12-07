@@ -62,6 +62,7 @@ describe('GisApi FE-REQ-206 transmissionLineId', () => {
       regionId: 'r1',
       lineCode: 'LN-110-HCM-171',
       name: 'Tuyến 171',
+      voltageKv: 110,
     });
   });
 });

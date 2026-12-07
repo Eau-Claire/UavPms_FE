@@ -206,16 +206,16 @@ describe('FE-REQ-207 FR-004 / FR-008 gộp Tỉnh → Phường → Tuyến', ()
     expect(hierarchy.wards.some((node) => node.id === 'w3')).toBe(false);
   });
 
-  it('nhãn nút: bỏ tiền tố, tên dài → mã vùng', () => {
+  it('G2 (góp ý UI 2026-12-07): nhãn nút chỉ là viết tắt, giữ tên đầy đủ cho chú giải/tooltip', () => {
     const hierarchy = buildGisHierarchy(input());
     const w1 = hierarchy.wards.find((node) => node.id === 'w1')!;
     const w2 = hierarchy.wards.find((node) => node.id === 'w2')!;
-    expect(w1).toMatchObject({ label: 'Bình Thạnh', abbreviated: false });
-    expect(w2).toMatchObject({
-      label: 'HCM-TSN',
-      abbreviated: true,
-      name: 'Phường Tân Sơn Nhất Mới',
-    });
+    const hcm = hierarchy.provinces.find((node) => node.id === 'p1')!;
+    const longHoa = hierarchy.provinces.find((node) => node.id === 'w3')!;
+    expect(w1).toMatchObject({ label: 'BT', name: 'Phường Bình Thạnh' });
+    expect(w2).toMatchObject({ label: 'TSNM', name: 'Phường Tân Sơn Nhất Mới' });
+    expect(hcm).toMatchObject({ label: 'HCM', name: 'Thành phố Hồ Chí Minh' });
+    expect(longHoa.label).toBe('LH');
   });
 
   it('tuyến: phường đi qua, mức, nhãn đặt ở cột giữa theo sequenceOrder, tổng chiều dài', () => {

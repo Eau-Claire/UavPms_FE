@@ -284,17 +284,28 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
   });
 
   describe('FR-008 nút Tỉnh / Phường và nhãn tuyến', () => {
-    it('nút tỉnh có số tuyến (distinct), nút phường có "N tuyến · M cột", tô theo mức lỗi lan lên', () => {
+    it('G2: nút chỉ mang chữ viết tắt (không tên đầy đủ, không "N tuyến · M cột"), tô theo mức lỗi lan lên', () => {
       const { component } = setup();
       const nodes = component.regionNodeFeatures();
       expect(props(nodes, 'p1')).toMatchObject({
         level: 'province',
         color: GIS_SEVERITY_COLORS.high,
+        label: 'HCM',
+        name: 'Thành phố Hồ Chí Minh',
       });
-      expect(String(props(nodes, 'p1')['label'])).toContain('2 tuyến');
-      expect(props(nodes, 'w1')).toMatchObject({ level: 'ward', color: GIS_SEVERITY_COLORS.high });
-      expect(String(props(nodes, 'w1')['label'])).toContain('1 tuyến · 2 cột');
-      expect(String(props(nodes, 'w2')['label'])).toContain('2 tuyến · 2 cột');
+      expect(props(nodes, 'w1')).toMatchObject({
+        level: 'ward',
+        color: GIS_SEVERITY_COLORS.high,
+        label: 'BT',
+      });
+      expect(props(nodes, 'w2')).toMatchObject({ level: 'ward', label: 'TSNM' });
+      for (const feature of nodes.features) {
+        expect(String(feature.properties?.['label'])).not.toMatch(/tuyến|cột|·/);
+      }
+      // Nút có lỗi nặng hơn được đặt trước khi né chồng (sortKey nhỏ hơn).
+      expect(Number(props(nodes, 'p1')['sortKey'])).toBeLessThan(
+        Number(props(nodes, 'p2')['sortKey']),
+      );
       expect(props(nodes, 'w3')).toMatchObject({
         level: 'province',
         color: GIS_NEUTRAL_NODE_COLOR,
@@ -551,11 +562,55 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
       expect(text).toContain('Cao');
       expect(text).toContain('Dây bình thường');
       expect(text).toContain('Dây có lỗi');
-      expect(text).toContain('HCM-TSN');
-      expect(text).toContain('Phường Tân Sơn Nhất Mới');
+    });
+
+    it('G2: bảng viết tắt các nút đang xem, sắp theo mức lỗi rồi tên; bấm dòng = zoom + mở thẻ', () => {
+      const { component, root, fit } = setup();
+      component.onZoomChanged(10);
+      const legend = Array.from(
+        root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'),
+      ).find((button) => button.textContent?.trim() === 'Chú giải');
+      legend!.click();
+      fixture.detectChanges();
+      const rowText = () =>
+        Array.from(root.querySelectorAll('.gis-legend-nodes button')).map((row) =>
+          (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        );
+      // Phường: w1 (Cao) trước w2 (Trung bình).
+      expect(rowText()).toEqual([
+        'BT — Phường Bình Thạnh · 1 tuyến · 2 cột',
+        'TSNM — Phường Tân Sơn Nhất Mới · 2 tuyến · 2 cột',
+      ]);
+      root.querySelectorAll<HTMLButtonElement>('.gis-legend-nodes button')[1].click();
+      fixture.detectChanges();
+      expect(component.card()).toEqual({ kind: 'ward', id: 'w2' });
+      expect(fit).toHaveBeenCalled();
+
       component.onZoomChanged(8);
       fixture.detectChanges();
-      expect(root.querySelector('.gis-legend-panel')?.textContent ?? '').not.toContain('HCM-TSN');
+      // Tỉnh: HCM (Cao) trước; BD, LH không lỗi → theo tên.
+      expect(rowText()).toEqual([
+        'HCM — Thành phố Hồ Chí Minh · 2 tuyến · 4 cột',
+        'BD — Tỉnh Bình Dương · 1 tuyến · 1 cột',
+        'LH — Xã Long Hòa · 1 tuyến · 1 cột',
+      ]);
+    });
+  });
+
+  describe('G1 thanh lọc + tìm kiếm nằm ngoài bản đồ (góp ý UI Human Owner 2026-12-07)', () => {
+    it('thanh lọc và ô tìm kiếm ở 1 hàng phía trên khung bản đồ, không nằm trong khung', () => {
+      const { root } = setup();
+      const frame = root.querySelector('.gis-page-wrapper');
+      const bar = root.querySelector('.gis-filter-bar');
+      expect(frame).not.toBeNull();
+      expect(bar).not.toBeNull();
+      expect(frame!.contains(bar)).toBe(false);
+      expect(bar!.querySelector('#gis-search')).not.toBeNull();
+      expect(bar!.querySelector('#gis-filter-province')).not.toBeNull();
+      expect(bar!.compareDocumentPosition(frame!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Thống kê và công cụ bản đồ giữ nguyên trong khung.
+      expect(frame!.querySelector('.gis-metrics-bar')).not.toBeNull();
+      expect(frame!.querySelector('.gis-floating-toolbar')).not.toBeNull();
     });
   });
 

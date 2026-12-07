@@ -2,19 +2,22 @@ import { describe, expect, it } from 'vitest';
 import type { LayerSpecification } from 'maplibre-gl';
 import * as gisStyle from './gis-style';
 import {
+  assignRegionAbbreviations,
   buildAssetTowerLayers,
   buildLineLabelLayers,
+  buildRegionNodeIcon,
   buildRegionNodeLayers,
   buildSpanLayers,
   GIS_NEUTRAL_NODE_COLOR,
+  GIS_REGION_NODE_ICON_ID,
+  GIS_REGION_NODE_RADIUS_PX,
   GIS_SEVERITY_COLORS,
   GIS_TOWER_NORMAL_FILL,
   GIS_TOWER_NORMAL_STROKE,
   GIS_ZOOM_BANDS,
-  MAX_LABEL_CHARS,
   maxSeverityLevel,
   severityFillColor,
-  shortRegionLabel,
+  regionAbbreviation,
   spanLayerWidthExpression,
   TOWER_DEFECT_RADIUS_BUMP_PX,
   towerLayerRadiusExpression,
@@ -70,7 +73,7 @@ describe('FE-REQ-207 FR-008 tầng zoom (Q1: nửa mở)', () => {
     const layers = buildRegionNodeLayers('nodes', { withText: true });
     const province = byId(layers, '-province');
     const ward = byId(layers, '-ward');
-    expect(province.type).toBe('circle');
+    expect(province.type).toBe('symbol');
     expect(province.maxzoom).toBe(9);
     expect(province.minzoom ?? 0).toBe(0);
     expect(ward.minzoom).toBe(9);
@@ -99,14 +102,14 @@ describe('FE-REQ-207 FR-008 tầng zoom (Q1: nửa mở)', () => {
     expect(labels.minzoom).toBe(14);
   });
 
-  it('nền schematic (không glyph) không có layer symbol', () => {
+  it('nền schematic (không glyph) không có layer chữ (text-field); nút vùng chỉ còn icon', () => {
     const all = [
       ...buildRegionNodeLayers('nodes', { withText: false }),
       ...buildLineLabelLayers('line-labels', { withText: false }),
       ...buildAssetTowerLayers('towers', { withText: false }),
     ];
     expect(all.length).toBeGreaterThan(0);
-    expect(all.some((layer) => layer.type === 'symbol')).toBe(false);
+    expect(JSON.stringify(all)).not.toContain('text-field');
   });
 });
 
@@ -125,9 +128,12 @@ describe('FE-REQ-207 FR-005 không còn cluster / icon lỗi / Emergency', () =>
     }
   });
 
-  it('layer mới không dùng icon-image, không source cluster', () => {
+  it('icon-image chỉ dùng đĩa nút vùng (G2), không icon lỗi; không source cluster', () => {
+    const nodes = JSON.stringify(buildRegionNodeLayers('nodes', { withText: true }));
+    const iconEntry = `"icon-image":"${GIS_REGION_NODE_ICON_ID}"`;
+    expect(nodes.match(/"icon-image":"([^"]+)"/g)).toEqual([iconEntry, iconEntry]);
+    expect(nodes).not.toContain('cluster');
     const json = JSON.stringify([
-      ...buildRegionNodeLayers('nodes', { withText: true }),
       ...buildLineLabelLayers('line-labels', { withText: true }),
       ...buildSpanLayers('spans'),
       ...buildAssetTowerLayers('towers', { withText: true }),
@@ -200,39 +206,70 @@ describe('FE-REQ-207 FR-004 mức cao nhất', () => {
   });
 });
 
-describe('FE-REQ-207 FR-009 nhãn rút gọn', () => {
-  it('MAX_LABEL_CHARS = 14', () => {
-    expect(MAX_LABEL_CHARS).toBe(14);
+describe('FE-REQ-207 G2 viết tắt nút Tỉnh/Phường (góp ý UI Human Owner 2026-12-07, thay FR-009)', () => {
+  it('chữ cái đầu mỗi từ sau khi bỏ tiền tố Phường/Xã/Thành phố/Tỉnh, bỏ dấu, viết hoa', () => {
+    expect(regionAbbreviation('Phường Thạnh Mỹ Tây')).toBe('TMT');
+    expect(regionAbbreviation('Thành phố Hồ Chí Minh')).toBe('HCM');
+    expect(regionAbbreviation('Tỉnh Bình Dương')).toBe('BD');
+    expect(regionAbbreviation('Xã Tân Nhựt')).toBe('TN');
+    expect(regionAbbreviation('Xã Đức Hòa')).toBe('DH');
+    expect(regionAbbreviation('Hồ Chí Minh')).toBe('HCM');
   });
 
-  it('bỏ tiền tố Thành phố / Tỉnh / Phường / Xã', () => {
-    expect(shortRegionLabel('Phường Bình Thạnh', 'HCM-BT')).toEqual({
-      label: 'Bình Thạnh',
-      abbreviated: false,
-    });
-    expect(shortRegionLabel('Thành phố Hồ Chí Minh', 'HCM')).toEqual({
-      label: 'Hồ Chí Minh',
-      abbreviated: false,
-    });
-    expect(shortRegionLabel('Tỉnh Bình Dương', 'BD')).toEqual({
-      label: 'Bình Dương',
-      abbreviated: false,
-    });
-    expect(shortRegionLabel('Xã Tân Nhựt', 'HCM-TN')).toEqual({
-      label: 'Tân Nhựt',
-      abbreviated: false,
-    });
+  it('bỏ phần trong ngoặc "(khu … cũ)"', () => {
+    expect(regionAbbreviation('Phường Bình Thạnh (khu Bình Thạnh cũ)')).toBe('BT');
+    expect(regionAbbreviation('Phường An Khánh (khu Thủ Thiêm cũ)')).toBe('AK');
   });
 
-  it('tên còn dài hơn 14 ký tự → dùng mã vùng; thiếu mã → giữ tên', () => {
-    expect(shortRegionLabel('Phường Tân Sơn Nhất Mới', 'HCM-TSN')).toEqual({
-      label: 'HCM-TSN',
-      abbreviated: true,
-    });
-    expect(shortRegionLabel('Phường Tân Sơn Nhất Mới', '')).toEqual({
-      label: 'Tân Sơn Nhất Mới',
-      abbreviated: false,
-    });
+  it('tên 1 từ → 3 chữ cái đầu (1 chữ cái không phân biệt được); số giữ nguyên; rỗng → ""', () => {
+    expect(regionAbbreviation('Phường Trống')).toBe('TRO');
+    expect(regionAbbreviation('Xã Gò')).toBe('GO');
+    expect(regionAbbreviation('Phường 12')).toBe('12');
+    expect(regionAbbreviation('')).toBe('');
+  });
+
+  it('trùng viết tắt trong cùng cấp cha → thêm số theo thứ tự tên (TH, TH2); khác cha giữ nguyên', () => {
+    const result = assignRegionAbbreviations([
+      { id: 'b', name: 'Phường Tân Hưng', groupKey: 'p1' },
+      { id: 'a', name: 'Phường Tân Hòa', groupKey: 'p1' },
+      { id: 'c', name: 'Phường Thạnh Hội', groupKey: 'p1' },
+      { id: 'd', name: 'Xã Tân Hiệp', groupKey: 'p2' },
+    ]);
+    expect(result.get('a')).toBe('TH');
+    expect(result.get('b')).toBe('TH2');
+    expect(result.get('c')).toBe('TH3');
+    expect(result.get('d')).toBe('TH');
+  });
+});
+
+describe('FE-REQ-207 G2 nút nhỏ gọn, né chồng', () => {
+  it('bán kính nút 14–16px', () => {
+    expect(GIS_REGION_NODE_RADIUS_PX).toBeGreaterThanOrEqual(14);
+    expect(GIS_REGION_NODE_RADIUS_PX).toBeLessThanOrEqual(16);
+  });
+
+  it('nút là symbol: icon đĩa tròn local + chữ viết tắt, không cho đè, ưu tiên theo sortKey', () => {
+    for (const suffix of ['-province', '-ward']) {
+      const layer = byId(buildRegionNodeLayers('nodes', { withText: true }), suffix);
+      const layout = (layer as { layout: Record<string, unknown> }).layout;
+      const paint = (layer as { paint: Record<string, unknown> }).paint;
+      expect(layer.type).toBe('symbol');
+      expect(layout['icon-image']).toBe(GIS_REGION_NODE_ICON_ID);
+      expect(layout['icon-allow-overlap']).toBe(false);
+      expect(layout['text-allow-overlap']).toBe(false);
+      expect(layout['symbol-sort-key']).toEqual(['get', 'sortKey']);
+      expect(layout['text-field']).toEqual(['get', 'label']);
+      expect(paint['icon-halo-color']).toEqual(['get', 'color']);
+    }
+  });
+
+  it('ảnh đĩa tròn sinh tại chỗ (không URL): vuông, tâm đặc, góc trong suốt', () => {
+    const image = buildRegionNodeIcon();
+    expect(image.width).toBe(image.height);
+    expect(image.data.length).toBe(image.width * image.height * 4);
+    const center = Math.floor(image.height / 2) * image.width + Math.floor(image.width / 2);
+    expect(image.data[center * 4 + 3]).toBe(255);
+    expect(image.data[3]).toBe(0);
   });
 });
 
