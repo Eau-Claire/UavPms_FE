@@ -1,7 +1,7 @@
 # [FE-REQ-207-gis-anchor] Agreed Acceptance Test List — bản chốt
 
 - **Nguồn**: bản chốt cuối Human Owner 2026-12-07 (mục A–L, mockup `control-tower/mockup-gis`).
-- **Trạng thái**: DRAFT — chờ DUYỆT Q-A..Q-D (`spec.md` §7), sau đó khóa ở pha RED.
+- **Trạng thái**: FROZEN — Human Owner Approved 2026-12-07; test đã khóa ở pha RED.
 - **Lý do đổi test khóa cũ** (ghi vào `.claude/locked-tests.txt`): *"FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07"*.
 
 ## 1. Ánh xạ FR / HC ↔ Test (Vitest)
@@ -13,7 +13,7 @@ File viết tắt: `levels` = `src/app/shared/gis/gis-levels.spec.ts`; `hier` = 
 | `FR-001` | Cột có lỗi Tower 3 (Pending) + 4.5 (Resolved) → `watch`; chỉ Rejected/Dismissed → `null`; lỗi Span không tính vào cột | `hier` |
 | `FR-002` | `severityLevel(4.5/4/3.9/3/0/null)` = `emergency/emergency/watch/watch/none/none`; `GIS_EMERGENCY_SEVERITY === 4`; nhãn đúng `Khẩn cấp`/`Cần theo dõi`; không còn `low/medium/high` | `levels` |
 | `FR-003` | Span `openAnomalyCount 2, maxSeverity 4.5` → `emergency`; `0/null` → `null`; Tỉnh = max(Phường A `watch`, Phường B `emergency`) | `hier` |
-| `FR-004` | Shell: route `/gis` không render footer; trang không có `h1`/breadcrumb lớn/`.gis-page-wrapper` card; scss `/gis` không chứa `calc(100vh` | `page`, `src/app/core/layout/shell/shell.spec.ts` |
+| `FR-004` | Shell: route `/gis` không render footer; trang không có `h1`/breadcrumb lớn/`.gis-page-wrapper` card; scss `/gis` không chứa `calc(100vh` | `page`, `src/app/core/layout/shell/shell-gis.spec.ts` |
 | `FR-005` | DOM thứ tự: ô tìm kiếm, `#gis-filter-province`, `›`, `#gis-filter-ward`, nhóm chip, nút `Toàn bộ`; option đầu `Tỉnh: Tất cả`/`Phường: Tất cả`; có `aria-label`; không còn `#gis-filter-line` và chữ `Chỉ hiện tài sản có lỗi`; `Toàn bộ` xóa lọc + `fitBounds` mọi cột | `page` |
 | `FR-006` | Bấm thu gọn → bảng ẩn, nút `Điểm nóng (N)` hiện, `localStorage['uavpms.gis.panelCollapsed'] = 'true'`; tạo lại component với giá trị đó → vẫn thu gọn; bấm nút → mở lại | `page` |
 | `FR-007` | Thẻ thống kê có `Cột`/`Sự cố`/`Cảnh báo`; nút `Phóng to`/`Thu nhỏ` gọi `zoomIn`/`zoomOut` | `page` |
@@ -34,7 +34,7 @@ File viết tắt: `levels` = `src/app/shared/gis/gis-levels.spec.ts`; `hier` = 
 | `FR-022` | `regionAbbreviation`: `TP. Hồ Chí Minh` → `HCM`, `Thành phố Thủ Đức` → `TD`, `Phường Bến Nghé` → `BN`, `Tân Định (cũ)` → `TD`, `Phường 12` → `12`, 1 từ → 3 chữ; trùng → `TH`, `TH2` | `levels` |
 | `FR-023` | `lineBadgeLabel('LN-110-HCM-182')` = `182`, sai mẫu → 4 ký tự cuối; `lineMidpoint` theo `lengthMeters` | `levels`, `hier` |
 | `FR-024` | Mỗi `type` render đúng `href` (9 case); role không có quyền (Inspector + `line`) → không có `<a>`, chỉ chữ; thiếu `id` → chữ; thiếu `label` → `—` | `link` |
-| `FR-025` | Popover/Điểm nóng/tab Khu vực dùng `app-entity-link` (query `app-entity-link` trong DOM); (Q-A) `tower-list` đọc `?regionId=` → gọi API với `regionId` | `page`, `src/app/features/towers/pages/tower-list/tower-list.spec.ts` |
+| `FR-025` | Popover/Điểm nóng/tab Khu vực dùng `app-entity-link` (query `app-entity-link` trong DOM); (Q-A) `tower-list` đọc `?regionId=` → gọi API với `regionId` | `page`, `src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts` |
 | `FR-026` | Parse `targetAssetType`, `spanId`, `spanCode`, `anchor*`, `openAnomalyCount`, `maxSeverity`, `voltageKv`; `RegionsApi` `parentId`/`type` (giữ) | `api` |
 | `HC-01` | Source/layer/basemap không chứa `http(s)://`; `addImage` chỉ với id trong `GIS_SYMBOL_IMAGE_IDS` | `levels`, `page` |
 | `HC-04` | Không lỗi mở → màu ký hiệu không thuộc `#ea580c`/`#b91c1c` | `levels` |

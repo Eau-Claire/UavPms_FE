@@ -1,7 +1,7 @@
 # [FE-REQ-207-gis-anchor] Bản đồ GIS lưới điện — bản chốt theo mockup Human Owner
 
 - **Req ID**: `FE-REQ-207-gis-anchor`
-- **Status**: `DRAFT — bản chốt (Human Owner mockup 2026-12-07), chờ DUYỆT Q-A..Q-D ở §7`
+- **Status**: `FROZEN — Human Owner Approved 2026-12-07`
 - **Risk Tier**: `Tier 1 (GIS)`
 - **Owner (BA/PO)**: Human Owner
 - **Named Approver (Judge)**: phiên JUDGE độc lập + Human Owner (GIS là vùng cần Human duyệt)
@@ -168,12 +168,12 @@
 - **Q3**: Tuyến thuộc mọi phường có ≥ 1 cột của tuyến; Tỉnh đếm tuyến **không trùng**.
 - Lỗi mở/đóng theo FR-001; Tỉnh/Phường không có cột → không có nút.
 
-## 7. Câu hỏi chờ Human Owner (🟡 CHỜ DUYỆT — kèm khuyến nghị)
+## 7. Quyết định Human Owner (Approved 2026-12-07)
 
-- **Q-A — `/towers?regionId=`**: trang `/towers` hiện **không đọc** query `regionId` → link vùng (FR-024) sẽ mở danh sách không lọc. *Khuyến nghị*: sửa nhỏ `tower-list` đọc `regionId` lúc khởi tạo (~10 dòng, feature `towers`) trong REQ này.
-- **Q-B — Công cụ vẽ vùng chọn**: code vẽ polygon/spatial-query/tạo nhiệm vụ trong `gis-monitoring.ts` (~400 dòng) **không còn nút nào trong giao diện** (code chết). *Khuyến nghị*: xóa khỏi `/gis` khi tách component (§5); tạo nhiệm vụ vẫn ở `/missions/new`.
-- **Q-C — `?span=` ở trang tuyến**: `/lines/:id` chưa đọc `?span=` để làm nổi khoảng cột. *Khuyến nghị*: giữ link (trang tuyến vẫn mở đúng), làm nổi khoảng cột → FE-REQ-210 (sơ đồ metro).
-- **Q-D — Bỏ ô `Tuyến`**: thanh công cụ bản chốt không có ô chọn tuyến. *Khuyến nghị*: bỏ (tìm kiếm + tab `Khu vực & tuyến` thay thế).
+- **Q-A — `/towers?regionId=`**: sửa `tower-list` đọc query `regionId` lúc khởi tạo để link vùng mở danh sách cột đã lọc.
+- **Q-B — Công cụ vẽ vùng chọn**: xóa code vẽ polygon/spatial-query/tạo nhiệm vụ khỏi `/gis`; giữ hạ tầng GIS dùng chung tại `shared/gis/local-gis`; tạo nhiệm vụ vẫn ở `/missions/new`.
+- **Q-C — `?span=` ở trang tuyến**: giữ link `/lines/:lineId?span=`; làm nổi khoảng cột ở trang chi tiết tuyến chuyển sang `FE-REQ-210`.
+- **Q-D — Bỏ ô `Tuyến`**: bỏ ô chọn `Tuyến`; link `/lines` chỉ hiển thị cho Admin/SystemAdmin/Manager. `FE-REQ-211` sẽ mở link cho đủ 5 role.
 
 ## 8. Out of Scope
 
