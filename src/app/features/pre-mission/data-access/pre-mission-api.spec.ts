@@ -391,4 +391,22 @@ describe('PreMissionApi (FE-REQ-101)', () => {
     });
     expect(result).toMatchObject({ totalCount: 42, totalPages: 5, totalKnown: true });
   });
+
+  it('FR-005: getRegions() requests type=Ward and excludes City/Province items', () => {
+    let regions: readonly { id: string; name: string }[] = [];
+    api.getRegions().subscribe((res) => (regions = res));
+
+    const req = http.expectOne((r) => r.url === `${environment.apiBaseUrl}/regions`);
+    expect(req.request.params.get('type')).toBe('Ward');
+    req.flush({
+      data: {
+        items: [
+          { id: 'c1', name: 'TP. Hồ Chí Minh', type: 'City' },
+          { id: 'p1', name: 'Tỉnh Đồng Nai', type: 'Province' },
+          { id: 'w1', name: 'Phường Bến Nghé', type: 'Ward' },
+        ],
+      },
+    });
+    expect(regions).toEqual([{ id: 'w1', name: 'Phường Bến Nghé' }]);
+  });
 });

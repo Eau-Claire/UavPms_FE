@@ -147,6 +147,17 @@ export interface TowerHistory {
   readonly maintenancePagination: PaginationMeta;
 }
 
+export const REGION_TYPE_CITY = 'City';
+export const REGION_TYPE_PROVINCE = 'Province';
+export const REGION_TYPE_WARD = 'Ward';
+export const REGION_TYPE_COMMUNE = 'Commune';
+
+export type RegionType =
+  | typeof REGION_TYPE_CITY
+  | typeof REGION_TYPE_PROVINCE
+  | typeof REGION_TYPE_WARD
+  | typeof REGION_TYPE_COMMUNE;
+
 export interface RegionLookup {
   readonly id: string;
   readonly name: string;
@@ -157,14 +168,16 @@ export interface RegionLookup {
   readonly updatedAt?: string | null;
   /** BE-REQ-207 (D-20): vùng cha; null = vùng cấp 1 (Tỉnh/Thành). */
   readonly parentId?: string | null;
-  /** BE-REQ-207 (D-20): City / Province / Ward. */
+  /** BE-REQ-207 (D-20): City / Province / Ward / Commune. */
   readonly type?: string;
 }
 
 export interface RegionUpsertRequest {
   readonly code: string;
   readonly name: string;
-  readonly description?: string;
+  readonly description?: string | null;
+  readonly type?: RegionType;
+  readonly parentId?: string | null;
 }
 
 export interface GeoJsonPolygon {

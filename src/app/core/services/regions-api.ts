@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { EMPTY, expand, map, Observable, reduce, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { unwrapApiData } from '../../models/api.models';
-import { RegionLookup, RegionUpsertRequest } from '../../models/assets.models';
+import { RegionLookup, RegionType, RegionUpsertRequest } from '../../models/assets.models';
 import {
   asRecord,
   readArray,
@@ -18,6 +18,7 @@ const MAX_PAGE_SIZE = 100;
 export interface RegionListOptions {
   readonly includeInactive?: boolean;
   readonly refresh?: boolean;
+  readonly type?: RegionType;
 }
 
 /** Truy cập CRUD và tra cứu `GET/POST/PUT/PATCH /api/v1/regions` (OperationsService). */

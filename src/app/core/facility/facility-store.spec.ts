@@ -136,4 +136,40 @@ describe('FacilityStore', () => {
     expect(TestBed.inject(ToastService).toasts().some((t) => t.type === 'error')).toBe(true);
     localStorage.removeItem('uavpms.scopes.u-mgr-err');
   });
+
+  it('FR-005: excludes legacy City/Province scope entries from header dropdown when user has no active Ward scope', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        FacilityStore,
+        {
+          provide: RegionsApi,
+          useValue: {
+            getAll: () => of([{ id: 'w1', name: 'Phường Thủ Đức', type: 'Ward', parentId: 'c1' }]),
+          },
+        },
+        {
+          provide: Auth,
+          useValue: {
+            isAuthenticated: signal(true),
+            user: signal({ id: 'u-mgr-legacy', role: 'Manager' }),
+          },
+        },
+        {
+          provide: UsersApi,
+          useValue: {
+            getGeographicScopes: () => of({
+              userId: 'u-mgr-legacy',
+              regions: [{ regionId: 'c1', code: 'HCM', name: 'TP. Hồ Chí Minh', type: 'City' }],
+            }),
+          },
+        },
+      ],
+    });
+    const legacyStore = TestBed.inject(FacilityStore);
+    TestBed.flushEffects();
+
+    expect(legacyStore.facilities().map((item) => item.id)).toEqual([ALL_REGIONS.id]);
+    expect(legacyStore.facilities().some((item) => item.id === 'c1')).toBe(false);
+  });
 });

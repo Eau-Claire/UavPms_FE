@@ -69,3 +69,12 @@ src/app/features/maintenance/data-access/maintenance-api.spec.ts
 src/app/features/maintenance/components/proof-upload/proof-upload.spec.ts
 src/app/features/maintenance/pages/maintenance-list/maintenance-list.spec.ts
 src/app/features/maintenance/pages/maintenance-detail/maintenance-detail.spec.ts
+# FE-REQ-209-ward-only-regions (RED 2026-12-08, Control Tower FROZEN): 18/72 fail đúng lý do, map FR-001..FR-007 & HC-01..HC-05.
+src/app/core/services/regions-api.spec.ts
+src/app/features/regions/pages/region-management/region-management.spec.ts
+src/app/features/users/components/user-scope-dialog/user-scope-dialog.spec.ts
+src/app/core/facility/facility-store.spec.ts
+src/app/features/drones/data-access/drone-management-api.spec.ts
+src/app/features/pre-mission/data-access/pre-mission-api.spec.ts
+src/app/features/reports/data-access/reports-api.spec.ts
+src/app/shared/errors/business-error-messages.v3.spec.ts

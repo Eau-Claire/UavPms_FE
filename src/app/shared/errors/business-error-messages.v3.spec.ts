@@ -25,3 +25,18 @@ describe('business-error-messages V3 (FE-REQ-201)', () => {
     expect(describeHttpError(forbidden, 'x')).toBe(businessErrorMessage('REGION_OUTSIDE_MANAGER_SCOPE'));
   });
 });
+
+describe('business-error-messages BE-REQ-209 (FE-REQ-209-ward-only-regions)', () => {
+  it.each([
+    ['REGION_LEVEL_NOT_OPERATIONAL', 'Chỉ được chọn khu vực cấp Phường đang hoạt động (không chọn cấp Tỉnh/Thành phố).'],
+    ['REGION_INACTIVE', 'Khu vực đã ngừng hoạt động, không thể chọn hoặc gán mới.'],
+    ['REGION_HAS_ACTIVE_ASSETS', 'Không thể ngừng hoạt động hoặc đổi cấp khu vực khi vẫn còn tuyến, cột, UAV, dự án hoặc khu vực con đang hoạt động.'],
+    ['REGION_TYPE_INVALID', 'Loại khu vực không hợp lệ.'],
+    ['REGION_PARENT_REQUIRED', 'Khu vực cấp Phường cần gắn với một Thành phố/Tỉnh đang hoạt động.'],
+    ['REGION_PARENT_INVALID', 'Khu vực cấp cha không hợp lệ hoặc đã ngừng hoạt động.'],
+  ])('FR-007: maps %s to clear Vietnamese message via describeHttpError', (code, expected) => {
+    expect(businessErrorMessage(code)).toBe(expected);
+    const err = new HttpErrorResponse({ status: code === 'REGION_HAS_ACTIVE_ASSETS' ? 409 : 400, error: { errorCode: code } });
+    expect(describeHttpError(err, 'fallback')).toBe(expected);
+  });
+});
