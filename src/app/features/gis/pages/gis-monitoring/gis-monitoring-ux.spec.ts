@@ -164,7 +164,8 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       ).map((o) => o.textContent?.trim());
       expect(options.slice(1)).toEqual(['Quận 1', 'Thủ Đức']);
       expect(root.querySelector('label[for="gis-filter-province"]')).not.toBeNull();
-      expect(root.querySelector('label[for="gis-filter-line"]')).not.toBeNull();
+      // FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07 (Q-D): bỏ ô chọn Tuyến trên thanh công cụ.
+      expect(root.querySelector('#gis-filter-line')).toBeNull();
     });
 
     it('chọn khu vực → danh sách tuyến chỉ còn tuyến của khu vực đó', () => {
@@ -205,29 +206,26 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       expect(component.fitCoordinates()).toHaveLength(4);
     });
 
-    it('giữ nút "Căn giữa" trên thanh công cụ', () => {
+    // FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07 (FR-008): bỏ nút "Căn giữa" — "Toàn bộ" thay thế.
+    it('không còn thanh công cụ nổi / nút "Căn giữa"', () => {
       const { root } = setup();
-      expect(root.querySelector('.gis-floating-toolbar')?.textContent).toContain('Căn giữa');
+      expect(root.querySelector('.gis-floating-toolbar')).toBeNull();
+      expect(root.textContent).not.toContain('Căn giữa');
     });
   });
 
   describe('FR-009 chú giải', () => {
     // FE-REQ-207 supersede (Human Owner 2026-12-07): chú giải không còn Emergency / cụm cột → cột bình thường, dây có lỗi.
     // FE-REQ-207 G4/G5 (Human Owner 2026-12-07): 2 mức lỗi, dây 1 màu → bỏ danh sách mã tuyến theo màu, bỏ Thấp/Trung bình/Cao.
-    it('chú giải 2 mức severity bằng chữ, cột bình thường, dây bình thường và dây có lỗi', () => {
+    // FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07 (FR-020): chú giải là thanh cố định ở đáy bản đồ, không nút bật/tắt.
+    it('thanh chú giải cố định: cột, dây bình thường, 2 mức bằng chữ', () => {
       const { root } = setup();
-      const legendButton = Array.from(
-        root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'),
-      ).find((b) => b.textContent?.trim() === 'Chú giải');
-      legendButton!.click();
-      fixture.detectChanges();
-      const text = root.querySelector('.gis-legend-panel')?.textContent ?? '';
+      const text = root.querySelector('.gis-legend-bar')?.textContent ?? '';
+      expect(text).toContain('Cột');
+      expect(text).toContain('Dây bình thường');
       expect(text).toContain('Cần theo dõi');
       expect(text).toContain('Khẩn cấp');
-      expect(text).toContain('Dây bình thường');
-      expect(text).toContain('Cột bình thường');
-      expect(text).toContain('Dây có lỗi');
-      expect(text).toContain('Khoảng cột');
+      expect(text).not.toMatch(/Thấp|Trung bình/);
     });
   });
 
@@ -244,4 +242,4 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
   });
 });
 
-// FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ FR-004 popup MapLibre — thẻ chi tiết thay thế (FE-REQ-207 FR-013).
+// FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ FR-004 popup MapLibre — popover DOM bản chốt thay thế (FE-REQ-207 FR-014).

@@ -177,8 +177,9 @@ describe('FE-REQ-206 FR-007 mức severity và lỗi trên cột (FE-REQ-207 G4:
     expect(severityLevel(5)).toBe('emergency');
   });
 
-  it('màu: cần theo dõi = token warning (cam), khẩn cấp = token danger (đỏ); không còn vàng', () => {
-    expect(GIS_SEVERITY_COLORS).toEqual({ watch: '#92400e', emergency: '#991b1b' });
+  // FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07: màu ký hiệu bản đồ #ea580c / #b91c1c (FR-012).
+  it('màu ký hiệu: cần theo dõi cam #ea580c, khẩn cấp đỏ #b91c1c; không còn vàng', () => {
+    expect(GIS_SEVERITY_COLORS).toEqual({ watch: '#ea580c', emergency: '#b91c1c' });
   });
   // FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ case tóm tắt Emergency, icon RGBA, layer vòng Emergency.
 });

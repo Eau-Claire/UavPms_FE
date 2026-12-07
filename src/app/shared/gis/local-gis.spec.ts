@@ -11,6 +11,7 @@ import {
   isLocalOnlyMapUrl,
   isValidCoordinate,
   isWithinEvnspcCoverage,
+  localCoverageMaxBounds,
   LOCAL_GLYPHS_URL,
   LOCAL_PMTILES_URL,
   resolveLocalMapMode,
@@ -351,5 +352,55 @@ describe('setLocalGisLines (FE-REQ-201 span layer)', () => {
       features: { geometry: { coordinates: unknown[] } }[];
     };
     expect(restored.features[0].geometry.coordinates).toEqual([a, c]);
+  });
+});
+
+/** FE-REQ-207-gis-anchor bản chốt FR-010: nền nhạt opt-in cho /gis; bản đồ khác giữ style cũ; maxBounds = vùng phủ PMTiles. */
+describe('FE-REQ-207 FR-010 nền nhạt /gis và giới hạn vùng phủ', () => {
+  interface BasemapLayer {
+    id: string;
+    filter?: unknown;
+    layout?: Record<string, unknown>;
+    paint?: Record<string, unknown>;
+  }
+  const layersOf = (style: StyleSpecification): BasemapLayer[] => style.layers as unknown as BasemapLayer[];
+  const find = (style: StyleSpecification, id: string) => layersOf(style).find((layer) => layer.id === id);
+  const visible = (layer: BasemapLayer | undefined): boolean =>
+    Boolean(layer) && layer?.layout?.['visibility'] !== 'none';
+
+  it('mặc định (không tham số) giữ nguyên style cũ cho mission/assessment', () => {
+    const base = buildLocalBasemapStyle();
+    expect(buildLocalBasemapStyle({})).toEqual(base);
+    expect(find(base, 'roads')?.filter).toBeUndefined();
+    expect(visible(find(base, 'road-labels'))).toBe(true);
+    expect(visible(find(base, 'boundaries'))).toBe(true);
+  });
+
+  it('variant light: nền xám nhạt; giữ sông, tên địa danh, đường chính; ẩn ranh giới và nhãn đường nhỏ', () => {
+    const light = buildLocalBasemapStyle({ variant: 'light' });
+    const background = String(find(light, 'background')?.paint?.['background-color']).replace('#', '');
+    const rgb = [0, 2, 4].map((start) => parseInt(background.slice(start, start + 2), 16));
+    expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThanOrEqual(10);
+    expect(Math.min(...rgb)).toBeGreaterThanOrEqual(220);
+    expect(visible(find(light, 'water'))).toBe(true);
+    expect(visible(find(light, 'place-labels'))).toBe(true);
+    expect(visible(find(light, 'roads'))).toBe(true);
+    expect(find(light, 'roads')?.filter).toBeDefined();
+    expect(visible(find(light, 'boundaries'))).toBe(false);
+    const roadLabels = find(light, 'road-labels');
+    if (visible(roadLabels)) expect(roadLabels?.filter).toBeDefined();
+  });
+
+  it('variant light chỉ dùng tài nguyên local (HC-01)', () => {
+    const light = buildLocalBasemapStyle({ variant: 'light' });
+    expect(light.glyphs).toBe(LOCAL_GLYPHS_URL);
+    expect(JSON.stringify(light)).not.toMatch(/https?:\/\//);
+  });
+
+  it('localCoverageMaxBounds = EVNSPC_COVERAGE_BOUNDS dạng [[minLng, minLat], [maxLng, maxLat]]', () => {
+    expect(localCoverageMaxBounds()).toEqual([
+      [102.0, 8.0],
+      [109.6, 16.2],
+    ]);
   });
 });

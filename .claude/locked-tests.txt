@@ -32,3 +32,12 @@ src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts
 #   thay cột giữa [106.72, 10.82]; mức watch/emergency), gis-monitoring-207.spec.ts (label 'LN-110-HCM-182' → badge '182' + tooltip; dây tím;
 #   bảng số lộ; badge 2 mức trong thẻ). Ngoại lệ FR-005 addImage CHỈ cho đĩa nút vùng + thẻ tuyến (Human Owner ĐỒNG Ý 2026-12-07).
 #   G3 "zoom ≥ 13 cột ưu tiên": thẻ tuyến maxzoom 13 (ẩn khi hiện cột).
+# FE-REQ-207-gis-anchor BẢN CHỐT (RED 2026-12-07, spec 343be20 Human Owner DUYỆT Q-A..Q-D): "FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07".
+#   Chỉ đổi case thuộc acceptance.md §2: gis-levels.spec.ts (tầng 9/12/14, màu ký hiệu #ea580c/#b91c1c, viền cột tím, 9 ảnh nút/thẻ thay ảnh SDF),
+#   local-gis-ux.spec.ts (GIS_SEVERITY_COLORS), gis-monitoring-207.spec.ts (viết lại: bỏ drawer/breadcrumb/Lịch sử/TowersApi/ô Tuyến/"Chỉ hiện tài sản có lỗi"/
+#   chú giải bật-tắt kể cả not.toContain('Khẩn cấp')), gis-monitoring-ux.spec.ts (nút Căn giữa, chú giải bật-tắt → thanh cố định; label ô Tuyến → không còn
+#   #gis-filter-line theo Q-D), gis-hierarchy.spec.ts (searchGisAssets nhãn ghép + tham số hierarchy). Thêm case mới (không nới case cũ): local-gis.spec.ts FR-010.
+#   File mới khóa: entity-link.spec.ts (FR-024), shell-gis.spec.ts (FR-004; tách khỏi shell.spec.ts), tower-list-region-query.spec.ts (FR-025 Q-A; tách khỏi tower-list.spec.ts).
+src/app/shared/components/entity-link/entity-link.spec.ts
+src/app/core/layout/shell/shell-gis.spec.ts
+src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts
