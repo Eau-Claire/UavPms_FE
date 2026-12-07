@@ -15,9 +15,11 @@ export {
   type DateBoundary,
   formatVietnamDate,
   formatVietnamDateTime,
+  formatVietnamDateTimeLocalInput,
   formatVietnamDateTimeWithSeconds,
   formatVietnameseDateInput,
   parseDateInputToIso,
+  parseVietnamDateTimeToIso,
 } from './date-format.util';
 
 export {

@@ -62,3 +62,10 @@ src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts
 # G17 RED follow-up: cấp danh mục cho fixture đỏ của tháp/span và đổi các kiểm tra layer chỉ dành cho nút Tỉnh đã bị FR-037 supersede.
 # G17 RED follow-up: HC-08 giữ kiểm tra chữ màu trong popover sau khi bỏ panel; giữ kiểm tra rotation/text của thẻ số lộ theo vị trí layer mới.
 # G17 FR-034: gỡ assertion shortLineCode vì helper chỉ tạo nhãn dòng Điểm nóng.
+# FE-REQ-204-maintenance-v3 (RED 2026-12-07, Control Tower FROZEN): 28/49 fail đúng lý do, map FR-001..FR-009 & HC-01..HC-05.
+src/app/shared/utils/date-format.util.spec.ts
+src/app/features/maintenance/data-access/maintenance-labels.spec.ts
+src/app/features/maintenance/data-access/maintenance-api.spec.ts
+src/app/features/maintenance/components/proof-upload/proof-upload.spec.ts
+src/app/features/maintenance/pages/maintenance-list/maintenance-list.spec.ts
+src/app/features/maintenance/pages/maintenance-detail/maintenance-detail.spec.ts

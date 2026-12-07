@@ -6,6 +6,10 @@ export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 export const maintenanceStatusLabel = (status: string): string => (status ? statusLabel(status) : '—');
 export const maintenanceStatusTone = (status: string): Tone => (status ? statusTone(status) : 'neutral');
 export const maintenancePriorityLabel = (priority: string): string => (priority ? priorityLabel(priority) : '—');
+export const maintenancePriorityColorClass = (_priority?: string | null): string => '';
+export const maintenanceProofTypeLabel = (_proofType?: string | null): string => '';
+export const maintenanceExecutionMethodLabel = (_method?: string | null): string => '';
+export const isEmergencyPriority = (_priority?: string | null): boolean => false;
 export const maintenancePriorityTone = (priority: string): Tone => {
   const key = (priority || '').toUpperCase();
   if (key === 'EMERGENCY' || key === 'CRITICAL') return 'danger';

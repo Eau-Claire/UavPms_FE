@@ -139,3 +139,11 @@ export function formatVietnamDateTimeWithSeconds(value: string | Date | null | u
   const seconds = padTwoDigits(shifted.getUTCSeconds());
   return `${day}/${month}/${shifted.getUTCFullYear()} ${hours}:${minutes}:${seconds}`;
 }
+
+export function parseVietnamDateTimeToIso(_input: string | null | undefined): string | null {
+  return null;
+}
+
+export function formatVietnamDateTimeLocalInput(_value: string | Date | null | undefined): string {
+  return '';
+}

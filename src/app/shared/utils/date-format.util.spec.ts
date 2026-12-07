@@ -3,8 +3,10 @@ import {
   formatVietnamDate,
   formatVietnameseDateInput,
   formatVietnamDateTime,
+  formatVietnamDateTimeLocalInput,
   formatVietnamDateTimeWithSeconds,
   parseDateInputToIso,
+  parseVietnamDateTimeToIso,
 } from './date-format.util';
 import { formatAsiaDate } from './date-utils';
 
@@ -71,6 +73,35 @@ describe('date-format.util', () => {
         expect(formatVietnamDateTime(input)).not.toContain('Invalid Date');
         expect(formatVietnamDateTimeWithSeconds(input)).not.toContain('Invalid Date');
       }
+    });
+  });
+
+  describe('parseVietnamDateTimeToIso & formatVietnamDateTimeLocalInput (UTC+7 <-> UTC ISO)', () => {
+    it('converts UTC+7 dd/MM/yyyy HH:mm and yyyy-MM-ddTHH:mm inputs to UTC ISO strings ending in Z', () => {
+      expect(parseVietnamDateTimeToIso('07/12/2026 14:30')).toBe('2026-12-07T07:30:00.000Z');
+      expect(parseVietnamDateTimeToIso('2026-12-07T14:30')).toBe('2026-12-07T07:30:00.000Z');
+      expect(parseVietnamDateTimeToIso('08/12/2026 00:15')).toBe('2026-12-07T17:15:00.000Z');
+      expect(parseVietnamDateTimeToIso('29/02/2024 07:00')?.endsWith('Z')).toBe(true);
+      expect(parseVietnamDateTimeToIso('29/02/2024 07:00')).toBe('2024-02-29T00:00:00.000Z');
+    });
+
+    it('rejects invalid calendar dates, out-of-range times, and empty inputs', () => {
+      expect(parseVietnamDateTimeToIso('31/02/2026 10:00')).toBeNull();
+      expect(parseVietnamDateTimeToIso('07/12/2026 24:00')).toBeNull();
+      expect(parseVietnamDateTimeToIso('07/12/2026 12:60')).toBeNull();
+      expect(parseVietnamDateTimeToIso('2026-12-07T25:00')).toBeNull();
+      expect(parseVietnamDateTimeToIso('')).toBeNull();
+      expect(parseVietnamDateTimeToIso('   ')).toBeNull();
+      expect(parseVietnamDateTimeToIso(null)).toBeNull();
+      expect(parseVietnamDateTimeToIso(undefined)).toBeNull();
+    });
+
+    it('formats UTC instants to Vietnam UTC+7 yyyy-MM-ddTHH:mm for local datetime controls', () => {
+      expect(formatVietnamDateTimeLocalInput('2026-12-07T07:30:00Z')).toBe('2026-12-07T14:30');
+      expect(formatVietnamDateTimeLocalInput('2026-12-07T17:15:00Z')).toBe('2026-12-08T00:15');
+      expect(formatVietnamDateTimeLocalInput('')).toBe('');
+      expect(formatVietnamDateTimeLocalInput('invalid')).toBe('');
+      expect(formatVietnamDateTimeLocalInput(null)).toBe('');
     });
   });
 });

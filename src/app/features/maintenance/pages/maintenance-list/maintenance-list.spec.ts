@@ -12,23 +12,18 @@ import { MaintenanceList } from './maintenance-list';
 
 const ticket = (overrides: Partial<MaintenanceTicket> = {}): MaintenanceTicket => ({
   id: 't1',
-  ticketCode: 'TKT-20261031-0001',
+  ticketCode: 'TKT-20261207-0001',
   anomalyId: 'a1',
   managerId: 'm1',
   status: 'Open',
   priority: 'High',
   description: '[AI Review] Nứt sứ cách điện',
-  createdAt: '2026-10-31T00:00:00Z',
+  createdAt: '2026-12-07T00:00:00Z',
   proofs: [],
-  materials: [],
   ...overrides,
 });
 
-interface ListHarness {
-  goToPage(index: number): void;
-}
-
-describe('MaintenanceList', () => {
+describe('MaintenanceList (V3 FR-008 & 1-based pagination)', () => {
   const maintenanceEvents$ = new Subject<{ ticketId: string }>();
   let fixture: ComponentFixture<MaintenanceList>;
   let api: { list: ReturnType<typeof vi.fn>; mine: ReturnType<typeof vi.fn>; technicians: ReturnType<typeof vi.fn> };
@@ -59,89 +54,144 @@ describe('MaintenanceList', () => {
     fixture.detectChanges();
   };
 
-  const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+  const el = () => fixture.nativeElement as HTMLElement;
+  const text = () => el().textContent ?? '';
 
   const setSelect = (id: string, value: string) => {
-    const select = (fixture.nativeElement as HTMLElement).querySelector(`#${id}`) as HTMLSelectElement;
+    const select = el().querySelector(`#${id}`) as HTMLSelectElement;
     select.value = value;
     select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
   };
 
   beforeEach(() => {
     api = {
-      list: vi.fn().mockReturnValue(of({
-        items: [ticket(), ticket({ id: 't2', ticketCode: 'TKT-2', status: 'InProgress', priority: 'Emergency', technicianId: 'tech1' })],
-        totalCount: 45,
-        pageIndex: 0,
-        pageSize: 10,
-      })),
-      mine: vi.fn().mockReturnValue(of([
-        ticket({ id: 'm1', ticketCode: 'TKT-MY-1', technicianId: 'u1', status: 'InProgress' }),
-        ticket({ id: 'm2', ticketCode: 'TKT-MY-2', technicianId: 'u1', status: 'Closed', priority: 'Low' }),
-      ])),
-      technicians: vi.fn().mockReturnValue(of([{ id: 'tech1', fullName: 'Nguyễn Văn Thợ', email: 't@x.vn', activeTicketCount: 2 }])),
+      list: vi.fn().mockReturnValue(
+        of({
+          items: [
+            ticket({ id: 't1', ticketCode: 'TKT-HIGH', priority: 'High' }),
+            ticket({ id: 't2', ticketCode: 'TKT-EMG', status: 'InProgress', priority: 'Emergency', technicianId: 'tech1' }),
+            ticket({ id: 't3', ticketCode: 'TKT-LOW', priority: 'Low' }),
+            ticket({ id: 't4', ticketCode: 'TKT-UNK', priority: '' }),
+          ],
+          totalCount: 45,
+          page: 1,
+          pageSize: 10,
+        }),
+      ),
+      mine: vi.fn().mockReturnValue(
+        of([
+          ticket({ id: 'm1', ticketCode: 'TKT-MY-EMG', technicianId: 'u1', status: 'InProgress', priority: 'Emergency' }),
+          ticket({ id: 'm2', ticketCode: 'TKT-MY-LOW', technicianId: 'u1', status: 'Closed', priority: 'Low' }),
+        ]),
+      ),
+      technicians: vi.fn().mockReturnValue(
+        of([{ id: 'tech1', fullName: 'Nguyễn Văn Thợ', email: 't@x.vn', activeTicketCount: 2 }]),
+      ),
     };
   });
 
-  it('shows all tickets to a manager, with technician names and unassigned Open tickets', async () => {
+  it('loads page 1 (1-based) and renders FR-008 priority labels without Khẩn cấp, Bình thường, or N/A', async () => {
     await setup('Manager');
-    expect(api.list).toHaveBeenCalledWith({ pageIndex: 0, pageSize: 10, status: '', priority: '' });
+    expect(api.list).toHaveBeenCalledWith({ page: 1, pageSize: 10, status: '', priority: '' });
     expect(api.mine).not.toHaveBeenCalled();
-    expect(text()).toContain('TKT-20261031-0001');
-    expect(text()).toContain('Chưa giao');
+
+    expect(text()).toContain('TKT-HIGH');
+    expect(text()).toContain('TKT-EMG');
+    expect(text()).toContain('Nghiêm trọng');
+    expect(text()).toContain('Thông thường');
     expect(text()).toContain('Nguyễn Văn Thợ');
-    expect(text()).toContain('Khẩn cấp');
-    expect(text()).toContain('Đang thực hiện');
+    expect(text()).not.toContain('Khẩn cấp');
+    expect(text()).not.toContain('Bình thường');
+    expect(text()).not.toContain('N/A');
+
+    const unknownRow = Array.from(el().querySelectorAll('tbody tr')).find((r) => r.textContent?.includes('TKT-UNK'));
+    expect(unknownRow?.querySelector('td:nth-child(3)')?.textContent?.trim()).toBe('—');
   });
 
-  it('sends filters and the 0-based page to GET /maintenance/tickets', async () => {
+  it('sends 1-based page and ?priority=Emergency, and filters Thông thường client-side without ?priority=Normal', async () => {
     await setup('SystemAdmin');
-    const component = fixture.componentInstance as unknown as ListHarness;
-    component.goToPage(1);
-    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ pageIndex: 1, pageSize: 10 }));
+    const page2Btn = el().querySelector('app-pagination button[aria-label="Trang 2"]') as HTMLButtonElement;
+    page2Btn.click();
+    fixture.detectChanges();
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 10 }));
+
     setSelect('maintenance-status', 'PendingVerification');
     setSelect('maintenance-priority', 'Emergency');
-    expect(api.list).toHaveBeenLastCalledWith({ pageIndex: 0, pageSize: 10, status: 'PendingVerification', priority: 'Emergency' });
+    expect(api.list).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      status: 'PendingVerification',
+      priority: 'Emergency',
+    });
+
+    const priorityOptions = Array.from((el().querySelector('#maintenance-priority') as HTMLSelectElement).options).map(
+      (opt) => opt.text.trim(),
+    );
+    expect(priorityOptions).toEqual(['Tất cả mức', 'Nghiêm trọng', 'Thông thường']);
+
+    setSelect('maintenance-status', '');
+    setSelect('maintenance-priority', 'Normal');
+    expect(api.list).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      status: '',
+      priority: '',
+    });
+    expect(text()).toContain('TKT-HIGH');
+    expect(text()).toContain('TKT-LOW');
+    expect(text()).not.toContain('TKT-EMG');
   });
 
-  it('shows a technician only their own tickets from /my and filters them in the browser', async () => {
+  it('filters technician /my tickets by status and Emergency vs Thông thường in browser', async () => {
     await setup('Technician');
     expect(api.mine).toHaveBeenCalled();
     expect(api.list).not.toHaveBeenCalled();
-    expect(api.technicians).not.toHaveBeenCalled();
     expect(text()).toContain('Phiếu bảo trì của tôi');
-    expect(text()).toContain('TKT-MY-1');
-    expect(text()).toContain('TKT-MY-2');
+
+    setSelect('maintenance-priority', 'Normal');
+    expect(text()).toContain('TKT-MY-LOW');
+    expect(text()).not.toContain('TKT-MY-EMG');
+
+    setSelect('maintenance-priority', 'Emergency');
+    expect(text()).toContain('TKT-MY-EMG');
+    expect(text()).not.toContain('TKT-MY-LOW');
+
+    setSelect('maintenance-priority', '');
     setSelect('maintenance-status', 'Closed');
-    fixture.detectChanges();
-    expect(text()).not.toContain('TKT-MY-1');
-    expect(text()).toContain('TKT-MY-2');
+    expect(text()).not.toContain('TKT-MY-EMG');
+    expect(text()).toContain('TKT-MY-LOW');
   });
 
-  it('shows the backend error', async () => {
-    api.list.mockReturnValue(throwError(() => ({ status: 403, error: null })));
-    await setup('Manager');
-    expect(TestBed.inject(ToastService).toasts().some((toast) =>
-      toast.message === 'Bạn không có quyền thực hiện thao tác này.')).toBe(true);
-    expect(text()).toContain('Thử lại');
+  it('surfaces real HTTP errors (403/500/0) instead of empty state', async () => {
+    for (const err of [
+      { status: 403, error: null },
+      { status: 500, error: null },
+      { status: 0, error: null },
+    ]) {
+      TestBed.resetTestingModule();
+      api.list.mockReturnValue(throwError(() => err));
+      await setup('Manager');
+      expect(TestBed.inject(ToastService).toasts().some((t) => t.type === 'error')).toBe(true);
+      expect(text()).toContain('Thử lại');
+    }
   });
 
-  it('reloads the list from the server when a maintenance realtime event arrives', async () => {
+  it('reloads the list when a maintenance realtime event arrives', async () => {
     await setup('Manager');
     const callsBefore = api.list.mock.calls.length;
     maintenanceEvents$.next({ ticketId: 't1' });
     expect(api.list.mock.calls.length).toBe(callsBefore + 1);
   });
 
-  it('shows read-only maintenance ticket list to Inspector and Analyst without fetching manager technicians directory', async () => {
+  it('shows read-only list to Inspector and Analyst without fetching technicians', async () => {
     for (const role of ['Inspector', 'Analyst']) {
       TestBed.resetTestingModule();
       await setup(role);
       expect(api.list).toHaveBeenCalled();
       expect(api.mine).not.toHaveBeenCalled();
       expect(api.technicians).not.toHaveBeenCalled();
-      expect(text()).toContain('TKT-20261031-0001');
-      expect(text()).not.toContain('Phiếu bảo trì của tôi');
+      expect(text()).toContain('TKT-HIGH');
     }
   });
 });

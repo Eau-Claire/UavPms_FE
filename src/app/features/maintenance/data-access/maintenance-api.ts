@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { map, Observable } from 'rxjs';
+import { map, Observable, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import {
@@ -19,11 +19,13 @@ import {
   MaintenanceAnomalyRef,
   MaintenancePerson,
   MaintenanceProof,
+  MaintenanceProofType,
   MaintenanceTicket,
   MaintenanceTicketFilters,
   MaintenanceTicketPage,
   MaintenanceTowerRef,
   MaterialLog,
+  SubmitVerificationRequest,
   TechnicianSummary,
 } from '../../../models/maintenance.models';
 import { parseBoundingBox } from '../../analyst-review/data-access/anomaly-api';
@@ -55,7 +57,7 @@ export class MaintenanceApi {
   /** All tickets, paged (pageIndex is 0-based). */
   list(filters: MaintenanceTicketFilters): Observable<MaintenanceTicketPage> {
     let params = new HttpParams()
-      .set('pageIndex', Math.max(0, filters.pageIndex))
+      .set('pageIndex', Math.max(0, filters.pageIndex ?? 0))
       .set('pageSize', filters.pageSize);
     if (filters.status) params = params.set('status', filters.status);
     if (filters.priority) params = params.set('priority', filters.priority);
@@ -70,7 +72,7 @@ export class MaintenanceApi {
         return {
           items: backendItems,
           totalCount: readNumber(data, 'totalCount') || backendItems.length,
-          pageIndex: readNumber(data, 'pageIndex', filters.pageIndex),
+          pageIndex: readNumber(data, 'pageIndex', filters.pageIndex ?? 0),
           pageSize: readNumber(data, 'pageSize') || filters.pageSize,
         };
       }),
@@ -115,7 +117,12 @@ export class MaintenanceApi {
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
-  uploadProof(id: string, file: File, technicianNotes: string): Observable<MaintenanceProof> {
+  uploadProof(
+    id: string,
+    file: File,
+    technicianNotes: string,
+    _proofType?: MaintenanceProofType,
+  ): Observable<MaintenanceProof> {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('technicianNotes', technicianNotes.trim());
@@ -124,6 +131,17 @@ export class MaintenanceApi {
     return this.http
       .post<unknown>(`${this.url}/${id}/proof`, form)
       .pipe(map((response) => normalizeProof(unwrapApiData(response))));
+  }
+
+  submitForVerification(
+    _id: string,
+    _request: SubmitVerificationRequest,
+  ): Observable<MaintenanceTicket> {
+    return throwError(() => new Error('Not implemented'));
+  }
+
+  rework(_id: string, _reworkReason: string): Observable<MaintenanceTicket> {
+    return throwError(() => new Error('Not implemented'));
   }
 
   logMaterial(id: string, request: LogMaterialRequest): Observable<MaterialLog> {
@@ -139,7 +157,7 @@ export class MaintenanceApi {
       .pipe(map((response) => normalizeMaterial(unwrapApiData(response))));
   }
 
-  close(id: string): Observable<MaintenanceTicket> {
+  close(id: string, _verificationNotes?: string): Observable<MaintenanceTicket> {
     return this.http
       .put<unknown>(`${this.url}/${id}/close`, {})
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
