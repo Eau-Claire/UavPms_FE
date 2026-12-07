@@ -39,6 +39,7 @@
 | D-16 | BE+FE | V3 (`BE-REQ-204`) `POST /maintenance/tickets/{id}/materials` → `410`, trường RCA/rework | **BE chưa code** — FE chưa làm |
 | D-17 | BE+FE | V3 (`BE-REQ-205`) tách `aiProcessingStatus`/`reviewStatus`, Analyst frame `<canvas>`, `complete` cần media | **BE chưa code** — FE chưa làm |
 | D-18 | BE+FE | V3 (`BE-REQ-206`) `/reports*` chỉ Manager + SystemAdmin, 2 PDF snapshot | **BE chưa code** — FE chưa làm |
+| D-20 | BE | `GET /regions` (`RegionDto`) không trả `parentId`/`type` dù `Region.ParentId` có trong DB → FE không dựng được lọc Tỉnh/Thành → Phường/Xã trên `/gis` | BE thêm `parentId` + `type` vào `RegionDto` kèm `BE-REQ-207`; FE làm lọc 2 cấp ở `FE-REQ-207-gis-anchor` (FE-REQ-206 tạm dùng 1 ô "Khu vực" phẳng — Human Owner 2026-12-07) |
 | F-01 | BE | FE-First chưa có ở BE: `trusted-devices` (6 op), `PATCH towers\|drones\|regions/{id}/status`, `reports/missions` (3 op) | Xem `openapi.draft.yaml` (`x-req-id`) |
 | F-02 | BE | Lọc `GET /anomalies?status=Reviewed` chưa hỗ trợ (FE phải ghép 3 request) | Hỗ trợ `Reviewed` (`Confirmed`+`Rejected`+`Resolved`) |
 | F-03 | BE | `GET /audit-logs` không khớp → cần `200` + `items: []`; Ocelot/Nginx chưa chuyển IP/User-Agent thật | Trả `200`; bật `UseForwardedHeaders` |
