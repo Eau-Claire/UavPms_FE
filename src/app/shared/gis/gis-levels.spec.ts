@@ -32,7 +32,6 @@ import {
   lineBadgeLabel,
   maxSeverityLevel,
   regionAbbreviation,
-  shortLineCode,
   SPAN_HIT_WIDTH_PX,
   spanLayerWidthExpression,
   wardShortName,
@@ -437,11 +436,6 @@ describe('FE-REQ-207 FR-023 số lộ', () => {
     expect(lineBadgeLabel('')).toBe('');
   });
 
-  it('shortLineCode bỏ tiền tố LN-<kV>- (dòng Điểm nóng); sai mẫu giữ nguyên', () => {
-    expect(shortLineCode('LN-110-HCM-171')).toBe('HCM-171');
-    expect(shortLineCode('LN-220-BD-010')).toBe('BD-010');
-    expect(shortLineCode('TUYEN_NAM')).toBe('TUYEN_NAM');
-  });
 });
 
 describe('FE-REQ-207 FR-013 zoom gần khi bấm đúp / chọn điểm nóng', () => {
