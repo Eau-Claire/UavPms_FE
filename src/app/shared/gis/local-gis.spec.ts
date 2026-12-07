@@ -8,6 +8,7 @@ import {
   createLocalGisMap,
   ensurePmtilesProtocolRegistered,
   filterValidCoordinates,
+  fitLocalGisBounds,
   isLocalOnlyMapUrl,
   isValidCoordinate,
   isWithinEvnspcCoverage,
@@ -32,6 +33,25 @@ function assertZeroExternalUrls(style: StyleSpecification): void {
 }
 
 describe('local-gis (FE-REQ-004a)', () => {
+  it('FR-031 camera GIS có animation và hỗ trợ duration 0', () => {
+    const map = { fitBounds: vi.fn(), easeTo: vi.fn(), jumpTo: vi.fn() };
+    const target = map as unknown as MapLibreMap;
+    // Gọi cùng API qua kiểu hiện tại để RED kiểm hành vi, không lỗi biên dịch.
+    const fit = fitLocalGisBounds as (
+      map: MapLibreMap, points: [number, number][], padding: number, maxZoom: number,
+      animation: { duration: number; essential: boolean },
+    ) => void;
+    fit(target, [[-170, -65], [-169, -64]], 32, 15, { duration: 700, essential: true });
+    fit(target, [[-170, -65]], 32, 15, { duration: 0, essential: true });
+    fit(target, [], 32, 15, { duration: 700, essential: true });
+    expect(map.fitBounds).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      duration: 700, essential: true,
+    }));
+    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ duration: 0, essential: true }));
+    expect(map.easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ duration: 700, essential: true }));
+    expect(map.jumpTo).not.toHaveBeenCalled();
+  });
+
   it('registers pmtiles protocol idempotently without locking global flag via custom mocks', () => {
     const firstMock = vi.fn();
     expect(ensurePmtilesProtocolRegistered(firstMock)).toBe(true);

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import type { FeatureCollection, LineString, Point } from 'geojson';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,7 @@ interface Harness {
   regionNodeFeatures(): FeatureCollection<Point>;
   lineLabelFeatures(): FeatureCollection<Point>;
   onZoomChanged(zoom: number): void;
-  onViewportChanged(bbox: BBox): void;
+  onViewportChanged(bbox: BBox, userMoved?: boolean): void;
   onMapFeatureHover(kind: MapKind, id: string): void;
   onMapFeatureLeave(): void;
   tooltip(): string | null;
@@ -298,6 +298,11 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
 
   function popoverEl(root: HTMLElement): HTMLElement | null {
     return root.querySelector<HTMLElement>('.gis-popover[role="dialog"]');
+  }
+
+  function openHotspots(root: HTMLElement): void {
+    buttonByText(root, 'Điểm nóng')!.click();
+    render();
   }
 
   beforeEach(() => {
@@ -624,44 +629,41 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(fit).toHaveBeenCalledWith(L1_TOWERS);
     });
 
-    it('bấm cột / khoảng cột → popover; bấm đúp → zoom gần (≥ 15)', () => {
-      const { component, fly } = setup();
+    it('FR-032 dblclick chỉ fit tuyến của khoảng cột, không zoom riêng cho cột', () => {
+      const { component, fit, fly } = setup();
       component.onMapFeatureClick('tower', 't4');
       expect(component.popover()).toEqual({ kind: 'tower', id: 't4' });
+      fit.mockClear();
       component.onMapFeatureDoubleClick('tower', 't4');
-      expect(fly).toHaveBeenLastCalledWith(T4, GIS_FOCUS_ZOOM);
+      expect(fly).not.toHaveBeenCalled();
+      expect(fit).not.toHaveBeenCalled();
       component.onMapFeatureClick('span', 's1');
       expect(component.popover()).toEqual({ kind: 'span', id: 's1' });
-      fly.mockClear();
       component.onMapFeatureDoubleClick('span', 's1');
-      expect(fly).toHaveBeenCalledTimes(1);
-      expect(fly.mock.calls[0][1]).toBeGreaterThanOrEqual(15);
+      expect(fit).toHaveBeenCalledWith(L1_TOWERS);
     });
   });
 
   describe('FR-014 popover', () => {
-    it('Cột: tiêu đề, phường · loại cột, mức + lỗi nặng nhất, Xử lý; ≤ 4 dòng; link chi tiết cột + chi tiết lỗi', () => {
+    it('FR-027 cột có tiêu đề thường, link phường và đúng một nút chi tiết', () => {
       const { component, root } = setup();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       component.onMapFeatureClick('tower', 't4');
       render();
       const pop = popoverEl(root)!;
-      expect(pop).not.toBeNull();
-      expect(text(pop.querySelector('.gis-popover-title'))).toBe('Cột VT04 · LN-110-HCM-171');
-      const body = text(pop);
-      expect(body).toContain('P. Tân Sơn Nhất Mới · Cột thép');
-      expect(body).toContain('Cần theo dõi');
-      expect(body).toContain('Lỗi a1');
-      expect(body).toContain('Xử lý: Chờ duyệt');
-      expect(pop.querySelectorAll('.gis-popover-line').length).toBeLessThanOrEqual(4);
-      const detail = Array.from(pop.querySelectorAll('a')).find(
-        (a) => text(a) === 'Xem chi tiết cột',
-      );
-      expect(detail?.getAttribute('href')).toBe('/towers/t4');
-      const defects = Array.from(
-        pop.querySelectorAll<HTMLAnchorElement>('.gis-popover-defects a'),
-      ).map((a) => a.getAttribute('href'));
-      expect(defects).toEqual(['/ai-review/a1', '/ai-review/a5']);
-      expect(pop.querySelector('app-entity-link')).not.toBeNull();
+      const title = pop.querySelector('.gis-popover-title');
+      expect(text(title)).toBe('Cột VT04 · LN-110-HCM-171');
+      expect(title?.querySelector('a')).toBeNull();
+      expect(text(pop)).toContain('P. Tân Sơn Nhất Mới · Cột thép');
+      expect(pop.querySelector('app-entity-link a')?.getAttribute('href')).toBe('/towers?regionId=w2');
+      expect(text(pop.querySelector('.gis-status-text'))).toBe('Cần theo dõi');
+      expect(text(pop)).not.toMatch(/Lỗi a1|Xử lý:|và \d+ lỗi khác/);
+      expect(pop.querySelector('a[href^="/ai-review/"]')).toBeNull();
+      const actions = pop.querySelectorAll<HTMLButtonElement>('button[nz-button]');
+      expect(actions).toHaveLength(1);
+      expect(text(actions[0])).toBe('Xem chi tiết cột');
+      actions[0].click();
+      expect(navigate).toHaveBeenCalledWith(['/towers', 't4']);
     });
 
     it('Cột thiếu loại cột → "—", không "N/A"', () => {
@@ -670,71 +672,37 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       render();
       const body = text(popoverEl(root));
       expect(body).toContain('P. Bình Thạnh · —');
-      expect(body).toContain('Không có lỗi đang mở');
+      expect(body).toContain('Không có lỗi mở');
       expect(body).not.toContain('N/A');
     });
 
-    it('> 3 lỗi mở → 3 link "Chi tiết lỗi" + "và N lỗi khác" dẫn tới trang cột', () => {
-      const data = snapshot();
-      const extra = ['b1', 'b2', 'b3'].map((id, index) =>
-        anomaly(id, 'Tower', 't4', 3, 'Pending', `2026-11-2${index}T00:00:00Z`, T4),
-      );
-      const { component, root } = setup({
-        data: { ...data, anomalies: [...data.anomalies, ...extra] },
-      });
-      component.onMapFeatureClick('tower', 't4');
-      render();
-      const pop = popoverEl(root)!;
-      expect(pop.querySelectorAll('.gis-popover-defects a[href^="/ai-review/"]')).toHaveLength(3);
-      const more = Array.from(pop.querySelectorAll('a')).find((a) => text(a) === 'và 2 lỗi khác');
-      expect(more?.getAttribute('href')).toBe('/towers/t4');
-    });
-
-    it('Khoảng cột: tiêu đề, mã tuyến · chiều dài, mức + lỗi, Xử lý; link chi tiết tuyến ?span=', () => {
+    it.each([
+      ['span', 's1', 'Khoảng cột VT01–VT02', 'LN-110-HCM-182 · dài 300 m'],
+      ['line', 'l1', 'LN-110-HCM-182 · Tuyến 182', '3 cột · 550 m'],
+    ] as const)('FR-028 %s có một nút chi tiết tuyến, giữ span query', (kind, id, title, metadata) => {
       const { component, root } = setup();
-      component.onMapFeatureClick('span', 's1');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      component.onMapFeatureClick(kind, id);
       render();
       const pop = popoverEl(root)!;
-      expect(text(pop.querySelector('.gis-popover-title'))).toBe('Khoảng cột VT01–VT02');
-      const body = text(pop);
-      expect(body).toContain('LN-110-HCM-182 · dài 300 m');
-      expect(body).toContain('Khẩn cấp');
-      expect(body).toContain('Lỗi a3');
-      expect(body).toContain('Xử lý: Đã xác nhận');
-      const detail = Array.from(pop.querySelectorAll('a')).find(
-        (a) => text(a) === 'Xem chi tiết tuyến',
-      );
-      expect(detail?.getAttribute('href')).toBe('/lines/l1?span=s1');
-      expect(pop.querySelector('.gis-popover-defects a')?.getAttribute('href')).toBe(
-        '/ai-review/a3',
-      );
+      expect(text(pop.querySelector('.gis-popover-title'))).toBe(title);
+      expect(text(pop)).toContain(metadata);
+      expect(text(pop.querySelector('.gis-status-text'))).toBe('Khẩn cấp');
+      expect(text(pop)).not.toMatch(/Zoom vừa tuyến|Xử lý:|Lỗi a3/);
+      expect(pop.querySelector('a[href^="/lines"], a[href^="/ai-review"]')).toBeNull();
+      const actions = pop.querySelectorAll<HTMLButtonElement>('button[nz-button]');
+      expect(actions).toHaveLength(1);
+      expect(text(actions[0])).toBe('Xem chi tiết tuyến');
+      actions[0].click();
+      const extras = kind === 'span' ? { queryParams: { span: id } } : {};
+      expect(navigate).toHaveBeenCalledWith(['/lines', 'l1'], extras);
     });
 
-    it('Tuyến: mã · tên, số cột · chiều dài, đếm 2 mức, phường đi qua; Zoom vừa tuyến + chi tiết tuyến', () => {
-      const { component, root, fit } = setup();
-      component.onMapFeatureClick('line', 'l1');
-      render();
-      const pop = popoverEl(root)!;
-      expect(text(pop.querySelector('.gis-popover-title'))).toBe('LN-110-HCM-182 · Tuyến 182');
-      const body = text(pop);
-      expect(body).toContain('3 cột · 550 m');
-      expect(body).toContain('1 khẩn cấp · 0 cần theo dõi');
-      expect(body).toContain('P. Bình Thạnh');
-      expect(body).toContain('P. Tân Sơn Nhất Mới');
-      const detail = Array.from(pop.querySelectorAll('a')).find(
-        (a) => text(a) === 'Xem chi tiết tuyến',
-      );
-      expect(detail?.getAttribute('href')).toBe('/lines/l1');
-      fit.mockClear();
-      buttonByText(pop, 'Zoom vừa tuyến')!.click();
-      expect(fit).toHaveBeenCalledWith(L1_TOWERS);
-    });
-
-    it('Tuyến không lỗi mở → "Không có lỗi đang mở"', () => {
+    it('Tuyến không lỗi mở → "Không có lỗi mở"', () => {
       const { component, root } = setup();
       component.onMapFeatureClick('line', 'l3');
       render();
-      expect(text(popoverEl(root))).toContain('Không có lỗi đang mở');
+      expect(text(popoverEl(root))).toContain('Không có lỗi mở');
     });
 
     it('chỉ 1 popover; nút đóng và Esc đóng popover', () => {
@@ -768,13 +736,15 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       render();
       pop = popoverEl(root)!;
       expect(pop.querySelector('a[href^="/lines"]')).toBeNull();
-      expect(pop.querySelector('a[href="/ai-review/a3"]')).not.toBeNull();
+      expect(pop.querySelector('a[href="/ai-review/a3"]')).toBeNull();
+      expect(buttonByText(pop, 'Xem chi tiết tuyến')).toBeUndefined();
     });
   });
 
   describe('FR-015 / FR-016 bảng Điểm nóng', () => {
     it('đầu bảng "TRONG KHUNG NHÌN" + đếm; dòng sắp Khẩn cấp → chưa thẩm định → mới nhất', () => {
       const { root } = setup();
+      openHotspots(root);
       const panel = root.querySelector('.gis-side-panel')!;
       expect(text(panel)).toContain('TRONG KHUNG NHÌN');
       expect(text(panel.querySelector('.gis-panel-summary'))).toBe('1 khẩn cấp · 2 cần theo dõi');
@@ -791,6 +761,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
 
     it('bấm thân dòng → flyTo (zoom ≥ 15) + popover tài sản', () => {
       const { component, root, fly } = setup();
+      openHotspots(root);
       root.querySelector<HTMLButtonElement>('.gis-hotspot-row .gis-hotspot-main')!.click();
       render();
       expect(fly).toHaveBeenLastCalledWith(S1_ANCHOR, GIS_FOCUS_ZOOM);
@@ -812,6 +783,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     it('rỗng → "Không có lỗi đang mở trong khung nhìn"', () => {
       vi.useFakeTimers();
       const { component, root } = setup();
+      openHotspots(root);
       component.setChip('emergency');
       component.onViewportChanged(AROUND_T4);
       vi.advanceTimersByTime(200);
@@ -821,6 +793,54 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
         'Không có lỗi đang mở trong khung nhìn',
       );
     });
+  });
+
+  it('FR-029 Khu vực & tuyến đứng trước và được chọn mặc định', () => {
+    const { root } = setup();
+    const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+    expect(tabs.map(text)).toEqual(['Khu vực & tuyến', 'Điểm nóng']);
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+  });
+
+  it('FR-030 nhãn phân cấp trong bảng trái không có mũi tên', () => {
+    const { component, root } = setup();
+    component.onZoomChanged(10);
+    render();
+    const rows = root.querySelectorAll('.gis-area-row');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Array.from(rows).map(text).join(' ')).not.toMatch(/[→›>]/);
+  });
+
+  it('FR-033 URL mới không có history state vẫn mở đúng selection và tab', () => {
+    const { component, root, fly } = setup({ query: { sel: 'tower:t4', tab: 'hotspots' } });
+    expect(component.popover()).toEqual({ kind: 'tower', id: 't4' });
+    expect(fly).toHaveBeenCalledWith(T4, GIS_FOCUS_ZOOM);
+    expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Điểm nóng');
+  });
+
+  it('HC-09 chọn rồi pan/zoom tạo push và replace với URL không lộ tâm camera', () => {
+    vi.useFakeTimers();
+    const { component } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    Object.assign(component, { map: {
+      getCenter: () => ({ lng: -170.125, lat: -65.375 }),
+      getZoom: () => 15,
+      project: () => ({ x: 0, y: 0 }),
+      getContainer: () => ({ clientWidth: 800, clientHeight: 600 }),
+      remove: vi.fn(),
+    } });
+    component.onMapFeatureClick('tower', 't4');
+    component.onViewportChanged(AROUND_T4, true);
+    vi.advanceTimersByTime(200);
+    Object.assign(component, { map: null });
+    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({
+      queryParams: expect.objectContaining({ sel: 'tower:t4', tab: 'areas', z: 15 }),
+      replaceUrl: false,
+    }));
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ replaceUrl: true }));
+    for (const [, extras] of navigate.mock.calls) {
+      expect(JSON.stringify(extras?.queryParams)).not.toMatch(/lat|lng|-170\.125|-65\.375/);
+    }
   });
 
   describe('FR-017 tab Khu vực & tuyến', () => {
@@ -1005,6 +1025,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
   describe('FR-025 entity-link trong bảng Điểm nóng', () => {
     it('mã lỗi trong dòng là app-entity-link', () => {
       const { root } = setup();
+      openHotspots(root);
       expect(root.querySelectorAll('.gis-hotspot-row app-entity-link').length).toBeGreaterThan(0);
     });
   });

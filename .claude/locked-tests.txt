@@ -41,3 +41,13 @@ src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts
 src/app/shared/components/entity-link/entity-link.spec.ts
 src/app/core/layout/shell/shell-gis.spec.ts
 src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts
+# FE-REQ-207 G10–G16 (Human Owner Approved 2026-12-07 qua Control Tower): RED 12 sai hành vi / 72.
+# FR-011: giữ tập cột tỉnh ban đầu; FR-031 thêm kiểm thời lượng camera và reduced motion.
+# FR-013: G15 bỏ zoom riêng của cột, khoảng cột fit toàn tuyến; giữ bấm đơn mở popover.
+# FR-014: G10/G11 thay chi tiết lỗi, trạng thái xử lý và link chữ bằng mức lỗi + nút chi tiết; bỏ Zoom vừa tuyến.
+# FR-016: G12 chọn tab Điểm nóng trước khi kiểm dòng/sắp xếp/empty; giữ assertion nội dung và camera.
+# FR-017: G12 khóa thứ tự và tab mặc định; G13 khóa nhãn vùng không mũi tên.
+# FR-019: FR-033 thêm URL selection/tab, giữ các deep-link và kết quả selection hiện hữu.
+# FR-021: giữ assertion tìm kiếm và tập tọa độ; FR-031 áp quy tắc animation cho helper dùng chung trên /gis.
+# HC-09: push/replace sau chọn và pan/zoom không đưa tâm camera vào query.
+# Hai file đã khóa ở trên: gis-monitoring-207.spec.ts và local-gis.spec.ts.
