@@ -1401,7 +1401,7 @@ export class MissionDetail {
         onFallbackToSchematic: () => {
           this.mapMode.set('schematic');
           if (this.map && this.routeCoords.length > 1) {
-            setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0284c7', width: 3 });
+            setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0284c7' });
           }
         },
       });
@@ -1461,7 +1461,7 @@ export class MissionDetail {
       this.targetMarkers.push(marker);
     });
 
-    setLocalGisRouteLine(this.map, coords, { color: '#0284c7', width: 3 });
+    setLocalGisRouteLine(this.map, coords, { color: '#0284c7' });
     fitLocalGisBounds(this.map, coords, 50, 17);
     this.mapResizeTimers.push(
       setTimeout(() => this.map?.resize(), 100),

@@ -35,6 +35,7 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 - Khung trang: `PageHeader → Toolbar → FilterBar → DataTable → Pagination`.
 - Bảng danh sách tài sản/nhiệm vụ chỉ giữ 1 thao tác **`Chi tiết`** ở cột *Thao tác*. Sửa, xóa mềm, ngừng hoạt động đặt trong màn Chi tiết (`tower-detail`, `drone-detail`).
 - Bản đồ luồng Mission (trừ `/gis`): pin cột **Đầu `#1d4f91` / Giữa `#0284c7` / Cuối `#0f766e`**.
+- Bản đồ `/gis` (FE-REQ-206): màu tuyến `--color-gis-line-1..8` = `#1d4f91 #0891b2 #7c3aed #0f766e #4d7c0f #475569 #a21caf #0369a1` (không đỏ/cam/vàng — dành cho lỗi), cột chưa gắn tuyến `--color-gis-line-none` `#94a3b8`. Lỗi trên cột theo severity (thang 0–5): `Thấp` < 2.5 `#ca8a04`, `Trung bình` 2.5–< 4 `#ea580c`, `Cao` ≥ 4 `#b91c1c`; Emergency (cảnh báo đang mở) có vòng nhấp nháy, tắt khi `prefers-reduced-motion`. MapLibre không đọc biến CSS nên giá trị lặp trong `src/app/shared/gis/gis-style.ts` — đổi màu phải sửa cả hai.
 - Không thêm nút điều khiển kỹ thuật thừa (ví dụ nút `Ngắt MQTT`); vòng đời kết nối do trạng thái nhiệm vụ quyết định (`C-04`).
 - Dùng lại component chung trong `src/app/shared/components/`; cấm bản sao theo từng trang.
 

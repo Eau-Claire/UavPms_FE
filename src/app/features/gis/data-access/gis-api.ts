@@ -174,6 +174,7 @@ const normalizeGisTower = (item: unknown): GisTower => {
     address: optionalString(source['address']),
     latitude: numberValue(source['latitude'], Number.NaN),
     longitude: numberValue(source['longitude'], Number.NaN),
+    transmissionLineId: optionalString(source['transmissionLineId']),
   };
 };
 

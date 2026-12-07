@@ -117,3 +117,173 @@
     }
   }
 }
+
+/* FE-REQ-206 FR-008: thanh lọc Khu vực → Tuyến nằm dưới HUD, bên trái. */
+.gis-filter-bar {
+  position: absolute;
+  top: 62px;
+  left: 14px;
+  z-index: 500;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  max-width: calc(100% - 140px);
+  padding: var(--space-sm) 10px;
+  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+
+  .gis-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+
+  select {
+    height: 32px;
+    min-width: 180px;
+    max-width: 260px;
+    font-size: 13px;
+  }
+
+  .app-btn-secondary {
+    height: 32px;
+  }
+
+  .gis-filter-error {
+    align-self: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-status-danger);
+  }
+}
+
+/* FE-REQ-206 FR-002: số điểm ngoài vùng phủ PMTiles (vẫn vẽ trên nền trống). */
+.gis-coverage-badge {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 500;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-status-warning);
+  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+}
+
+/* FE-REQ-206 FR-009: chú giải màu tuyến / cụm / severity. */
+.gis-legend-panel {
+  max-height: calc(100% - 80px);
+  overflow-y: auto;
+
+  .legend-group-title {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+  }
+
+  .legend-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+
+  .legend-items .legend-item .legend-symbol {
+    &.sym-line {
+      width: 12px;
+      height: 12px;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 0 1px var(--color-border-default);
+    }
+
+    &.sym-cluster {
+      width: 20px;
+      height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #ffffff;
+      background: var(--color-gis-line-1);
+      border: 1.5px solid #ffffff;
+    }
+
+    &.sym-defect {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 0 1px var(--color-border-default);
+    }
+
+    &.sym-emergency {
+      width: 16px;
+      height: 16px;
+      background: transparent;
+      border: 2.5px solid var(--color-gis-severity-high);
+    }
+
+    &.sym-span {
+      border-top-color: var(--color-gis-line-none);
+    }
+  }
+}
+
+/* FE-REQ-206 FR-004: popup cột (DOM do MapLibre gắn ngoài template). */
+.gis-tower-popup {
+  min-width: 200px;
+  font-size: 12.5px;
+  color: var(--color-text-primary);
+
+  .gis-tower-popup-title {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    margin: 0 0 8px;
+  }
+
+  dt {
+    color: var(--color-text-secondary);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 768px) {
+  .gis-filter-bar {
+    top: 106px;
+    max-width: calc(100% - 28px);
+
+    select {
+      min-width: 140px;
+    }
+  }
+}

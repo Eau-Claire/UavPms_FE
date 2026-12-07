@@ -43,6 +43,36 @@
       </div>
     </header>
 
+    <!-- FE-REQ-206 FR-008: lọc Khu vực → Tuyến, tự căn khung; FR-002: badge điểm ngoài vùng phủ -->
+    <section class="gis-filter-bar" aria-label="Lọc bản đồ theo khu vực và tuyến">
+      <div class="gis-filter-field">
+        <label for="gis-filter-region">Khu vực</label>
+        <select id="gis-filter-region" [ngModel]="regionFilter()" (ngModelChange)="changeRegion($event)">
+          <option value="">Tất cả khu vực</option>
+          @for (region of regionOptions(); track region.id) {
+            <option [value]="region.id">{{ region.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="gis-filter-field">
+        <label for="gis-filter-line">Tuyến</label>
+        <select id="gis-filter-line" [ngModel]="selectedLineId()" (ngModelChange)="selectLine($event)">
+          <option value="">Tất cả tuyến</option>
+          @for (line of lineOptions(); track line.id) {
+            <option [value]="line.id">{{ line.lineCode }}{{ line.name ? ' – ' + line.name : '' }}</option>
+          }
+        </select>
+      </div>
+      <button type="button" class="app-btn-secondary" title="Bỏ lọc và xem toàn bộ phạm vi được phân quyền" (click)="showFullExtent()">Toàn bộ</button>
+      @if (regionsError()) {
+        <span class="gis-filter-error" role="alert">{{ regionsError() }}</span>
+      }
+    </section>
+
+    @if (outsideCoverageCount() > 0) {
+      <div class="gis-coverage-badge" role="status">{{ outsideCoverageCount() }} điểm ngoài vùng bản đồ nội bộ</div>
+    }
+
     <!-- Right Floating Toolbar (Compact Text Controls, 0 Icons) -->
     <aside class="gis-floating-toolbar" aria-label="Công cụ bản đồ">
       <button
@@ -143,17 +173,35 @@
           <h4>Chú giải bản đồ</h4>
         </div>
         <div class="legend-items">
-          <div class="legend-item">
-            <span class="legend-symbol sym-tower"></span>
-            <span>Cột điện bình thường</span>
+          <div class="legend-group-title">Tuyến (màu cột và khoảng cột)</div>
+          <div class="legend-scroll">
+            @for (line of legendLines(); track line.id) {
+              <div class="legend-item">
+                <span class="legend-symbol sym-line" [style.background-color]="lineColor(line.id)"></span>
+                <span>{{ line.lineCode }}</span>
+              </div>
+            }
+            @if (hasTowerWithoutLine()) {
+              <div class="legend-item">
+                <span class="legend-symbol sym-line" [style.background-color]="lineColor(null)"></span>
+                <span>Chưa gắn tuyến</span>
+              </div>
+            }
           </div>
           <div class="legend-item">
-            <span class="legend-symbol sym-anomaly"></span>
-            <span>Cột điện có bất thường (Vàng)</span>
+            <span class="legend-symbol sym-cluster" aria-hidden="true">12</span>
+            <span>Cụm cột (số = số cột, nhấp để phóng to)</span>
           </div>
+          <div class="legend-group-title">Lỗi / cảnh báo trên cột</div>
+          @for (level of severityLevels; track level) {
+            <div class="legend-item">
+              <span class="legend-symbol sym-defect" [style.background-color]="severityColors[level]" aria-hidden="true">!</span>
+              <span>Mức {{ severityLabels[level] }}</span>
+            </div>
+          }
           <div class="legend-item">
-            <span class="legend-symbol sym-alert"></span>
-            <span>Cột điện có cảnh báo khẩn cấp (Đỏ)</span>
+            <span class="legend-symbol sym-emergency" aria-hidden="true"></span>
+            <span>Khẩn cấp (cảnh báo đang mở)</span>
           </div>
           <label class="legend-item legend-toggle">
             <input type="checkbox" [checked]="showSpansLayer()" (change)="toggleLayer('spans')" />

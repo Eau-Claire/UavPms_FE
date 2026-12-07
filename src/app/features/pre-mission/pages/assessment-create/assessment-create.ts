@@ -732,7 +732,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
     this.applyMapMode(resolvedMode);
     this.clearMarkers();
-    setLocalGisRouteLine(this.map, orderedCoords, { color: '#0052cc', width: 3.5 });
+    setLocalGisRouteLine(this.map, orderedCoords, { color: '#0052cc' });
 
     const selectedSet = new Set(selectedIds);
     for (const tower of validTowers) {
@@ -764,14 +764,14 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.appliedMapMode = mode;
     this.map.setStyle(buildLocalGisStyle(mode));
     // setStyle xóa các layer GeoJSON cũ nên cần gắn lại tuyến bay sau khi style mới nạp xong.
-    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc', width: 3.5 });
+    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc' });
   }
 
   private handleSchematicFallback(): void {
     this.appliedMapMode = 'schematic';
     this.currentMapType.set('schematic');
     if (this.map && this.routeCoords.length > 1) {
-      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc', width: 3.5 });
+      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc' });
     }
   }
 

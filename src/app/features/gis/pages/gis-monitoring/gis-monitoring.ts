@@ -15,10 +15,11 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import {
   GeoJSONSource,
   Map as MapLibreMap,
+  MapLayerMouseEvent,
   MapMouseEvent,
   Marker,
   Popup,
@@ -27,13 +28,27 @@ import { finalize } from 'rxjs';
 import {
   LocalMapMode,
   buildLocalGisStyle,
+  countOutsideCoverage,
   createLocalGisMap,
   filterValidCoordinates,
   fitLocalGisBounds,
   isValidCoordinate,
-  resolveLocalMapMode,
   setLocalGisLines,
 } from '../../../../shared/gis/local-gis';
+import {
+  buildDefectIconImage,
+  buildDefectLayers,
+  buildTowerClusterSource,
+  buildTowerLayers,
+  defectIconImageId,
+  GIS_SEVERITY_COLORS,
+  GIS_SEVERITY_LABELS,
+  GIS_SEVERITY_LEVELS,
+  lineColorFor,
+  spanLineWidthExpression,
+  summarizeTowerDefects,
+  TowerDefectSummary,
+} from '../../../../shared/gis/gis-style';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { GeoJsonPolygon, RegionLookup, SelectableAsset } from '../../../../models/assets.models';
 import { Auth } from '../../../../core/auth/auth';
@@ -48,9 +63,11 @@ import {
   GisAlert,
   GisAnomalyFeature,
   GisApi,
+  GisLine,
   GisSpan,
   GisTower,
 } from '../../data-access/gis-api';
+import { buildTowerPopupContent, towerDetailUrl } from './gis-tower-popup';
 
 export type MapType = LocalMapMode;
 export type GisFloatingPanel = 'towers' | 'legend' | null;
@@ -65,11 +82,32 @@ interface GisLatLng {
 const SELECTION_SOURCE_ID = 'gis-selection-overlay';
 const SELECTION_FILL_LAYER_ID = 'gis-selection-fill';
 const SELECTION_LINE_LAYER_ID = 'gis-selection-line';
-const SVG_NS = 'http://www.w3.org/2000/svg';
-/** Lớp khoảng cột (BE-REQ-201 FR-009): GeoJSON local, nét liền cùng màu viền cột điện. */
+/** Lớp khoảng cột (BE-REQ-201 FR-009): GeoJSON local, màu theo tuyến (FE-REQ-206 FR-006). */
 const SPAN_SOURCE_ID = 'gis-span-lines';
-const SPAN_LINE_COLOR = '#10387d';
-const SPAN_LINE_WIDTH = 2;
+/** FE-REQ-206: cột vẽ bằng GeoJSON cluster thay DOM Marker; lỗi là source riêng không gom cụm. */
+const TOWER_SOURCE_ID = 'gis-towers';
+const DEFECT_SOURCE_ID = 'gis-defects';
+const TOWER_CLUSTERS_LAYER_ID = `${TOWER_SOURCE_ID}-clusters`;
+const TOWER_POINTS_LAYER_ID = `${TOWER_SOURCE_ID}-points`;
+const DEFECT_ICONS_LAYER_ID = `${DEFECT_SOURCE_ID}-icons`;
+const EMERGENCY_RING_LAYER_ID = `${DEFECT_SOURCE_ID}-emergency-ring`;
+const HOVER_LAYER_IDS = [TOWER_CLUSTERS_LAYER_ID, TOWER_POINTS_LAYER_ID, DEFECT_ICONS_LAYER_ID, SPAN_SOURCE_ID];
+const EMPTY_POINTS: FeatureCollection<Point> = { type: 'FeatureCollection', features: [] };
+const FIT_PADDING_PX = 48;
+const FIT_MAX_ZOOM = 15;
+const CLUSTER_FALLBACK_ZOOM_STEP = 2;
+/** Nhấp nháy nhẹ: 1 chu kỳ 1.6 s, cập nhật ~10 lần/giây để không vẽ lại liên tục 60 fps. */
+const EMERGENCY_PULSE_PERIOD_MS = 1600;
+const EMERGENCY_PULSE_STEP_MS = 100;
+const EMERGENCY_PULSE_MIN_OPACITY = 0.3;
+const EMERGENCY_PULSE_RANGE = 0.6;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const REGIONS_LOAD_ERROR = 'Không tải được khu vực';
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
 
 export const rectangleToPolygon = (first: { lat: number; lng: number }, second: { lat: number; lng: number }): GeoJsonPolygon => {
   const west = Math.min(first.lng, second.lng); const east = Math.max(first.lng, second.lng);
@@ -108,11 +146,12 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly canReviewAnomalies = computed(() => canAccess(this.auth.user()?.role, ROUTE_ROLES.aiReview));
 
   private map: MapLibreMap | null = null;
-  private towerMarkers: Marker[] = [];
   private selectionResultMarkers: Marker[] = [];
   private confirmedTargetMarkers: Marker[] = [];
   private tempVertexMarkers: Marker[] = [];
-  private activeTooltipPopup: Popup | null = null;
+  private towerPopup: Popup | null = null;
+  private pulseFrameId: number | null = null;
+  private lastPulseAt = 0;
   private rafId: number | null = null;
   private layoutTimers: ReturnType<typeof setTimeout>[] = [];
   private currentGeometry: GeoJsonPolygon | null = null;
@@ -135,6 +174,30 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly regions = signal<readonly RegionLookup[]>([]);
   protected readonly regionFilter = signal('');
   private readonly regionNames = computed(() => new Map(this.regions().map((region) => [region.id, region.name])));
+
+  // FE-REQ-206 FR-008: lọc Khu vực → Tuyến. Tuyến lấy từ lines[] của /gis/infrastructure (đã theo phạm vi user).
+  protected readonly lines = signal<readonly GisLine[]>([]);
+  /** Khu vực có tuyến, nhớ từ lần tải toàn phạm vi để danh sách không co lại sau khi lọc 1 khu vực. */
+  private readonly lineRegionIds = signal<ReadonlySet<string>>(new Set<string>());
+  protected readonly regionsError = signal('');
+  protected readonly selectedLineId = signal('');
+  private readonly linesById = computed(() => new Map(this.lines().map((line) => [line.id, line])));
+  protected readonly regionOptions = computed(() => {
+    const withLines = this.lineRegionIds();
+    const current = this.regionFilter();
+    return this.regions()
+      .filter((region) => withLines.has(region.id) || region.id === current)
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  });
+  protected readonly lineOptions = computed(() => {
+    const regionId = this.regionFilter();
+    const list = regionId ? this.lines().filter((line) => line.regionId === regionId) : [...this.lines()];
+    return list.sort((a, b) => a.lineCode.localeCompare(b.lineCode, 'vi'));
+  });
+  protected readonly lineColor = lineColorFor;
+  protected readonly severityLevels = GIS_SEVERITY_LEVELS;
+  protected readonly severityColors = GIS_SEVERITY_COLORS;
+  protected readonly severityLabels = GIS_SEVERITY_LABELS;
 
   // State signals
   protected readonly loading = signal(false);
@@ -204,9 +267,62 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected readonly assetSearchQuery = signal('');
   protected readonly visibleTowers = computed(() => {
     const regionId = this.regionFilter();
-    const all = this.towers();
-    return regionId ? all.filter((tower) => tower.regionId === regionId) : all;
+    const lineId = this.selectedLineId();
+    let list = this.towers();
+    if (regionId) list = list.filter((tower) => tower.regionId === regionId);
+    if (lineId) list = list.filter((tower) => tower.transmissionLineId === lineId);
+    return list;
   });
+  private readonly drawableTowers = computed(() =>
+    filterValidCoordinates(this.visibleTowers(), (tower) => ({ latitude: tower.latitude, longitude: tower.longitude })),
+  );
+  private readonly visibleSpans = computed(() => {
+    const lineId = this.selectedLineId();
+    return lineId ? this.spans().filter((span) => span.transmissionLineId === lineId) : this.spans();
+  });
+  /** FR-008: khung căn theo đúng các cột đang hiện (toàn phạm vi, khu vực hoặc tuyến đã chọn). */
+  protected readonly fitCoordinates = computed<readonly (readonly [number, number])[]>(() =>
+    this.drawableTowers().map((tower) => [tower.longitude, tower.latitude] as const),
+  );
+  /** FR-002: điểm ngoài vùng phủ PMTiles vẫn vẽ trên nền trống; chỉ báo số lượng. */
+  protected readonly outsideCoverageCount = computed(() => countOutsideCoverage(this.visibleTowers()));
+  /** FR-003/FR-005: 1 Point/cột cho source cluster, màu theo tuyến. */
+  protected readonly towerFeatures = computed<FeatureCollection<Point>>(() => ({
+    type: 'FeatureCollection',
+    features: this.drawableTowers().map((tower) => ({
+      type: 'Feature',
+      properties: {
+        id: tower.id,
+        code: tower.towerCode,
+        color: lineColorFor(tower.transmissionLineId),
+        lineId: tower.transmissionLineId ?? '',
+      },
+      geometry: { type: 'Point', coordinates: [tower.longitude, tower.latitude] },
+    })),
+  }));
+  /** FR-007: 1 icon/cột theo mức cao nhất của lỗi đang mở; cảnh báo mở = Emergency. */
+  protected readonly defectFeatures = computed<FeatureCollection<Point>>(() => {
+    const features: Feature<Point>[] = [];
+    for (const tower of this.drawableTowers()) {
+      const summary = this.towerDefectSummary(tower);
+      if (!summary.level) continue;
+      features.push({
+        type: 'Feature',
+        properties: { towerId: tower.id, defectLevel: summary.level, emergency: summary.emergency, openCount: summary.openCount },
+        geometry: { type: 'Point', coordinates: [tower.longitude, tower.latitude] },
+      });
+    }
+    return { type: 'FeatureCollection', features };
+  });
+  private readonly hasEmergency = computed(() =>
+    this.defectFeatures().features.some((feature) => feature.properties?.['emergency'] === true),
+  );
+  /** FR-009: chú giải chỉ liệt kê tuyến có cột đang hiện. */
+  protected readonly legendLines = computed(() => {
+    const shownLineIds = new Set(this.visibleTowers().map((tower) => tower.transmissionLineId));
+    return this.lineOptions().filter((line) => shownLineIds.has(line.id));
+  });
+  protected readonly hasTowerWithoutLine = computed(() => this.visibleTowers().some((tower) => !tower.transmissionLineId));
   protected readonly filteredAssets = computed(() => {
     const q = this.assetSearchQuery().trim().toLowerCase();
     const list = this.visibleTowers();
@@ -335,12 +451,11 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       clearTimeout(timer);
     }
     this.layoutTimers = [];
-    this.clearMarkers(this.towerMarkers);
     this.clearMarkers(this.selectionResultMarkers);
     this.clearMarkers(this.confirmedTargetMarkers);
     this.clearMarkers(this.tempVertexMarkers);
-    this.activeTooltipPopup?.remove();
-    this.activeTooltipPopup = null;
+    this.stopEmergencyPulse();
+    this.closeTowerPopup();
     if (this.map) {
       this.map.remove();
       this.map = null;
@@ -368,6 +483,17 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       this.syncSelectionOverlay();
       this.fitMapBounds();
     });
+    // setStyle (PMTiles lỗi → schematic) xóa mọi source/layer: vẽ lại cột, lỗi, khoảng cột.
+    map.on('style.load', () => this.renderAllLayers());
+
+    // FE-REQ-206 FR-004: click cụm → zoom vào; click cột/icon lỗi → popup; hover → con trỏ tay.
+    map.on('click', TOWER_CLUSTERS_LAYER_ID, (e: MapLayerMouseEvent) => this.zoomIntoCluster(e));
+    map.on('click', TOWER_POINTS_LAYER_ID, (e: MapLayerMouseEvent) => this.onTowerFeatureClick(e));
+    map.on('click', DEFECT_ICONS_LAYER_ID, (e: MapLayerMouseEvent) => this.onTowerFeatureClick(e));
+    for (const layerId of HOVER_LAYER_IDS) {
+      map.on('mouseenter', layerId, () => this.setMapCursor('pointer'));
+      map.on('mouseleave', layerId, () => this.setMapCursor(''));
+    }
 
     // Register Map Event Listeners for Live Custom Drawing
     map.on('mousedown', (e: MapMouseEvent) => this.onMapMouseDown(e));
@@ -768,10 +894,12 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     this.error.set('');
 
     this.towers.set([]);
+    this.lines.set([]);
     this.spans.set([]);
     this.anomalies.set([]);
     this.alerts.set([]);
     this.selectedEntity.set(null);
+    this.closeTowerPopup();
     this.targetSelection.clear();
     this.clearBoundary();
     this.renderAllLayers();
@@ -784,14 +912,12 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (data) => {
           this.towers.set(data.towers);
+          this.lines.set(data.lines);
+          this.rememberLineRegions(data.lines, regionId);
           this.spans.set(data.spans);
           this.anomalies.set(data.anomalies);
           this.alerts.set(data.alerts);
-          const validTowers = filterValidCoordinates(data.towers, (t) => ({ latitude: t.latitude, longitude: t.longitude }));
-          const resolvedMode = resolveLocalMapMode(validTowers, this.mapMode());
-          if (resolvedMode !== this.mapMode()) {
-            this.setMapMode(resolvedMode);
-          }
+          // FR-001: không đổi nền theo vùng phủ; điểm ngoài vùng chỉ hiện badge (outsideCoverageCount).
           this.renderAllLayers();
           this.fitMapBounds();
         },
@@ -801,6 +927,7 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
           this.error.set(msg);
           this.toast.error(msg);
           this.towers.set([]);
+          this.lines.set([]);
           this.spans.set([]);
           this.anomalies.set([]);
           this.alerts.set([]);
@@ -809,21 +936,35 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       });
   }
 
+  /** Toàn phạm vi → thay danh sách; đang lọc 1 khu vực → chỉ bổ sung, để các khu vực khác vẫn chọn được. */
+  private rememberLineRegions(lines: readonly GisLine[], regionId: string): void {
+    const loaded = lines.map((line) => line.regionId).filter((id) => Boolean(id));
+    if (!regionId) {
+      this.lineRegionIds.set(new Set(loaded));
+      return;
+    }
+    this.lineRegionIds.update((previous) => new Set([...previous, ...loaded]));
+  }
+
   private loadRegions(): void {
     this.gisApi.getRegions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (regions) => {
         this.regions.set(regions);
-        this.renderTowers();
+        this.regionsError.set('');
       },
-      error: () => this.regions.set([]),
+      // FR-011: không im lặng — thanh lọc hiện lỗi, bản đồ vẫn dùng được với dữ liệu GIS.
+      error: () => {
+        this.regions.set([]);
+        this.regionsError.set(REGIONS_LOAD_ERROR);
+      },
     });
   }
 
   private renderAllLayers(): void {
+    // Thứ tự = thứ tự lớp: khoảng cột nằm dưới cột, icon lỗi trên cùng.
     this.renderSpans();
     this.renderTowers();
     this.renderDefects();
-    this.renderAlerts();
   }
 
   private clearMarkers(list: Marker[]): void {
@@ -831,95 +972,165 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
     list.length = 0;
   }
 
+  /** Cập nhật source nếu đã có, chưa có thì tạo cùng các layer. */
+  private upsertGeoJsonSource(map: MapLibreMap, sourceId: string, data: FeatureCollection<Point>, create: () => void): void {
+    try {
+      const existing = map.getSource<GeoJSONSource>(sourceId);
+      if (existing) {
+        existing.setData(data);
+        return;
+      }
+      create();
+    } catch {
+      // Stylesheet đang nạp (setStyle) nên chưa thêm được source/layer; handler `style.load` sẽ vẽ lại.
+    }
+  }
+
+  /** FR-003: cột gom cụm; nền schematic không có glyph nên bỏ layer chữ (số cụm, mã cột). */
   private renderTowers(): void {
-    this.clearMarkers(this.towerMarkers);
-    this.activeTooltipPopup?.remove();
-    this.activeTooltipPopup = null;
-    if (!this.map || !this.showTowersLayer()) return;
-
-    const validTowers = filterValidCoordinates(this.visibleTowers(), (tower) => ({
-      latitude: tower.latitude,
-      longitude: tower.longitude,
-    }));
-
-    validTowers.forEach((tower) => {
-      const isSelected = this.selectedMarkerId() === tower.id;
-      const towerAlerts = this.alertsForTower(tower.id, tower.towerCode);
-      const allTowerAnomalies = this.anomaliesForTower(tower.id, tower.towerCode);
-      const openAnomalies = allTowerAnomalies.filter((a) => !this.isAnomalyClosed(a));
-
-      const hasAlert =
-        (this.showAlertsLayer() && towerAlerts.length > 0) ||
-        (this.showDefectsLayer() && openAnomalies.some((a) => a.severity >= 4.5));
-      const hasAnomaly = this.showDefectsLayer() && !hasAlert && openAnomalies.length > 0;
-
-      let markerClass = 'custom-tower-marker';
-      if (hasAlert) markerClass += ' has-alert';
-      else if (hasAnomaly) markerClass += ' has-anomaly';
-      if (isSelected) markerClass += ' is-selected';
-
-      const markerEl = document.createElement('div');
-      markerEl.className = markerClass;
-      markerEl.style.zIndex = String(isSelected ? 1200 : hasAlert ? 800 : hasAnomaly ? 400 : 100);
-      markerEl.append(createTowerSvgIcon());
-
-      const subtitle = [this.regionName(tower.regionId), tower.towerType].filter(Boolean).join(' · ');
-      const tooltipEl = document.createElement('div');
-      const codeEl = document.createElement('div');
-      codeEl.style.cssText = 'font-weight:700;font-size:13px;';
-      codeEl.textContent = tower.towerCode;
-      tooltipEl.append(codeEl);
-
-      if (hasAlert || hasAnomaly) {
-        const badgeEl = document.createElement('div');
-        badgeEl.style.cssText = hasAlert ? 'color:#dc2626;font-weight:600;' : 'color:#b45309;font-weight:600;';
-        badgeEl.textContent = hasAlert ? 'Cảnh báo khẩn cấp' : `Có ${openAnomalies.length} sự cố phát hiện`;
-        tooltipEl.append(badgeEl);
+    const map = this.map;
+    if (!map) return;
+    const data = this.showTowersLayer() ? this.towerFeatures() : EMPTY_POINTS;
+    this.upsertGeoJsonSource(map, TOWER_SOURCE_ID, data, () => {
+      map.addSource(TOWER_SOURCE_ID, buildTowerClusterSource(data));
+      for (const layer of buildTowerLayers(TOWER_SOURCE_ID, { withText: this.mapMode() === 'pmtiles' })) {
+        map.addLayer(layer);
       }
-
-      if (subtitle) {
-        const subEl = document.createElement('div');
-        subEl.style.cssText = 'font-size:11px;color:#64748b;';
-        subEl.textContent = subtitle;
-        tooltipEl.append(subEl);
-      }
-
-      markerEl.addEventListener('mouseenter', () => {
-        if (!this.map) return;
-        this.activeTooltipPopup?.remove();
-        this.activeTooltipPopup = new Popup({ offset: 14, closeButton: false, closeOnClick: false })
-          .setLngLat([tower.longitude, tower.latitude])
-          .setDOMContent(tooltipEl)
-          .addTo(this.map);
-      });
-      markerEl.addEventListener('mouseleave', () => {
-        this.activeTooltipPopup?.remove();
-        this.activeTooltipPopup = null;
-      });
-      markerEl.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.selectedMarkerId.set(tower.id);
-        this.selectedEntity.set({ type: 'tower', data: tower });
-        this.renderAllLayers();
-      });
-
-      this.towerMarkers.push(new Marker({ element: markerEl }).setLngLat([tower.longitude, tower.latitude]).addTo(this.map!));
     });
   }
 
-  /** Vẽ khoảng cột active do BE trả; tắt lớp = nạp tập rỗng. Không log tọa độ (dữ liệu GIS nhạy cảm). */
+  /** Vẽ khoảng cột active do BE trả, màu theo tuyến; tắt lớp = nạp tập rỗng. Không log tọa độ (dữ liệu GIS nhạy cảm). */
   private renderSpans(): void {
     if (!this.map) return;
-    const paths = this.showSpansLayer() ? this.spans().map((span) => span.coordinates) : [];
-    setLocalGisLines(this.map, paths, { sourceId: SPAN_SOURCE_ID, color: SPAN_LINE_COLOR, width: SPAN_LINE_WIDTH });
+    const spans = this.showSpansLayer() ? this.visibleSpans() : [];
+    setLocalGisLines(this.map, spans.map((span) => span.coordinates), {
+      sourceId: SPAN_SOURCE_ID,
+      color: lineColorFor(null),
+      featureColors: spans.map((span) => lineColorFor(span.transmissionLineId)),
+      width: spanLineWidthExpression(),
+    });
   }
 
+  /** FR-007: icon lỗi ≤ 18px trên cột (source không gom cụm để Emergency luôn thấy) + vòng nhấp nháy. */
   private renderDefects(): void {
-    // Toàn bộ bất thường gắn với cột điện được thể hiện trực quan bằng cột điện màu vàng (hoặc đỏ nếu khẩn cấp).
+    const map = this.map;
+    if (!map) return;
+    const data = this.defectFeatures();
+    this.upsertGeoJsonSource(map, DEFECT_SOURCE_ID, data, () => {
+      this.ensureDefectIcons(map);
+      map.addSource(DEFECT_SOURCE_ID, { type: 'geojson', data });
+      for (const layer of buildDefectLayers(DEFECT_SOURCE_ID)) {
+        map.addLayer(layer);
+      }
+    });
+    this.syncEmergencyPulse();
   }
 
-  private renderAlerts(): void {
-    // Toàn bộ cảnh báo khẩn cấp gắn với cột điện được thể hiện trực quan bằng cột điện màu đỏ (renderTowers).
+  /** Icon tạo cục bộ bằng RGBA (không sprite ngoài, C-01); setStyle xóa ảnh nên kiểm tra mỗi lần tạo layer. */
+  private ensureDefectIcons(map: MapLibreMap): void {
+    for (const level of GIS_SEVERITY_LEVELS) {
+      const imageId = defectIconImageId(level);
+      if (map.hasImage(imageId)) continue;
+      map.addImage(imageId, buildDefectIconImage(GIS_SEVERITY_COLORS[level]), { pixelRatio: 1 });
+    }
+  }
+
+  private syncEmergencyPulse(): void {
+    const shouldPulse = Boolean(this.map) && this.hasEmergency() && !prefersReducedMotion();
+    if (!shouldPulse) {
+      this.stopEmergencyPulse();
+      return;
+    }
+    if (this.pulseFrameId !== null) return;
+    const step = (time: number) => {
+      this.pulseFrameId = requestAnimationFrame(step);
+      this.applyEmergencyPulse(time);
+    };
+    this.pulseFrameId = requestAnimationFrame(step);
+  }
+
+  private applyEmergencyPulse(time: number): void {
+    if (time - this.lastPulseAt < EMERGENCY_PULSE_STEP_MS) return;
+    this.lastPulseAt = time;
+    const map = this.map;
+    if (!map?.getLayer(EMERGENCY_RING_LAYER_ID)) return;
+    const phase = (time % EMERGENCY_PULSE_PERIOD_MS) / EMERGENCY_PULSE_PERIOD_MS;
+    const opacity = EMERGENCY_PULSE_MIN_OPACITY + EMERGENCY_PULSE_RANGE * Math.abs(Math.sin(phase * Math.PI));
+    map.setPaintProperty(EMERGENCY_RING_LAYER_ID, 'circle-stroke-opacity', opacity);
+  }
+
+  private stopEmergencyPulse(): void {
+    if (this.pulseFrameId === null) return;
+    cancelAnimationFrame(this.pulseFrameId);
+    this.pulseFrameId = null;
+  }
+
+  private setMapCursor(cursor: string): void {
+    // Đang vẽ vùng chọn thì giữ con trỏ của công cụ vẽ.
+    if (!this.map || this.drawMode() !== 'none') return;
+    this.map.getCanvas().style.cursor = cursor;
+  }
+
+  private zoomIntoCluster(event: MapLayerMouseEvent): void {
+    const map = this.map;
+    const feature = event.features?.[0];
+    if (!map || this.drawMode() !== 'none' || feature?.geometry.type !== 'Point') return;
+    const clusterId = feature.properties?.['cluster_id'];
+    const source = map.getSource<GeoJSONSource>(TOWER_SOURCE_ID);
+    if (typeof clusterId !== 'number' || !source) return;
+    const [lng, lat] = feature.geometry.coordinates;
+    source.getClusterExpansionZoom(clusterId)
+      .then((zoom) => map.easeTo({ center: [lng, lat], zoom }))
+      // Cụm đã đổi do dữ liệu nạp lại giữa chừng: vẫn zoom gần thêm thay vì đứng yên.
+      .catch(() => map.easeTo({ center: [lng, lat], zoom: map.getZoom() + CLUSTER_FALLBACK_ZOOM_STEP }));
+  }
+
+  private onTowerFeatureClick(event: MapLayerMouseEvent): void {
+    if (!this.map || this.drawMode() !== 'none') return;
+    const properties = event.features?.[0]?.properties;
+    const towerId = String(properties?.['id'] ?? properties?.['towerId'] ?? '');
+    const tower = this.towers().find((item) => item.id === towerId);
+    if (!tower) return;
+    this.selectedMarkerId.set(tower.id);
+    this.selectedEntity.set({ type: 'tower', data: tower });
+    this.showTowerPopup(tower);
+  }
+
+  private showTowerPopup(tower: GisTower): void {
+    if (!this.map) return;
+    const line = tower.transmissionLineId ? this.linesById().get(tower.transmissionLineId) : undefined;
+    const content = buildTowerPopupContent({
+      towerId: tower.id,
+      towerCode: tower.towerCode,
+      lineCode: line?.lineCode || null,
+      lineName: line?.name || null,
+      towerType: tower.towerType,
+      address: tower.address,
+      openDefects: this.openAnomaliesForTower(tower.id, tower.towerCode),
+    });
+    // Điều hướng trong SPA thay vì tải lại trang từ link thô trong popup MapLibre.
+    content.querySelector('a')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      void this.router.navigateByUrl(towerDetailUrl(tower.id));
+    });
+    this.closeTowerPopup();
+    this.towerPopup = new Popup({ offset: 10, maxWidth: '280px' })
+      .setLngLat([tower.longitude, tower.latitude])
+      .setDOMContent(content)
+      .addTo(this.map);
+  }
+
+  private closeTowerPopup(): void {
+    this.towerPopup?.remove();
+    this.towerPopup = null;
+  }
+
+  private towerDefectSummary(tower: GisTower): TowerDefectSummary {
+    const severities = this.showDefectsLayer()
+      ? this.anomaliesForTower(tower.id, tower.towerCode).filter((a) => !this.isAnomalyClosed(a)).map((a) => a.severity)
+      : [];
+    const hasOpenAlert = this.showAlertsLayer() && this.alertsForTower(tower.id, tower.towerCode).length > 0;
+    return summarizeTowerDefects(severities, hasOpenAlert);
   }
 
   protected applyFilters(): void {
@@ -937,7 +1148,27 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected changeRegion(regionId: string): void {
     if (this.regionFilter() === regionId) return;
     this.regionFilter.set(regionId);
+    this.selectedLineId.set('');
     this.loadGisData();
+  }
+
+  /** FR-008: lọc 1 tuyến trên dữ liệu đã tải và căn khung theo các cột của tuyến. */
+  protected selectLine(lineId: string): void {
+    this.selectedLineId.set(lineId);
+    this.closeTowerPopup();
+    this.renderAllLayers();
+    this.fitMapBounds();
+  }
+
+  /** FR-008 "Toàn bộ": bỏ mọi lọc và căn theo toàn bộ dữ liệu trong phạm vi được phân quyền. */
+  protected showFullExtent(): void {
+    this.selectedLineId.set('');
+    if (this.regionFilter()) {
+      this.changeRegion('');
+      return;
+    }
+    this.renderAllLayers();
+    this.fitMapBounds();
   }
 
   protected toggleLayer(type: 'towers' | 'defects' | 'alerts' | 'spans'): void {
@@ -952,25 +1183,20 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       this.renderDefects();
     } else if (type === 'alerts') {
       this.showAlertsLayer.update((v) => !v);
-      this.renderTowers();
-      this.renderAlerts();
+      this.renderDefects();
     }
   }
 
   protected fitMapBounds(): void {
     if (!this.map) return;
-    const validTowers = filterValidCoordinates(this.visibleTowers(), (tower) => ({
-      latitude: tower.latitude,
-      longitude: tower.longitude,
-    }));
-    const coords: [number, number][] = validTowers.map((tower) => [tower.longitude, tower.latitude]);
-    fitLocalGisBounds(this.map, coords, 48, 15);
+    const coords = this.fitCoordinates().map(([lng, lat]): [number, number] => [lng, lat]);
+    fitLocalGisBounds(this.map, coords, FIT_PADDING_PX, FIT_MAX_ZOOM);
   }
 
   protected closeDrawer(): void {
     this.selectedEntity.set(null);
     this.selectedMarkerId.set('');
-    this.renderAllLayers();
+    this.closeTowerPopup();
   }
 
   protected effectiveAnomalyStatus(anomaly: GisAnomalyFeature): string {
@@ -1060,24 +1286,4 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
   protected anomalyStatusLabel(status: string): string {
     return anomalyStatusLabel(status);
   }
-}
-
-function createTowerSvgIcon(): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'tower-node-icon');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '13');
-  svg.setAttribute('height', '13');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const d of ['M12 2l6.5 19H5.5L12 2z', 'M7.5 14h9', 'M9.5 9h5']) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
 }
