@@ -51,9 +51,14 @@ textarea {
   --color-status-danger: #991b1b;
   --color-status-info: #1e40af;
   --color-status-neutral: #334155;
-  /* FE-REQ-207 G4/G5: dây GIS 1 màu tím; mức lỗi = token warning/danger.
+  /* FE-REQ-207 FR-012: màu ký hiệu GIS (dây 1 màu tím; đỏ/cam chỉ cho lỗi mở).
      Giá trị phải khớp src/app/shared/gis/gis-style.ts (MapLibre không đọc biến CSS). */
   --color-gis-line: #7c3aed;
+  --color-gis-watch: #ea580c;
+  --color-gis-emergency: #b91c1c;
+  --color-gis-symbol-outline: #1e293b;
+  /* Chữ "Cần theo dõi" ngoài bản đồ (HC-08) — tối hơn #ea580c để đạt tương phản AA trên nền trắng. */
+  --color-gis-watch-text: #b45309;
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 16px;
@@ -511,4 +516,43 @@ textarea {
       height: 100% !important;
     }
   }
+}
+
+/* FE-REQ-207 FR-018: nhóm nút segmented dùng chung — đang chọn = kiểu brand chuẩn, không nền đỏ/cam. */
+.app-segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  overflow: hidden;
+}
+
+.app-segmented .app-segmented-item {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.app-segmented .app-segmented-item + .app-segmented-item {
+  border-left: 1px solid var(--color-border-default);
+}
+
+.app-segmented .app-segmented-item:hover {
+  background: var(--color-surface-table-header);
+}
+
+.app-segmented .app-segmented-item.is-active {
+  background: var(--color-brand-primary);
+  color: var(--color-surface-panel);
+  font-weight: 600;
+}
+
+.app-segmented .app-segmented-item:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: -2px;
 }

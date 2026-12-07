@@ -1,0 +1,128 @@
+:host {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.gis-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 52px;
+  padding: 6px var(--space-md);
+  background: var(--color-surface-panel);
+  border-bottom: 1px solid var(--color-border-default);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.gis-search {
+  position: relative;
+  flex: 0 1 280px;
+  min-width: 200px;
+}
+
+.gis-search-input,
+.gis-field select {
+  height: 32px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.gis-search-input {
+  width: 100%;
+  padding: 0 10px;
+}
+
+.gis-search-input:focus-visible,
+.gis-field select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 1px;
+}
+
+.gis-search-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  width: max(100%, 360px);
+  max-height: 320px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-panel);
+
+  button {
+    display: block;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  button:hover,
+  button:focus-visible {
+    background: var(--color-surface-table-header);
+  }
+}
+
+.gis-field {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+
+  label {
+    padding: 0 0 0 8px;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  select {
+    height: 30px;
+    max-width: 200px;
+    padding: 0 6px;
+    border: 0;
+  }
+}
+
+.gis-filter-sep {
+  color: var(--color-text-secondary);
+}
+
+.gis-toolbar-error {
+  color: var(--color-status-danger);
+  font-weight: 600;
+}
+
+.gis-full-extent {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gis-full-extent:hover {
+  background: var(--color-surface-table-header);
+}

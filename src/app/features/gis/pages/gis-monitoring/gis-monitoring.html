@@ -1,613 +1,107 @@
-<div class="ops-page gis-monitoring-page">
-  <!-- Header Bar & Breadcrumb (Quiet Chrome, 0 Icons) -->
-  <header class="page-header">
-    <div>
-      <nav class="page-breadcrumb" aria-label="Đường dẫn">
-        <a routerLink="/dashboard">Tổng quan</a>
-        <span class="separator">/</span>
-        <strong>Bản đồ GIS lưới điện</strong>
-      </nav>
-      <h1>Bản đồ GIS lưới điện</h1>
-    </div>
-  </header>
+<app-gis-toolbar
+  [provinceOptions]="provinceOptions()"
+  [wardOptions]="wardOptions()"
+  [provinceFilter]="provinceFilter()"
+  [wardFilter]="wardFilter()"
+  [chip]="chip()"
+  [searchQuery]="searchQuery()"
+  [searchResults]="searchResults()"
+  [searchOpen]="searchOpen()"
+  [regionsError]="regionsError()"
+  (provinceChange)="changeProvince($event)"
+  (wardChange)="changeWard($event)"
+  (chipChange)="setChip($event)"
+  (searchChange)="setSearchQuery($event)"
+  (searchSelect)="selectSearchResult($event)"
+  (searchClose)="closeSearch()"
+  (fullExtent)="showFullExtent()"
+/>
 
-  <!-- FE-REQ-207 FR-015 / FR-016: lọc Tỉnh/Thành → Phường/Xã → Tuyến, chỉ hiện tài sản có lỗi -->
-  <!-- G1 (góp ý UI 2026-12-07): thanh lọc + tìm kiếm là 1 hàng phía trên khung bản đồ, không đè lên map -->
-  <section class="gis-filter-bar" aria-label="Lọc bản đồ theo tỉnh/thành, phường/xã và tuyến">
-    <!-- FE-REQ-207 FR-017: tìm mã cột, mã khoảng cột, mã/tên tuyến -->
-    <div class="gis-hud-search" role="search" aria-label="Tìm tài sản trên bản đồ">
-      <input
-        id="gis-search"
-        type="search"
-        aria-label="Tìm mã cột, mã khoảng cột, mã hoặc tên tuyến"
-        placeholder="Tìm mã cột, khoảng cột, tuyến..."
-        autocomplete="off"
-        [ngModel]="searchQuery()"
-        (ngModelChange)="setSearchQuery($event)"
-      />
-      @if (searchResults().length) {
-        <ul class="gis-search-results" aria-label="Kết quả tìm kiếm">
-          @for (result of searchResults(); track result.kind + result.id) {
-            <li>
-              <button type="button" (click)="selectSearchResult(result)">
-                <strong>{{ result.label }}</strong>
-                <span>{{ searchKindLabel(result.kind) }} · {{ result.detail }}</span>
-              </button>
-            </li>
-          }
-        </ul>
-      } @else if (searchQuery().trim()) {
-        <p class="gis-search-empty" role="status">Không tìm thấy tài sản phù hợp.</p>
-      }
-    </div>
-    <div class="gis-filter-field">
-      <label for="gis-filter-province">Tỉnh/Thành</label>
-      <select
-        id="gis-filter-province"
-        [ngModel]="provinceFilter()"
-        (ngModelChange)="changeProvince($event)"
-      >
-        <option value="">Tất cả tỉnh/thành</option>
-        @for (province of provinceOptions(); track province.id) {
-          <option [value]="province.id">{{ province.name }}</option>
-        }
-      </select>
-    </div>
-    <div class="gis-filter-field">
-      <label for="gis-filter-ward">Phường/Xã</label>
-      <select
-        id="gis-filter-ward"
-        [disabled]="!provinceFilter() || !wardOptions().length"
-        [ngModel]="wardFilter()"
-        (ngModelChange)="changeWard($event)"
-      >
-        <option value="">Tất cả phường/xã</option>
-        @for (ward of wardOptions(); track ward.id) {
-          <option [value]="ward.id">{{ ward.name }}</option>
-        }
-      </select>
-    </div>
-    <div class="gis-filter-field">
-      <label for="gis-filter-line">Tuyến</label>
-      <select
-        id="gis-filter-line"
-        [ngModel]="selectedLineId()"
-        (ngModelChange)="selectLine($event)"
-      >
-        <option value="">Tất cả tuyến</option>
-        @for (line of lineOptions(); track line.id) {
-          <option [value]="line.id">
-            {{ line.lineCode }}{{ line.name ? ' – ' + line.name : '' }}
-          </option>
-        }
-      </select>
-    </div>
-    <button
-      type="button"
-      class="app-btn-secondary"
-      [class.active]="onlyDefects()"
-      [attr.aria-pressed]="onlyDefects()"
-      (click)="toggleOnlyDefects()"
-    >
-      Chỉ hiện tài sản có lỗi
-    </button>
-    <button
-      type="button"
-      class="app-btn-secondary"
-      title="Bỏ lọc và xem toàn bộ phạm vi được phân quyền"
-      (click)="showFullExtent()"
-    >
-      Toàn bộ
-    </button>
-    @if (regionsError()) {
-      <span class="gis-filter-error" role="alert">{{ regionsError() }}</span>
-    }
-  </section>
+<div class="gis-body">
+  @if (!panelCollapsed()) {
+    <app-gis-side-panel
+      [hotspots]="hotspots()"
+      [counts]="hotspotCounts()"
+      [areaRows]="areaRows()"
+      [tab]="sideTab()"
+      (tabChange)="sideTab.set($event)"
+      (collapse)="setPanelCollapsed(true)"
+      (hotspotSelect)="selectHotspot($event)"
+      (areaSelect)="selectArea($event)"
+    />
+  }
 
-  <div class="gis-page-wrapper">
-    <!-- Top Floating HUD Bar: chỉ còn thống kê (FR-019) -->
-    <header class="gis-top-hud">
-      <!-- FR-019: chỉ số, không vẽ lên bản đồ -->
-      <div class="gis-metrics-bar">
-        <div class="metric-item" title="Số lượng cột điện trong vùng quan sát">
-          <span>Cột điện</span>
-          <strong class="tabular-nums">{{ totalTowersCount() }}</strong>
-        </div>
-        <div class="metric-item" title="Số lỗi đang mở">
-          <span>Sự cố</span>
-          <strong class="tabular-nums">{{ activeDefectsCount() }}</strong>
-        </div>
-        <div class="metric-item" title="Cảnh báo khẩn cấp đang mở">
-          <span>Cảnh báo</span>
-          <strong class="tabular-nums" [class.metric-danger]="activeAlertsCount() > 0">{{
-            activeAlertsCount()
-          }}</strong>
-        </div>
-      </div>
-    </header>
-
-    <!-- FR-010: gợi ý theo tầng zoom -->
-    <div class="gis-zoom-hint" role="status">{{ zoomHint() }}</div>
-
-    @if (outsideCoverageCount() > 0) {
-      <div class="gis-coverage-badge" role="status">
-        {{ outsideCoverageCount() }} điểm ngoài vùng bản đồ nội bộ
-      </div>
-    }
-
-    <!-- Right Floating Toolbar (Compact Text Controls, 0 Icons) -->
-    <aside class="gis-floating-toolbar" aria-label="Công cụ bản đồ">
-      <button
-        type="button"
-        class="tool-btn"
-        [class.active]="activePanel() === 'towers'"
-        [attr.aria-pressed]="activePanel() === 'towers'"
-        title="Danh sách tài sản lưới điện (Cột điện)"
-        (click)="togglePanel('towers')"
-      >
-        Cột điện
-      </button>
-      <button
-        type="button"
-        class="tool-btn"
-        [class.active]="activePanel() === 'legend'"
-        [attr.aria-pressed]="activePanel() === 'legend'"
-        title="Chú giải ký hiệu bản đồ"
-        (click)="togglePanel('legend')"
-      >
-        Chú giải
-      </button>
-      <button
-        type="button"
-        class="tool-btn"
-        title="Căn bản đồ theo các cột điện"
-        (click)="fitMapBounds()"
-      >
-        Căn giữa
-      </button>
-    </aside>
-
-    <!-- Assets Floating Panel (Q7: không còn ô Khu vực phẳng — dùng thanh lọc chung) -->
-    @if (activePanel() === 'towers') {
-      <section class="gis-filter-panel gis-assets-panel" aria-label="Danh sách tài sản cột điện">
-        <div class="panel-header">
-          <h3>Cột điện ({{ filteredAssets().length }})</h3>
-        </div>
-
-        <div class="filter-group">
-          <label for="asset-search-input">Tìm kiếm tài sản</label>
-          <input
-            id="asset-search-input"
-            type="search"
-            placeholder="Tìm theo mã cột, loại cột, địa chỉ..."
-            [ngModel]="assetSearchQuery()"
-            (ngModelChange)="assetSearchQuery.set($event)"
-          />
-        </div>
-
-        <div class="assets-scroll-list" role="list">
-          @for (tower of filteredAssets(); track tower.id) {
-            <div class="asset-list-card" role="listitem">
-              <div class="asset-card-head">
-                <span class="asset-code">{{ tower.towerCode }}</span>
-                @if (openAnomaliesForTower(tower.id); as anomalyCount) {
-                  <span class="anomaly-count-text">{{ anomalyCount }} sự cố</span>
-                }
-              </div>
-              <div class="asset-meta-line">
-                {{ regionName(tower.regionId) || 'Khu vực chưa định danh' }} ·
-                {{ tower.towerType || 'Cột điện' }}
-              </div>
-              @if (tower.address) {
-                <div class="asset-address-line" [title]="tower.address">{{ tower.address }}</div>
-              }
-              <div class="asset-card-actions">
-                <button type="button" class="app-btn-action" (click)="focusTowerAsset(tower)">
-                  Xem vị trí
-                </button>
-                <a
-                  [routerLink]="['/towers', tower.id]"
-                  [queryParams]="{ from: 'gis' }"
-                  class="app-btn-action"
-                >
-                  Chi tiết
-                </a>
-              </div>
-            </div>
-          } @empty {
-            <div class="empty-assets">Không tìm thấy cột điện nào phù hợp.</div>
-          }
-        </div>
-      </section>
-    }
-
-    <!-- FE-REQ-207 FR-018: chú giải -->
-    @if (activePanel() === 'legend') {
-      <section class="gis-legend-panel" aria-label="Chú giải bản đồ">
-        <div class="panel-header">
-          <h4>Chú giải bản đồ</h4>
-        </div>
-        <div class="legend-items">
-          <!-- Chú giải gọn (G4/G5): cột, dây tím, 2 mức lỗi, thẻ tuyến, nút vùng -->
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-tower"
-              [style.background-color]="towerNormalFill"
-              [style.border-color]="towerNormalStroke"
-              aria-hidden="true"
-            ></span>
-            <span>Cột bình thường</span>
-          </div>
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-line"
-              [style.background-color]="lineColor"
-              aria-hidden="true"
-            ></span>
-            <span>Dây bình thường (tím)</span>
-          </div>
-          @for (level of severityLevels; track level) {
-            <div class="legend-item">
-              <span
-                class="legend-symbol sym-tower"
-                [style.background-color]="severityColors[level]"
-                aria-hidden="true"
-              ></span>
-              <span>{{ severityLabels[level] }}</span>
-            </div>
-          }
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-line sym-line-defect"
-              [style.background-color]="severityColors.emergency"
-              aria-hidden="true"
-            ></span>
-            <span>Dây có lỗi (màu mức lỗi, dày gấp đôi)</span>
-          </div>
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-badge"
-              [style.background-color]="neutralNodeColor"
-              aria-hidden="true"
-            ></span>
-            <span>Thẻ tuyến = số lộ — bấm để xem cột</span>
-          </div>
-          <div class="legend-item">
-            <span
-              class="legend-symbol sym-node"
-              [style.border-color]="neutralNodeColor"
-              aria-hidden="true"
-            ></span>
-            <span>Nút tỉnh/phường = viết tắt — bấm để xem các tuyến</span>
-          </div>
-          <label class="legend-item legend-toggle">
-            <input type="checkbox" [checked]="showSpansLayer()" (change)="toggleLayer('spans')" />
-            <span class="legend-symbol sym-span"></span>
-            <span
-              >Khoảng cột (đường dây giữa 2 cột liền kề){{
-                spans().length ? ' · ' + spans().length : ''
-              }}</span
-            >
-          </label>
-
-          <!-- G2: nút trên bản đồ chỉ hiện viết tắt; bảng này liệt kê cả nút bị ẩn do né chồng -->
-          @if (legendNodes().length) {
-            <div class="legend-group-title">Nút đang xem (viết tắt — tên)</div>
-            <ul class="gis-legend-nodes">
-              @for (row of legendNodes(); track row.target.id) {
-                <li>
-                  <button
-                    type="button"
-                    [style.border-left-color]="row.color"
-                    (click)="openCard(row.target)"
-                  >
-                    {{ row.text }}
-                  </button>
-                </li>
-              }
-            </ul>
-          }
-          <!-- G3: bảng số lộ cho thẻ tuyến đang trong khung nhìn -->
-          @if (legendLineBadges().length) {
-            <div class="legend-group-title">Tuyến đang xem (số lộ — mã · tên)</div>
-            <ul class="gis-legend-nodes gis-legend-lines">
-              @for (row of legendLineBadges(); track row.target.id) {
-                <li>
-                  <button
-                    type="button"
-                    [style.border-left-color]="row.color"
-                    (click)="openCard(row.target)"
-                  >
-                    {{ row.text }}
-                  </button>
-                </li>
-              }
-            </ul>
-          }
-        </div>
-      </section>
-    }
-
+  <section class="gis-map-frame" aria-label="Bản đồ lưới điện">
     <div
       #mapContainer
       class="gis-map-canvas"
-      [class.drawing-active]="drawMode() !== 'none'"
-      id="leaflet-map-target"
+      [class.is-schematic]="mapMode() === 'schematic'"
     ></div>
 
-    <!-- FE-REQ-207 FR-011..FR-014: thẻ chi tiết (thay popup MapLibre) -->
-    @if (cardView(); as view) {
-      <aside class="gis-detail-drawer" aria-label="Thẻ chi tiết {{ view.kindLabel }}">
-        <div class="drawer-head">
-          <div class="drawer-title">
-            <nav class="gis-card-breadcrumb" aria-label="Cấp hành chính và tài sản">
-              @for (crumb of view.crumbs; track crumb.target.kind + crumb.target.id) {
-                <button type="button" class="crumb-link" (click)="openCard(crumb.target)">
-                  {{ crumb.label }}
-                </button>
-                <span class="separator" aria-hidden="true">›</span>
-              }
-              <span aria-current="page">{{ view.currentLabel }}</span>
-            </nav>
-            <span class="badge-tag">{{ view.kindLabel }}</span>
-            <h3>{{ view.title }}</h3>
-          </div>
-          <button type="button" class="app-btn-action" (click)="closeCard()">Đóng</button>
-        </div>
+    <div class="gis-overlay-top-left">
+      @if (panelCollapsed()) {
+        <button type="button" class="gis-reopen-panel" (click)="setPanelCollapsed(false)">
+          <span nz-icon nzType="right" aria-hidden="true"></span>Điểm nóng ({{
+            hotspotCounts().emergency
+          }})
+        </button>
+      }
+      <div class="gis-metrics-bar" aria-label="Thống kê trong phạm vi">
+        <span class="gis-metric"
+          >Cột <strong>{{ towerCount() }}</strong></span
+        >
+        <span class="gis-metric"
+          >Sự cố <strong>{{ openAnomalyCount() }}</strong></span
+        >
+        <span class="gis-metric" [class.is-danger]="activeAlertCount() > 0"
+          >Cảnh báo <strong>{{ activeAlertCount() }}</strong></span
+        >
+      </div>
+      @if (outsideCoverageCount() > 0) {
+        <p class="gis-coverage-badge">{{ outsideCoverageCount() }} điểm ngoài vùng bản đồ nội bộ</p>
+      }
+      @if (loading()) {
+        <p class="gis-map-status" role="status">Đang tải dữ liệu bản đồ…</p>
+      }
+      @if (error()) {
+        <p class="gis-map-status is-error" role="alert">{{ error() }}</p>
+      }
+    </div>
 
-        <div class="drawer-body">
-          @if (view.counts) {
-            <p class="gis-card-counts tabular-nums">{{ view.counts }}</p>
-          }
-          <div class="info-grid">
-            @for (fact of view.facts; track fact.label) {
-              <div class="info-row">
-                <span>{{ fact.label }}</span>
-                <strong>{{ fact.value }}</strong>
-              </div>
-            }
-          </div>
-          <p class="gis-card-severity tabular-nums">
-            <span>Lỗi đang mở:</span>
-            @for (level of severityLevelsDesc; track level) {
-              <span [style.color]="severityColors[level]"
-                >{{ severityLabels[level] }} {{ view.summary.openBySeverity[level] }}</span
-              >
-            }
-          </p>
+    <div class="gis-zoom-controls">
+      <button type="button" aria-label="Phóng to" (click)="zoomIn()">
+        <span nz-icon nzType="plus"></span>
+      </button>
+      <button type="button" aria-label="Thu nhỏ" (click)="zoomOut()">
+        <span nz-icon nzType="minus"></span>
+      </button>
+    </div>
 
-          @if (view.showLines) {
-            <h4 class="gis-card-section">Tuyến ({{ view.summary.lines.length }})</h4>
-            <ul class="gis-card-lines">
-              @for (line of view.summary.lines; track line.id) {
-                <li>
-                  <button type="button" (click)="openCard({ kind: 'line', id: line.id })">
-                    <strong>{{ line.lineCode }}</strong>
-                    <span>{{ line.name || '—' }}</span>
-                    <span class="tabular-nums" [style.color]="levelColor(line.severity)"
-                      >{{ line.openCount }} lỗi mở · {{ levelText(line.severity) }}</span
-                    >
-                  </button>
-                </li>
-              } @empty {
-                <li class="gis-card-empty">Không có tuyến</li>
-              }
-            </ul>
-          }
-
-          <div class="gis-card-tabs" role="tablist" aria-label="Lỗi của tài sản">
-            <button
-              type="button"
-              role="tab"
-              id="gis-tab-open"
-              aria-controls="gis-tab-panel"
-              [attr.aria-selected]="cardTab() === 'open'"
-              [class.active]="cardTab() === 'open'"
-              (click)="selectCardTab('open')"
-            >
-              Đang mở
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="gis-tab-history"
-              aria-controls="gis-tab-panel"
-              [attr.aria-selected]="cardTab() === 'history'"
-              [class.active]="cardTab() === 'history'"
-              (click)="selectCardTab('history')"
-            >
-              Lịch sử
-            </button>
-          </div>
-
-          <div
-            id="gis-tab-panel"
-            role="tabpanel"
-            [attr.aria-labelledby]="cardTab() === 'open' ? 'gis-tab-open' : 'gis-tab-history'"
-          >
-            @if (cardTab() === 'open') {
-              <ul class="gis-card-anomalies">
-                @for (anomaly of view.summary.open; track anomaly.id) {
-                  <li>
-                    <button type="button" class="crumb-link" (click)="openAnomalyAsset(anomaly)">
-                      {{ anomalyAssetLabel(anomaly) }}
-                    </button>
-                    <span>{{ anomaly.category || '—' }}</span>
-                    <span [style.color]="levelColor(levelOf(anomaly))">{{
-                      levelOf(anomaly) ? levelText(levelOf(anomaly)) : '—'
-                    }}</span>
-                    <span>{{ anomalyStatusLabel(effectiveAnomalyStatus(anomaly)) }}</span>
-                    <span class="tabular-nums">{{
-                      anomaly.detectedAt ? (anomaly.detectedAt | asiaDate: 'date') : '—'
-                    }}</span>
-                    @if (canReviewAnomalies()) {
-                      <button
-                        type="button"
-                        class="app-btn-action"
-                        (click)="navigateToReview(anomaly.anomalyId || anomaly.id, anomaly)"
-                      >
-                        Chi tiết lỗi
-                      </button>
-                    }
-                  </li>
-                } @empty {
-                  <li class="gis-card-empty">Không có lỗi đang mở</li>
-                }
-              </ul>
-            } @else if (view.target.kind === 'tower') {
-              @let history = towerHistory();
-              @if (history.loading) {
-                <p class="gis-card-empty" role="status">Đang tải lịch sử lỗi...</p>
-              } @else if (history.error) {
-                <p class="gis-card-error" role="alert">{{ history.error }}</p>
-              } @else {
-                <ul class="gis-card-anomalies">
-                  @for (item of history.items; track item.id) {
-                    <li>
-                      <span>{{ item.categoryName || '—' }}</span>
-                      <span>{{ anomalyStatusLabel(item.validationStatus) }}</span>
-                      <span class="tabular-nums">{{
-                        item.detectedAt ? (item.detectedAt | asiaDate: 'date') : '—'
-                      }}</span>
-                      @if (canReviewAnomalies()) {
-                        <button
-                          type="button"
-                          class="app-btn-action"
-                          (click)="navigateToReview(item.id)"
-                        >
-                          Chi tiết lỗi
-                        </button>
-                      }
-                    </li>
-                  } @empty {
-                    <li class="gis-card-empty">Chưa có lịch sử lỗi</li>
-                  }
-                </ul>
-                @if (history.totalPages > 1) {
-                  <div class="gis-card-pager">
-                    <button
-                      type="button"
-                      class="app-btn-action"
-                      [disabled]="history.page <= 1"
-                      (click)="changeHistoryPage(history.page - 1)"
-                    >
-                      Trước
-                    </button>
-                    <span class="tabular-nums"
-                      >Trang {{ history.page }}/{{ history.totalPages }}</span
-                    >
-                    <button
-                      type="button"
-                      class="app-btn-action"
-                      [disabled]="history.page >= history.totalPages"
-                      (click)="changeHistoryPage(history.page + 1)"
-                    >
-                      Sau
-                    </button>
-                  </div>
-                }
-              }
-            } @else {
-              @let page = historyView();
-              <ul class="gis-card-anomalies">
-                @for (anomaly of page.items; track anomaly.id) {
-                  <li>
-                    <button type="button" class="crumb-link" (click)="openAnomalyAsset(anomaly)">
-                      {{ anomalyAssetLabel(anomaly) }}
-                    </button>
-                    <span>{{ anomaly.category || '—' }}</span>
-                    <span>{{ anomalyStatusLabel(effectiveAnomalyStatus(anomaly)) }}</span>
-                    <span class="tabular-nums">{{
-                      anomaly.detectedAt ? (anomaly.detectedAt | asiaDate: 'date') : '—'
-                    }}</span>
-                    @if (canReviewAnomalies()) {
-                      <button
-                        type="button"
-                        class="app-btn-action"
-                        (click)="navigateToReview(anomaly.anomalyId || anomaly.id, anomaly)"
-                      >
-                        Chi tiết lỗi
-                      </button>
-                    }
-                  </li>
-                } @empty {
-                  <li class="gis-card-empty">Chưa có lịch sử lỗi</li>
-                }
-              </ul>
-              @if (page.totalPages > 1) {
-                <div class="gis-card-pager">
-                  <button
-                    type="button"
-                    class="app-btn-action"
-                    [disabled]="page.page <= 1"
-                    (click)="changeHistoryPage(page.page - 1)"
-                  >
-                    Trước
-                  </button>
-                  <span class="tabular-nums">Trang {{ page.page }}/{{ page.totalPages }}</span>
-                  <button
-                    type="button"
-                    class="app-btn-action"
-                    [disabled]="page.page >= page.totalPages"
-                    (click)="changeHistoryPage(page.page + 1)"
-                  >
-                    Sau
-                  </button>
-                </div>
-              }
-            }
-          </div>
-        </div>
-
-        @if (view.towerLinkId) {
-          <div class="drawer-footer">
-            <a
-              [routerLink]="['/towers', view.towerLinkId]"
-              [queryParams]="{ from: 'gis' }"
-              class="app-btn-primary"
-              >Chi tiết</a
-            >
-          </div>
-        }
-      </aside>
-    } @else if (selectedEntity(); as selected) {
-      <!-- Ứng viên từ truy vấn vùng không có trong dữ liệu GIS đã tải -->
-      <aside class="gis-detail-drawer" aria-label="Chi tiết cột điện được chọn">
-        <div class="drawer-head">
-          <div class="drawer-title">
-            <span class="badge-tag">Cột điện</span>
-            <h3>{{ selected.data.towerCode }}</h3>
-          </div>
-          <button type="button" class="app-btn-action" (click)="closeDrawer()">Đóng</button>
-        </div>
-        <div class="drawer-body">
-          <div class="info-grid">
-            <div class="info-row">
-              <span>Mã cột</span>
-              <strong>{{ selected.data.towerCode }}</strong>
-            </div>
-            <div class="info-row">
-              <span>Khu vực</span>
-              <strong>{{ regionName(selected.data.regionId) || '—' }}</strong>
-            </div>
-            <div class="info-row">
-              <span>Lỗi đang mở</span>
-              <strong class="tabular-nums">{{
-                openAnomaliesForTower(selected.data.id, selected.data.towerCode)
-              }}</strong>
-            </div>
-          </div>
-        </div>
-        <div class="drawer-footer">
-          <a
-            [routerLink]="['/towers', selected.data.id]"
-            [queryParams]="{ from: 'gis' }"
-            class="app-btn-primary"
-            >Lịch sử cột điện</a
-          >
-          <button type="button" class="app-btn-secondary" (click)="closeDrawer()">Đóng</button>
-        </div>
-      </aside>
+    @if (tooltip(); as text) {
+      <div
+        class="gis-map-tooltip"
+        role="tooltip"
+        [style.left.px]="tooltipPoint()?.x ?? null"
+        [style.top.px]="tooltipPoint()?.y ?? null"
+        [class.is-anchored]="tooltipPoint() !== null"
+      >
+        {{ text }}
+      </div>
     }
-  </div>
+
+    @if (popoverView(); as view) {
+      <app-gis-popover
+        class="gis-popover-host"
+        [class.is-anchored]="popoverPoint() !== null"
+        [style.left.px]="popoverPoint()?.x ?? null"
+        [style.top.px]="popoverPoint()?.y ?? null"
+        [view]="view"
+        (closed)="closePopover()"
+        (fitLine)="fitLine($event)"
+      />
+    }
+
+    <p class="gis-zoom-hint">{{ zoomHint() }}</p>
+    <app-gis-legend-bar class="gis-legend-host" [bandLabel]="bandLabel()" />
+  </section>
 </div>

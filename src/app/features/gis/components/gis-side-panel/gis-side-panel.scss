@@ -1,0 +1,208 @@
+:host {
+  display: flex;
+  flex: 0 0 330px;
+  min-height: 0;
+}
+
+.gis-side-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  background: var(--color-surface-panel);
+  border-right: 1px solid var(--color-border-default);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.gis-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-md) var(--space-sm);
+}
+
+.gis-panel-eyebrow {
+  margin: 0 0 2px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.gis-panel-summary {
+  margin: 0;
+}
+
+.gis-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.gis-panel-tabs {
+  display: flex;
+  gap: var(--space-md);
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--color-border-default);
+
+  button {
+    padding: 8px 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.is-active {
+    border-bottom-color: var(--color-brand-primary);
+    color: var(--color-brand-primary);
+  }
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 1px;
+}
+
+.gis-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.gis-hotspots-empty {
+  margin: 0;
+  padding: var(--space-md);
+  color: var(--color-text-secondary);
+}
+
+.gis-hotspot-list,
+.gis-area-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gis-hotspot-row {
+  display: flex;
+  gap: var(--space-sm);
+  padding: 10px var(--space-md);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.gis-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+
+.gis-dot.grade-watch {
+  background: var(--color-gis-watch);
+}
+
+.gis-dot.grade-emergency {
+  background: var(--color-gis-emergency);
+}
+
+.gis-hotspot-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gis-hotspot-main {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gis-hotspot-main:hover {
+  text-decoration: underline;
+}
+
+.gis-hotspot-meta {
+  color: var(--color-text-secondary);
+}
+
+.gis-status-text {
+  font-weight: 600;
+}
+
+.grade-emergency.gis-status-text {
+  color: var(--color-gis-emergency);
+}
+
+.grade-watch.gis-status-text {
+  color: var(--color-gis-watch-text);
+}
+
+.tone-success {
+  color: var(--color-status-success);
+}
+
+.tone-warning {
+  color: var(--color-status-warning);
+}
+
+.tone-danger {
+  color: var(--color-status-danger);
+}
+
+.tone-info {
+  color: var(--color-status-info);
+}
+
+.tone-neutral {
+  color: var(--color-status-neutral);
+}
+
+.gis-area-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px var(--space-md);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.gis-area-abbr {
+  flex: 0 0 auto;
+  min-width: 44px;
+  height: 24px;
+  padding: 0 6px;
+  border: 2px solid var(--color-brand-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gis-area-abbr.grade-watch {
+  border-color: var(--color-gis-watch);
+}
+
+.gis-area-abbr.grade-emergency {
+  border-color: var(--color-gis-emergency);
+}

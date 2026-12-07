@@ -1,455 +1,187 @@
-@use '../gis-page';
-
+/* FE-REQ-207-gis-anchor FR-004: flex cột chiếm toàn bộ chiều cao còn lại của shell (không trừ chiều cao cố định theo viewport). */
 :host {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
   height: 100%;
+  min-height: 0;
+  font-family: var(--font-sans);
 }
 
-.gis-assets-panel {
-  width: 340px;
-  max-height: calc(100% - 80px);
+.gis-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.gis-map-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-surface-app);
+}
+
+.gis-map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 1px;
+}
+
+.gis-overlay-top-left {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
   display: flex;
   flex-direction: column;
-  padding: 14px 16px;
-  overflow: hidden;
-
-  .assets-scroll-list {
-    overflow-y: auto;
-    max-height: 400px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-right: 2px;
-  }
-
-  .asset-list-card {
-    padding: 10px 12px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    background: #ffffff;
-    transition:
-      border-color 0.15s ease,
-      background-color 0.15s ease;
-
-    &:hover {
-      border-color: #cbd5e1;
-      background: #f8fafc;
-    }
-
-    .asset-card-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .asset-code {
-      font-weight: 600;
-      color: #0f172a;
-      font-size: 13px;
-    }
-
-    .anomaly-count-text {
-      color: #b91c1c;
-      font-size: 12px;
-      font-weight: 600;
-    }
-
-    .asset-meta-line {
-      font-size: 12px;
-      color: #64748b;
-      margin-top: 3px;
-    }
-
-    .asset-address-line {
-      font-size: 12px;
-      color: #94a3b8;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 2px;
-    }
-
-    .asset-card-actions {
-      display: flex;
-      gap: 12px;
-      margin-top: 8px;
-    }
-  }
-
-  .empty-assets {
-    padding: 24px 12px;
-    text-align: center;
-    color: #64748b;
-    font-size: 13px;
-  }
+  align-items: flex-start;
+  gap: 6px;
 }
 
-.gis-map-canvas.drawing-active {
-  cursor: crosshair !important;
+.gis-reopen-panel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-panel);
+  cursor: pointer;
 }
 
-.polygon-vertex-icon {
-  background: transparent;
-  border: none;
-
-  .vertex-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: #ffffff;
-    border: 2.5px solid #1d4f91;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
-    transition: transform 0.15s ease;
-
-    &.first {
-      width: 16px;
-      height: 16px;
-      background: #1d4f91;
-      border: 3px solid #ffffff;
-      cursor: pointer;
-
-      &:hover {
-        transform: scale(1.2);
-      }
-    }
-  }
-}
-
-/* FE-REQ-206 FR-008: thanh lọc Khu vực → Tuyến nằm dưới HUD, bên trái. */
-/* G1 (góp ý UI 2026-12-07): 1 hàng phía trên khung bản đồ, xuống dòng gọn khi hẹp — không overlay. */
-.gis-filter-bar {
-  position: relative;
-  z-index: 20;
+.gis-metrics-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
-  padding: var(--space-sm) 10px;
+  gap: 14px;
+  padding: 6px 12px;
   background: var(--color-surface-panel);
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-panel);
+  font-size: 13px;
+  color: var(--color-text-secondary);
 
-  .gis-hud-search {
-    flex: 1 1 240px;
-    max-width: 360px;
-
-    input {
-      width: 100%;
-      height: 32px;
-    }
+  strong {
+    margin-left: 4px;
+    color: var(--color-text-primary);
   }
 
-  .gis-filter-field {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  label {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--color-text-secondary);
-  }
-
-  select {
-    height: 32px;
-    min-width: 180px;
-    max-width: 260px;
-    font-size: 13px;
-  }
-
-  .app-btn-secondary {
-    height: 32px;
-  }
-
-  .gis-filter-error {
-    align-self: center;
-    font-size: 12.5px;
-    font-weight: 600;
+  .is-danger strong {
     color: var(--color-status-danger);
   }
 }
 
-/* FE-REQ-206 FR-002: số điểm ngoài vùng phủ PMTiles (vẫn vẽ trên nền trống). */
-.gis-coverage-badge {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  z-index: 500;
-  padding: 6px 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--color-status-warning);
+.gis-coverage-badge,
+.gis-map-status {
+  margin: 0;
+  padding: 4px 10px;
   background: var(--color-surface-panel);
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--color-status-warning);
+  font-weight: 600;
 }
 
-/* FE-REQ-206 FR-009: chú giải màu tuyến / cụm / severity. */
-.gis-legend-panel {
-  max-height: calc(100% - 80px);
-  overflow-y: auto;
-
-  .legend-group-title {
-    margin-top: 4px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--color-text-secondary);
-  }
-
-  .legend-scroll {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 180px;
-    overflow-y: auto;
-  }
-
-  .legend-items .legend-item .legend-symbol {
-    &.sym-line {
-      width: 12px;
-      height: 12px;
-      border: 1.5px solid #ffffff;
-      box-shadow: 0 0 0 1px var(--color-border-default);
-    }
-
-    /* G3: thẻ tuyến chữ nhật bo góc ~28×14px. */
-    &.sym-badge {
-      width: 22px;
-      height: 11px;
-      border-radius: 3px;
-    }
-
-    &.sym-span {
-      border-top-color: var(--color-gis-line);
-    }
-  }
+.gis-map-status {
+  color: var(--color-text-secondary);
 }
 
-/* FE-REQ-207 FR-017: kết quả tìm kiếm tài sản. */
-.gis-hud-search {
-  position: relative;
+.gis-map-status.is-error {
+  color: var(--color-status-danger);
+}
 
-  .gis-search-results {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    z-index: 20;
-    width: 100%;
-    min-width: 260px;
-    max-height: 280px;
-    margin: 0;
-    padding: 4px 0;
-    overflow-y: auto;
-    list-style: none;
-    background: var(--color-surface, #fff);
-    border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 6px;
+.gis-zoom-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  box-shadow: var(--shadow-panel);
 
-    button {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      padding: 6px 10px;
-      text-align: left;
-      background: transparent;
-      border: 0;
-      cursor: pointer;
-      font-size: 12.5px;
-
-      span {
-        color: var(--color-text-secondary);
-      }
-
-      &:hover,
-      &:focus-visible {
-        background: var(--color-surface-hover, #f1f5f9);
-      }
-    }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
   }
 
-  .gis-search-empty {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    margin: 0;
-    padding: 6px 10px;
-    font-size: 12.5px;
-    color: var(--color-text-secondary);
-    background: var(--color-surface, #fff);
-    border: 1px solid var(--color-border, #e2e8f0);
-    border-radius: 6px;
+  button + button {
+    border-top: 1px solid var(--color-border-default);
   }
 }
 
-/* FE-REQ-207 FR-010: gợi ý theo tầng zoom. */
+.gis-map-tooltip {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 8;
+  max-width: 360px;
+  padding: 4px 8px;
+  background: var(--color-text-primary);
+  border-radius: var(--radius-sm);
+  color: var(--color-surface-panel);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.gis-map-tooltip.is-anchored {
+  transform: translate(12px, 12px);
+}
+
+.gis-popover-host {
+  position: absolute;
+  top: 56px;
+  right: 56px;
+  z-index: 10;
+}
+
+.gis-popover-host.is-anchored {
+  right: auto;
+}
+
 .gis-zoom-hint {
   position: absolute;
-  bottom: 14px;
-  left: 14px;
-  z-index: 10;
-  padding: 4px 10px;
-  font-size: 12px;
+  left: 50%;
+  bottom: 44px;
+  z-index: 4;
+  margin: 0;
+  padding: 4px 12px;
+  transform: translateX(-50%);
+  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-border, #e2e8f0);
-  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-.gis-legend-panel {
-  .sym-node {
-    border-radius: 50%;
-    background: transparent;
-    border: 2px solid;
-  }
-
-  .sym-line-defect {
-    height: 4px;
-  }
-
-  .gis-legend-nodes {
-    max-height: 200px;
-    margin: 0;
-    padding: 0;
-    overflow-y: auto;
-    list-style: none;
-
-    button {
-      width: 100%;
-      padding: 3px 6px;
-      text-align: left;
-      font-size: 12px;
-      background: transparent;
-      border: 0;
-      border-left: 3px solid transparent;
-      cursor: pointer;
-
-      &:hover,
-      &:focus-visible {
-        background: var(--color-surface-hover, #f1f5f9);
-      }
-    }
-  }
-}
-
-/* FE-REQ-207 FR-011..FR-014: thẻ chi tiết. */
-.gis-detail-drawer {
-  .gis-card-breadcrumb {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 4px;
-    font-size: 12px;
-    color: var(--color-text-secondary);
-  }
-
-  .crumb-link {
-    padding: 0;
-    color: var(--color-primary, #1d4ed8);
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    font-size: inherit;
-    text-align: left;
-
-    &:hover,
-    &:focus-visible {
-      text-decoration: underline;
-    }
-  }
-
-  .gis-card-counts,
-  .gis-card-severity {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0 0 8px;
-    font-size: 12.5px;
-  }
-
-  .gis-card-section {
-    margin: 12px 0 4px;
-    font-size: 13px;
-  }
-
-  .gis-card-lines,
-  .gis-card-anomalies {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px 10px;
-      padding: 6px 0;
-      font-size: 12.5px;
-      border-bottom: 1px solid var(--color-border, #e2e8f0);
-    }
-  }
-
-  .gis-card-lines button {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    width: 100%;
-    padding: 0;
-    text-align: left;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    font-size: inherit;
-  }
-
-  .gis-card-tabs {
-    display: flex;
-    gap: 4px;
-    margin: 12px 0 6px;
-    border-bottom: 1px solid var(--color-border, #e2e8f0);
-
-    [role='tab'] {
-      padding: 6px 10px;
-      background: transparent;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      cursor: pointer;
-      font-size: 12.5px;
-
-      &.active {
-        font-weight: 600;
-        border-bottom-color: var(--color-primary, #1d4ed8);
-      }
-    }
-  }
-
-  .gis-card-empty {
-    color: var(--color-text-secondary);
-  }
-
-  .gis-card-error {
-    color: var(--color-danger, #b91c1c);
-    font-size: 12.5px;
-  }
-
-  .gis-card-pager {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 8px;
-    font-size: 12px;
-  }
-}
-
-@media (max-width: 768px) {
-  .gis-filter-bar select {
-    min-width: 140px;
-  }
+.gis-legend-host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
 }

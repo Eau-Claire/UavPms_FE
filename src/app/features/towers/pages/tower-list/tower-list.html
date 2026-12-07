@@ -50,7 +50,7 @@
       <select id="tower-region-filter" [value]="regionId()" (change)="onRegionEvent($event)">
         <option value="">Tất cả khu vực</option>
         @for (region of regions(); track region.id) {
-          <option [value]="region.id">{{ region.name }}</option>
+          <option [value]="region.id" [selected]="region.id === regionId()">{{ region.name }}</option>
         }
       </select>
     </label>

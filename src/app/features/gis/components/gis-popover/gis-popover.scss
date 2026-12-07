@@ -1,0 +1,116 @@
+:host {
+  display: block;
+}
+
+.gis-popover {
+  position: relative;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.gis-popover:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 1px;
+}
+
+.gis-popover-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.gis-popover-title {
+  margin: 0 28px 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gis-popover-line,
+.gis-popover-more {
+  margin: 0 0 4px;
+}
+
+.gis-popover-defects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.gis-popover-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-default);
+}
+
+.gis-popover-button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gis-status-text {
+  font-weight: 600;
+}
+
+.grade-emergency.gis-status-text {
+  color: var(--color-gis-emergency);
+}
+
+.grade-watch.gis-status-text {
+  color: var(--color-gis-watch-text);
+}
+
+.tone-success {
+  color: var(--color-status-success);
+}
+
+.tone-warning {
+  color: var(--color-status-warning);
+}
+
+.tone-danger {
+  color: var(--color-status-danger);
+}
+
+.tone-info {
+  color: var(--color-status-info);
+}
+
+.tone-neutral {
+  color: var(--color-status-neutral);
+}
+
+/* Danh sách phường đi qua: dấu phẩy bằng CSS để không dính khoảng trắng thừa. */
+.gis-ward + .gis-ward::before {
+  content: ', ';
+}

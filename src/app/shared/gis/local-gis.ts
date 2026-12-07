@@ -23,6 +23,17 @@ export interface LocalGisMapOptions {
   scrollZoom?: boolean;
   showZoomControl?: boolean;
   onFallbackToSchematic?: () => void;
+  /** FE-REQ-207 FR-010: giới hạn kéo bản đồ (ví dụ vùng phủ PMTiles). */
+  maxBounds?: LocalGisBounds;
+  /** FE-REQ-207 FR-010: biến thể nền; mặc định giữ style cũ cho mission/assessment. */
+  basemapVariant?: LocalBasemapVariant;
+}
+
+/** `[[minLng, minLat], [maxLng, maxLat]]`. */
+export type LocalGisBounds = [[number, number], [number, number]];
+export type LocalBasemapVariant = 'default' | 'light';
+export interface LocalBasemapOptions {
+  readonly variant?: LocalBasemapVariant;
 }
 
 export const LOCAL_PMTILES_PATH = '/maps/evnspc-south-z12.pmtiles';
@@ -245,7 +256,48 @@ export function buildLocalSchematicStyle(): StyleSpecification {
 }
 
 /** Style bản đồ vector nội bộ đọc từ public/maps/evnspc-south-z12.pmtiles. */
-export function buildLocalBasemapStyle(): StyleSpecification {
+/** FE-REQ-207 FR-010: maxBounds của /gis = vùng phủ PMTiles nội bộ. */
+export function localCoverageMaxBounds(): LocalGisBounds {
+  const { minLat, maxLat, minLng, maxLng } = EVNSPC_COVERAGE_BOUNDS;
+  return [
+    [minLng, minLat],
+    [maxLng, maxLat],
+  ];
+}
+
+/** Đường chính giữ lại trên nền nhạt (schema `roads.kind` của PMTiles local). */
+const LIGHT_MAIN_ROAD_KINDS = ['highway', 'major_road', 'medium_road'];
+const LIGHT_BASEMAP_PAINT: Readonly<Record<string, Record<string, unknown>>> = {
+  background: { 'background-color': '#f1f2f4' },
+  earth: { 'fill-color': '#f6f6f5' },
+  landuse: { 'fill-color': '#ececec', 'fill-opacity': 0.5 },
+  water: { 'fill-color': '#d3e0e8' },
+};
+
+/**
+ * Nền nhạt cho /gis: tông xám, giữ sông + tên địa danh + đường chính; ẩn ranh giới hành chính và đường/nhãn đường nhỏ
+ * để ký hiệu lưới điện nổi bật. Chỉ đổi paint/filter/visibility — không thêm nguồn hay URL.
+ */
+function toLightBasemap(style: StyleSpecification): StyleSpecification {
+  const mainRoads = ['in', ['get', 'kind'], ['literal', LIGHT_MAIN_ROAD_KINDS]];
+  const layers = style.layers.map((layer) => {
+    const paint = LIGHT_BASEMAP_PAINT[layer.id];
+    if (paint) return { ...layer, paint: { ...(layer.paint ?? {}), ...paint } };
+    if (layer.id === 'boundaries') {
+      return { ...layer, layout: { ...(layer.layout ?? {}), visibility: 'none' } };
+    }
+    if (layer.id === 'roads' || layer.id === 'road-labels') return { ...layer, filter: mainRoads };
+    return layer;
+  });
+  return { ...style, layers } as StyleSpecification;
+}
+
+export function buildLocalBasemapStyle(options: LocalBasemapOptions = {}): StyleSpecification {
+  const style = buildDefaultBasemapStyle();
+  return options.variant === 'light' ? toLightBasemap(style) : style;
+}
+
+function buildDefaultBasemapStyle(): StyleSpecification {
   return {
     version: 8,
     glyphs: LOCAL_GLYPHS_URL,
@@ -328,8 +380,11 @@ export function buildLocalBasemapStyle(): StyleSpecification {
   };
 }
 
-export function buildLocalGisStyle(mode: LocalMapMode): StyleSpecification {
-  return mode === 'schematic' ? buildLocalSchematicStyle() : buildLocalBasemapStyle();
+export function buildLocalGisStyle(
+  mode: LocalMapMode,
+  variant: LocalBasemapVariant = 'default',
+): StyleSpecification {
+  return mode === 'schematic' ? buildLocalSchematicStyle() : buildLocalBasemapStyle({ variant });
 }
 
 /** Tự động hạ cấp sang schematic local đúng một lần khi PMTiles gặp lỗi tải. */
@@ -366,7 +421,8 @@ export function createLocalGisMap(
   try {
     const map = new MapLibreMap({
       container,
-      style: buildLocalGisStyle(mode),
+      style: buildLocalGisStyle(mode, options.basemapVariant),
+      ...(options.maxBounds ? { maxBounds: options.maxBounds } : {}),
       center: [...(options.center ?? DEFAULT_LOCAL_MAP_CENTER)],
       zoom: options.zoom ?? DEFAULT_LOCAL_MAP_ZOOM,
       scrollZoom: options.scrollZoom ?? true,

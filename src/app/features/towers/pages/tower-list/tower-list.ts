@@ -2,7 +2,7 @@ import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, firstValueFrom, Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
@@ -53,6 +53,7 @@ export class TowerList implements OnDestroy {
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
 
   private activeLoadSub: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -117,6 +118,10 @@ export class TowerList implements OnDestroy {
       next: (regions) => this.regions.set(regions),
       error: () => this.regions.set([]),
     });
+
+    // FE-REQ-207 Q-A: link vùng từ /gis (`/towers?regionId=`) mở danh sách đã lọc sẵn (link tạm tới FE-REQ-209).
+    const initialRegionId = this.route.snapshot.queryParamMap.get('regionId');
+    if (initialRegionId) this.regionId.set(initialRegionId);
 
     this.loadLines();
     this.load(1);
