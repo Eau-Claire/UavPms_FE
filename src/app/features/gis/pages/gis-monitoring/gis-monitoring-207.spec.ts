@@ -875,7 +875,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       const { component, root } = setup();
       component.onMapFeatureClick('tower', 't4');
       render();
-      expect(root.querySelector('.gis-panel-summary .gis-status-text')).not.toBeNull();
+      expect(root.querySelector('.gis-panel-summary')).toBeNull();
       expect(popoverEl(root)!.querySelector('.gis-status-text')).not.toBeNull();
       expect(root.querySelector('nz-tag, .ant-tag, .pill, .status-pill')).toBeNull();
     });

@@ -218,8 +218,8 @@ describe('FE-REQ-207 FR-009 4 tầng zoom (nửa mở)', () => {
       expect(layer.layout?.['text-allow-overlap']).toBe(false);
       expect(layer.layout?.['symbol-sort-key']).toEqual(['get', 'sortKey']);
     }
-    expect(symbols[2].layout?.['icon-rotation-alignment']).toBe('viewport');
-    expect(symbols[2].layout?.['text-field']).toEqual(['get', 'badge']);
+    expect(symbols[1].layout?.['icon-rotation-alignment']).toBe('viewport');
+    expect(symbols[1].layout?.['text-field']).toEqual(['get', 'badge']);
     expect(symbols[0].layout?.['text-field']).toEqual(['get', 'label']);
   });
 
