@@ -8,7 +8,7 @@
 | Mục | Hiện trạng |
 |---|---|
 | Nguồn BE | `D:/UavPms_BEE` commit `9d4fc44` (nhánh `spec/v3-scope`, BE-REQ-201 & BE-REQ-202 đã CODE/VERIFY; migrations chờ GitHub Actions) |
-| Đã chép nguyên văn | `openapi.json`, `api-index.md`, `rbac-matrix.md` (2026-12-07, BE `9d4fc44`, có `/lines*`, `/spans*`, `/projects*`); `realtime-events.md` (không đổi) |
+| Đã chép nguyên văn | `openapi.json`, `api-index.md` (2026-12-07, BE `37d18c2` — BE-REQ-207, kèm các route V3 BE đã merge trước đó); `rbac-matrix.md` (BE `9d4fc44`); `realtime-events.md` (không đổi) |
 | Spec đã áp (2026-12-06) | `.specify/memory/constitution.md` v2.2 (giống BE, có ngoại lệ D-07, D-02 WSS); `docs/MASTER_SYSTEM_SPEC.md` v2.2-FE trộn chọn lọc (đã gồm D-02, D-07, D-11 của BE `572b41f`) |
 | Quy trình | Gate 5 cho mọi slice core/mainflow/security: spec + acceptance + test RED khóa trước khi code (`C-07`). Không còn chế độ "FE-First test nhẹ" |
 
@@ -39,7 +39,8 @@
 | D-16 | BE+FE | V3 (`BE-REQ-204`) `POST /maintenance/tickets/{id}/materials` → `410`, trường RCA/rework | **BE chưa code** — FE chưa làm |
 | D-17 | BE+FE | V3 (`BE-REQ-205`) tách `aiProcessingStatus`/`reviewStatus`, Analyst frame `<canvas>`, `complete` cần media | **BE chưa code** — FE chưa làm |
 | D-18 | BE+FE | V3 (`BE-REQ-206`) `/reports*` chỉ Manager + SystemAdmin, 2 PDF snapshot | **BE chưa code** — FE chưa làm |
-| D-20 | BE | `GET /regions` (`RegionDto`) không trả `parentId`/`type` dù `Region.ParentId` có trong DB → FE không dựng được lọc Tỉnh/Thành → Phường/Xã trên `/gis` | BE thêm `parentId` + `type` vào `RegionDto` kèm `BE-REQ-207`; FE làm lọc 2 cấp ở `FE-REQ-207-gis-anchor` (FE-REQ-206 tạm dùng 1 ô "Khu vực" phẳng — Human Owner 2026-12-07) |
+| D-19 | FE | V3 (`BE-REQ-207`) **BE đã code** (`37d18c2`): `anomalies[]`/`alerts[]` thêm `targetAssetType`, `spanId`, `spanCode`, `transmissionLineId`, `anchorLatitude/Longitude` (`towerCode` null khi Span; `anomalies[]` gồm cả lỗi đã đóng); `spans[]` thêm `openAnomalyCount`, `maxSeverity` (`double?`, 0–5) | FE `FE-REQ-207-gis-anchor`: trạng thái tài sản bằng màu cột/khoảng cột, bỏ icon lỗi trên bản đồ |
+| D-20 | FE | `RegionDto` (`GET /regions`, `/regions/{id}`) **BE đã code** (`37d18c2`): thêm `parentId` (`Guid?`), `type` (`City`/`Province`/`Ward`) | FE `FE-REQ-207-gis-anchor`: lọc 2 cấp Tỉnh/Thành → Phường/Xã + zoom theo cấp trên `/gis` |
 | F-01 | BE | FE-First chưa có ở BE: `trusted-devices` (6 op), `PATCH towers\|drones\|regions/{id}/status`, `reports/missions` (3 op) | Xem `openapi.draft.yaml` (`x-req-id`) |
 | F-02 | BE | Lọc `GET /anomalies?status=Reviewed` chưa hỗ trợ (FE phải ghép 3 request) | Hỗ trợ `Reviewed` (`Confirmed`+`Rejected`+`Resolved`) |
 | F-03 | BE | `GET /audit-logs` không khớp → cần `200` + `items: []`; Ocelot/Nginx chưa chuyển IP/User-Agent thật | Trả `200`; bật `UseForwardedHeaders` |
