@@ -34,7 +34,7 @@ function hexToHue(hex: string): number {
   const min = Math.min(r, g, b);
   const delta = max - min;
   if (delta === 0) return -1; // xám: không có hue
-  let hue = 0;
+  let hue: number;
   if (max === r) hue = ((g - b) / delta) % 6;
   else if (max === g) hue = (b - r) / delta + 2;
   else hue = (r - g) / delta + 4;
