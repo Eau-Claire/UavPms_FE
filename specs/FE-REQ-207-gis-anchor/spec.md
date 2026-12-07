@@ -1,16 +1,17 @@
 # [FE-REQ-207-gis-anchor] Bản đồ GIS lưới điện — bản chốt theo mockup Human Owner
 
 - **Req ID**: `FE-REQ-207-gis-anchor`
-- **Status**: `FROZEN — Human Owner Approved 2026-12-07`
+- **Status**: `FROZEN — Human Owner Approved 2026-12-07 qua Control Tower` (FR-001..FR-033)
 - **Risk Tier**: `Tier 1 (GIS)`
 - **Owner (BA/PO)**: Human Owner
 - **Named Approver (Judge)**: phiên JUDGE độc lập + Human Owner (GIS là vùng cần Human duyệt)
 - **Data Classification**: `Sensitive` (tọa độ GIS, lỗi)
-- **Nguồn**: prompt "BẢN CHỐT CUỐI" + "BỔ SUNG BẢN CHỐT" (mục A–L) Human Owner 2026-12-07; mockup `C:\Users\ACER\control-tower\mockup-gis\index.html` (chỉ lấy bố cục + tương tác; nền bản đồ và mã màu trong mockup là tạm); contract BE `BE-REQ-207` @`37d18c2` (HANDOFF D-19, D-20).
+- **Nguồn**: prompt "BẢN CHỐT CUỐI" + "BỔ SUNG BẢN CHỐT" (mục A–L) Human Owner 2026-12-07; vòng G10–G16 sau khi Human Owner bấm thử 2026-12-07; mockup `C:\Users\ACER\control-tower\mockup-gis\index.html` (chỉ lấy bố cục + tương tác; nền bản đồ và mã màu trong mockup là tạm); contract BE `BE-REQ-207` @`37d18c2` (HANDOFF D-19, D-20).
 - **Supersede**:
   - Bản FROZEN trước của REQ này: FR-008 (ngưỡng zoom), FR-009 (`shortRegionLabel`/`MAX_LABEL_CHARS`), FR-011..FR-014 (drawer thẻ chi tiết, breadcrumb, tab `Đang mở`/`Lịch sử`, `GET /towers/{id}/history` trên bản đồ), FR-015 (ô `Tuyến`, nhãn tách dòng), FR-016 (nút `Chỉ hiện tài sản có lỗi`), FR-017 (tìm kiếm), FR-018 (chú giải bật/tắt), HC-01 (cấm `addImage`), HC-04 (3 mức vàng/cam/đỏ), HC-06 (`Thấp`/`Trung bình`/`Cao`).
   - Góp ý lẻ G1–G9 cùng ngày (giữ phần đúng, sửa phần trái theo bản này; xem §8).
   - `FE-REQ-206-gis-ux`: FR-005 (bảng 8 màu theo tuyến), FR-007 (3 mức), FR-009 (chú giải), thanh công cụ `Cột điện`/`Chú giải`/`Căn giữa`. Giữ FR-001, FR-002 (badge ngoài vùng phủ), FR-006 (độ rộng nội suy), FR-010 (bản đồ nhỏ mission/assessment), FR-011 (lỗi tải khu vực).
+  - Amendment G10–G16: FR-027/FR-028 thay nội dung + action của FR-014; FR-029 đổi thứ tự/mặc định của FR-017; FR-031 thay camera tức thời trong FR-011/FR-013/FR-016/FR-019/FR-021; FR-032 thay cột `Bấm đúp` của FR-013; FR-033 mở rộng FR-019 bằng history state.
 
 ---
 
@@ -31,6 +32,7 @@
 - **HC-06** (WCAG 2.2 AA): thanh công cụ, chip, bảng trái, tab, popover, nút zoom có nhãn/`aria-label`, dùng được bằng bàn phím, focus nhìn thấy; popover `role="dialog"` đóng được bằng `Esc`. Mức lỗi luôn kèm chữ (`Cần theo dõi`/`Khẩn cấp`). Không hiệu ứng nhấp nháy.
 - **HC-07 — Icon hạn chế**: Không emoji, không icon trang trí (ô tìm kiếm không kính lúp; `Toàn bộ` không icon). Chỉ dùng ký hiệu khi không có chữ thay được: đóng popover, thu gọn/mở bảng trái, `+`/`−` zoom — bằng `nz-icon` đã đăng ký (`close`, `left`, `right`, `plus`, `minus`) như phần còn lại của app, có `aria-label`. Không thêm thư viện icon.
 - **HC-08 — Trạng thái là chữ màu** (`UI_DESIGN_TOKENS.md` §7): mọi chữ trạng thái/mức lỗi ngoài bản đồ (đầu bảng trái, mức trong popover, dòng Điểm nóng, tooltip) là chữ màu ngữ nghĩa `font-weight: 600`, không nền/viền/padding. Ngoại lệ có nền màu duy nhất: ký hiệu **trên bản đồ** và ô màu trong thanh chú giải.
+- **HC-09 — Trạng thái URL không lộ tọa độ** (`C-03`): URL, log và test artifact không chứa `lat`/`lng` hay tọa độ GIS thô. URL chỉ giữ trạng thái không nhạy cảm (`z`, `sel`, `tab` và deep-link hiện có); tâm camera chính xác của từng history entry nằm trong `history.state`, không thêm service và không gửi ra ngoài.
 
 ---
 
@@ -148,6 +150,16 @@
 
 - **FR-026 [Data] Parse contract** (giữ FR-020 cũ): `GisApi` đọc `targetAssetType, spanId, spanCode, transmissionLineId, anchorLatitude/Longitude`; `spans[].openAnomalyCount, maxSeverity, fromTowerId, toTowerId`; `lines[].voltageKv`; `RegionsApi` đọc `parentId` (thiếu → `null`), `type` (thiếu → `''`). Thiếu `targetAssetType` → `Tower` khi có `towerId`.
 
+### 3.11 Vòng G10–G16 — Human Owner bấm thử 2026-12-07
+
+- **FR-027 [State] G10 — Popover Cột tối giản**: popover Cột chỉ gồm: (1) tiêu đề chữ thường `Cột <mã cột> · <mã tuyến>` và nút đóng; mã cột/mã tuyến ở tiêu đề **không** là link; (2) tên phường qua `app-entity-link type="region"` · loại cột dạng chữ thường; (3) đúng một trạng thái bằng chữ màu `Khẩn cấp` hoặc `Cần theo dõi`; không có lỗi mở → chữ thường `Không có lỗi mở`. Popover không render tên loại lỗi, `Xử lý: …`, danh sách link lỗi hoặc `và N lỗi khác`. Cuối popover có đúng một nút `Xem chi tiết cột`, dùng `nz-button` mặc định của hệ thống, full-width, điều hướng `/towers/:id`; không dùng link chữ.
+- **FR-028 [State] G11 — Popover Tuyến/Khoảng cột tối giản**: popover Tuyến và Khoảng cột dùng cùng khung gọn của FR-027: tiêu đề/mã thực thể là chữ thường, metadata cần nhận diện và đúng một dòng mức lỗi bằng chữ màu; không render tên lỗi, trạng thái xử lý hoặc danh sách lỗi. Bỏ nút `Zoom vừa tuyến`. Cuối popover có đúng một nút `Xem chi tiết tuyến`, dùng `nz-button` mặc định, full-width; Tuyến điều hướng `/lines/:id`, Khoảng cột điều hướng `/lines/:lineId?span=:spanId`. Khi `canAccess(ROUTE_ROLES.lineManagement)` là false thì không render nút và mã tuyến vẫn là chữ thường.
+- **FR-029 [State] G12 — Thứ tự tab**: trong bảng trái, tab `Khu vực & tuyến` đứng trước và là tab mặc định khi vào `/gis`; tab `Điểm nóng` đứng sau. `aria-selected` và panel tương ứng phải khớp tab đang chọn.
+- **FR-030 [State] G13 — Nhãn vùng không mũi tên**: trong bảng trái và nhãn phân cấp Tỉnh/Phường, không dùng ký tự mũi tên (`→`, `›`, `>`) giữa Tỉnh và Phường; dùng dấu ` · ` hoặc thụt dòng. Phạm vi này không thay separator `›` của thanh lọc đã chốt ở FR-005.
+- **FR-031 [Event] G14 — Camera chuyển động mượt**: mọi thay đổi camera do FE phát sinh — view ban đầu/deep link, bấm Tỉnh/Phường, nút `+`/`−`, chọn bảng trái, Điểm nóng, tìm kiếm và khôi phục history — SHALL dùng `flyTo`, `easeTo` hoặc `fitBounds` với hằng duration trong khoảng 600–800 ms (mặc định 700 ms) và `essential: true`; không gọi `jumpTo`. Khi `prefers-reduced-motion: reduce`, duration SHALL bằng `0`. `fitLocalGisBounds` áp cùng quy tắc cho 0/1/nhiều điểm thay vì nhảy tức thời.
+- **FR-032 [Event] G15 — Bấm đúp Tuyến/Khoảng cột**: MapLibre giữ `doubleClickZoom.disable()`. FE chỉ xử lý `dblclick` khi target là layer Tuyến hoặc Khoảng cột; cả hai đều `fitBounds` toàn bộ hình học/tập cột của tuyến liên quan với animation FR-031 và padding chừa bảng trái (padding trái lớn hơn khi bảng đang mở). Bấm đơn vẫn chỉ mở popover. `dblclick` Cột/vùng hoặc nền không kích hoạt hành vi camera riêng.
+- **FR-033 [Event] G16 — History và khôi phục view**: trạng thái `/gis` gồm query không nhạy cảm `z`, `sel=<tower|line|span|region>:<id>`, `tab=<areas|hotspots>` và camera center chính xác trong `history.state` theo HC-09. Mỗi lần đi sâu Tỉnh → Phường → Tuyến/Khoảng cột → Cột SHALL dùng `router.navigate` tạo history entry mới (`replaceUrl: false`); kéo/zoom tay và đổi tab SHALL cập nhật entry hiện tại (`replaceUrl: true`). Các đầu vào deep-link `?tower=`, `?line=`, `?span=`, `?anomaly=`, `?region=` tiếp tục được hỗ trợ và chuẩn hóa vào state hiện tại. Khi mở trang chi tiết rồi bấm Back, `/gis` SHALL khôi phục camera, đối tượng/popup đang chọn và tab; Back tiếp lùi từng cấp bằng animation FR-031, không về view toàn vùng. Không thêm state service mới.
+
 ---
 
 ## 4. API / RBAC Contract
@@ -182,3 +194,7 @@
 - Link `Xem trên bản đồ` ở trang chi tiết cột/tuyến/lỗi và quét toàn app thay chữ chết bằng `app-entity-link` → `FE-REQ-211` (quy tắc đã ghi trong `docs/UI_DESIGN_TOKENS.md`).
 - Nút đổi nền `Chi tiết / Đơn giản` → BACKLOG. Ranh giới hành chính dạng polygon; telemetry.
 - Đối chiếu G1–G9: G1 (lọc ngoài bản đồ) → FR-005; G2 (viết tắt) → FR-022 (ảnh nút đổi theo FR-012); G3 (thẻ số lộ) → FR-023/FR-012 (40×20, nền trắng viền tím thay nền màu 28×14; ngưỡng tầng đổi 12–<14); G4 → FR-002 (màu ký hiệu `#ea580c`/`#b91c1c` thay token `#92400e`/`#991b1b`); G5 → FR-012; G6 → FR-004; G7 → FR-011; G8 → FR-012; G9 → FR-022 (bỏ dòng "Tên đầy đủ" không còn áp dụng vì bỏ drawer).
+
+## 9. Quyết định vòng G10–G16
+
+- **Q-G16 — Human Owner Approved 2026-12-07 qua Control Tower**: theo HC-09, URL giữ `z`, `sel`, `tab` và deep-link hiện có. Tâm chính xác chỉ lưu trong `history.state` của từng entry. Khi reload hoặc mở URL không có history state, fit theo `sel` hợp lệ hoặc dùng view mặc định.

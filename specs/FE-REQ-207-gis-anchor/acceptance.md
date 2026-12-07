@@ -1,8 +1,8 @@
 # [FE-REQ-207-gis-anchor] Agreed Acceptance Test List — bản chốt
 
-- **Nguồn**: bản chốt cuối Human Owner 2026-12-07 (mục A–L, mockup `control-tower/mockup-gis`).
-- **Trạng thái**: FROZEN — Human Owner Approved 2026-12-07; test đã khóa ở pha RED.
-- **Lý do đổi test khóa cũ** (ghi vào `.claude/locked-tests.txt`): *"FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07"*.
+- **Nguồn**: bản chốt cuối Human Owner 2026-12-07 (mục A–L, mockup `control-tower/mockup-gis`) + vòng G10–G16 sau khi Human Owner bấm thử 2026-12-07.
+- **Trạng thái**: FROZEN — Human Owner Approved 2026-12-07 qua Control Tower (G10–G16).
+- **Lý do đổi test khóa cũ ở RED G10–G16** (sẽ ghi vào `.claude/locked-tests.txt` sau duyệt): *"FE-REQ-207 vòng G10–G16 sau khi Human Owner bấm thử 2026-12-07; supersede đúng các case popover/tab/zoom/history liệt kê ở §2, không nới assertion ngoài phạm vi"*.
 
 ## 1. Ánh xạ FR / HC ↔ Test (Vitest)
 
@@ -36,10 +36,18 @@ File viết tắt: `levels` = `src/app/shared/gis/gis-levels.spec.ts`; `hier` = 
 | `FR-024` | Mỗi `type` render đúng `href` (9 case); role không có quyền (Inspector + `line`) → không có `<a>`, chỉ chữ; thiếu `id` → chữ; thiếu `label` → `—` | `link` |
 | `FR-025` | Popover/Điểm nóng/tab Khu vực dùng `app-entity-link` (query `app-entity-link` trong DOM); (Q-A) `tower-list` đọc `?regionId=` → gọi API với `regionId` | `page`, `src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts` |
 | `FR-026` | Parse `targetAssetType`, `spanId`, `spanCode`, `anchor*`, `openAnomalyCount`, `maxSeverity`, `voltageKv`; `RegionsApi` `parentId`/`type` (giữ) | `api` |
+| `FR-027` | Popover Cột: tiêu đề/mã là chữ thường; dòng phường dùng `app-entity-link`; chỉ còn một dòng mức lỗi hoặc `Không có lỗi mở`; không có tên lỗi/`Xử lý`/danh sách/`và N lỗi khác`; cuối có đúng một `button[nz-button]` full-width `Xem chi tiết cột` điều hướng `/towers/:id`, không phải `<a>` | `page` |
+| `FR-028` | Popover Tuyến/Khoảng cột cùng khung gọn; không `Zoom vừa tuyến`, không chi tiết lỗi/xử lý; đúng một `button[nz-button]` full-width `Xem chi tiết tuyến`; Inspector không có nút/link `/lines`, Manager điều hướng đúng `/lines/:id` hoặc `/lines/:lineId?span=` | `page` |
+| `FR-029` | DOM tab theo thứ tự `Khu vực & tuyến`, `Điểm nóng`; tab đầu có `aria-selected="true"` và panel mặc định render danh sách khu vực/tuyến | `page` |
+| `FR-030` | `.gis-side-panel` và nhãn phân cấp không chứa `→`/`›`/`>` giữa Tỉnh–Phường; dùng ` · ` hoặc thụt dòng; separator thanh lọc FR-005 vẫn giữ | `page` |
+| `FR-031` | Với view ban đầu, Tỉnh/Phường, `+`/`−`, bảng trái, Điểm nóng, tìm kiếm, deep link và restore history: map gọi `flyTo`/`easeTo`/`fitBounds` với `duration: 700`, `essential: true`; reduced-motion → `duration: 0`; không gọi `jumpTo`; helper 0/1/n điểm cùng tuân thủ | `page`, `basemap` |
+| `FR-032` | `doubleClickZoom.disable()`; dblclick Tuyến và Khoảng cột → `fitBounds` toàn tuyến với animation + padding trái chừa panel; click đơn vẫn mở popover; dblclick Cột/vùng/nền không gọi camera riêng | `page` |
+| `FR-033` | Drill-down gọi `router.navigate` với `replaceUrl: false`; kéo/zoom tay + đổi tab dùng `replaceUrl: true`; query giữ `z`/`sel`/`tab`, deep-link `tower|line|span|anomaly|region`; Back từ chi tiết và Back từng cấp khôi phục camera/selection/popover/tab rồi animate, không về toàn vùng | `page` |
 | `HC-01` | Source/layer/basemap không chứa `http(s)://`; `addImage` chỉ với id trong `GIS_SYMBOL_IMAGE_IDS` | `levels`, `page` |
 | `HC-04` | Không lỗi mở → màu ký hiệu không thuộc `#ea580c`/`#b91c1c` | `levels` |
 | `HC-07` | Template `/gis` không có emoji (regex khoảng Unicode emoji) và không có `nzType="search"` | `page` |
 | `HC-08` | Chữ mức lỗi ngoài bản đồ có class status (`status-text`), không class `pill`/`tag`/`badge` | `page` |
+| `HC-09` | URL/router call không có query `lat`/`lng` hay tọa độ thô; camera center chỉ nằm trong `history.state`; không log state/tọa độ và không thêm service | `page` |
 
 ## 2. Test khóa cũ phải đổi ở pha RED
 
@@ -54,7 +62,13 @@ File viết tắt: `levels` = `src/app/shared/gis/gis-levels.spec.ts`; `hier` = 
 | `gis-monitoring-ux.spec.ts` | Nút `Cột điện`/`Chú giải`/`Căn giữa`, panel cột | Xóa (FR-008) |
 | `local-gis-ux.spec.ts` | Kiểm tra màu mức cũ | Theo FR-012 |
 | `gis-hierarchy.spec.ts` | `searchGisAssets` nhãn cũ; `openBySeverity` 3 mức nếu còn | Theo FR-021/FR-002 |
+| `gis-monitoring-207.spec.ts` | FR-014 đang đòi tên lỗi, `Xử lý`, link lỗi, `và N lỗi khác`, link chữ và nút `Zoom vừa tuyến` | Thay theo FR-027/FR-028 (G10/G11: popover gọn + nút `nz-button`) |
+| | FR-017 đang phải bấm tab `Khu vực & tuyến` mới mở | Thay theo FR-029 (G12: tab này đứng trước và mặc định) |
+| | FR-013 đang cho dblclick Cột/Khoảng cột zoom gần; Tuyến mới fit | Thay theo FR-032 (G15: chỉ Tuyến/Khoảng cột fit toàn tuyến; Cột không có camera dblclick riêng) |
+| | FR-019/FR-021 chỉ kiểm `flyTo`/`fitToCoordinates`, chưa kiểm animation, URL push/replace và restore history | Mở rộng theo FR-031/FR-033 (G14/G16), giữ nguyên độ chính xác selection/popover hiện có |
+| `local-gis.spec.ts` | Chưa khóa hành vi 0/1/n điểm của `fitLocalGisBounds`; implementation hiện `jumpTo` và `duration: 0` | Thêm case FR-031: `fitBounds`/`easeTo` có duration + reduced-motion, cấm `jumpTo`; không nới assertion cũ |
 
 ## 3. Kiểm tay (browser, stack local)
 
 - `/gis` dữ liệu thật: vào thẳng tỉnh nhiều lỗi Khẩn cấp nhất (tầng Phường); không footer, không thanh cuộn trang; z8 nút tỉnh xanh; z10 nút phường trắng + dây mờ; z12 thẻ số lộ + chấm cột; z14 nhãn VT; cột lỗi to + màu đúng; hover → tooltip chữ; bấm cột → popover + link `/towers/:id` mở đúng; Điểm nóng đổi khi kéo bản đồ; thu gọn bảng → F5 vẫn thu gọn; `/gis?tower=<id>` mở popover; Console sạch.
+- Vòng G10–G16: popover Cột/Tuyến/Khoảng cột gọn và nút full-width; `Khu vực & tuyến` mở mặc định; mọi camera programmatic chuyển mượt (reduced-motion = tức thời); dblclick tuyến/khoảng cột vừa khung và không bật double-click zoom mặc định; đi sâu tới Cột → mở chi tiết → Back nhiều lần khôi phục đúng từng cấp/tab/popup, URL không có tọa độ thô.
