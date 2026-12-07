@@ -96,6 +96,11 @@ export interface GisDataSnapshot {
   readonly alerts: readonly GisAlert[];
 }
 
+export interface GisDefectCategory {
+  readonly categoryName: string;
+  readonly isEmergencyClass: boolean;
+}
+
 export interface GisInfrastructureFilters {
   /** Region id; the backend narrows to that region (always within the caller's geographic scope). */
   readonly administrativeAreaId?: string;
@@ -112,6 +117,23 @@ export class GisApi {
   /** All regions (GET /regions, every page). */
   getRegions(): Observable<readonly RegionLookup[]> {
     return this.regionsApi.getAll();
+  }
+
+  getDefectCategories(): Observable<readonly GisDefectCategory[]> {
+    return this.http.get<unknown>(`${this.baseUrl}/defect-categories`).pipe(
+      timeout(15000),
+      map((response) => {
+        const data = unwrapApiData<unknown>(response);
+        if (!Array.isArray(data)) throw new Error('Invalid defect categories response');
+        return data.map((entry) => {
+          const item = record(entry);
+          return {
+            categoryName: stringValue(item['categoryName']),
+            isEmergencyClass: item['isEmergencyClass'] === true,
+          };
+        });
+      }),
+    );
   }
 
   /** GET /gis/infrastructure: towers, open anomalies and active alerts. */

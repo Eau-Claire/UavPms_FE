@@ -29,6 +29,7 @@ describe('GisMonitoring', () => {
     spatialQuery: ReturnType<typeof vi.fn>;
     getAllGisData: ReturnType<typeof vi.fn>;
     getRegions: ReturnType<typeof vi.fn>;
+    getDefectCategories: GisApi['getDefectCategories'];
   };
   let authMock: { user: WritableSignal<{ id: string; email: string; role: string } | null> };
 
@@ -37,6 +38,7 @@ describe('GisMonitoring', () => {
       spatialQuery: vi.fn().mockReturnValue(of([])),
       getAllGisData: vi.fn(),
       getRegions: vi.fn().mockReturnValue(of([])),
+      getDefectCategories: () => of([{ categoryName: 'Bát cách điện vỡ', isEmergencyClass: true }]),
     };
     authMock = {
       user: signal<{ id: string; email: string; role: string } | null>({
@@ -171,17 +173,18 @@ describe('GisMonitoring', () => {
       const component = fixture.componentInstance as unknown as GisHarness;
       component.loadGisData();
 
+      fixture.detectChanges();
       const grade = (id: string) =>
         component.towerFeatures().features.find((item) => item.properties?.['id'] === id)
           ?.properties?.['grade'];
-      // tow-1: 1 lỗi mở (severity 4) + 1 lỗi đã xử lý → chỉ tính lỗi mở.
+      // tow-1: 1 lỗi mở (danh mục nghiêm trọng) + 1 lỗi đã xử lý → chỉ tính lỗi mở.
       expect(grade('tow-1')).toBe('emergency');
       // tow-2: chỉ có lỗi Rejected (báo nhầm) → bình thường.
       expect(grade('tow-2')).toBe('none');
     });
   });
 
-  it('filters towers by Tỉnh/Thành filter bar (FE-REQ-207 Q7) and reloads GIS data', () => {
+  it('filters towers by Phường filter bar (FR-037) and reloads GIS data', () => {
     api.getRegions.mockReturnValue(
       of([
         { id: 'reg-1', name: 'Thủ Đức' },
@@ -207,7 +210,7 @@ describe('GisMonitoring', () => {
     expect(codes()).toEqual(['TD-01', 'Q1-01']);
 
     const root = fixture.nativeElement as HTMLElement;
-    const regionSelect = root.querySelector<HTMLSelectElement>('#gis-filter-province');
+    const regionSelect = root.querySelector<HTMLSelectElement>('#gis-filter-ward');
     expect(regionSelect).not.toBeNull();
     regionSelect!.value = 'reg-1';
     regionSelect!.dispatchEvent(new Event('change'));

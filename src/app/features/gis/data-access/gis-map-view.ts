@@ -11,16 +11,14 @@ import {
   GIS_TOWER_STROKE_WIDTH_PX,
   GisSeverityGrade,
   GisSeverityLevel,
-  GisZoomBand,
   gisSymbolImageId,
   gradeOf,
   lineBadgeLabel,
-  openSeverityLevel,
 } from '../../../shared/gis/gis-style';
 import type { GisAnomalyFeature, GisSpan, GisTower } from './gis-api';
 import {
   anomalyAssetType,
-  GisAssetScope,
+  anomalyLevel,
   GisHierarchy,
   GisHierarchyInput,
   GisLineNode,
@@ -28,14 +26,7 @@ import {
   GisRegionNode,
   lineMidpoint,
 } from './gis-hierarchy';
-import {
-  GisBBox,
-  GisChip,
-  isInBBox,
-  matchesChip,
-  spanTowerCodes,
-  towerPlaceName,
-} from './gis-hotspots';
+import { spanTowerCodes, towerPlaceName } from './gis-asset-labels';
 
 /**
  * FE-REQ-207-gis-anchor FR-012/013/014/017/018 — hàm thuần dựng GeoJSON ký hiệu, tooltip, popover và bảng
@@ -44,13 +35,13 @@ import {
 
 const MISSING = '—';
 const NO_OPEN_TOOLTIP = 'Không có lỗi mở';
-/** Cột Khẩn cấp = hình bia: viền trắng là vòng trong, vòng tối ở layer `-ring`. */
+/** Cột Nghiêm trọng = hình bia: viền trắng là vòng trong, vòng tối ở layer `-ring`. */
 const EMERGENCY_TOWER_STROKE = '#ffffff';
 /** `symbol-sort-key`: nhỏ hơn = đặt trước khi né chồng → lỗi nặng, rồi nhiều cột hơn. */
 const GRADE_ORDER: Readonly<Record<GisSeverityGrade, number>> = { emergency: 0, watch: 1, none: 2 };
 const SORT_BAND = 100_000;
 
-export type GisMapKind = 'province' | 'ward' | 'line' | 'span' | 'tower';
+export type GisMapKind = 'ward' | 'line' | 'span' | 'tower';
 export interface GisMapTarget {
   readonly kind: GisMapKind;
   readonly id: string;
@@ -58,34 +49,19 @@ export interface GisMapTarget {
 export type GisCoordinate = readonly [number, number];
 
 /** Tài sản có lỗi mở khớp chip; `null` = chip `Tất cả` (không lọc). */
+export type GisChip = 'all' | GisSeverityLevel;
+
 export interface GisChipAssets {
+  readonly chip: GisSeverityLevel;
   readonly towers: ReadonlySet<string>;
   readonly spans: ReadonlySet<string>;
 }
 
-export function chipAssets(input: GisHierarchyInput, chip: GisChip): GisChipAssets | null {
+export function chipAssets(hierarchy: GisHierarchy, chip: GisChip): GisChipAssets | null {
   if (chip === 'all') return null;
-  const towers = new Set<string>();
-  const spans = new Set<string>();
-  for (const anomaly of input.anomalies) {
-    const grade = gradeOf(openSeverityLevel(anomaly.severity));
-    if (grade === 'none' || !input.isOpen(anomaly)) continue;
-    if (!matchesChip(grade, anomaly.status, chip)) continue;
-    if (anomalyAssetType(anomaly) === 'Span') {
-      if (anomaly.spanId) spans.add(anomaly.spanId);
-      continue;
-    }
-    if (anomaly.towerId) towers.add(anomaly.towerId);
-  }
-  return { towers, spans };
-}
-
-export function scopeInChip(assets: GisChipAssets | null, scope: GisAssetScope): boolean {
-  if (!assets) return true;
-  return (
-    scope.towerIds.some((id) => assets.towers.has(id)) ||
-    scope.spanIds.some((id) => assets.spans.has(id))
-  );
+  const matches = (levels: ReadonlyMap<string, GisSeverityLevel>) =>
+    new Set([...levels].filter(([, level]) => level === chip).map(([id]) => id));
+  return { chip, towers: matches(hierarchy.towerLevels), spans: matches(hierarchy.spanLevels) };
 }
 
 function sortKey(grade: GisSeverityGrade, size: number): number {
@@ -112,7 +88,7 @@ const TOWER_STROKES: Readonly<Record<GisSeverityGrade, string>> = {
 const severityColor = (grade: GisSeverityGrade, normal: string): string =>
   grade === 'none' ? normal : GIS_SEVERITY_COLORS[grade];
 
-/** FR-012: cột thường trắng viền tím; Cần theo dõi cam viền tối; Khẩn cấp đỏ viền trắng (+ vòng tối). */
+/** FR-012: cột thường trắng viền tím; Thông thường cam viền tối; Nghiêm trọng đỏ viền trắng (+ vòng tối). */
 export function buildTowerFeatures(
   towers: readonly GisTower[],
   levels: ReadonlyMap<string, GisSeverityLevel>,
@@ -168,7 +144,7 @@ export function buildSpanFeatures(
 }
 
 export function countsText(counts: GisOpenCounts): string {
-  return `${counts.emergency} khẩn cấp · ${counts.watch} cần theo dõi`;
+  return `${counts.emergency} nghiêm trọng · ${counts.watch} thông thường`;
 }
 
 const hasOpen = (counts: GisOpenCounts): boolean => counts.emergency + counts.watch > 0;
@@ -186,14 +162,12 @@ export function lineTooltip(line: GisLineNode): string {
   return `${lineTitle(line)} · ${line.towerIds.length} cột`;
 }
 
-/** FR-012: nút Tỉnh/Phường — ảnh theo loại + mức, chữ viết tắt, tooltip tên đầy đủ + đếm lỗi mở. */
+/** FR-012: nút Phường — ảnh theo loại + mức, chữ viết tắt, tooltip tên đầy đủ + đếm lỗi mở. */
 export function buildRegionNodeFeatures(
   hierarchy: GisHierarchy,
   assets: GisChipAssets | null,
 ): FeatureCollection<Point> {
-  const nodes = [...hierarchy.provinces, ...hierarchy.wards].filter((node) =>
-    scopeInChip(assets, node),
-  );
+  const nodes = hierarchy.wards.filter((node) => !assets || node.severity === assets.chip);
   return {
     type: 'FeatureCollection',
     features: nodes.map((node) => {
@@ -217,7 +191,7 @@ export function buildLineLabelFeatures(
 ): FeatureCollection<Point> {
   const features: Feature<Point>[] = [];
   for (const line of lines) {
-    if (!line.center || !scopeInChip(assets, line)) continue;
+    if (!line.center || (assets && line.severity !== assets.chip)) continue;
     const grade = gradeOf(line.severity);
     features.push(
       point(line.center, {
@@ -242,9 +216,11 @@ export function openAnomaliesOf(
   return input.anomalies
     .filter((anomaly) => anomalyAssetType(anomaly) === wanted && input.isOpen(anomaly))
     .filter((anomaly) => (kind === 'span' ? anomaly.spanId : anomaly.towerId) === assetId)
-    .filter((anomaly) => openSeverityLevel(anomaly.severity) !== null)
     .sort(
-      (a, b) => b.severity - a.severity || (b.detectedAt ?? '').localeCompare(a.detectedAt ?? ''),
+      (a, b) =>
+        Number(anomalyLevel(input, b) === 'emergency') -
+          Number(anomalyLevel(input, a) === 'emergency') ||
+        (b.detectedAt ?? '').localeCompare(a.detectedAt ?? ''),
     );
 }
 
@@ -264,9 +240,8 @@ export interface GisTooltipLookup {
 export function mapTooltip(target: GisMapTarget, lookup: GisTooltipLookup): string | null {
   const { hierarchy } = lookup;
   switch (target.kind) {
-    case 'province':
     case 'ward': {
-      const nodes = target.kind === 'province' ? hierarchy.provinces : hierarchy.wards;
+      const nodes = hierarchy.wards;
       const node = nodes.find((item) => item.id === target.id);
       return node ? regionTooltip(node) : null;
     }
@@ -360,7 +335,7 @@ function towerPopover(towerId: string, lookup: GisTooltipLookup): GisTowerPopove
     kind: 'tower',
     code: tower.towerCode || MISSING,
     lineCode: (lineId && lookup.lineCodes.get(lineId)) || null,
-    placeId: placement?.wardId ?? placement?.provinceId ?? null,
+    placeId: placement?.wardId ?? null,
     placeLabel: towerPlaceName(tower.id, {
       hierarchy: lookup.hierarchy,
       regions: new Map(lookup.input.regions.map((region) => [region.id, region])),
@@ -412,56 +387,6 @@ export function targetCoordinate(
     const span = lookup.spans.get(target.id);
     return span ? lineMidpoint([span]) : null;
   }
-  const nodes =
-    target.kind === 'line'
-      ? lookup.hierarchy.lines
-      : [...lookup.hierarchy.provinces, ...lookup.hierarchy.wards];
+  const nodes = target.kind === 'line' ? lookup.hierarchy.lines : lookup.hierarchy.wards;
   return nodes.find((node) => node.id === target.id)?.center ?? null;
-}
-
-export interface GisAreaRow {
-  readonly kind: 'province' | 'ward' | 'line';
-  readonly id: string;
-  readonly abbr: string;
-  readonly name: string;
-  readonly grade: GisSeverityGrade;
-}
-
-const inView = (center: GisCoordinate | null, bbox: GisBBox | null): boolean =>
-  !bbox || (center !== null && isInBBox(center, bbox));
-
-function compareAreaRows(a: GisAreaRow, b: GisAreaRow): number {
-  return GRADE_ORDER[a.grade] - GRADE_ORDER[b.grade] || a.name.localeCompare(b.name, 'vi');
-}
-
-/** FR-017: bảng viết tắt ↔ tên theo tầng đang xem (Tỉnh / Phường / Tuyến), sắp theo mức rồi tên. */
-export function buildAreaRows(
-  band: GisZoomBand,
-  hierarchy: GisHierarchy,
-  assets: GisChipAssets | null,
-  bbox: GisBBox | null,
-): GisAreaRow[] {
-  if (band === 'line' || band === 'tower') {
-    return hierarchy.lines
-      .filter((line) => scopeInChip(assets, line) && inView(line.center, bbox))
-      .map((line) => ({
-        kind: 'line' as const,
-        id: line.id,
-        abbr: lineBadgeLabel(line.lineCode),
-        name: lineTitle(line),
-        grade: gradeOf(line.severity),
-      }))
-      .sort(compareAreaRows);
-  }
-  const nodes = band === 'province' ? hierarchy.provinces : hierarchy.wards;
-  return nodes
-    .filter((node) => scopeInChip(assets, node) && inView(node.center, bbox))
-    .map((node) => ({
-      kind: node.level,
-      id: node.id,
-      abbr: node.label,
-      name: node.name,
-      grade: gradeOf(node.severity),
-    }))
-    .sort(compareAreaRows);
 }

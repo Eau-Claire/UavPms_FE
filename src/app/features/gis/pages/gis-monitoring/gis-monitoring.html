@@ -1,14 +1,13 @@
 <app-gis-toolbar
-  [provinceOptions]="provinceOptions()"
   [wardOptions]="wardOptions()"
-  [provinceFilter]="provinceFilter()"
   [wardFilter]="wardFilter()"
   [chip]="chip()"
   [searchQuery]="searchQuery()"
   [searchResults]="searchResults()"
   [searchOpen]="searchOpen()"
   [regionsError]="regionsError()"
-  (provinceChange)="changeProvince($event)"
+  [categoryReady]="categoryReady()"
+  [categoryError]="categoryError()"
   (wardChange)="changeWard($event)"
   (chipChange)="setChip($event)"
   (searchChange)="setSearchQuery($event)"
@@ -18,19 +17,6 @@
 />
 
 <div class="gis-body">
-  @if (!panelCollapsed()) {
-    <app-gis-side-panel
-      [hotspots]="hotspots()"
-      [counts]="hotspotCounts()"
-      [areaRows]="areaRows()"
-      [tab]="sideTab()"
-      (tabChange)="changeSideTab($event)"
-      (collapse)="setPanelCollapsed(true)"
-      (hotspotSelect)="selectHotspot($event)"
-      (areaSelect)="selectArea($event)"
-    />
-  }
-
   <section class="gis-map-frame" aria-label="Bản đồ lưới điện">
     <div
       #mapContainer
@@ -39,13 +25,6 @@
     ></div>
 
     <div class="gis-overlay-top-left">
-      @if (panelCollapsed()) {
-        <button type="button" class="gis-reopen-panel" (click)="setPanelCollapsed(false)">
-          <span nz-icon nzType="right" aria-hidden="true"></span>Điểm nóng ({{
-            hotspotCounts().emergency
-          }})
-        </button>
-      }
       <div class="gis-metrics-bar" aria-label="Thống kê trong phạm vi">
         <span class="gis-metric"
           >Cột <strong>{{ towerCount() }}</strong></span
@@ -62,6 +41,9 @@
       }
       @if (loading()) {
         <p class="gis-map-status" role="status">Đang tải dữ liệu bản đồ…</p>
+      }
+      @if (!loading() && !error() && towerCount() === 0) {
+        <p class="gis-map-status" role="status">Không có dữ liệu bản đồ</p>
       }
       @if (error()) {
         <p class="gis-map-status is-error" role="alert">{{ error() }}</p>
@@ -96,6 +78,7 @@
         [style.left.px]="popoverPoint()?.x ?? null"
         [style.top.px]="popoverPoint()?.y ?? null"
         [view]="view"
+        [categoryReady]="categoryReady()"
         (closed)="closePopover()"
         (openingDetail)="saveDetailView()"
       />

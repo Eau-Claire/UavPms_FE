@@ -44,6 +44,7 @@ export class GisPopover {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly view = input.required<GisPopoverView>();
+  readonly categoryReady = input(true);
   readonly closed = output<void>();
   readonly openingDetail = output<void>();
   protected readonly severityLabels = GIS_SEVERITY_LABELS;

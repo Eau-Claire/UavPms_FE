@@ -2,7 +2,6 @@ import type { RegionLookup } from '../../../models/assets.models';
 import {
   GisSeverityLevel,
   maxSeverityLevel,
-  openSeverityLevel,
   severityRank,
   assignRegionAbbreviations,
 } from '../../../shared/gis/gis-style';
@@ -25,6 +24,7 @@ export interface GisHierarchyInput {
   readonly spans: readonly GisSpan[];
   readonly anomalies: readonly GisAnomalyFeature[];
   readonly regions: readonly RegionLookup[];
+  readonly emergencyCategories?: ReadonlySet<string>;
   readonly isOpen: (anomaly: GisAnomalyFeature) => boolean;
 }
 export interface GisAssetScope {
@@ -37,7 +37,7 @@ export type GisOpenCounts = Readonly<Record<GisSeverityLevel, number>>;
 
 export interface GisRegionNode extends GisAssetScope {
   readonly id: string;
-  readonly level: 'province' | 'ward';
+  readonly level: 'ward';
   readonly name: string;
   readonly code: string;
   /** G2: chữ viết tắt hiện trên nút (tên đầy đủ ở `name`). */
@@ -59,11 +59,9 @@ export interface GisLineNode extends GisAssetScope {
   readonly openCounts: GisOpenCounts;
 }
 export interface GisTowerPlacement {
-  readonly provinceId: string;
   readonly wardId: string | null;
 }
 export interface GisHierarchy {
-  readonly provinces: readonly GisRegionNode[];
   readonly wards: readonly GisRegionNode[];
   readonly lines: readonly GisLineNode[];
   readonly towerLevels: ReadonlyMap<string, GisSeverityLevel>;
@@ -99,7 +97,6 @@ export interface GisPage<T> {
 
 interface NodeAccumulator {
   readonly region: RegionLookup;
-  readonly level: 'province' | 'ward';
   readonly parentId: string | null;
   readonly towerIds: string[];
   readonly lineIds: Set<string>;
@@ -115,44 +112,24 @@ export const isOpenAnomalyStatus = (status: string): boolean =>
 export const anomalyAssetType = (anomaly: GisAnomalyFeature): GisAssetType =>
   anomaly.targetAssetType ?? 'Tower';
 
-export const computeTowerLevels = (
-  _towers: readonly GisTower[],
-  anomalies: readonly GisAnomalyFeature[],
-  isOpen: (anomaly: GisAnomalyFeature) => boolean,
-): ReadonlyMap<string, GisSeverityLevel> => {
-  const levels = new Map<string, GisSeverityLevel>();
-  for (const anomaly of anomalies) {
-    if (anomalyAssetType(anomaly) !== 'Tower' || !anomaly.towerId || !isOpen(anomaly)) continue;
-    const current = levels.get(anomaly.towerId) ?? null;
-    const highest = maxSeverityLevel([current, openSeverityLevel(anomaly.severity)]);
-    if (highest) levels.set(anomaly.towerId, highest);
-  }
-  return levels;
-};
+export function normalizeCategoryName(name: string): string {
+  return name.trim().toLocaleLowerCase('vi');
+}
 
-/** FR-003: dùng thống kê lỗi mở BE tính sẵn trên span. */
-export const computeSpanLevels = (
-  spans: readonly GisSpan[],
-): ReadonlyMap<string, GisSeverityLevel> => {
-  const levels = new Map<string, GisSeverityLevel>();
-  for (const span of spans) {
-    const hasOpen = (span.openAnomalyCount ?? 0) > 0;
-    const level = hasOpen ? openSeverityLevel(span.maxSeverity) : null;
-    if (level) levels.set(span.id, level);
-  }
-  return levels;
-};
+export function anomalyLevel(
+  input: GisHierarchyInput,
+  anomaly: GisAnomalyFeature,
+): GisSeverityLevel {
+  const key = normalizeCategoryName(anomaly.category);
+  return key && input.emergencyCategories?.has(key) ? 'emergency' : 'watch';
+}
 
-/** Q2: vùng có cha thấy được → Phường; không có cha hoặc cha ngoài phạm vi user → vùng cấp 1. */
-function placeRegion(
-  regionId: string,
-  regionsById: ReadonlyMap<string, RegionLookup>,
-): GisTowerPlacement | null {
-  const region = regionsById.get(regionId);
-  if (!region) return null;
-  const parent = region.parentId ? regionsById.get(region.parentId) : undefined;
-  if (!parent) return { provinceId: region.id, wardId: null };
-  return { provinceId: parent.id, wardId: region.id };
+function assetLevels(
+  counts: ReadonlyMap<string, GisOpenCounts>,
+): ReadonlyMap<string, GisSeverityLevel> {
+  return new Map(
+    [...counts].map(([id, value]) => [id, value.emergency > 0 ? 'emergency' : 'watch']),
+  );
 }
 
 /** Khoảng cột thuộc vùng của cột đầu (thiếu thì cột cuối) để mỗi khoảng chỉ được đếm 1 lần. */
@@ -170,16 +147,13 @@ function spansByAnchorTower(spans: readonly GisSpan[]): ReadonlyMap<string, stri
 
 function accumulator(
   nodes: Map<string, NodeAccumulator>,
-  region: RegionLookup,
-  level: 'province' | 'ward',
-  parentId: string | null,
+  region: NodeAccumulator['region'],
 ): NodeAccumulator {
   const existing = nodes.get(region.id);
   if (existing) return existing;
   const created: NodeAccumulator = {
     region,
-    level,
-    parentId,
+    parentId: region.parentId ?? null,
     towerIds: [],
     lineIds: new Set<string>(),
     spanIds: new Set<string>(),
@@ -215,8 +189,8 @@ function indexOpenCounts(input: GisHierarchyInput): OpenCountIndex {
   const towers = new Map<string, GisOpenCounts>();
   const spans = new Map<string, GisOpenCounts>();
   for (const anomaly of input.anomalies) {
-    const level = openSeverityLevel(anomaly.severity);
-    if (!level || !input.isOpen(anomaly)) continue;
+    if (!input.isOpen(anomaly)) continue;
+    const level = anomalyLevel(input, anomaly);
     if (anomalyAssetType(anomaly) === 'Span') {
       if (anomaly.spanId) bump(spans, anomaly.spanId, level);
       continue;
@@ -268,10 +242,10 @@ function toRegionNode(
   const spanIds = [...node.spanIds];
   return {
     id: node.region.id,
-    level: node.level,
+    level: 'ward',
     name: node.region.name,
     code: node.region.code ?? '',
-    label: abbreviations.get(node.region.id) ?? '',
+    label: abbreviations.get(node.region.id) || '—',
     parentId: node.parentId,
     towerIds: node.towerIds,
     lineIds: [...node.lineIds],
@@ -401,39 +375,42 @@ function buildLineNodes(
 }
 
 export const buildGisHierarchy = (input: GisHierarchyInput): GisHierarchy => {
-  const towerLevels = computeTowerLevels(input.towers, input.anomalies, input.isOpen);
-  const spanLevels = computeSpanLevels(input.spans);
+  const counts = indexOpenCounts(input);
+  const towerLevels = assetLevels(counts.towers);
+  const spanLevels = assetLevels(counts.spans);
   const regionsById = new Map(input.regions.map((region) => [region.id, region]));
   const spansByTower = spansByAnchorTower(input.spans);
-  const provinces = new Map<string, NodeAccumulator>();
   const wards = new Map<string, NodeAccumulator>();
   const towerPlacement = new Map<string, GisTowerPlacement>();
-  const counts = indexOpenCounts(input);
 
   for (const tower of input.towers) {
-    const placement = placeRegion(tower.regionId, regionsById);
-    if (!placement) continue;
-    towerPlacement.set(tower.id, placement);
-    const spanIds = spansByTower.get(tower.id) ?? [];
-    const province = regionsById.get(placement.provinceId)!;
-    addTower(accumulator(provinces, province, 'province', null), tower, spanIds);
-    if (!placement.wardId) continue;
-    const ward = regionsById.get(placement.wardId)!;
-    addTower(accumulator(wards, ward, 'ward', placement.provinceId), tower, spanIds);
+    if (!tower.regionId) continue;
+    const ward = regionsById.get(tower.regionId) ?? {
+      id: tower.regionId,
+      name: '—',
+      code: '',
+      parentId: null,
+    };
+    towerPlacement.set(tower.id, { wardId: ward.id });
+    addTower(accumulator(wards, ward), tower, spansByTower.get(tower.id) ?? []);
+  }
+  for (const line of input.lines) {
+    const ward = wards.get(line.regionId);
+    if (ward) ward.lineIds.add(line.id);
   }
 
-  // Né trùng viết tắt trong cùng cấp cha (tỉnh: cùng nhóm gốc).
   const abbreviations = assignRegionAbbreviations(
-    [...provinces.values(), ...wards.values()].map((node) => ({
-      id: node.region.id,
-      name: node.region.name,
-      groupKey: `${node.level}|${node.parentId ?? ''}`,
-    })),
+    [...wards.values()]
+      .filter((node) => node.region.name !== '—')
+      .map((node) => ({
+        id: node.region.id,
+        name: node.region.name,
+        groupKey: '',
+      })),
   );
   const toNode = (node: NodeAccumulator) =>
     toRegionNode(node, towerLevels, spanLevels, abbreviations, counts);
   return {
-    provinces: [...provinces.values()].map(toNode).sort(byName),
     wards: [...wards.values()].map(toNode).sort(byName),
     lines: buildLineNodes(input, towerPlacement, towerLevels, spanLevels, counts),
     towerLevels,
@@ -493,7 +470,7 @@ export const summarizeScope = (
   const history = scoped.filter((anomaly) => !input.isOpen(anomaly)).sort(newestFirst);
   const openBySeverity: Record<GisSeverityLevel, number> = { watch: 0, emergency: 0 };
   for (const anomaly of open) {
-    const level = openSeverityLevel(anomaly.severity);
+    const level = anomalyLevel(input, anomaly);
     if (level) openBySeverity[level] += 1;
   }
 
@@ -524,35 +501,7 @@ export const pageItems = <T>(
   return { items: items.slice(start, start + size), page: current, totalPages };
 };
 
-export const provinceOptions = (hierarchy: GisHierarchy): readonly GisOption[] =>
-  hierarchy.provinces.map((node) => ({ id: node.id, name: node.name }));
+export const wardOptions = (hierarchy: GisHierarchy): readonly GisOption[] =>
+  hierarchy.wards.map((node) => ({ id: node.id, name: node.name }));
 
-export const wardOptions = (hierarchy: GisHierarchy, provinceId: string): readonly GisOption[] =>
-  hierarchy.wards
-    .filter((node) => node.parentId === provinceId)
-    .map((node) => ({ id: node.id, name: node.name }));
-
-/**
- * FR-011: tỉnh mở đầu = nhiều lỗi mở Khẩn cấp nhất → hòa: nhiều cột hơn → hòa: theo tên.
- * Không có tỉnh → `null` (giữ tâm/zoom mặc định).
- */
-export function pickInitialProvince(provinces: readonly GisRegionNode[]): GisRegionNode | null {
-  const ranked = [...provinces].sort(
-    (a, b) =>
-      b.openCounts.emergency - a.openCounts.emergency ||
-      b.towerIds.length - a.towerIds.length ||
-      a.name.localeCompare(b.name, 'vi'),
-  );
-  return ranked[0] ?? null;
-}
-
-export {
-  buildHotspots,
-  countHotspots,
-  GIS_VIEWPORT_DEBOUNCE_MS,
-  isUnprocessedStatus,
-  type GisBBox,
-  type GisChip,
-  type GisHotspot,
-} from './gis-hotspots';
 export { searchGisAssets, type GisSearchKind, type GisSearchResult } from './gis-search';

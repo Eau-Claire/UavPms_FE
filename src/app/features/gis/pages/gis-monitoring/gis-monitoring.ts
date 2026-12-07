@@ -17,13 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, PointLike } from 'maplibre-gl';
-import {
-  CloseOutline,
-  LeftOutline,
-  MinusOutline,
-  PlusOutline,
-  RightOutline,
-} from '@ant-design/icons-angular/icons';
+import { CloseOutline, MinusOutline, PlusOutline } from '@ant-design/icons-angular/icons';
 import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
 import { finalize, type Subscription } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
@@ -48,7 +42,6 @@ import {
 import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
 import { GisLegendBar } from '../../components/gis-legend-bar/gis-legend-bar';
 import { GisPopover } from '../../components/gis-popover/gis-popover';
-import { GisSidePanel, GisSideTab } from '../../components/gis-side-panel/gis-side-panel';
 import { GisToolbar } from '../../components/gis-toolbar/gis-toolbar';
 import {
   GisAlert,
@@ -62,31 +55,23 @@ import {
 import {
   anomalyAssetType,
   buildGisHierarchy,
-  buildHotspots,
-  countHotspots,
-  GIS_VIEWPORT_DEBOUNCE_MS,
-  GisBBox,
-  GisChip,
   GisHierarchy,
   GisHierarchyInput,
-  GisHotspot,
   GisRegionNode,
   GisSearchResult,
   isOpenAnomalyStatus,
-  pickInitialProvince,
-  provinceOptions,
+  normalizeCategoryName,
   searchGisAssets,
   wardOptions,
 } from '../../data-access/gis-hierarchy';
 import {
-  buildAreaRows,
   buildLineLabelFeatures,
   buildPopoverView,
   buildRegionNodeFeatures,
   buildSpanFeatures,
   buildTowerFeatures,
   chipAssets,
-  GisAreaRow,
+  GisChip,
   GisCoordinate,
   GisMapKind,
   GisMapTarget,
@@ -104,21 +89,18 @@ import {
 const FIT_PADDING_PX = 48;
 const FIT_MAX_ZOOM = 15;
 const GIS_CAMERA_DURATION_MS = 700;
-const GIS_PANEL_FIT_INSET_PX = 32;
+const GIS_CAMERA_SAVE_DELAY_MS = 200;
 const GIS_ZOOM_STEP = 1;
 const HTTP_FORBIDDEN = 403;
 const REGIONS_LOAD_ERROR = 'Không tải được khu vực';
 const DATA_FORBIDDEN = '403 — Bạn không có quyền xem dữ liệu GIS.';
 const DATA_LOAD_ERROR = 'Không thể tải dữ liệu GIS. Vui lòng thử lại.';
-/** FR-006: nhớ trạng thái thu gọn bảng trái giữa các lần vào trang. */
-const PANEL_STORAGE_KEY = 'uavpms.gis.panelCollapsed';
 /** Khoảng cách popover với điểm neo và mép khung bản đồ. */
 const POPOVER_OFFSET_PX = 14;
 const POPOVER_WIDTH_PX = 300;
 const FRAME_MARGIN_PX = 8;
 
 const LAYER_IDS = {
-  province: `${GIS_SOURCE_IDS.nodes}-province`,
   ward: `${GIS_SOURCE_IDS.nodes}-ward`,
   badge: `${GIS_SOURCE_IDS.badges}-badges`,
   tower: `${GIS_SOURCE_IDS.towers}-points`,
@@ -126,7 +108,6 @@ const LAYER_IDS = {
 } as const;
 /** Thứ tự ưu tiên khi trùng điểm bấm: nút vùng → thẻ số lộ → cột → dây. */
 const INTERACTIVE_LAYERS: readonly { readonly id: string; readonly kind: GisMapKind }[] = [
-  { id: LAYER_IDS.province, kind: 'province' },
   { id: LAYER_IDS.ward, kind: 'ward' },
   { id: LAYER_IDS.badge, kind: 'line' },
   { id: LAYER_IDS.tower, kind: 'tower' },
@@ -134,13 +115,11 @@ const INTERACTIVE_LAYERS: readonly { readonly id: string; readonly kind: GisMapK
 ];
 
 const ZOOM_HINTS: Readonly<Record<GisZoomBand, string>> = {
-  province: 'Đang xem theo tỉnh/thành — bấm nút tỉnh để xem phường',
   ward: 'Đang xem theo phường — bấm nút phường để xem tuyến',
   line: 'Đang xem tuyến — bấm thẻ số lộ để xem thông tin',
   tower: 'Đang xem cột — bấm cột hoặc dây để xem lỗi',
 };
 const BAND_LABELS: Readonly<Record<GisZoomBand, string>> = {
-  province: 'Tỉnh/Thành',
   ward: 'Phường/Xã',
   line: 'Tuyến',
   tower: 'Cột',
@@ -159,7 +138,6 @@ const DEEP_LINK_NOUNS: Readonly<Record<DeepLinkKey, string>> = {
 interface GisHistoryView {
   readonly center: [number, number];
   readonly zoom: number;
-  readonly province: string;
   readonly ward: string;
 }
 
@@ -170,9 +148,8 @@ function readHistoryView(state: unknown): GisHistoryView | null {
   const { center, zoom } = view;
   if (!Array.isArray(center) || center.length !== 2 || !center.every(Number.isFinite)) return null;
   if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return null;
-  const province = 'province' in view && typeof view.province === 'string' ? view.province : '';
   const ward = 'ward' in view && typeof view.ward === 'string' ? view.ward : '';
-  return { center: [center[0], center[1]], zoom, province, ward };
+  return { center: [center[0], center[1]], zoom, ward };
 }
 
 /** Sau khi tải xong: view ban đầu (FR-011), căn theo cột đang hiện, hoặc giữ nguyên camera. */
@@ -191,22 +168,15 @@ function httpStatus(error: unknown): number | null {
   return typeof status === 'number' ? status : null;
 }
 
-function readPanelCollapsed(): boolean {
-  if (typeof localStorage === 'undefined') return false;
-  return localStorage.getItem(PANEL_STORAGE_KEY) === 'true';
-}
-
 @Component({
   selector: 'app-gis-monitoring',
-  imports: [GisToolbar, GisSidePanel, GisPopover, GisLegendBar, NzIconModule],
+  imports: [GisToolbar, GisPopover, GisLegendBar, NzIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gis-monitoring.html',
   styleUrl: './gis-monitoring.scss',
   host: { class: 'gis-monitoring-page' },
   // HC-07: chỉ 5 icon chức năng (đóng, thu gọn/mở bảng, phóng to/thu nhỏ) — đăng ký tại trang để dùng được độc lập.
-  providers: [
-    provideNzIconsPatch([CloseOutline, LeftOutline, RightOutline, PlusOutline, MinusOutline]),
-  ],
+  providers: [provideNzIconsPatch([CloseOutline, PlusOutline, MinusOutline])],
 })
 export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private readonly gisApi = inject(GisApi);
@@ -239,14 +209,17 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   protected readonly alerts = signal<readonly GisAlert[]>([]);
   protected readonly regions = signal<readonly RegionLookup[]>([]);
   protected readonly regionsError = signal('');
+  protected readonly categoryError = signal('');
+  private readonly emergencyCategories = signal<ReadonlySet<string> | null>(null);
+  protected readonly categoryReady = computed(() => this.emergencyCategories() !== null);
   /** Cột của lần tải toàn phạm vi: giữ danh sách Tỉnh/Phường không co lại sau khi lọc 1 vùng. */
   private readonly fullScopeTowers = signal<readonly GisTower[]>([]);
+  private readonly fullScopeLines = signal<readonly GisLine[]>([]);
   private fullScopeSpans: readonly GisSpan[] = [];
 
   // ── Lọc ─────────────────────────────────────────────────────
-  /** Vùng gửi lên BE (`administrativeAreaId`): phường nếu đã chọn, không thì tỉnh. */
+  /** Phường gửi lên BE bằng `administrativeAreaId`. */
   protected readonly regionFilter = signal('');
-  protected readonly provinceFilter = signal('');
   protected readonly wardFilter = signal('');
   /** Lọc 1 tuyến trên dữ liệu đã tải (FE-REQ-206; ô chọn Tuyến đã bỏ theo Q-D). */
   protected readonly selectedLineId = signal('');
@@ -255,9 +228,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   // ── Trạng thái bản đồ / giao diện ───────────────────────────
   protected readonly mapMode = signal<LocalMapMode>('pmtiles');
   protected readonly mapZoom = signal(DEFAULT_LOCAL_MAP_ZOOM);
-  private readonly viewBBox = signal<GisBBox | null>(null);
-  protected readonly panelCollapsed = signal(readPanelCollapsed());
-  protected readonly sideTab = signal<GisSideTab>('areas');
   protected readonly popover = signal<GisMapTarget | null>(null);
   protected readonly popoverPoint = signal<ScreenPoint | null>(null);
   private readonly hoverTarget = signal<GisMapTarget | null>(null);
@@ -281,7 +251,8 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     spans: this.spans(),
     anomalies: this.anomalies(),
     regions: this.regions(),
-    isOpen: (anomaly) => isOpenAnomalyStatus(anomaly.status),
+    emergencyCategories: this.emergencyCategories() ?? undefined,
+    isOpen: (anomaly) => this.categoryReady() && isOpenAnomalyStatus(anomaly.status),
   }));
   private readonly hierarchy = computed<GisHierarchy>(() =>
     buildGisHierarchy(this.hierarchyInput()),
@@ -289,7 +260,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private readonly optionsHierarchy = computed<GisHierarchy>(() =>
     buildGisHierarchy({
       towers: this.fullScopeTowers(),
-      lines: [],
+      lines: this.fullScopeLines(),
       spans: [],
       anomalies: [],
       regions: this.regions(),
@@ -303,12 +274,17 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     spans: new Map(this.spans().map((span) => [span.id, span])),
     lineCodes: new Map(this.lines().map((line) => [line.id, line.lineCode])),
   }));
-  private readonly chipAssets = computed(() => chipAssets(this.hierarchyInput(), this.chip()));
+  private readonly chipAssets = computed(() => chipAssets(this.hierarchy(), this.chip()));
 
-  protected readonly provinceOptions = computed(() => provinceOptions(this.optionsHierarchy()));
-  protected readonly wardOptions = computed(() =>
-    wardOptions(this.optionsHierarchy(), this.provinceFilter()),
-  );
+  protected readonly wardOptions = computed(() => {
+    const options = new Map(wardOptions(this.optionsHierarchy()).map((item) => [item.id, item]));
+    const regions = new Map(this.regions().map((region) => [region.id, region.name]));
+    for (const line of this.fullScopeLines()) {
+      if (!line.regionId || options.has(line.regionId)) continue;
+      options.set(line.regionId, { id: line.regionId, name: regions.get(line.regionId) || '—' });
+    }
+    return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  });
   protected readonly lineOptions = computed(() => {
     const regionId = this.regionFilter();
     const node = regionId ? this.regionNode(regionId) : undefined;
@@ -378,13 +354,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     return target ? buildPopoverView(target, this.lookup()) : null;
   });
 
-  protected readonly hotspots = computed<readonly GisHotspot[]>(() =>
-    buildHotspots(this.hierarchyInput(), this.hierarchy(), this.viewBBox(), this.chip()),
-  );
-  protected readonly hotspotCounts = computed(() => countHotspots(this.hotspots()));
-  protected readonly areaRows = computed<readonly GisAreaRow[]>(() =>
-    buildAreaRows(this.zoomBand(), this.hierarchy(), this.chipAssets(), this.viewBBox()),
-  );
   protected readonly searchResults = computed<readonly GisSearchResult[]>(() =>
     searchGisAssets(this.searchQuery(), this.hierarchyInput(), this.hierarchy()),
   );
@@ -419,6 +388,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
       if (this.router.currentNavigation()?.trigger !== 'popstate') return;
       this.restoreHistoryView();
     });
+    this.loadCategories();
     this.loadRegions();
     this.loadGisData('initial');
   }
@@ -481,12 +451,41 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
       this.applyInitialView();
       return;
     }
-    if (after === 'visible') this.fitToCoordinates(this.fitCoordinates());
+    if (after === 'visible') this.fitVisibleTowers();
+  }
+
+  private fitVisibleTowers(): void {
+    const points = this.fitCoordinates();
+    if (points.length > 0) this.fitToCoordinates(points);
   }
 
   private storeFullGeometry(data: GisDataSnapshot): void {
     this.fullScopeTowers.set(data.towers);
+    this.fullScopeLines.set(data.lines);
     this.fullScopeSpans = data.spans;
+  }
+
+  private loadCategories(): void {
+    this.gisApi
+      .getDefectCategories()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (categories) =>
+          this.emergencyCategories.set(
+            new Set(
+              categories
+                .filter((item) => item.isEmergencyClass)
+                .map((item) => normalizeCategoryName(item.categoryName)),
+            ),
+          ),
+        error: (error: unknown) => {
+          const message =
+            httpStatus(error) === HTTP_FORBIDDEN
+              ? 'Bạn không có quyền xem danh mục lỗi.'
+              : 'Không tải được danh mục lỗi.';
+          this.categoryError.set(message);
+        },
+      });
   }
 
   private loadRegions(): void {
@@ -521,11 +520,8 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     if (this.viewportTimer) clearTimeout(this.viewportTimer);
     const query = this.route.snapshot?.queryParams ?? {};
     const saved = readHistoryView(this.location.getState());
-    this.sideTab.set(query['tab'] === 'hotspots' ? 'hotspots' : 'areas');
-    const province = saved?.province ?? '';
     const ward = saved?.ward ?? '';
-    const region = ward || province;
-    this.provinceFilter.set(province);
+    const region = ward;
     this.wardFilter.set(ward);
     this.selectedLineId.set('');
     this.restoringView = true;
@@ -567,8 +563,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (this.applyDeepLink(query)) return;
-    const province = pickInitialProvince(this.hierarchy().provinces);
-    if (province) this.fitToCoordinates(this.towerCoordinates(province.towerIds));
+    this.fitVisibleTowers();
   }
 
   private applyDeepLink(query: Record<string, unknown>): boolean {
@@ -608,7 +603,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private focusRestoredTarget(target: GisMapTarget): void {
-    if (target.kind === 'province' || target.kind === 'ward') {
+    if (target.kind === 'ward') {
       this.onMapFeatureClick(target.kind, target.id);
       return;
     }
@@ -616,7 +611,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private selectionKey(target: GisMapTarget): string {
-    const kind = target.kind === 'province' || target.kind === 'ward' ? 'region' : target.kind;
+    const kind = target.kind === 'ward' ? 'region' : target.kind;
     return `${kind}:${target.id}`;
   }
 
@@ -646,7 +641,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     return {
       center: [center.lng, center.lat],
       zoom: map.getZoom(),
-      province: this.provinceFilter(),
       ward: this.wardFilter(),
     };
   }
@@ -655,7 +649,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     const queryParams: Record<string, string | number | null> = {
       z: zoom,
       sel: this.historySelection,
-      tab: this.sideTab(),
     };
     // Tâm chính xác ở state của trình duyệt theo HC-09.
     const source = this.route.snapshot?.queryParams ?? {};
@@ -681,25 +674,19 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  protected changeSideTab(tab: GisSideTab): void {
-    if (this.sideTab() === tab) return;
-    this.sideTab.set(tab);
-    this.writeHistory(true);
-  }
-
   // ─────────────────────────────────────────────────────────────
   // Lọc (thanh công cụ)
   // ─────────────────────────────────────────────────────────────
 
-  protected changeProvince(provinceId: string, after: AfterLoad = 'visible'): void {
-    this.provinceFilter.set(provinceId);
-    this.wardFilter.set('');
-    this.changeRegion(provinceId, after);
-  }
-
   protected changeWard(wardId: string, after: AfterLoad = 'visible'): void {
     this.wardFilter.set(wardId);
-    this.changeRegion(wardId || this.provinceFilter(), after);
+    this.changeRegion(wardId, after);
+    if (after !== 'visible') return;
+    if (wardId) this.rememberSelection({ kind: 'ward', id: wardId });
+    else {
+      this.historySelection = null;
+      this.writeHistory(true);
+    }
   }
 
   /** Lọc vùng phía BE: `GET /gis/infrastructure?administrativeAreaId=` (BE gồm cả vùng con). */
@@ -718,13 +705,12 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected setChip(chip: GisChip): void {
-    this.chip.set(chip);
+    if (chip === 'all' || this.categoryReady()) this.chip.set(chip);
   }
 
   /** "Toàn bộ": bỏ mọi lọc và căn theo toàn bộ dữ liệu trong phạm vi được phân quyền. */
   protected showFullExtent(): void {
     this.selectedLineId.set('');
-    this.provinceFilter.set('');
     this.wardFilter.set('');
     this.chip.set('all');
     this.closePopover();
@@ -734,7 +720,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
       this.changeRegion('', 'visible');
       return;
     }
-    this.fitToCoordinates(this.fitCoordinates());
+    this.fitVisibleTowers();
   }
 
   protected setSearchQuery(query: string): void {
@@ -768,14 +754,12 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     this.mapZoom.set(zoom);
   }
 
-  /** FR-016: cập nhật Điểm nóng sau khi người dùng dừng kéo/zoom. */
-  protected onViewportChanged(bbox: GisBBox, saveCamera = false): void {
+  protected onViewportChanged(): void {
     if (this.viewportTimer) clearTimeout(this.viewportTimer);
     this.viewportTimer = setTimeout(() => {
       this.viewportTimer = null;
-      this.viewBBox.set(bbox);
-      if (saveCamera && !this.map?.isMoving?.()) this.writeHistory(true);
-    }, GIS_VIEWPORT_DEBOUNCE_MS);
+      if (!this.map?.isMoving?.()) this.writeHistory(true);
+    }, GIS_CAMERA_SAVE_DELAY_MS);
   }
 
   protected onMapFeatureHover(kind: GisMapKind, id: string): void {
@@ -788,17 +772,8 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected onMapFeatureClick(kind: GisMapKind, id: string): void {
-    if (kind === 'province') {
-      this.focusRegion(id, () => this.changeProvince(id, 'none'));
-      this.rememberSelection({ kind, id });
-      return;
-    }
     if (kind === 'ward') {
-      const parentId = this.regionNode(id)?.parentId ?? '';
-      this.focusRegion(id, () => {
-        this.provinceFilter.set(parentId);
-        this.changeWard(id, 'none');
-      });
+      this.focusRegion(id, () => this.changeWard(id, 'none'));
       this.rememberSelection({ kind, id });
       return;
     }
@@ -847,35 +822,15 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     this.writeHistory(true);
   }
 
-  protected selectHotspot(row: GisHotspot): void {
-    if (row.coordinate) this.flyToCoordinate(row.coordinate, GIS_FOCUS_ZOOM);
-    this.openPopover({ kind: row.assetKind, id: row.assetId });
-    this.rememberSelection({ kind: row.assetKind, id: row.assetId });
-  }
-
-  /** FR-017: bấm dòng = như bấm nút đó trên bản đồ. */
-  protected selectArea(row: GisAreaRow): void {
-    this.onMapFeatureClick(row.kind, row.id);
-  }
-
-  protected setPanelCollapsed(collapsed: boolean): void {
-    this.panelCollapsed.set(collapsed);
-    localStorage.setItem(PANEL_STORAGE_KEY, String(collapsed));
-    // Khung bản đồ đổi bề rộng → MapLibre cần đo lại canvas.
-    requestAnimationFrame(() => this.map?.resize());
-  }
-
   // ─────────────────────────────────────────────────────────────
   // Camera
   // ─────────────────────────────────────────────────────────────
 
   protected fitToCoordinates(coordinates: readonly GisCoordinate[]): void {
     const points = coordinates.map(([lng, lat]): [number, number] => [lng, lat]);
-    this.withCamera((map) => {
-      const left = this.panelCollapsed() ? FIT_PADDING_PX : FIT_PADDING_PX + GIS_PANEL_FIT_INSET_PX;
-      const padding = { left, top: FIT_PADDING_PX, right: FIT_PADDING_PX, bottom: FIT_PADDING_PX };
-      fitLocalGisBounds(map, points, padding, FIT_MAX_ZOOM, this.cameraAnimation());
-    });
+    this.withCamera((map) =>
+      fitLocalGisBounds(map, points, FIT_PADDING_PX, FIT_MAX_ZOOM, this.cameraAnimation()),
+    );
   }
 
   protected flyToCoordinate(coordinate: GisCoordinate, zoom: number): void {
@@ -934,12 +889,11 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
 
   private regionNode(regionId: string): GisRegionNode | undefined {
     const hierarchy = this.hierarchy();
-    return [...hierarchy.provinces, ...hierarchy.wards].find((node) => node.id === regionId);
+    return hierarchy.wards.find((node) => node.id === regionId);
   }
 
   private towerInRegion(tower: GisTower, regionId: string): boolean {
-    if (tower.regionId === regionId) return true;
-    return this.hierarchy().towerPlacement.get(tower.id)?.provinceId === regionId;
+    return tower.regionId === regionId;
   }
 
   private towerCoordinates(towerIds: readonly string[]): GisCoordinate[] {
@@ -994,7 +948,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     // setStyle (PMTiles lỗi → schematic) xóa ảnh + source/layer: đăng ký và vẽ lại.
     map.on('style.load', () => this.renderMapData());
     map.on('zoomend', () => this.onZoomChanged(map.getZoom()));
-    map.on('moveend', () => this.onViewportChanged(this.currentBBox(map), true));
+    map.on('moveend', () => this.onViewportChanged());
     map.on('move', () => this.updatePopoverPoint());
     map.on('mousemove', (event: MapMouseEvent) => this.onPointerMove(event));
     map.on('mouseout', () => this.onMapFeatureLeave());
@@ -1004,16 +958,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     this.pendingCamera?.(map);
     this.pendingCamera = null;
     this.onZoomChanged(map.getZoom());
-  }
-
-  private currentBBox(map: MapLibreMap): GisBBox {
-    const bounds = map.getBounds();
-    return {
-      west: bounds.getWest(),
-      south: bounds.getSouth(),
-      east: bounds.getEast(),
-      north: bounds.getNorth(),
-    };
   }
 
   private targetAt(point: PointLike): GisMapTarget | null {

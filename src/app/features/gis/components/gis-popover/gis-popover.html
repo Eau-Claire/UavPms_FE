@@ -25,15 +25,17 @@
     <p class="gis-popover-line">{{ line.towerCount }} cột · {{ line.length }}</p>
   }
 
-  <p class="gis-popover-line">
-    @if (level(); as grade) {
-      <span class="gis-status-text" [class]="'gis-status-text grade-' + grade">{{
-        severityLabels[grade]
-      }}</span>
-    } @else {
-      Không có lỗi mở
-    }
-  </p>
+  @if (categoryReady()) {
+    <p class="gis-popover-line">
+      @if (level(); as grade) {
+        <span class="gis-status-text" [class]="'gis-status-text grade-' + grade">{{
+          severityLabels[grade]
+        }}</span>
+      } @else {
+        Không có lỗi mở
+      }
+    </p>
+  }
 
   @if (tower() || canOpenLines()) {
     <div class="gis-popover-actions">

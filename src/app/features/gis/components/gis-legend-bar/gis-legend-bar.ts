@@ -16,13 +16,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         ><span class="swatch swatch-line" aria-hidden="true"></span>Dây bình thường</span
       >
       <span class="gis-legend-item"
-        ><span class="swatch swatch-watch" aria-hidden="true"></span>Cần theo dõi</span
+        ><span class="swatch swatch-watch" aria-hidden="true"></span>Thông thường</span
       >
       <span class="gis-legend-item"
-        ><span class="swatch swatch-emergency" aria-hidden="true"></span>Khẩn cấp</span
-      >
-      <span class="gis-legend-item"
-        ><span class="swatch swatch-province" aria-hidden="true"></span>Tỉnh/Thành</span
+        ><span class="swatch swatch-emergency" aria-hidden="true"></span>Nghiêm trọng</span
       >
       <span class="gis-legend-item"
         ><span class="swatch swatch-ward" aria-hidden="true"></span>Phường/Xã</span
@@ -83,14 +80,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     }
     .swatch-emergency {
       background: var(--color-gis-emergency);
-    }
-    .swatch-province {
-      width: 14px;
-      height: 14px;
-      border: 2px solid var(--color-surface-panel);
-      border-radius: 50%;
-      background: var(--color-brand-primary);
-      box-shadow: 0 0 0 1px var(--color-border-default);
     }
     .swatch-ward {
       width: 12px;

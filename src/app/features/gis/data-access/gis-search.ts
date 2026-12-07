@@ -1,7 +1,7 @@
 import { normalizeSearchText, wardShortName } from '../../../shared/gis/gis-style';
 import type { GisLine, GisTower } from './gis-api';
 import type { GisHierarchy, GisHierarchyInput, GisRegionNode } from './gis-hierarchy';
-import { spanTowerCodes, towerPlaceName } from './gis-hotspots';
+import { spanTowerCodes, towerPlaceName } from './gis-asset-labels';
 
 /**
  * FE-REQ-207-gis-anchor FR-021 — tìm kiếm trên dữ liệu bản đồ đã tải: nhãn ghép để không nhầm
@@ -57,7 +57,6 @@ function allCandidates(input: GisHierarchyInput, hierarchy: GisHierarchy): Candi
   const lineCode = (lineId: string | undefined) =>
     lineId ? lines.get(lineId)?.lineCode : undefined;
   return [
-    ...regionCandidates(hierarchy.provinces),
     ...regionCandidates(hierarchy.wards),
     ...input.lines.map((line) => candidate('line', line.id, lineLabel(line))),
     ...input.towers.map((tower) =>

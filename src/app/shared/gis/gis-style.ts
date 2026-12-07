@@ -10,11 +10,10 @@ import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 /** 2 mức theo dữ liệu thật; không có lỗi mở = `null` ở cấp tổng hợp, `'none'` khi phân loại 1 giá trị. */
 export type GisSeverityLevel = 'watch' | 'emergency';
 export type GisSeverityGrade = GisSeverityLevel | 'none';
-export type GisZoomBand = 'province' | 'ward' | 'line' | 'tower';
-export type GisSymbolKind = 'province' | 'ward' | 'badge';
+export type GisZoomBand = 'ward' | 'line' | 'tower';
+export type GisSymbolKind = 'ward' | 'badge';
 
 /** Ngưỡng khẩn cấp = `DetectedAnomaly.IsEmergencySeverity()` phía BE (SeverityWeight ≥ 4). */
-export const GIS_EMERGENCY_SEVERITY = 4;
 
 /** Token `--color-gis-line`: mọi tuyến 1 màu tím; đỏ/cam dành cho lỗi mở. */
 export const GIS_LINE_COLOR = '#7c3aed';
@@ -35,8 +34,8 @@ export const GIS_BRAND_COLOR = '#1d4f91';
 export const GIS_BRAND_STRONG_COLOR = '#123b73';
 
 export const GIS_SEVERITY_LABELS: Readonly<Record<GisSeverityLevel, string>> = {
-  watch: 'Cần theo dõi',
-  emergency: 'Khẩn cấp',
+  watch: 'Thông thường',
+  emergency: 'Nghiêm trọng',
 };
 /** Thứ tự nhẹ → nặng. */
 export const GIS_SEVERITY_LEVELS: readonly GisSeverityLevel[] = ['watch', 'emergency'];
@@ -44,13 +43,13 @@ export const GIS_SEVERITY_LEVELS: readonly GisSeverityLevel[] = ['watch', 'emerg
 /** Cột bình thường: nền trắng, viền tím (cùng màu dây). */
 export const GIS_TOWER_NORMAL_FILL = '#ffffff';
 export const GIS_TOWER_NORMAL_STROKE = GIS_LINE_COLOR;
-/** Cột lỗi to hơn cột thường; Khẩn cấp to nhất (FR-012). */
+/** Cột lỗi to hơn cột thường; Nghiêm trọng to nhất (FR-012). */
 export const GIS_TOWER_RADIUS_BUMP_PX: Readonly<Record<GisSeverityGrade, number>> = {
   none: 0,
   watch: 1.5,
   emergency: 3,
 };
-/** Viền chấm cột theo mức: thường 1.5 tím, Cần theo dõi 1.5 tối, Khẩn cấp 2 trắng (vòng trong của hình bia). */
+/** Viền chấm cột theo mức: thường 1.5 tím, Thông thường 1.5 tối, Nghiêm trọng 2 trắng (vòng trong của hình bia). */
 export const GIS_TOWER_STROKE_WIDTH_PX: Readonly<Record<GisSeverityGrade, number>> = {
   none: 1.5,
   watch: 1.5,
@@ -64,7 +63,7 @@ export const GIS_LINE_WIDTH_FACTORS: Readonly<Record<GisSeverityGrade, number>> 
 };
 
 /** FR-009: ranh giới tầng zoom nửa mở `[min, max)`. */
-export const GIS_ZOOM_BANDS = { provinceMax: 9, wardMax: 12, lineMax: 14 } as const;
+export const GIS_ZOOM_BANDS = { wardMax: 12, lineMax: 14 } as const;
 /** Tầng Phường: dây mảnh mờ chỉ để định hướng. */
 export const GIS_WARD_LINE_WIDTH_PX = 1.5;
 export const GIS_WARD_LINE_OPACITY = 0.35;
@@ -84,7 +83,7 @@ export const GIS_SOURCE_IDS = {
   nodes: 'gis-nodes',
 } as const;
 
-const SYMBOL_KINDS: readonly GisSymbolKind[] = ['province', 'ward', 'badge'];
+const SYMBOL_KINDS: readonly GisSymbolKind[] = ['ward', 'badge'];
 const SYMBOL_GRADES: readonly GisSeverityGrade[] = ['none', 'watch', 'emergency'];
 
 /** Id ảnh nút/thẻ theo loại + mức — feature mang thuộc tính `icon` bằng id này. */
@@ -100,8 +99,6 @@ export const GIS_SYMBOL_IMAGE_IDS: readonly string[] = SYMBOL_KINDS.flatMap((kin
 const SEVERITY_RANK: Readonly<Record<GisSeverityLevel, number>> = { watch: 1, emergency: 2 };
 /** Số lộ = nhóm chữ số cuối mã tuyến ("LN-110-HCM-182" → "182"). */
 const LINE_NUMBER_SUFFIX = /(\d+)$/;
-/** "LN-110-HCM-171" → "HCM-171" (dòng Điểm nóng). */
-const LINE_CODE_PREFIX = /^LN-\d+-(.+)$/;
 const LINE_BADGE_FALLBACK_CHARS = 4;
 /** Tiền tố hành chính bỏ khỏi viết tắt; "TP." phải đứng trước "TP". */
 const REGION_NAME_PREFIX = /^(Thành phố|TP\.|Tp\.|TP|Tỉnh|Phường|Xã)\s+/;
@@ -126,19 +123,15 @@ const LABEL_TEXT_COLOR = '#1e293b';
 const LOCAL_FONT_STACK = ['Noto Sans Regular'];
 const FAUX_BOLD_HALO_PX = 0.4;
 const LABEL_TEXT_SIZE_PX = 11;
-const PROVINCE_TEXT_SIZE_PX = 12;
 const WARD_TEXT_SIZE_PX = 11;
 const BADGE_TEXT_SIZE_PX = 11;
 const SPAN_LINE_OPACITY = 0.95;
 const HALO_LINE_WIDTH_PX = 14;
 const HALO_CIRCLE_RADIUS_PX = 16;
-/** Vòng tối ngoài cùng của cột Khẩn cấp = viền trắng 2px + 1.5px tối. */
+/** Vòng tối ngoài cùng của cột Nghiêm trọng = viền trắng 2px + 1.5px tối. */
 const EMERGENCY_RING_EXTRA_PX = 3.5;
 
 /** Kích thước ảnh nút/thẻ (px, pixelRatio 1). */
-const PROVINCE_NODE_SIZE_PX = 42;
-const PROVINCE_WHITE_BORDER_PX = 2;
-const PROVINCE_DEFECT_RING_PX = 4;
 const WARD_NODE_SIZE_PX = 34;
 const WARD_BORDER_PX = 2;
 const WARD_DEFECT_BORDER_PX = 3;
@@ -183,19 +176,6 @@ export function spanLayerWidthExpression(): ExpressionSpecification {
 }
 
 /** Phân loại 1 giá trị severity (0–5); thiếu hoặc 0 → 'none' (không bịa mức). */
-export function severityLevel(severity: number | null | undefined): GisSeverityGrade {
-  if (typeof severity !== 'number' || !(severity > 0)) return 'none';
-  if (severity >= GIS_EMERGENCY_SEVERITY) return 'emergency';
-  return 'watch';
-}
-
-/** Như `severityLevel` nhưng 'none' → `null` cho phép gộp mức cao nhất. */
-export function openSeverityLevel(severity: number | null | undefined): GisSeverityLevel | null {
-  const grade = severityLevel(severity);
-  return grade === 'none' ? null : grade;
-}
-
-/** Thứ hạng để sắp xếp; không có lỗi = 0. */
 export function severityRank(level: GisSeverityLevel | null): number {
   return level ? SEVERITY_RANK[level] : 0;
 }
@@ -216,7 +196,6 @@ export function gradeOf(level: GisSeverityLevel | null): GisSeverityGrade {
 }
 
 export function zoomBandFor(zoom: number): GisZoomBand {
-  if (zoom < GIS_ZOOM_BANDS.provinceMax) return 'province';
   if (zoom < GIS_ZOOM_BANDS.wardMax) return 'ward';
   if (zoom < GIS_ZOOM_BANDS.lineMax) return 'line';
   return 'tower';
@@ -295,12 +274,6 @@ export function lineBadgeLabel(lineCode: string): string {
 }
 
 /** Mã tuyến bỏ tiền tố `LN-<kV>-`; sai mẫu giữ nguyên. */
-export function shortLineCode(lineCode: string): string {
-  const code = lineCode.trim();
-  const match = LINE_CODE_PREFIX.exec(code);
-  return match ? match[1] : code;
-}
-
 export interface GisSymbolImage {
   readonly id: string;
   readonly width: number;
@@ -377,18 +350,6 @@ function roundedRectImage(id: string, bands: readonly ColorBand[]): GisSymbolIma
   });
 }
 
-/** Nút Tỉnh: nền brand, viền trắng 2px; có lỗi → vòng ngoài 4px màu mức (ảnh to hơn). */
-function provinceImage(grade: GisSeverityGrade): GisSymbolImage {
-  const id = gisSymbolImageId('province', grade);
-  const inner: ColorBand[] = [
-    { width: PROVINCE_WHITE_BORDER_PX, color: WHITE },
-    { width: 0, color: GIS_BRAND_COLOR },
-  ];
-  if (grade === 'none') return circleImage(id, PROVINCE_NODE_SIZE_PX, inner);
-  const ring: ColorBand = { width: PROVINCE_DEFECT_RING_PX, color: GIS_SEVERITY_COLORS[grade] };
-  return circleImage(id, PROVINCE_NODE_SIZE_PX + PROVINCE_DEFECT_RING_PX * 2, [ring, ...inner]);
-}
-
 /** Nút Phường: nền trắng, viền brand 2px; có lỗi → viền màu mức. */
 function wardImage(grade: GisSeverityGrade): GisSymbolImage {
   const border: ColorBand =
@@ -410,13 +371,9 @@ function badgeImage(grade: GisSeverityGrade): GisSymbolImage {
   ]);
 }
 
-/** FR-012: 9 ảnh nút Tỉnh/Phường + thẻ số lộ (3 loại × 3 mức), sinh bằng code — không URL. */
+/** FR-012: 6 ảnh nút Phường + thẻ số lộ (2 loại × 3 trạng thái), sinh bằng code — không URL. */
 export function buildGisSymbolImages(): GisSymbolImage[] {
-  return SYMBOL_GRADES.flatMap((grade) => [
-    provinceImage(grade),
-    wardImage(grade),
-    badgeImage(grade),
-  ]);
+  return SYMBOL_GRADES.flatMap((grade) => [wardImage(grade), badgeImage(grade)]);
 }
 
 function textLayout(field: string, size: number): Record<string, unknown> {
@@ -436,47 +393,35 @@ function regionNodeLayer(
   id: string,
   sourceId: string,
   zoom: ZoomRange,
-  level: 'province' | 'ward',
   withText: boolean,
 ): LayerSpecification {
   // Symbol để MapLibre tự ẩn nút chồng nhau; nút lỗi nặng đặt trước (sortKey nhỏ).
-  const isProvince = level === 'province';
-  const textColor = isProvince ? WHITE : GIS_BRAND_COLOR;
-  const textSize = isProvince ? PROVINCE_TEXT_SIZE_PX : WARD_TEXT_SIZE_PX;
   return {
     id,
     type: 'symbol',
     source: sourceId,
     ...zoom,
-    filter: ['==', ['get', 'level'], level],
+    filter: ['==', ['get', 'level'], 'ward'],
     layout: {
       'icon-image': ['get', 'icon'],
       'icon-allow-overlap': false,
       'symbol-sort-key': ['get', 'sortKey'],
-      ...(withText ? textLayout('label', textSize) : {}),
+      ...(withText ? textLayout('label', WARD_TEXT_SIZE_PX) : {}),
     },
-    paint: withText ? boldTextPaint(textColor) : {},
+    paint: withText ? boldTextPaint(GIS_BRAND_COLOR) : {},
   } as LayerSpecification;
 }
 
-/** Nút Tỉnh (zoom < 9) và Phường (9 – < 12): ảnh theo loại + mức, chữ viết tắt. */
+/** Nút Phường (zoom < 12): ảnh theo loại + mức, chữ viết tắt. */
 export function buildRegionNodeLayers(
   sourceId: string,
   options: { withText: boolean },
 ): LayerSpecification[] {
   return [
     regionNodeLayer(
-      `${sourceId}-province`,
-      sourceId,
-      { maxzoom: GIS_ZOOM_BANDS.provinceMax },
-      'province',
-      options.withText,
-    ),
-    regionNodeLayer(
       `${sourceId}-ward`,
       sourceId,
-      { minzoom: GIS_ZOOM_BANDS.provinceMax, maxzoom: GIS_ZOOM_BANDS.wardMax },
-      'ward',
+      { maxzoom: GIS_ZOOM_BANDS.wardMax },
       options.withText,
     ),
   ];
@@ -514,7 +459,6 @@ export function buildSpanLayers(sourceId: string): LayerSpecification[] {
       id: `${sourceId}-ward`,
       type: 'line',
       source: sourceId,
-      minzoom: GIS_ZOOM_BANDS.provinceMax,
       maxzoom: GIS_ZOOM_BANDS.wardMax,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
@@ -546,7 +490,7 @@ export function buildSpanLayers(sourceId: string): LayerSpecification[] {
 }
 
 /**
- * Cột từ zoom 12: vòng tối ngoài (chỉ Khẩn cấp, hình bia) + chấm (nền/viền theo feature); nhãn VT từ zoom 14,
+ * Cột từ zoom 12: vòng tối ngoài (chỉ Nghiêm trọng, hình bia) + chấm (nền/viền theo feature); nhãn VT từ zoom 14,
  * né chồng, cột lỗi giữ nhãn trước (sortKey nhỏ).
  */
 export function buildAssetTowerLayers(
