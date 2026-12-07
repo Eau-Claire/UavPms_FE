@@ -51,3 +51,11 @@ src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts
 # FR-021: giữ assertion tìm kiếm và tập tọa độ; FR-031 áp quy tắc animation cho helper dùng chung trên /gis.
 # HC-09: push/replace sau chọn và pan/zoom không đưa tâm camera vào query.
 # Hai file đã khóa ở trên: gis-monitoring-207.spec.ts và local-gis.spec.ts.
+
+# FE-REQ-207 G17 (Approved 2026-12-07 qua Control Tower), RED 44/134 ca fail theo hành vi mới.
+# gis-monitoring-207: FR-004/006/015/016/017/025/029/030 bỏ panel/tab/hotspot; FR-005/009/011/013/019/021 bỏ cấp Tỉnh, dùng tập BE.
+# gis-monitoring-207: FR-014/018/020/027/028 dùng hai nhãn/mức danh mục; FR-032/033 và HC-09 giữ camera/history, bỏ padding panel và query tab.
+# gis-monitoring-ux: đổi kỳ vọng toolbar Phường và nhãn chú giải.
+# gis-levels/local-gis-ux: FR-002/009/012 đổi nguồn phân loại, nhãn, bỏ tầng và ký hiệu Tỉnh; giữ màu/token và kiểm tra nền local.
+# gis-hierarchy: FR-002/003/011/015/016/018 thay suy mức theo điểm, fallback tỉnh và case chỉ phục vụ hotpots; giữ các kiểm tra gộp/phân bố còn hiệu lực.
+# gis-api-207: bổ sung FR-039 đọc danh mục và giữ lỗi HTTP; giữ parsing cũ. Các path đã có trong danh sách khóa.

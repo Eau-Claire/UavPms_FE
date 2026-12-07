@@ -12,7 +12,7 @@ import { GisMonitoring } from './gis-monitoring';
 
 interface UxHarness {
   outsideCoverageCount(): number;
-  provinceOptions(): readonly { id: string; name: string }[];
+  wardOptions(): readonly { id: string; name: string }[];
   lineOptions(): readonly { id: string; lineCode: string }[];
   selectLine(lineId: string): void;
   selectedLineId(): string;
@@ -98,7 +98,7 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       imports: [GisMonitoring],
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {}, params: {} } } },
-        { provide: GisApi, useValue: api },
+        { provide: GisApi, useValue: { ...api, getDefectCategories: () => of([]) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         {
           provide: Auth,
@@ -158,12 +158,12 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
     it('Tỉnh/Thành sắp theo tên, chỉ gồm vùng có cột', () => {
       const { component, root } = setup();
       fixture.detectChanges();
-      expect(component.provinceOptions().map((r) => r.name)).toEqual(['Quận 1', 'Thủ Đức']);
+      expect(component.wardOptions().map((r) => r.name)).toEqual(['Quận 1', 'Thủ Đức']);
       const options = Array.from(
-        root.querySelectorAll<HTMLOptionElement>('#gis-filter-province option'),
+        root.querySelectorAll<HTMLOptionElement>('#gis-filter-ward option'),
       ).map((o) => o.textContent?.trim());
       expect(options.slice(1)).toEqual(['Quận 1', 'Thủ Đức']);
-      expect(root.querySelector('label[for="gis-filter-province"]')).not.toBeNull();
+      expect(root.querySelector('label[for="gis-filter-ward"]')).not.toBeNull();
       // FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07 (Q-D): bỏ ô chọn Tuyến trên thanh công cụ.
       expect(root.querySelector('#gis-filter-line')).toBeNull();
     });
@@ -223,8 +223,8 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       const text = root.querySelector('.gis-legend-bar')?.textContent ?? '';
       expect(text).toContain('Cột');
       expect(text).toContain('Dây bình thường');
-      expect(text).toContain('Cần theo dõi');
-      expect(text).toContain('Khẩn cấp');
+      expect(text).toContain('Thông thường');
+      expect(text).toContain('Nghiêm trọng');
       expect(text).not.toMatch(/Thấp|Trung bình/);
     });
   });

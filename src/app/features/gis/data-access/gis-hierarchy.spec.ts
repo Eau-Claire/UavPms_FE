@@ -3,23 +3,13 @@ import type { RegionLookup } from '../../../models/assets.models';
 import type { GisAnomalyFeature, GisLine, GisSpan, GisTower } from './gis-api';
 import {
   buildGisHierarchy,
-  buildHotspots,
-  computeSpanLevels,
-  computeTowerLevels,
-  countHotspots,
-  GIS_VIEWPORT_DEBOUNCE_MS,
   GisHierarchyInput,
-  GisRegionNode,
   HISTORY_PAGE_SIZE,
   isOpenAnomalyStatus,
-  isUnprocessedStatus,
   lineMidpoint,
   pageItems,
-  pickInitialProvince,
-  provinceOptions,
   searchGisAssets,
   summarizeScope,
-  wardOptions,
 } from './gis-hierarchy';
 
 /** FE-REQ-207-gis-anchor — gộp Tỉnh → Phường → Tuyến, lan mức lỗi, tóm tắt thẻ. Dữ liệu synthetic, tọa độ giả. */
@@ -142,6 +132,7 @@ function input(): GisHierarchyInput {
     ],
     spans: [span('s1', 'l1', 't1', 't2', 300, 1, 4.5), span('s2', 'l1', 't2', 't3', 250, 0, null)],
     anomalies,
+    ...{ emergencyCategories: new Set(['lỗi a3']) },
     isOpen: (item) => isOpenAnomalyStatus(item.status),
   };
 }
@@ -157,35 +148,29 @@ describe('FE-REQ-207 FR-001 lỗi mở', () => {
   });
 });
 
-describe('FE-REQ-207 FR-002 / FR-003 trạng thái cột và khoảng cột', () => {
-  it('cột: mức cao nhất của lỗi Tower đang mở; lỗi đóng và lỗi Span không tính', () => {
+describe('FR-036 phân loại theo danh mục, không dùng điểm', () => {
+  it('ghép tên chuẩn hóa; lỗi thiếu danh mục là thông thường, lỗi đóng không tô', () => {
     const data = input();
-    const levels = computeTowerLevels(data.towers, data.anomalies, data.isOpen);
-    expect(levels.get('t4')).toBe('watch');
-    expect(levels.has('t1')).toBe(false);
-    expect(levels.has('t5')).toBe(false);
-    // a3 là lỗi Span s1 (t1→t2) — không tô cột.
-    expect(levels.has('t2')).toBe(false);
+    const anomalies = data.anomalies.map((item) => item.id === 'a3'
+      ? { ...item, category: ' LỖI A3 ', severity: 0 }
+      : { ...item, severity: 5 });
+    const levels = buildGisHierarchy({ ...data, anomalies });
+    expect(levels.towerLevels.get('t4')).toBe('watch');
+    expect(levels.towerLevels.has('t1')).toBe(false);
+    expect(levels.towerLevels.has('t2')).toBe(false);
+    expect(levels.towerLevels.has('t5')).toBe(false);
+    expect(levels.spanLevels.get('s1')).toBe('emergency');
+    expect(levels.spanLevels.has('s2')).toBe(false);
   });
 
-  it('khoảng cột: lấy maxSeverity khi openAnomalyCount > 0', () => {
-    const levels = computeSpanLevels(input().spans);
-    expect(levels.get('s1')).toBe('emergency');
-    expect(levels.has('s2')).toBe(false);
+  it('maxSeverity và bộ đếm không thay thế các lỗi span thực tế', () => {
+    const data = input();
+    const levels = buildGisHierarchy({ ...data, anomalies: [] });
+    expect(levels.spanLevels.size).toBe(0);
   });
 });
 
 describe('FE-REQ-207 FR-004 / FR-008 gộp Tỉnh → Phường → Tuyến', () => {
-  it('Tỉnh: đếm tuyến không trùng (Q3), cột, khoảng cột; mức lan từ khoảng cột', () => {
-    const hierarchy = buildGisHierarchy(input());
-    const hcm = hierarchy.provinces.find((node) => node.id === 'p1')!;
-    expect(hcm.level).toBe('province');
-    expect([...hcm.lineIds].sort()).toEqual(['l1', 'l2']);
-    expect([...hcm.towerIds].sort()).toEqual(['t1', 't2', 't3', 't4']);
-    expect([...hcm.spanIds].sort()).toEqual(['s1', 's2']);
-    expect(hcm.severity).toBe('emergency');
-  });
-
   it('Q3: tuyến qua 2 phường được tính ở cả 2 phường', () => {
     const hierarchy = buildGisHierarchy(input());
     const w1 = hierarchy.wards.find((node) => node.id === 'w1')!;
@@ -205,27 +190,20 @@ describe('FE-REQ-207 FR-004 / FR-008 gộp Tỉnh → Phường → Tuyến', ()
     expect(hierarchy.wards.some((node) => node.id === 'w4')).toBe(false);
   });
 
-  it('Q2: cột gắn thẳng tỉnh chỉ tính ở Tỉnh; phường thiếu vùng cha → nút cấp 1', () => {
-    const hierarchy = buildGisHierarchy(input());
-    const bd = hierarchy.provinces.find((node) => node.id === 'p2')!;
-    expect(bd.towerIds).toEqual(['t7']);
-    expect(hierarchy.wards.some((node) => node.towerIds.includes('t7'))).toBe(false);
-    const longHoa = hierarchy.provinces.find((node) => node.id === 'w3')!;
-    expect(longHoa.level).toBe('province');
-    expect(longHoa.towerIds).toEqual(['t5']);
-    expect(longHoa.severity).toBeNull();
-    expect(hierarchy.wards.some((node) => node.id === 'w3')).toBe(false);
+  it('FR-037 nhóm trực tiếp theo regionId khi thiếu metadata cha', () => {
+    const data = input();
+    const hierarchy = buildGisHierarchy({ ...data, regions: REGIONS.filter((r) => r.type === 'Ward') });
+    expect(hierarchy.wards.find((node) => node.id === 'p2')).toMatchObject({ towerIds: ['t7'], label: '—' });
+    expect(hierarchy.wards.find((node) => node.id === 'w3')).toMatchObject({ towerIds: ['t5'], label: 'LH' });
   });
 
   it('G2 (góp ý UI 2026-12-07): nhãn nút chỉ là viết tắt, giữ tên đầy đủ cho chú giải/tooltip', () => {
     const hierarchy = buildGisHierarchy(input());
     const w1 = hierarchy.wards.find((node) => node.id === 'w1')!;
     const w2 = hierarchy.wards.find((node) => node.id === 'w2')!;
-    const hcm = hierarchy.provinces.find((node) => node.id === 'p1')!;
-    const longHoa = hierarchy.provinces.find((node) => node.id === 'w3')!;
+    const longHoa = hierarchy.wards.find((node) => node.id === 'w3')!;
     expect(w1).toMatchObject({ label: 'BT', name: 'Phường Bình Thạnh' });
     expect(w2).toMatchObject({ label: 'TSNM', name: 'Phường Tân Sơn Nhất Mới' });
-    expect(hcm).toMatchObject({ label: 'HCM', name: 'Thành phố Hồ Chí Minh' });
     expect(longHoa.label).toBe('LH');
   });
 
@@ -278,30 +256,13 @@ describe('FE-REQ-207 G3 điểm giữa tuyến theo chiều dài span', () => {
 });
 
 describe('FE-REQ-207 FR-013 / FR-014 tóm tắt thẻ', () => {
-  it('thẻ Tỉnh: đếm, lỗi mở theo 2 mức (G4), tuyến sắp theo mức lỗi giảm dần', () => {
-    const data = input();
-    const hierarchy = buildGisHierarchy(data);
-    const hcm = hierarchy.provinces.find((node) => node.id === 'p1')!;
-    const summary = summarizeScope(hcm, data, hierarchy);
-    expect(summary).toMatchObject({ lineCount: 2, towerCount: 4, spanCount: 2 });
-    expect(summary.openBySeverity).toEqual({ watch: 2, emergency: 1 });
-    expect(summary.lines.map((item) => item.id)).toEqual(['l1', 'l2']);
-    expect(summary.lines[0]).toMatchObject({
-      lineCode: 'LN-110-HCM-182',
-      openCount: 1,
-      severity: 'emergency',
-    });
-    expect(summary.lines[1]).toMatchObject({ openCount: 2, severity: 'watch' });
-  });
-
   it('tách Đang mở / Lịch sử (Resolved, Rejected), mới nhất trước', () => {
     const data = input();
     const hierarchy = buildGisHierarchy(data);
-    const hcm = hierarchy.provinces.find((node) => node.id === 'p1')!;
-    const summary = summarizeScope(hcm, data, hierarchy);
+    const summary = summarizeScope({ towerIds: ['t1', 't2', 't3', 't4'], spanIds: ['s1', 's2'], lineIds: ['l1', 'l2'] }, data, hierarchy);
     expect(summary.open.map((item) => item.id)).toEqual(['a5', 'a3', 'a1']);
     expect(summary.history.map((item) => item.id)).toEqual(['a6', 'a2']);
-    const longHoa = hierarchy.provinces.find((node) => node.id === 'w3')!;
+    const longHoa = hierarchy.wards.find((node) => node.id === 'w3')!;
     expect(summarizeScope(longHoa, data, hierarchy).history.map((item) => item.id)).toEqual(['a4']);
   });
 
@@ -329,13 +290,7 @@ describe('FE-REQ-207 FR-013 / FR-014 tóm tắt thẻ', () => {
 describe('FE-REQ-207 FR-015 lọc 2 cấp', () => {
   it('Tỉnh/Thành: vùng cấp 1 có cột, sắp theo tên; Phường/Xã: phường con có cột', () => {
     const hierarchy = buildGisHierarchy(input());
-    expect(provinceOptions(hierarchy).map((item) => item.name)).toEqual([
-      'Thành phố Hồ Chí Minh',
-      'Tỉnh Bình Dương',
-      'Xã Long Hòa',
-    ]);
-    expect(wardOptions(hierarchy, 'p1').map((item) => item.id)).toEqual(['w1', 'w2']);
-    expect(wardOptions(hierarchy, 'p2')).toEqual([]);
+    expect(hierarchy.wards.map((item) => item.id).sort()).toEqual(['p2', 'w1', 'w2', 'w3']);
   });
 });
 
@@ -375,7 +330,7 @@ describe('FE-REQ-207 FR-021 tìm kiếm ghép, nhiều từ, không dấu', () =
     const ward = searchGisAssets('binh thanh', data, hierarchy);
     expect(ward[0]).toMatchObject({ kind: 'region', id: 'w1', label: 'P. Bình Thạnh' });
     const province = searchGisAssets('ho chi minh', data, hierarchy);
-    expect(province[0]).toMatchObject({ kind: 'region', id: 'p1', label: 'TP. Hồ Chí Minh' });
+    expect(province).toEqual([]);
     // Phường không có cột không xuất hiện.
     expect(ids('trống')).toEqual([]);
   });
@@ -390,128 +345,10 @@ describe('FE-REQ-207 FR-002 / FR-013 đếm lỗi mở theo 2 mức trên nút v
     const hierarchy = buildGisHierarchy(input());
     const find = <T extends { id: string }>(items: readonly T[], id: string) =>
       items.find((item) => item.id === id)!;
-    expect(find(hierarchy.provinces, 'p1').openCounts).toEqual({ watch: 2, emergency: 1 });
     expect(find(hierarchy.wards, 'w1').openCounts).toEqual({ watch: 0, emergency: 1 });
     expect(find(hierarchy.wards, 'w2').openCounts).toEqual({ watch: 2, emergency: 0 });
-    expect(find(hierarchy.provinces, 'w3').openCounts).toEqual({ watch: 0, emergency: 0 });
+    expect(find(hierarchy.wards, 'w3').openCounts).toEqual({ watch: 0, emergency: 0 });
     expect(find(hierarchy.lines, 'l1').openCounts).toEqual({ watch: 0, emergency: 1 });
     expect(find(hierarchy.lines, 'l2').openCounts).toEqual({ watch: 2, emergency: 0 });
-  });
-});
-
-describe('FE-REQ-207 FR-011 pickInitialProvince', () => {
-  const node = (id: string, name: string, emergency: number, towers: number): GisRegionNode =>
-    ({
-      id,
-      name,
-      level: 'province',
-      openCounts: { watch: 0, emergency },
-      towerIds: Array.from({ length: towers }, (_, index) => `${id}-t${index}`),
-      spanIds: [],
-      lineIds: [],
-    }) as unknown as GisRegionNode;
-
-  it('tỉnh nhiều lỗi Khẩn cấp đang mở nhất', () => {
-    expect(pickInitialProvince(buildGisHierarchy(input()).provinces)?.id).toBe('p1');
-    expect(pickInitialProvince([node('a', 'An Giang', 1, 50), node('b', 'Bến Tre', 3, 2)])?.id).toBe(
-      'b',
-    );
-  });
-
-  it('hòa → nhiều cột hơn; hòa nữa → theo tên tiếng Việt', () => {
-    expect(pickInitialProvince([node('a', 'An Giang', 2, 5), node('b', 'Bến Tre', 2, 9)])?.id).toBe(
-      'b',
-    );
-    expect(pickInitialProvince([node('b', 'Bến Tre', 0, 4), node('a', 'An Giang', 0, 4)])?.id).toBe(
-      'a',
-    );
-  });
-
-  it('không có tỉnh → null', () => {
-    expect(pickInitialProvince([])).toBeNull();
-  });
-});
-
-describe('FE-REQ-207 FR-016 / FR-015 / FR-018 Điểm nóng trong khung nhìn', () => {
-  const ALL = null;
-
-  it('chỉ lỗi mở; sắp Khẩn cấp → chưa thẩm định → mới nhất', () => {
-    const data = input();
-    const rows = buildHotspots(data, buildGisHierarchy(data), ALL, 'all');
-    expect(rows.map((row) => row.anomalyId)).toEqual(['a3', 'a5', 'a1']);
-  });
-
-  it('nội dung dòng: mã cột/khoảng cột · mã tuyến rút gọn, tên lỗi, phường rút gọn, trạng thái thẩm định', () => {
-    const data = input();
-    const [span, tower] = buildHotspots(data, buildGisHierarchy(data), ALL, 'all');
-    expect(span).toMatchObject({
-      anomalyId: 'a3',
-      assetKind: 'span',
-      assetId: 's1',
-      grade: 'emergency',
-      title: 'VT01–VT02 · HCM-182',
-      defect: 'Nứt sứ',
-      place: 'P. Bình Thạnh',
-      statusLabel: 'Đã xác nhận',
-    });
-    expect(tower).toMatchObject({
-      anomalyId: 'a5',
-      assetKind: 'tower',
-      assetId: 't4',
-      grade: 'watch',
-      title: 'VT04 · HCM-171',
-      place: 'P. Tân Sơn Nhất Mới',
-      statusLabel: 'Đang thẩm định',
-    });
-    expect(tower.coordinate).toEqual([106.76, 10.86]);
-  });
-
-  it('lọc theo bbox khung nhìn bằng anchor; thiếu anchor → tọa độ cột', () => {
-    const data = input();
-    const hierarchy = buildGisHierarchy(data);
-    const aroundT4 = { west: 106.75, south: 10.85, east: 106.77, north: 10.87 };
-    expect(buildHotspots(data, hierarchy, aroundT4, 'all').map((row) => row.anomalyId)).toEqual([
-      'a5',
-      'a1',
-    ]);
-    const noAnchor = {
-      ...data,
-      anomalies: data.anomalies.map((item) =>
-        item.id === 'a1' ? { ...item, anchorLatitude: undefined, anchorLongitude: undefined } : item,
-      ),
-    };
-    const rows = buildHotspots(noAnchor, buildGisHierarchy(noAnchor), aroundT4, 'all');
-    expect(rows.find((row) => row.anomalyId === 'a1')?.coordinate).toEqual([106.76, 10.86]);
-  });
-
-  it('chip: Khẩn cấp / Cần theo dõi / Chưa xử lý (Pending, InReview)', () => {
-    const data = input();
-    const hierarchy = buildGisHierarchy(data);
-    const idsFor = (chip: 'emergency' | 'watch' | 'unprocessed') =>
-      buildHotspots(data, hierarchy, ALL, chip).map((row) => row.anomalyId);
-    expect(idsFor('emergency')).toEqual(['a3']);
-    expect(idsFor('watch')).toEqual(['a5', 'a1']);
-    expect(idsFor('unprocessed')).toEqual(['a5', 'a1']);
-    expect(isUnprocessedStatus('Pending')).toBe(true);
-    expect(isUnprocessedStatus('inreview')).toBe(true);
-    expect(isUnprocessedStatus('Confirmed')).toBe(false);
-  });
-
-  it('đầu bảng: đếm N khẩn cấp · M cần theo dõi từ các dòng đang hiện', () => {
-    const data = input();
-    const hierarchy = buildGisHierarchy(data);
-    expect(countHotspots(buildHotspots(data, hierarchy, ALL, 'all'))).toEqual({
-      emergency: 1,
-      watch: 2,
-    });
-    const aroundT4 = { west: 106.75, south: 10.85, east: 106.77, north: 10.87 };
-    expect(countHotspots(buildHotspots(data, hierarchy, aroundT4, 'all'))).toEqual({
-      emergency: 0,
-      watch: 2,
-    });
-  });
-
-  it('debounce cập nhật theo khung nhìn = 200 ms', () => {
-    expect(GIS_VIEWPORT_DEBOUNCE_MS).toBe(200);
   });
 });

@@ -210,12 +210,13 @@ function snapshot(): GisDataSnapshot {
   };
 }
 
-const P1_TOWERS = [T1, T2, T3, T4];
 const L1_TOWERS = [T1, T2, T3];
 
 interface SetupOptions {
   query?: Record<string, string>;
   role?: string;
+  regions?: RegionLookup[];
+  categoryError?: number;
   data?: GisDataSnapshot;
   dataError?: unknown;
 }
@@ -226,6 +227,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     spatialQuery: ReturnType<typeof vi.fn>;
     getAllGisData: ReturnType<typeof vi.fn>;
     getRegions: ReturnType<typeof vi.fn>;
+    getDefectCategories: ReturnType<typeof vi.fn>;
   };
   let toast: Record<'info' | 'error' | 'success' | 'warning' | 'show', ReturnType<typeof vi.fn>>;
 
@@ -238,7 +240,10 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
         .mockReturnValue(
           options.dataError ? throwError(() => options.dataError) : of(options.data ?? snapshot()),
         ),
-      getRegions: vi.fn().mockReturnValue(of(REGIONS)),
+      getRegions: vi.fn().mockReturnValue(of(options.regions ?? REGIONS)),
+      getDefectCategories: vi.fn().mockReturnValue(options.categoryError
+        ? throwError(() => ({ status: options.categoryError }))
+        : of([{ categoryName: ' LỖI A3 ', isEmergencyClass: true }])),
     };
     toast = {
       info: vi.fn(),
@@ -300,11 +305,6 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     return root.querySelector<HTMLElement>('.gis-popover[role="dialog"]');
   }
 
-  function openHotspots(root: HTMLElement): void {
-    buttonByText(root, 'Điểm nóng')!.click();
-    render();
-  }
-
   beforeEach(() => {
     localStorage.clear();
   });
@@ -324,7 +324,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       const body = root.querySelector('.gis-body');
       expect(toolbar).not.toBeNull();
       expect(body).not.toBeNull();
-      expect(body!.querySelector('.gis-side-panel')).not.toBeNull();
+      expect(body!.querySelector('.gis-side-panel')).toBeNull();
       expect(body!.querySelector('.gis-map-frame')).not.toBeNull();
       expect(
         toolbar!.compareDocumentPosition(body!) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -338,8 +338,6 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       const toolbar = root.querySelector<HTMLElement>('.gis-toolbar')!;
       const order = [
         toolbar.querySelector('#gis-search'),
-        toolbar.querySelector('#gis-filter-province'),
-        toolbar.querySelector('.gis-filter-sep'),
         toolbar.querySelector('#gis-filter-ward'),
         toolbar.querySelector('.gis-chips'),
         buttonByText(toolbar, 'Toàn bộ'),
@@ -351,14 +349,9 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
             Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
       }
-      expect(text(toolbar.querySelector('.gis-filter-sep'))).toBe('›');
-      expect(text(toolbar.querySelector('label[for="gis-filter-province"]'))).toBe('Tỉnh:');
       expect(text(toolbar.querySelector('label[for="gis-filter-ward"]'))).toBe('Phường:');
-      expect(text(toolbar.querySelector('#gis-filter-province option'))).toBe('Tất cả');
       expect(text(toolbar.querySelector('#gis-filter-ward option'))).toBe('Tất cả');
-      expect(toolbar.querySelector('#gis-filter-province')?.getAttribute('aria-label')).toBe(
-        'Tỉnh/Thành',
-      );
+      expect(toolbar.querySelector('#gis-filter-province')).toBeNull();
       expect(toolbar.querySelector('#gis-filter-ward')?.getAttribute('aria-label')).toBe(
         'Phường/Xã',
       );
@@ -372,17 +365,16 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
 
     it('chọn Tỉnh → tải lại theo administrativeAreaId; "Toàn bộ" xóa Tỉnh/Phường/chip, tải toàn phạm vi, fit mọi cột', () => {
       const { component, root, fit } = setup();
-      const select = root.querySelector<HTMLSelectElement>('#gis-filter-province')!;
-      select.value = 'p1';
+      const select = root.querySelector<HTMLSelectElement>('#gis-filter-ward')!;
+      select.value = 'w1';
       select.dispatchEvent(new Event('change'));
       render();
-      expect(component.provinceFilter()).toBe('p1');
-      expect(api.getAllGisData).toHaveBeenLastCalledWith({ administrativeAreaId: 'p1' });
+      expect(component.wardFilter()).toBe('w1');
+      expect(api.getAllGisData).toHaveBeenLastCalledWith({ administrativeAreaId: 'w1' });
       component.setChip('emergency');
       render();
       buttonByText(root, 'Toàn bộ')!.click();
       render();
-      expect(component.provinceFilter()).toBe('');
       expect(component.wardFilter()).toBe('');
       expect(component.chip()).toBe('all');
       expect(api.getAllGisData).toHaveBeenLastCalledWith({});
@@ -390,31 +382,12 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     });
   });
 
-  describe('FR-006 bảng trái thu gọn, nhớ trạng thái', () => {
-    it('thu gọn → ẩn bảng, hiện "Điểm nóng (N)" trên bản đồ, lưu localStorage; bấm lại → mở', () => {
-      const { component, root } = setup();
-      expect(component.panelCollapsed()).toBe(false);
-      root.querySelector<HTMLButtonElement>('button[aria-label="Thu gọn bảng"]')!.click();
-      render();
-      expect(component.panelCollapsed()).toBe(true);
-      expect(root.querySelector('.gis-side-panel')).toBeNull();
-      expect(localStorage.getItem(PANEL_KEY)).toBe('true');
-      const reopen = buttonByText(root, 'Điểm nóng (1)');
-      expect(reopen).toBeDefined();
-      expect(root.querySelector('.gis-map-frame')!.contains(reopen!)).toBe(true);
-      reopen!.click();
-      render();
-      expect(component.panelCollapsed()).toBe(false);
-      expect(root.querySelector('.gis-side-panel')).not.toBeNull();
-      expect(localStorage.getItem(PANEL_KEY)).toBe('false');
-    });
-
-    it('vào lại trang khi đã lưu "true" → bảng vẫn thu gọn', () => {
-      localStorage.setItem(PANEL_KEY, 'true');
-      const { component, root } = setup();
-      expect(component.panelCollapsed()).toBe(true);
-      expect(root.querySelector('.gis-side-panel')).toBeNull();
-    });
+  it('FR-034 bỏ bảng trái, tab và nút mở lại kể cả khi có preference cũ', () => {
+    localStorage.setItem(PANEL_KEY, 'true');
+    const { root } = setup();
+    expect(root.querySelector('.gis-side-panel, [role="tab"], .gis-reopen-panel')).toBeNull();
+    expect(root.querySelector('.gis-toolbar #gis-search')).not.toBeNull();
+    expect(root.querySelector('.gis-map-frame')).not.toBeNull();
   });
 
   describe('FR-007 trong khung bản đồ', () => {
@@ -454,7 +427,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
 
   describe('FR-009 gợi ý theo 4 tầng', () => {
     it.each([
-      [8, 'Đang xem theo tỉnh/thành — bấm nút tỉnh để xem phường'],
+      [8, 'Đang xem theo phường — bấm nút phường để xem tuyến'],
       [10, 'Đang xem theo phường — bấm nút phường để xem tuyến'],
       [13, 'Đang xem tuyến — bấm thẻ số lộ để xem thông tin'],
       [15, 'Đang xem cột — bấm cột hoặc dây để xem lỗi'],
@@ -466,16 +439,30 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     });
   });
 
-  describe('FR-011 view ban đầu', () => {
-    it('không deep link → fit theo cột của tỉnh nhiều lỗi Khẩn cấp nhất (TP.HCM)', () => {
-      const { fit } = setup();
-      const first = fit.mock.calls.find((call) => call[0].length > 0)?.[0];
-      expect(first).toEqual(P1_TOWERS);
-    });
+  it('FR-037 role chỉ có Phường vẫn fit tất cả cột BE trả về', () => {
+    const data = snapshot();
+    const { fit, component } = setup({ data, role: 'Inspector', regions: REGIONS.filter((r) => r.type === 'Ward') });
+    expect(fit).toHaveBeenCalledWith(data.towers.map((tower) => [tower.longitude, tower.latitude]));
+    expect(props(component.regionNodeFeatures(), 'p2')['label']).toBe('—');
+    expect(GisMonitoring.toString()).not.toMatch(/["'](?:HCM|Hồ Chí Minh)["']/i);
+  });
+
+  it('FR-037 tập cột rỗng → hiện trạng thái trống và giữ bản đồ', () => {
+    const { root, fit } = setup({ data: { ...snapshot(), towers: [], lines: [], spans: [], anomalies: [] } });
+    expect(root.textContent).toContain('Không có dữ liệu bản đồ');
+    expect(root.querySelector('.gis-map-frame')).not.toBeNull();
+    expect(fit).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 404, 500])('FR-039 danh mục lỗi HTTP %i có thông báo và khóa chip mức', (categoryError) => {
+    const { root, component } = setup({ categoryError });
+    expect(root.querySelector('.gis-category-error')?.textContent?.trim()).toBeTruthy();
+    expect(buttonByText(root, 'Nghiêm trọng')?.disabled).toBe(true);
+    expect(props(component.towerFeatures(), 't4')['grade']).toBe('none');
   });
 
   describe('FR-012 thuộc tính ký hiệu', () => {
-    it('cột: thường trắng viền tím; Cần theo dõi cam viền tối 1.5; to hơn', () => {
+    it('cột: thường trắng viền tím; Thông thường cam viền tối 1.5; to hơn', () => {
       const { component } = setup();
       const towers = component.towerFeatures();
       expect(props(towers, 't1')).toMatchObject({
@@ -497,7 +484,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(props(towers, 't5')).toMatchObject({ fill: GIS_TOWER_NORMAL_FILL, grade: 'none' });
     });
 
-    it('cột Khẩn cấp: nền đỏ + vòng trắng (vòng tối ở layer -ring); to nhất', () => {
+    it('cột Nghiêm trọng: nền đỏ + vòng trắng (vòng tối ở layer -ring); to nhất', () => {
       const data = snapshot();
       const { component } = setup({
         data: {
@@ -529,34 +516,13 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(props(spans, 's2')).toMatchObject({ color: GIS_LINE_COLOR, widthFactor: 1 });
     });
 
-    it('nút Tỉnh/Phường: ảnh theo loại + mức, chữ viết tắt, tooltip tên đầy đủ + đếm lỗi', () => {
+    it('FR-037 nút Phường dùng nhãn vùng và không sinh nút Tỉnh', () => {
       const { component } = setup();
       const nodes = component.regionNodeFeatures();
-      expect(props(nodes, 'p1')).toMatchObject({
-        level: 'province',
-        icon: 'gis-province-emergency',
-        label: 'HCM',
-        tooltip: 'Thành phố Hồ Chí Minh · 1 khẩn cấp · 2 cần theo dõi',
-      });
-      expect(props(nodes, 'w1')).toMatchObject({
-        level: 'ward',
-        icon: 'gis-ward-emergency',
-        label: 'BT',
-      });
-      expect(props(nodes, 'w2')).toMatchObject({
-        level: 'ward',
-        icon: 'gis-ward-watch',
-        label: 'TSNM',
-      });
-      expect(props(nodes, 'w3')).toMatchObject({
-        level: 'province',
-        icon: 'gis-province-none',
-        tooltip: 'Xã Long Hòa · Không có lỗi mở',
-      });
-      expect(Number(props(nodes, 'p1')['sortKey'])).toBeLessThan(
-        Number(props(nodes, 'p2')['sortKey']),
-      );
-      expect(nodes.features.some((item) => item.properties?.['id'] === 'w4')).toBe(false);
+      expect(props(nodes, 'w1')).toMatchObject({ level: 'ward', icon: 'gis-ward-emergency', label: 'BT' });
+      expect(props(nodes, 'w2')).toMatchObject({ level: 'ward', icon: 'gis-ward-watch', label: 'TSNM' });
+      expect(nodes.features.every(({ properties }) => properties?.['level'] === 'ward')).toBe(true);
+      expect(ids(nodes)).not.toContain('w4');
     });
 
     it('thẻ số lộ: ảnh theo mức, chữ số lộ, tooltip "mã · tên · N cột", ưu tiên lỗi nặng', () => {
@@ -582,11 +548,10 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     it('tooltip 1 dòng, chỉ chữ, theo từng loại đối tượng; rời chuột → ẩn', () => {
       const { component, root } = setup();
       const cases: [MapKind, string, string][] = [
-        ['province', 'p1', 'Thành phố Hồ Chí Minh · 1 khẩn cấp · 2 cần theo dõi'],
-        ['ward', 'w2', 'Phường Tân Sơn Nhất Mới · 0 khẩn cấp · 2 cần theo dõi'],
+        ['ward', 'w2', 'Phường Tân Sơn Nhất Mới · 0 nghiêm trọng · 2 thông thường'],
         ['line', 'l1', 'LN-110-HCM-182 · Tuyến 182 · 3 cột'],
-        ['span', 's1', 'VT01–VT02 · Khẩn cấp · Lỗi a3'],
-        ['tower', 't4', 'VT04 · LN-110-HCM-171 · Cần theo dõi'],
+        ['span', 's1', 'VT01–VT02 · Nghiêm trọng · Lỗi a3'],
+        ['tower', 't4', 'VT04 · LN-110-HCM-171 · Thông thường'],
       ];
       for (const [kind, id, expected] of cases) {
         component.onMapFeatureHover(kind, id);
@@ -602,22 +567,12 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(root.querySelector('.gis-map-tooltip')).toBeNull();
     });
 
-    it('bấm nút Tỉnh → fit cột của tỉnh + ô Tỉnh đổi; không mở popover', () => {
-      const { component, fit } = setup();
-      fit.mockClear();
-      component.onMapFeatureClick('province', 'p1');
-      expect(fit).toHaveBeenCalledWith(P1_TOWERS);
-      expect(component.provinceFilter()).toBe('p1');
-      expect(component.popover()).toBeNull();
-    });
-
     it('bấm nút Phường → fit cột của phường + ô Phường đổi', () => {
       const { component, fit } = setup();
       fit.mockClear();
       component.onMapFeatureClick('ward', 'w1');
       expect(fit).toHaveBeenCalledWith([T1, T2]);
       expect(component.wardFilter()).toBe('w1');
-      expect(component.provinceFilter()).toBe('p1');
     });
 
     it('bấm thẻ số lộ → popover Tuyến; bấm đúp → fit tuyến', () => {
@@ -656,7 +611,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(title?.querySelector('a')).toBeNull();
       expect(text(pop)).toContain('P. Tân Sơn Nhất Mới · Cột thép');
       expect(pop.querySelector('app-entity-link a')?.getAttribute('href')).toBe('/towers?regionId=w2');
-      expect(text(pop.querySelector('.gis-status-text'))).toBe('Cần theo dõi');
+      expect(text(pop.querySelector('.gis-status-text'))).toBe('Thông thường');
       expect(text(pop)).not.toMatch(/Lỗi a1|Xử lý:|và \d+ lỗi khác/);
       expect(pop.querySelector('a[href^="/ai-review/"]')).toBeNull();
       const actions = pop.querySelectorAll<HTMLButtonElement>('button[nz-button]');
@@ -687,7 +642,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       const pop = popoverEl(root)!;
       expect(text(pop.querySelector('.gis-popover-title'))).toBe(title);
       expect(text(pop)).toContain(metadata);
-      expect(text(pop.querySelector('.gis-status-text'))).toBe('Khẩn cấp');
+      expect(text(pop.querySelector('.gis-status-text'))).toBe('Nghiêm trọng');
       expect(text(pop)).not.toMatch(/Zoom vừa tuyến|Xử lý:|Lỗi a3/);
       expect(pop.querySelector('a[href^="/lines"], a[href^="/ai-review"]')).toBeNull();
       const actions = pop.querySelectorAll<HTMLButtonElement>('button[nz-button]');
@@ -741,81 +696,11 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     });
   });
 
-  describe('FR-015 / FR-016 bảng Điểm nóng', () => {
-    it('đầu bảng "TRONG KHUNG NHÌN" + đếm; dòng sắp Khẩn cấp → chưa thẩm định → mới nhất', () => {
-      const { root } = setup();
-      openHotspots(root);
-      const panel = root.querySelector('.gis-side-panel')!;
-      expect(text(panel)).toContain('TRONG KHUNG NHÌN');
-      expect(text(panel.querySelector('.gis-panel-summary'))).toBe('1 khẩn cấp · 2 cần theo dõi');
-      const rows = Array.from(panel.querySelectorAll('.gis-hotspot-row'));
-      expect(rows).toHaveLength(3);
-      expect(text(rows[0])).toContain('VT01–VT02 · HCM-182');
-      expect(text(rows[0])).toContain('Lỗi a3');
-      expect(text(rows[0])).toContain('P. Bình Thạnh · Đã xác nhận');
-      expect(text(rows[1])).toContain('VT04 · HCM-171');
-      expect(text(rows[1])).toContain('Lỗi a5');
-      expect(text(rows[2])).toContain('Lỗi a1');
-      expect(rows[0].querySelector('a[href="/ai-review/a3"]')).not.toBeNull();
-    });
-
-    it('bấm thân dòng → flyTo (zoom ≥ 15) + popover tài sản', () => {
-      const { component, root, fly } = setup();
-      openHotspots(root);
-      root.querySelector<HTMLButtonElement>('.gis-hotspot-row .gis-hotspot-main')!.click();
-      render();
-      expect(fly).toHaveBeenLastCalledWith(S1_ANCHOR, GIS_FOCUS_ZOOM);
-      expect(component.popover()).toEqual({ kind: 'span', id: 's1' });
-    });
-
-    it('moveend cập nhật sau debounce 200 ms theo bbox', () => {
-      vi.useFakeTimers();
-      const { component, root } = setup();
-      component.onViewportChanged(AROUND_T4);
-      vi.advanceTimersByTime(199);
-      expect(component.hotspots()).toHaveLength(3);
-      vi.advanceTimersByTime(1);
-      expect(component.hotspots().map((row) => row.anomalyId)).toEqual(['a5', 'a1']);
-      render();
-      expect(text(root.querySelector('.gis-panel-summary'))).toBe('0 khẩn cấp · 2 cần theo dõi');
-    });
-
-    it('rỗng → "Không có lỗi đang mở trong khung nhìn"', () => {
-      vi.useFakeTimers();
-      const { component, root } = setup();
-      openHotspots(root);
-      component.setChip('emergency');
-      component.onViewportChanged(AROUND_T4);
-      vi.advanceTimersByTime(200);
-      render();
-      expect(root.querySelectorAll('.gis-hotspot-row')).toHaveLength(0);
-      expect(text(root.querySelector('.gis-hotspots-empty'))).toBe(
-        'Không có lỗi đang mở trong khung nhìn',
-      );
-    });
-  });
-
-  it('FR-029 Khu vực & tuyến đứng trước và được chọn mặc định', () => {
-    const { root } = setup();
-    const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
-    expect(tabs.map(text)).toEqual(['Khu vực & tuyến', 'Điểm nóng']);
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-  });
-
-  it('FR-030 nhãn phân cấp trong bảng trái không có mũi tên', () => {
-    const { component, root } = setup();
-    component.onZoomChanged(10);
-    render();
-    const rows = root.querySelectorAll('.gis-area-row');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(Array.from(rows).map(text).join(' ')).not.toMatch(/[→›>]/);
-  });
-
-  it('FR-033 URL mới không có history state vẫn mở đúng selection và tab', () => {
+  it('FR-033 URL mới không có history state vẫn mở selection khi URL cũ có tab', () => {
     const { component, root, fly } = setup({ query: { sel: 'tower:t4', tab: 'hotspots' } });
     expect(component.popover()).toEqual({ kind: 'tower', id: 't4' });
     expect(fly).toHaveBeenCalledWith(T4, GIS_FOCUS_ZOOM);
-    expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Điểm nóng');
+    expect(root.querySelector('[role="tab"]')).toBeNull();
   });
 
   it('HC-09 chọn rồi pan/zoom tạo push và replace với URL không lộ tâm camera', () => {
@@ -834,58 +719,13 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     vi.advanceTimersByTime(200);
     Object.assign(component, { map: null });
     expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({
-      queryParams: expect.objectContaining({ sel: 'tower:t4', tab: 'areas', z: 15 }),
+      queryParams: expect.objectContaining({ sel: 'tower:t4', z: 15 }),
       replaceUrl: false,
     }));
     expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ replaceUrl: true }));
     for (const [, extras] of navigate.mock.calls) {
-      expect(JSON.stringify(extras?.queryParams)).not.toMatch(/lat|lng|-170\.125|-65\.375/);
+      expect(JSON.stringify(extras?.queryParams)).not.toMatch(/tab|lat|lng|-170\.125|-65\.375/);
     }
-  });
-
-  describe('FR-017 tab Khu vực & tuyến', () => {
-    function openAreas(root: HTMLElement): void {
-      const tab = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
-        (item) => text(item) === 'Khu vực & tuyến',
-      );
-      expect(tab).toBeDefined();
-      tab!.click();
-      render();
-    }
-
-    it('tầng Phường: viết tắt ↔ tên, sắp theo mức rồi tên, viền theo mức; bấm = như bấm nút', () => {
-      const { component, root, fit } = setup();
-      component.onZoomChanged(10);
-      openAreas(root);
-      const rows = Array.from(root.querySelectorAll('.gis-area-row'));
-      expect(rows).toHaveLength(2);
-      expect(text(rows[0].querySelector('.gis-area-abbr'))).toBe('BT');
-      expect(text(rows[0])).toContain('Phường Bình Thạnh');
-      expect(rows[0].querySelector('.gis-area-abbr')!.classList).toContain('grade-emergency');
-      expect(text(rows[1].querySelector('.gis-area-abbr'))).toBe('TSNM');
-      expect(rows[1].querySelector('.gis-area-abbr')!.classList).toContain('grade-watch');
-      expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/towers?regionId=w1');
-      fit.mockClear();
-      rows[1].querySelector<HTMLButtonElement>('button.gis-area-abbr')!.click();
-      expect(component.wardFilter()).toBe('w2');
-      expect(fit).toHaveBeenCalledWith([T3, T4]);
-    });
-
-    it('tầng Tuyến: số lộ ↔ mã · tên; tầng Tỉnh: tỉnh', () => {
-      const { component, root } = setup();
-      openAreas(root);
-      component.onZoomChanged(13);
-      render();
-      const lineRows = Array.from(root.querySelectorAll('.gis-area-row'));
-      expect(text(lineRows[0].querySelector('.gis-area-abbr'))).toBe('182');
-      expect(text(lineRows[0])).toContain('LN-110-HCM-182 · Tuyến 182');
-      expect(lineRows[0].querySelector('a')?.getAttribute('href')).toBe('/lines/l1');
-      component.onZoomChanged(8);
-      render();
-      const provinceRows = Array.from(root.querySelectorAll('.gis-area-row'));
-      expect(text(provinceRows[0].querySelector('.gis-area-abbr'))).toBe('HCM');
-      expect(text(provinceRows[0])).toContain('Thành phố Hồ Chí Minh');
-    });
   });
 
   describe('FR-018 chip mức lỗi', () => {
@@ -897,9 +737,8 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       const chips = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
       expect(chips.map((chip) => text(chip))).toEqual([
         'Tất cả',
-        'Khẩn cấp',
-        'Cần theo dõi',
-        'Chưa xử lý',
+        'Nghiêm trọng',
+        'Thông thường',
       ]);
       expect(chips[0].getAttribute('aria-pressed')).toBe('true');
       chips[1].click();
@@ -912,21 +751,21 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       }
     });
 
-    it('Khẩn cấp → ký hiệu chỉ còn phần có lỗi Khẩn cấp', () => {
+    it('Nghiêm trọng → ký hiệu chỉ còn phần có lỗi Nghiêm trọng', () => {
       const { component } = setup();
       component.setChip('emergency');
       expect(ids(component.towerFeatures())).toEqual([]);
       expect(ids(component.spanFeatures())).toEqual(['s1']);
-      expect(ids(component.regionNodeFeatures())).toEqual(['p1', 'w1']);
+      expect(ids(component.regionNodeFeatures())).toEqual(['w1']);
       expect(ids(component.lineLabelFeatures())).toEqual(['l1']);
     });
 
     it('Chưa xử lý → lỗi mở Pending/InReview; Tất cả hiện lại tài sản bình thường', () => {
       const { component } = setup();
-      component.setChip('unprocessed');
+      component.setChip('watch');
       expect(ids(component.towerFeatures())).toEqual(['t4']);
       expect(ids(component.spanFeatures())).toEqual([]);
-      expect(component.hotspots().map((row) => row.anomalyId)).toEqual(['a5', 'a1']);
+
       component.setChip('all');
       expect(ids(component.towerFeatures())).toHaveLength(6);
     });
@@ -961,7 +800,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       const { component, fit } = setup({ query: { tower: 'khong-co' } });
       expect(component.popover()).toBeNull();
       expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Không tìm thấy'));
-      expect(fit).toHaveBeenCalledWith(P1_TOWERS);
+      expect(fit).toHaveBeenCalledWith(snapshot().towers.map((tower) => [tower.longitude, tower.latitude]));
     });
   });
 
@@ -976,9 +815,8 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       for (const item of [
         'Cột',
         'Dây bình thường',
-        'Cần theo dõi',
-        'Khẩn cấp',
-        'Tỉnh/Thành',
+        'Thông thường',
+        'Nghiêm trọng',
         'Phường/Xã',
         'Số lộ tuyến',
         'Tầng: Phường/Xã',
@@ -1019,14 +857,6 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       component.selectSearchResult(region);
       expect(fit).toHaveBeenCalledWith([T1, T2]);
       expect(component.popover()).toBeNull();
-    });
-  });
-
-  describe('FR-025 entity-link trong bảng Điểm nóng', () => {
-    it('mã lỗi trong dòng là app-entity-link', () => {
-      const { root } = setup();
-      openHotspots(root);
-      expect(root.querySelectorAll('.gis-hotspot-row app-entity-link').length).toBeGreaterThan(0);
     });
   });
 

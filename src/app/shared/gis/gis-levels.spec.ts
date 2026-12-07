@@ -12,7 +12,6 @@ import {
   buildSpanLayers,
   GIS_BRAND_COLOR,
   GIS_BRAND_STRONG_COLOR,
-  GIS_EMERGENCY_SEVERITY,
   GIS_FOCUS_ZOOM,
   GIS_HALO_OPACITY,
   GIS_LINE_COLOR,
@@ -33,7 +32,6 @@ import {
   lineBadgeLabel,
   maxSeverityLevel,
   regionAbbreviation,
-  severityLevel,
   shortLineCode,
   SPAN_HIT_WIDTH_PX,
   spanLayerWidthExpression,
@@ -131,21 +129,13 @@ function image(id: string): RgbaImage {
 }
 
 describe('FE-REQ-207 FR-002 2 mức lỗi', () => {
-  it('severityLevel theo ngưỡng BE IsEmergencySeverity (≥ 4)', () => {
-    expect(GIS_EMERGENCY_SEVERITY).toBe(4);
-    expect([4.5, 4, 3.9, 3, 0, null].map((value) => severityLevel(value))).toEqual([
-      'emergency',
-      'emergency',
-      'watch',
-      'watch',
-      'none',
-      'none',
-    ]);
+  it('FR-036 bỏ ngưỡng severity từ điểm', () => {
+    expect(Object.keys(gisStyle)).not.toContain('GIS_EMERGENCY_SEVERITY');
   });
 
-  it('chỉ 2 mức, nhãn "Cần theo dõi" / "Khẩn cấp"; không còn Thấp/Trung bình/Cao', () => {
+  it('chỉ 2 mức, nhãn "Thông thường" / "Nghiêm trọng"; không còn Thấp/Trung bình/Cao', () => {
     expect(GIS_SEVERITY_LEVELS).toEqual(['watch', 'emergency']);
-    expect(GIS_SEVERITY_LABELS).toEqual({ watch: 'Cần theo dõi', emergency: 'Khẩn cấp' });
+    expect(GIS_SEVERITY_LABELS).toEqual({ watch: 'Thông thường', emergency: 'Nghiêm trọng' });
     const exported = Object.keys(gisStyle);
     expect(exported).not.toContain('GIS_SEVERITY_LOW');
     expect(JSON.stringify(GIS_SEVERITY_LABELS)).not.toMatch(/Thấp|Trung bình|Cao/);
@@ -161,12 +151,12 @@ describe('FE-REQ-207 FR-002 2 mức lỗi', () => {
 
 describe('FE-REQ-207 FR-009 4 tầng zoom (nửa mở)', () => {
   it('GIS_ZOOM_BANDS = tỉnh < 9, phường 9 – < 12, tuyến 12 – < 14, cột ≥ 14', () => {
-    expect(GIS_ZOOM_BANDS).toEqual({ provinceMax: 9, wardMax: 12, lineMax: 14 });
+    expect(GIS_ZOOM_BANDS).toEqual({ wardMax: 12, lineMax: 14 });
   });
 
   it('zoomBandFor tại các ranh giới', () => {
-    expect(zoomBandFor(5)).toBe('province');
-    expect(zoomBandFor(8.9)).toBe('province');
+    expect(zoomBandFor(5)).toBe('ward');
+    expect(zoomBandFor(8.9)).toBe('ward');
     expect(zoomBandFor(9)).toBe('ward');
     expect(zoomBandFor(11.9)).toBe('ward');
     expect(zoomBandFor(12)).toBe('line');
@@ -175,17 +165,12 @@ describe('FE-REQ-207 FR-009 4 tầng zoom (nửa mở)', () => {
     expect(zoomBandFor(18)).toBe('tower');
   });
 
-  it('nút Tỉnh maxzoom 9; nút Phường 9 – 12; lọc theo level', () => {
+  it('FR-037 nút Phường từ thấp nhất cho đến mức 12, không có layer Tỉnh', () => {
     const layers = buildRegionNodeLayers('nodes', { withText: true });
-    const province = byId(layers, '-province');
     const ward = byId(layers, '-ward');
-    expect(province.type).toBe('symbol');
-    expect(province.minzoom ?? 0).toBe(0);
-    expect(province.maxzoom).toBe(9);
-    expect(ward.minzoom).toBe(9);
+    expect(layers.some((layer) => layer.id.endsWith('-province'))).toBe(false);
+    expect(ward.minzoom ?? 0).toBe(0);
     expect(ward.maxzoom).toBe(12);
-    expect(JSON.stringify(province.filter)).toContain('province');
-    expect(JSON.stringify(ward.filter)).toContain('ward');
   });
 
   it('tầng Phường: dây mảnh mờ 1.5px opacity 0.35 (9 – 12); tầng Tuyến/Cột: dây rõ + vùng bấm từ 12', () => {
@@ -194,7 +179,7 @@ describe('FE-REQ-207 FR-009 4 tầng zoom (nửa mở)', () => {
     const spans = buildSpanLayers('spans');
     const faint = byId(spans, '-ward');
     expect(faint.type).toBe('line');
-    expect(faint.minzoom).toBe(9);
+    expect(faint.minzoom ?? 0).toBe(0);
     expect(faint.maxzoom).toBe(12);
     expect(faint.paint?.['line-width']).toBe(GIS_WARD_LINE_WIDTH_PX);
     expect(faint.paint?.['line-opacity']).toBe(GIS_WARD_LINE_OPACITY);
@@ -260,13 +245,13 @@ describe('FE-REQ-207 FR-012 bảng màu ký hiệu', () => {
     expect(GIS_TOWER_NORMAL_STROKE).toBe(GIS_LINE_COLOR);
   });
 
-  it('cột lỗi to hơn cột thường; Khẩn cấp to nhất', () => {
+  it('cột lỗi to hơn cột thường; Nghiêm trọng to nhất', () => {
     expect(GIS_TOWER_RADIUS_BUMP_PX.none).toBe(0);
     expect(GIS_TOWER_RADIUS_BUMP_PX.watch).toBeGreaterThan(0);
     expect(GIS_TOWER_RADIUS_BUMP_PX.emergency).toBeGreaterThan(GIS_TOWER_RADIUS_BUMP_PX.watch);
   });
 
-  it('layer cột đọc nền/viền/độ dày viền từ feature; Khẩn cấp có vòng ngoài tối (hình bia)', () => {
+  it('layer cột đọc nền/viền/độ dày viền từ feature; Nghiêm trọng có vòng ngoài tối (hình bia)', () => {
     const towers = buildAssetTowerLayers('towers', { withText: true });
     const points = byId(towers, '-points');
     expect(points.paint?.['circle-color']).toEqual(['get', 'fill']);
@@ -329,10 +314,9 @@ describe('FE-REQ-207 FR-012 bảng màu ký hiệu', () => {
 
 describe('FE-REQ-207 FR-012 9 ảnh nút/thẻ sinh trong code (HC-01 ngoại lệ addImage)', () => {
   it('3 loại × 3 trạng thái; id ổn định', () => {
-    expect(gisSymbolImageId('province', 'none')).toBe('gis-province-none');
     expect(gisSymbolImageId('badge', 'emergency')).toBe('gis-badge-emergency');
     expect([...GIS_SYMBOL_IMAGE_IDS].sort()).toEqual(
-      ['province', 'ward', 'badge']
+      ['ward', 'badge']
         .flatMap((kind) => ['none', 'watch', 'emergency'].map((grade) => `gis-${kind}-${grade}`))
         .sort(),
     );
@@ -341,19 +325,6 @@ describe('FE-REQ-207 FR-012 9 ảnh nút/thẻ sinh trong code (HC-01 ngoại l�
     for (const item of images) {
       expect(item.data.length).toBe(item.width * item.height * 4);
     }
-  });
-
-  it('nút Tỉnh ~42px: nền brand, viền trắng; có lỗi → vòng ngoài màu mức', () => {
-    const none = image('gis-province-none');
-    expect(none.width).toBe(none.height);
-    expect(none.width).toBeGreaterThanOrEqual(40);
-    expect(none.width).toBeLessThanOrEqual(52);
-    expectColor(centerColor(none), GIS_BRAND_COLOR);
-    expectColor(outerColor(none), '#ffffff');
-    expect(pixel(none, 0, 0)[3]).toBe(0);
-    expectColor(outerColor(image('gis-province-emergency')), GIS_SEVERITY_COLORS.emergency);
-    expectColor(outerColor(image('gis-province-watch')), GIS_SEVERITY_COLORS.watch);
-    expectColor(centerColor(image('gis-province-emergency')), GIS_BRAND_COLOR);
   });
 
   it('nút Phường ~34px: nền trắng, viền brand; có lỗi → viền màu mức', () => {
@@ -382,7 +353,7 @@ describe('FE-REQ-207 FR-012 9 ảnh nút/thẻ sinh trong code (HC-01 ngoại l�
 
   it('chữ nút: Tỉnh trắng, Phường brand; chữ thẻ số lộ brand đậm', () => {
     const nodes = buildRegionNodeLayers('nodes', { withText: true });
-    expect(byId(nodes, '-province').paint?.['text-color']).toBe('#ffffff');
+
     expect(byId(nodes, '-ward').paint?.['text-color']).toBe(GIS_BRAND_COLOR);
     const badge = byId(buildLineLabelLayers('badges', { withText: true }), '-badges');
     expect(badge.paint?.['text-color']).toBe(GIS_BRAND_STRONG_COLOR);

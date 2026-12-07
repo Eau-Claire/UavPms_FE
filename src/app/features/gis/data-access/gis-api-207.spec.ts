@@ -20,6 +20,26 @@ describe('GisApi FE-REQ-207 FR-020 anchor theo tài sản', () => {
   });
   afterEach(() => http.verify());
 
+  it('FR-039 tải danh mục lỗi theo envelope chuẩn', () => {
+    const read = api as unknown as { getDefectCategories: () => ReturnType<GisApi['getRegions']> };
+    expect(typeof read.getDefectCategories).toBe('function');
+    const next = vi.fn();
+    read.getDefectCategories().subscribe(next);
+    http.expectOne(`${environment.apiBaseUrl}/defect-categories`).flush({
+      success: true, data: [{ categoryName: 'Mẫu', isEmergencyClass: true }],
+    });
+    expect(next).toHaveBeenCalledWith([{ categoryName: 'Mẫu', isEmergencyClass: true }]);
+  });
+
+  it.each([401, 403, 404, 500])('FR-039 giữ trạng thái lỗi HTTP %i', (status) => {
+    const read = api as unknown as { getDefectCategories: () => ReturnType<GisApi['getRegions']> };
+    expect(typeof read.getDefectCategories).toBe('function');
+    const error = vi.fn();
+    read.getDefectCategories().subscribe({ error });
+    http.expectOne(`${environment.apiBaseUrl}/defect-categories`).flush(null, { status, statusText: 'Test' });
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ status }));
+  });
+
   function load(data: unknown): GisDataSnapshot | undefined {
     let result: GisDataSnapshot | undefined;
     api.getAllGisData().subscribe((value) => (result = value));

@@ -5,10 +5,8 @@ import {
   buildAssetTowerLayers,
   buildRegionNodeLayers,
   buildSpanLayers,
-  GIS_EMERGENCY_SEVERITY,
   GIS_LINE_COLOR,
   GIS_SEVERITY_COLORS,
-  severityLevel,
   spanLineWidthExpression,
   towerCircleRadiusExpression,
 } from './gis-style';
@@ -164,21 +162,9 @@ describe('FE-REQ-206 FR-006 khoảng cột theo màu tuyến, độ rộng theo 
 
 // FE-REQ-207 G4 (góp ý UI Human Owner 2026-12-07): 2 mức theo dữ liệu thật (severity 3.0 / 4.5), bỏ vàng.
 describe('FE-REQ-206 FR-007 mức severity và lỗi trên cột (FE-REQ-207 G4: 2 mức)', () => {
-  it('ngưỡng: ≥ GIS_EMERGENCY_SEVERITY (4) khẩn cấp; > 0 cần theo dõi; null / 0 → none', () => {
-    expect(GIS_EMERGENCY_SEVERITY).toBe(4);
-    expect(severityLevel(null)).toBe('none');
-    expect(severityLevel(undefined)).toBe('none');
-    expect(severityLevel(0)).toBe('none');
-    expect(severityLevel(1)).toBe('watch');
-    expect(severityLevel(3)).toBe('watch');
-    expect(severityLevel(3.99)).toBe('watch');
-    expect(severityLevel(4)).toBe('emergency');
-    expect(severityLevel(4.5)).toBe('emergency');
-    expect(severityLevel(5)).toBe('emergency');
-  });
 
   // FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07: màu ký hiệu bản đồ #ea580c / #b91c1c (FR-012).
-  it('màu ký hiệu: cần theo dõi cam #ea580c, khẩn cấp đỏ #b91c1c; không còn vàng', () => {
+  it('màu ký hiệu: thông thường cam #ea580c, nghiêm trọng đỏ #b91c1c; không còn vàng', () => {
     expect(GIS_SEVERITY_COLORS).toEqual({ watch: '#ea580c', emergency: '#b91c1c' });
   });
   // FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ case tóm tắt Emergency, icon RGBA, layer vòng Emergency.
