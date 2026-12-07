@@ -4,11 +4,19 @@ import * as gisStyle from './gis-style';
 import {
   assignRegionAbbreviations,
   buildAssetTowerLayers,
+  buildLineBadgeIcon,
   buildLineLabelLayers,
   buildRegionNodeIcon,
   buildRegionNodeLayers,
   buildSpanLayers,
+  GIS_LINE_BADGE_HEIGHT_PX,
+  GIS_LINE_BADGE_ICON_ID,
+  GIS_LINE_BADGE_WIDTH_PX,
   GIS_NEUTRAL_NODE_COLOR,
+  GIS_SEVERITY_LABELS,
+  GIS_SEVERITY_LEVELS,
+  lineBadgeLabel,
+  SPAN_HIT_WIDTH_PX,
   GIS_REGION_NODE_ICON_ID,
   GIS_REGION_NODE_RADIUS_PX,
   GIS_SEVERITY_COLORS,
@@ -90,10 +98,10 @@ describe('FE-REQ-207 FR-008 tầng zoom (Q1: nửa mở)', () => {
       expect(layer.minzoom).toBe(11);
       expect(layer.maxzoom).toBe(13);
     }
+    // G3: dây hiển thị + lớp trong suốt làm vùng bấm, cùng từ zoom 11.
     const spans = buildSpanLayers('spans');
-    expect(spans).toHaveLength(1);
-    expect(spans[0].type).toBe('line');
-    expect(spans[0].minzoom).toBe(11);
+    expect(spans).toHaveLength(2);
+    expect(spans.every((layer) => layer.type === 'line' && layer.minzoom === 11)).toBe(true);
     const towers = buildAssetTowerLayers('towers', { withText: true });
     const points = byId(towers, '-points');
     const labels = byId(towers, '-labels');
@@ -128,13 +136,17 @@ describe('FE-REQ-207 FR-005 không còn cluster / icon lỗi / Emergency', () =>
     }
   });
 
-  it('icon-image chỉ dùng đĩa nút vùng (G2), không icon lỗi; không source cluster', () => {
+  it('icon-image chỉ dùng đĩa nút vùng (G2) và thẻ tuyến (G3), không icon lỗi; không source cluster', () => {
     const nodes = JSON.stringify(buildRegionNodeLayers('nodes', { withText: true }));
     const iconEntry = `"icon-image":"${GIS_REGION_NODE_ICON_ID}"`;
     expect(nodes.match(/"icon-image":"([^"]+)"/g)).toEqual([iconEntry, iconEntry]);
     expect(nodes).not.toContain('cluster');
+    const badges = JSON.stringify(buildLineLabelLayers('line-labels', { withText: true }));
+    expect(badges.match(/"icon-image":"([^"]+)"/g)).toEqual([
+      `"icon-image":"${GIS_LINE_BADGE_ICON_ID}"`,
+    ]);
+    expect(badges).not.toContain('cluster');
     const json = JSON.stringify([
-      ...buildLineLabelLayers('line-labels', { withText: true }),
       ...buildSpanLayers('spans'),
       ...buildAssetTowerLayers('towers', { withText: true }),
     ]);
@@ -173,10 +185,18 @@ describe('FE-REQ-207 FR-006 cột: trắng viền #475569, có lỗi tô màu m�
   });
 
   it('severityFillColor: có mức → màu mức; null → màu trung tính truyền vào', () => {
-    expect(severityFillColor('low', GIS_TOWER_NORMAL_FILL)).toBe(GIS_SEVERITY_COLORS.low);
-    expect(severityFillColor('medium', GIS_TOWER_NORMAL_FILL)).toBe(GIS_SEVERITY_COLORS.medium);
-    expect(severityFillColor('high', GIS_TOWER_NORMAL_FILL)).toBe(GIS_SEVERITY_COLORS.high);
+    expect(severityFillColor('watch', GIS_TOWER_NORMAL_FILL)).toBe(GIS_SEVERITY_COLORS.watch);
+    expect(severityFillColor('emergency', GIS_TOWER_NORMAL_FILL)).toBe(
+      GIS_SEVERITY_COLORS.emergency,
+    );
     expect(severityFillColor(null, GIS_TOWER_NORMAL_FILL)).toBe(GIS_TOWER_NORMAL_FILL);
+  });
+});
+
+describe('FE-REQ-207 G4 2 mức lỗi (góp ý UI Human Owner 2026-12-07)', () => {
+  it('chỉ 2 mức, nhãn "Cần theo dõi" / "Khẩn cấp" (mức nhẹ → nặng)', () => {
+    expect(GIS_SEVERITY_LEVELS).toEqual(['watch', 'emergency']);
+    expect(GIS_SEVERITY_LABELS).toEqual({ watch: 'Cần theo dõi', emergency: 'Khẩn cấp' });
   });
 });
 
@@ -191,9 +211,57 @@ describe('FE-REQ-207 FR-007 dây: lỗi → rộng ×2', () => {
       15,
       ['*', 3, ['get', 'widthFactor']],
     ]);
-    const paint = (buildSpanLayers('spans')[0] as { paint: Record<string, unknown> }).paint;
+    const paint = (byId(buildSpanLayers('spans'), '-lines') as { paint: Record<string, unknown> })
+      .paint;
     expect(paint['line-color']).toEqual(['get', 'color']);
     expect(paint['line-width']).toEqual(spanLayerWidthExpression());
+  });
+
+  it('G3: lớp vùng bấm trong suốt rộng ~12px, không đổi nét vẽ hiển thị', () => {
+    expect(SPAN_HIT_WIDTH_PX).toBe(12);
+    const hit = byId(buildSpanLayers('spans'), '-hit') as { paint: Record<string, unknown> };
+    expect(hit.paint['line-width']).toBe(SPAN_HIT_WIDTH_PX);
+    expect(hit.paint['line-opacity']).toBe(0);
+  });
+});
+
+describe('FE-REQ-207 G3 thẻ tuyến số lộ (góp ý UI Human Owner 2026-12-07)', () => {
+  it('lineBadgeLabel: số lộ cuối mã; sai mẫu → 4 ký tự cuối; ngắn hơn giữ nguyên', () => {
+    expect(lineBadgeLabel('LN-110-HCM-182')).toBe('182');
+    expect(lineBadgeLabel('LN-110-BD-010')).toBe('010');
+    expect(lineBadgeLabel('TUYEN_NAM')).toBe('_NAM');
+    expect(lineBadgeLabel('AB')).toBe('AB');
+    expect(lineBadgeLabel('')).toBe('');
+  });
+
+  it('thẻ là symbol: ảnh chữ nhật bo góc local, chữ số lộ, màu theo mức, né chồng + sortKey; ẩn từ zoom 13 (cột ưu tiên)', () => {
+    const layers = buildLineLabelLayers('line-labels', { withText: true });
+    expect(layers).toHaveLength(1);
+    const badge = byId(layers, '-badges') as LayerSpecification & {
+      layout: Record<string, unknown>;
+      paint: Record<string, unknown>;
+    };
+    expect(badge.type).toBe('symbol');
+    expect(badge.minzoom).toBe(11);
+    expect(badge.maxzoom).toBe(13);
+    expect(badge.layout['icon-image']).toBe(GIS_LINE_BADGE_ICON_ID);
+    expect(badge.layout['icon-rotation-alignment']).toBe('viewport');
+    expect(badge.layout['icon-allow-overlap']).toBe(false);
+    expect(badge.layout['text-allow-overlap']).toBe(false);
+    expect(badge.layout['symbol-sort-key']).toEqual(['get', 'sortKey']);
+    expect(badge.layout['text-field']).toEqual(['get', 'badge']);
+    expect(badge.paint['icon-color']).toEqual(['get', 'color']);
+  });
+
+  it('ảnh thẻ ~28×14px sinh tại chỗ: tỉ lệ 2:1, tâm đặc, góc bo trong suốt', () => {
+    expect(GIS_LINE_BADGE_WIDTH_PX).toBe(28);
+    expect(GIS_LINE_BADGE_HEIGHT_PX).toBe(14);
+    const image = buildLineBadgeIcon();
+    expect(image.width).toBe(image.height * 2);
+    expect(image.data.length).toBe(image.width * image.height * 4);
+    const center = Math.floor(image.height / 2) * image.width + Math.floor(image.width / 2);
+    expect(image.data[center * 4 + 3]).toBe(255);
+    expect(image.data[3]).toBe(0);
   });
 });
 
@@ -201,8 +269,8 @@ describe('FE-REQ-207 FR-004 mức cao nhất', () => {
   it('maxSeverityLevel bỏ null, lấy mức cao nhất; rỗng → null', () => {
     expect(maxSeverityLevel([])).toBeNull();
     expect(maxSeverityLevel([null, null])).toBeNull();
-    expect(maxSeverityLevel(['low', null, 'medium'])).toBe('medium');
-    expect(maxSeverityLevel(['medium', 'high', 'low'])).toBe('high');
+    expect(maxSeverityLevel(['watch', null])).toBe('watch');
+    expect(maxSeverityLevel(['watch', 'emergency', null])).toBe('emergency');
   });
 });
 

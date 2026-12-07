@@ -24,4 +24,11 @@ src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts
 #   G2 thay FR-009 (shortRegionLabel/MAX_LABEL_CHARS → regionAbbreviation/assignRegionAbbreviations); nút vùng = symbol icon đĩa local
 #   (GIS_REGION_NODE_ICON_ID, bán kính 14–16px, allow-overlap=false, symbol-sort-key) — ngoại lệ có chủ đích cho FR-005 "không addImage/icon-image",
 #   FR-005 vẫn cấm icon lỗi/cluster. FR-018 bảng "mã → tên" thành bảng nút đang xem (viết tắt — tên · N tuyến · M cột). G1: thanh lọc + tìm kiếm ngoài khung map.
-#   Tên 1 từ → 3 chữ cái đầu; số giữ nguyên (quyết định tạm, chờ Human Owner xác nhận). specs/ bị khóa → spec.md cập nhật ở phiên SPEC sau / JUDGE đối chiếu ghi chú này.
+#   Tên 1 từ → 3 chữ cái đầu; số giữ nguyên (Human Owner ĐỒNG Ý 2026-12-07). specs/ bị khóa → spec.md cập nhật ở phiên SPEC sau / JUDGE đối chiếu ghi chú này.
+# RED vòng 3 (2026-12-07): "FE-REQ-207 góp ý UI Human Owner 2026-12-07 (thẻ tuyến số lộ, 2 mức lỗi theo dữ liệu thật, dây 1 màu)".
+#   Đổi: local-gis-ux.spec.ts (bảng 8 màu tuyến → GIS_LINE_COLOR tím; severity 3 mức → 'none'|'watch'|'emergency', ngưỡng GIS_EMERGENCY_SEVERITY = 4,
+#   màu = token warning/danger), gis-monitoring-ux.spec.ts (chú giải: bỏ mã tuyến theo màu + Thấp/Trung bình/Cao), gis-levels.spec.ts (G3 thẻ tuyến
+#   symbol + icon chữ nhật local, lineBadgeLabel, lớp bấm dây 12px; G4 2 mức), gis-hierarchy.spec.ts (tâm tuyến = điểm giữa theo chiều dài span
+#   thay cột giữa [106.72, 10.82]; mức watch/emergency), gis-monitoring-207.spec.ts (label 'LN-110-HCM-182' → badge '182' + tooltip; dây tím;
+#   bảng số lộ; badge 2 mức trong thẻ). Ngoại lệ FR-005 addImage CHỈ cho đĩa nút vùng + thẻ tuyến (Human Owner ĐỒNG Ý 2026-12-07).
+#   G3 "zoom ≥ 13 cột ưu tiên": thẻ tuyến maxzoom 13 (ẩn khi hiện cột).

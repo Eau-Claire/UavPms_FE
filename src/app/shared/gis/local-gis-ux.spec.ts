@@ -5,10 +5,9 @@ import {
   buildAssetTowerLayers,
   buildRegionNodeLayers,
   buildSpanLayers,
-  GIS_LINE_NONE_COLOR,
-  GIS_LINE_PALETTE,
+  GIS_EMERGENCY_SEVERITY,
+  GIS_LINE_COLOR,
   GIS_SEVERITY_COLORS,
-  lineColorFor,
   severityLevel,
   spanLineWidthExpression,
   towerCircleRadiusExpression,
@@ -100,43 +99,19 @@ describe('FE-REQ-206 FR-003 bán kính cột theo zoom', () => {
   });
 });
 
-describe('FE-REQ-206 FR-005 / HC-04 màu tuyến', () => {
-  it('bảng 8 màu đúng như Human Owner duyệt', () => {
-    expect(GIS_LINE_PALETTE).toEqual([
-      '#1d4f91',
-      '#0891b2',
-      '#7c3aed',
-      '#0f766e',
-      '#4d7c0f',
-      '#475569',
-      '#a21caf',
-      '#0369a1',
-    ]);
-    expect(GIS_LINE_NONE_COLOR).toBe('#94a3b8');
+// FE-REQ-207 G5 (góp ý UI Human Owner 2026-12-07): bỏ bảng 8 màu categorical theo tuyến → mọi tuyến 1 màu tím.
+describe('FE-REQ-206 FR-005 / HC-04 màu tuyến (FE-REQ-207 G5: 1 màu)', () => {
+  it('mọi tuyến cùng 1 màu tím trung tính; không còn bảng màu theo tuyến', async () => {
+    expect(GIS_LINE_COLOR).toBe('#7c3aed');
+    const style = await import('./gis-style');
+    expect(Object.keys(style)).not.toContain('GIS_LINE_PALETTE');
+    expect(Object.keys(style)).not.toContain('lineColorFor');
   });
 
-  it('cùng id luôn cùng màu, màu luôn thuộc bảng; id rỗng → màu trung tính', () => {
-    const ids = ['3f2a-01', 'line-b', 'LN-110-HCM-171', '00000000-0000-0000-0000-000000000042'];
-    for (const id of ids) {
-      expect(lineColorFor(id)).toBe(lineColorFor(id));
-      expect(GIS_LINE_PALETTE).toContain(lineColorFor(id));
-    }
-    expect(lineColorFor('')).toBe(GIS_LINE_NONE_COLOR);
-    expect(lineColorFor(null)).toBe(GIS_LINE_NONE_COLOR);
-    expect(lineColorFor(undefined)).toBe(GIS_LINE_NONE_COLOR);
-  });
-
-  it('phân bố nhiều tuyến ra nhiều màu (41 tuyến dùng ≥ 6 màu khác nhau)', () => {
-    const colors = new Set(Array.from({ length: 41 }, (_, i) => lineColorFor(`line-${i}`)));
-    expect(colors.size).toBeGreaterThanOrEqual(6);
-  });
-
-  it('không màu tuyến nào thuộc họ đỏ/cam/vàng (dành cho lỗi)', () => {
-    for (const color of GIS_LINE_PALETTE) {
-      const hue = hexToHue(color);
-      const isWarm = hue >= 0 && (hue <= 60 || hue >= 330);
-      expect(isWarm, `${color} hue=${hue}`).toBe(false);
-    }
+  it('màu dây không thuộc họ đỏ/cam/vàng (dành cho lỗi)', () => {
+    const hue = hexToHue(GIS_LINE_COLOR);
+    const isWarm = hue >= 0 && (hue <= 60 || hue >= 330);
+    expect(isWarm, `${GIS_LINE_COLOR} hue=${hue}`).toBe(false);
   });
 });
 
@@ -187,20 +162,23 @@ describe('FE-REQ-206 FR-006 khoảng cột theo màu tuyến, độ rộng theo 
   });
 });
 
-describe('FE-REQ-206 FR-007 mức severity và lỗi trên cột', () => {
-  it('ngưỡng: < 2.5 thấp, 2.5 – < 4 trung bình, ≥ 4 cao', () => {
-    expect(severityLevel(0)).toBe('low');
-    expect(severityLevel(2.49)).toBe('low');
-    expect(severityLevel(2.5)).toBe('medium');
-    expect(severityLevel(3)).toBe('medium');
-    expect(severityLevel(3.99)).toBe('medium');
-    expect(severityLevel(4)).toBe('high');
-    expect(severityLevel(4.5)).toBe('high');
-    expect(severityLevel(5)).toBe('high');
+// FE-REQ-207 G4 (góp ý UI Human Owner 2026-12-07): 2 mức theo dữ liệu thật (severity 3.0 / 4.5), bỏ vàng.
+describe('FE-REQ-206 FR-007 mức severity và lỗi trên cột (FE-REQ-207 G4: 2 mức)', () => {
+  it('ngưỡng: ≥ GIS_EMERGENCY_SEVERITY (4) khẩn cấp; > 0 cần theo dõi; null / 0 → none', () => {
+    expect(GIS_EMERGENCY_SEVERITY).toBe(4);
+    expect(severityLevel(null)).toBe('none');
+    expect(severityLevel(undefined)).toBe('none');
+    expect(severityLevel(0)).toBe('none');
+    expect(severityLevel(1)).toBe('watch');
+    expect(severityLevel(3)).toBe('watch');
+    expect(severityLevel(3.99)).toBe('watch');
+    expect(severityLevel(4)).toBe('emergency');
+    expect(severityLevel(4.5)).toBe('emergency');
+    expect(severityLevel(5)).toBe('emergency');
   });
 
-  it('màu severity vàng / cam / đỏ', () => {
-    expect(GIS_SEVERITY_COLORS).toEqual({ low: '#ca8a04', medium: '#ea580c', high: '#b91c1c' });
+  it('màu: cần theo dõi = token warning (cam), khẩn cấp = token danger (đỏ); không còn vàng', () => {
+    expect(GIS_SEVERITY_COLORS).toEqual({ watch: '#92400e', emergency: '#991b1b' });
   });
   // FE-REQ-207 supersede (Human Owner 2026-12-07): bỏ case tóm tắt Emergency, icon RGBA, layer vòng Emergency.
 });

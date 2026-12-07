@@ -6,11 +6,11 @@ import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import type { RegionLookup } from '../../../../models/assets.models';
 import {
+  GIS_LINE_COLOR,
   GIS_NEUTRAL_NODE_COLOR,
   GIS_SEVERITY_COLORS,
   GIS_TOWER_NORMAL_FILL,
   GIS_TOWER_NORMAL_STROKE,
-  lineColorFor,
 } from '../../../../shared/gis/gis-style';
 import { TowersApi } from '../../../towers/data-access/towers-api';
 import type {
@@ -45,6 +45,7 @@ interface Harness {
   onlyDefects(): boolean;
   toggleOnlyDefects(): void;
   onZoomChanged(zoom: number): void;
+  onMapFeatureClick(kind: CardKind, id: string): void;
   openCard(target: CardTarget): void;
   closeCard(): void;
   card(): CardTarget | null;
@@ -268,18 +269,21 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
         code: 'VT01',
       });
       expect(props(towers, 't4')).toMatchObject({
-        fill: GIS_SEVERITY_COLORS.medium,
+        fill: GIS_SEVERITY_COLORS.watch,
         radiusBump: 1,
       });
       // Chỉ lỗi Rejected → bình thường.
       expect(props(towers, 't5')).toMatchObject({ fill: GIS_TOWER_NORMAL_FILL });
     });
 
-    it('dây bình thường màu tuyến ×1; dây có lỗi mở màu mức ×2', () => {
+    it('G5: dây bình thường 1 màu tím ×1 (mọi tuyến); dây có lỗi mở màu mức ×2', () => {
       const { component } = setup();
       const spans = component.spanFeatures();
-      expect(props(spans, 's1')).toMatchObject({ color: GIS_SEVERITY_COLORS.high, widthFactor: 2 });
-      expect(props(spans, 's2')).toMatchObject({ color: lineColorFor('l1'), widthFactor: 1 });
+      expect(props(spans, 's1')).toMatchObject({
+        color: GIS_SEVERITY_COLORS.emergency,
+        widthFactor: 2,
+      });
+      expect(props(spans, 's2')).toMatchObject({ color: GIS_LINE_COLOR, widthFactor: 1 });
     });
   });
 
@@ -289,13 +293,13 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
       const nodes = component.regionNodeFeatures();
       expect(props(nodes, 'p1')).toMatchObject({
         level: 'province',
-        color: GIS_SEVERITY_COLORS.high,
+        color: GIS_SEVERITY_COLORS.emergency,
         label: 'HCM',
         name: 'Thành phố Hồ Chí Minh',
       });
       expect(props(nodes, 'w1')).toMatchObject({
         level: 'ward',
-        color: GIS_SEVERITY_COLORS.high,
+        color: GIS_SEVERITY_COLORS.emergency,
         label: 'BT',
       });
       expect(props(nodes, 'w2')).toMatchObject({ level: 'ward', label: 'TSNM' });
@@ -313,16 +317,41 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
       expect(nodes.features.some((feature) => feature.properties?.['id'] === 'w4')).toBe(false);
     });
 
-    it('nhãn tuyến ở cột giữa, mã tuyến, màu theo mức', () => {
+    it('G3: thẻ tuyến ở điểm giữa theo chiều dài span, chữ = số lộ, màu theo mức, tooltip "mã · tên · N cột"', () => {
       const { component } = setup();
       const labels = component.lineLabelFeatures();
       const l1 = labels.features.find((feature) => feature.properties?.['id'] === 'l1')!;
-      expect(l1.geometry.coordinates).toEqual([106.72, 10.82]);
+      // s1 300 m + s2 250 m → nửa 275 m nằm trong s1 ([106.70,10.80]→[106.72,10.82]) tại 275/300.
+      expect(l1.geometry.coordinates[0]).toBeCloseTo(106.71833, 4);
+      expect(l1.geometry.coordinates[1]).toBeCloseTo(10.81833, 4);
       expect(l1.properties).toMatchObject({
-        label: 'LN-110-HCM-182',
-        color: GIS_SEVERITY_COLORS.high,
+        badge: '182',
+        color: GIS_SEVERITY_COLORS.emergency,
+        tooltip: 'LN-110-HCM-182 · Tuyến 182 · 3 cột',
       });
-      expect(props(labels, 'l3')).toMatchObject({ color: GIS_NEUTRAL_NODE_COLOR });
+      expect(props(labels, 'l2')).toMatchObject({ badge: '171', color: GIS_SEVERITY_COLORS.watch });
+      expect(props(labels, 'l3')).toMatchObject({ badge: '010', color: GIS_NEUTRAL_NODE_COLOR });
+      // Tuyến lỗi nặng được đặt trước khi né chồng.
+      expect(Number(props(labels, 'l1')['sortKey'])).toBeLessThan(
+        Number(props(labels, 'l2')['sortKey']),
+      );
+      expect(Number(props(labels, 'l2')['sortKey'])).toBeLessThan(
+        Number(props(labels, 'l3')['sortKey']),
+      );
+    });
+
+    it('G3: bấm thẻ tuyến = fitBounds theo cột của tuyến + mở thẻ chi tiết tuyến', () => {
+      const { component, fit } = setup();
+      const l1 = component.lineLabelFeatures().features.find(
+        (feature) => feature.properties?.['id'] === 'l1',
+      )!;
+      component.onMapFeatureClick('line', String(l1.properties?.['id']));
+      expect(component.card()).toEqual({ kind: 'line', id: 'l1' });
+      expect(fit).toHaveBeenCalledWith([
+        [106.7, 10.8],
+        [106.72, 10.82],
+        [106.74, 10.84],
+      ]);
     });
   });
 
@@ -546,7 +575,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
   });
 
   describe('FR-018 chú giải', () => {
-    it('có nút vùng, cột bình thường, 3 mức bằng chữ, dây; bảng mã vùng khi có nhãn rút gọn', () => {
+    it('G4/G5 chú giải gọn: cột, dây tím, 2 mức, thẻ tuyến = số lộ, nút = viết tắt; không còn màu từng tuyến', () => {
       const { component, root } = setup();
       component.onZoomChanged(10);
       const legend = Array.from(
@@ -557,11 +586,50 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
       const text = root.querySelector('.gis-legend-panel')?.textContent ?? '';
       expect(text).toContain('bấm để xem các tuyến');
       expect(text).toContain('Cột bình thường');
-      expect(text).toContain('Thấp');
-      expect(text).toContain('Trung bình');
-      expect(text).toContain('Cao');
       expect(text).toContain('Dây bình thường');
-      expect(text).toContain('Dây có lỗi');
+      expect(text).toContain('Cần theo dõi');
+      expect(text).toContain('Khẩn cấp');
+      expect(text).toContain('Thẻ tuyến');
+      expect(text).toContain('số lộ');
+      expect(text).toContain('viết tắt');
+      expect(text).not.toMatch(/Thấp|Trung bình/);
+      expect(text).not.toContain('Chưa gắn tuyến');
+      expect(root.querySelector('.gis-legend-panel .legend-scroll')).toBeNull();
+    });
+
+    it('G3: bảng số lộ cho tuyến đang xem, sắp theo mức lỗi rồi mã; bấm dòng = zoom + mở thẻ tuyến', () => {
+      const { component, root, fit } = setup();
+      component.onZoomChanged(12);
+      const legend = Array.from(
+        root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'),
+      ).find((button) => button.textContent?.trim() === 'Chú giải');
+      legend!.click();
+      fixture.detectChanges();
+      const rows = Array.from(root.querySelectorAll<HTMLButtonElement>('.gis-legend-lines button'));
+      expect(rows.map((row) => (row.textContent ?? '').replace(/\s+/g, ' ').trim())).toEqual([
+        '182 — LN-110-HCM-182 · Tuyến 182',
+        '171 — LN-110-HCM-171 · Tuyến 171',
+        '010 — LN-110-BD-010 · Tuyến Long Hòa',
+        '020 — LN-110-BD-020 · Tuyến Bình Dương',
+      ]);
+      rows[1].click();
+      fixture.detectChanges();
+      expect(component.card()).toEqual({ kind: 'line', id: 'l2' });
+      expect(fit).toHaveBeenCalled();
+      // Tầng phường không hiện bảng số lộ.
+      component.onZoomChanged(10);
+      fixture.detectChanges();
+      expect(root.querySelectorAll('.gis-legend-lines button')).toHaveLength(0);
+    });
+
+    it('G4: badge mức trong thẻ chi tiết dùng 2 mức', () => {
+      const { component, root } = setup();
+      component.openCard({ kind: 'province', id: 'p1' });
+      fixture.detectChanges();
+      const text = drawerText(root);
+      expect(text).toMatch(/Cần theo dõi\s*2/);
+      expect(text).toMatch(/Khẩn cấp\s*1/);
+      expect(text).not.toMatch(/Thấp|Trung bình/);
     });
 
     it('G2: bảng viết tắt các nút đang xem, sắp theo mức lỗi rồi tên; bấm dòng = zoom + mở thẻ', () => {
@@ -576,7 +644,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
         Array.from(root.querySelectorAll('.gis-legend-nodes button')).map((row) =>
           (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
         );
-      // Phường: w1 (Cao) trước w2 (Trung bình).
+      // Phường: w1 (Khẩn cấp) trước w2 (Cần theo dõi).
       expect(rowText()).toEqual([
         'BT — Phường Bình Thạnh · 1 tuyến · 2 cột',
         'TSNM — Phường Tân Sơn Nhất Mới · 2 tuyến · 2 cột',
@@ -588,7 +656,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor', () => {
 
       component.onZoomChanged(8);
       fixture.detectChanges();
-      // Tỉnh: HCM (Cao) trước; BD, LH không lỗi → theo tên.
+      // Tỉnh: HCM (Khẩn cấp) trước; BD, LH không lỗi → theo tên.
       expect(rowText()).toEqual([
         'HCM — Thành phố Hồ Chí Minh · 2 tuyến · 4 cột',
         'BD — Tỉnh Bình Dương · 1 tuyến · 1 cột',

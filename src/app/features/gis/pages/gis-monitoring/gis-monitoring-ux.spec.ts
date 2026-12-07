@@ -213,7 +213,8 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
 
   describe('FR-009 chú giải', () => {
     // FE-REQ-207 supersede (Human Owner 2026-12-07): chú giải không còn Emergency / cụm cột → cột bình thường, dây có lỗi.
-    it('liệt kê mã tuyến đang hiện, 3 mức severity bằng chữ, cột bình thường và dây có lỗi', () => {
+    // FE-REQ-207 G4/G5 (Human Owner 2026-12-07): 2 mức lỗi, dây 1 màu → bỏ danh sách mã tuyến theo màu, bỏ Thấp/Trung bình/Cao.
+    it('chú giải 2 mức severity bằng chữ, cột bình thường, dây bình thường và dây có lỗi', () => {
       const { root } = setup();
       const legendButton = Array.from(
         root.querySelectorAll<HTMLButtonElement>('.gis-floating-toolbar button'),
@@ -221,11 +222,9 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       legendButton!.click();
       fixture.detectChanges();
       const text = root.querySelector('.gis-legend-panel')?.textContent ?? '';
-      expect(text).toContain('LN-110-HCM-171');
-      expect(text).toContain('LN-110-HCM-182');
-      expect(text).toContain('Thấp');
-      expect(text).toContain('Trung bình');
-      expect(text).toContain('Cao');
+      expect(text).toContain('Cần theo dõi');
+      expect(text).toContain('Khẩn cấp');
+      expect(text).toContain('Dây bình thường');
       expect(text).toContain('Cột bình thường');
       expect(text).toContain('Dây có lỗi');
       expect(text).toContain('Khoảng cột');

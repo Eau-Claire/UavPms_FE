@@ -8,6 +8,7 @@ import {
   GisHierarchyInput,
   HISTORY_PAGE_SIZE,
   isOpenAnomalyStatus,
+  lineMidpoint,
   pageItems,
   provinceOptions,
   searchGisAssets,
@@ -150,7 +151,7 @@ describe('FE-REQ-207 FR-002 / FR-003 trạng thái cột và khoảng cột', ()
   it('cột: mức cao nhất của lỗi Tower đang mở; lỗi đóng và lỗi Span không tính', () => {
     const data = input();
     const levels = computeTowerLevels(data.towers, data.anomalies, data.isOpen);
-    expect(levels.get('t4')).toBe('medium');
+    expect(levels.get('t4')).toBe('watch');
     expect(levels.has('t1')).toBe(false);
     expect(levels.has('t5')).toBe(false);
     // a3 là lỗi Span s1 (t1→t2) — không tô cột.
@@ -159,7 +160,7 @@ describe('FE-REQ-207 FR-002 / FR-003 trạng thái cột và khoảng cột', ()
 
   it('khoảng cột: lấy maxSeverity khi openAnomalyCount > 0', () => {
     const levels = computeSpanLevels(input().spans);
-    expect(levels.get('s1')).toBe('high');
+    expect(levels.get('s1')).toBe('emergency');
     expect(levels.has('s2')).toBe(false);
   });
 });
@@ -172,7 +173,7 @@ describe('FE-REQ-207 FR-004 / FR-008 gộp Tỉnh → Phường → Tuyến', ()
     expect([...hcm.lineIds].sort()).toEqual(['l1', 'l2']);
     expect([...hcm.towerIds].sort()).toEqual(['t1', 't2', 't3', 't4']);
     expect([...hcm.spanIds].sort()).toEqual(['s1', 's2']);
-    expect(hcm.severity).toBe('high');
+    expect(hcm.severity).toBe('emergency');
   });
 
   it('Q3: tuyến qua 2 phường được tính ở cả 2 phường', () => {
@@ -182,8 +183,8 @@ describe('FE-REQ-207 FR-004 / FR-008 gộp Tỉnh → Phường → Tuyến', ()
     expect(w1.lineIds).toEqual(['l1']);
     expect([...w2.lineIds].sort()).toEqual(['l1', 'l2']);
     expect(w1.parentId).toBe('p1');
-    expect(w1.severity).toBe('high');
-    expect(w2.severity).toBe('medium');
+    expect(w1.severity).toBe('emergency');
+    expect(w2.severity).toBe('watch');
   });
 
   it('nút phường đặt tại tâm các cột của phường; phường không có cột → không có nút', () => {
@@ -218,33 +219,69 @@ describe('FE-REQ-207 FR-004 / FR-008 gộp Tỉnh → Phường → Tuyến', ()
     expect(longHoa.label).toBe('LH');
   });
 
-  it('tuyến: phường đi qua, mức, nhãn đặt ở cột giữa theo sequenceOrder, tổng chiều dài', () => {
+  it('tuyến: phường đi qua, mức, thẻ đặt ở điểm giữa theo chiều dài span (G3), tổng chiều dài', () => {
     const hierarchy = buildGisHierarchy(input());
     const l1 = hierarchy.lines.find((node) => node.id === 'l1')!;
     expect([...l1.wardIds].sort()).toEqual(['w1', 'w2']);
-    expect(l1.severity).toBe('high');
-    expect(l1.center).toEqual([106.72, 10.82]);
+    expect(l1.severity).toBe('emergency');
+    // s1 300 m + s2 250 m → nửa = 275 m, nằm trong s1 tại 275/300 quãng [106.70,10.80]→[106.71,10.81].
+    expect(l1.center![0]).toBeCloseTo(106.70917, 4);
+    expect(l1.center![1]).toBeCloseTo(10.80917, 4);
+    // Tuyến không có span → giữ cột giữa theo sequenceOrder.
+    const l2 = hierarchy.lines.find((node) => node.id === 'l2')!;
+    expect(l2.center).toEqual([106.76, 10.86]);
     expect(l1.totalLengthMeters).toBe(550);
     const l3 = hierarchy.lines.find((node) => node.id === 'l3')!;
     expect(l3.severity).toBeNull();
   });
 });
 
+describe('FE-REQ-207 G3 điểm giữa tuyến theo chiều dài span', () => {
+  const a: [number, number] = [106.0, 10.0];
+  const b: [number, number] = [106.1, 10.0];
+  const c: [number, number] = [106.1, 10.3];
+
+  it('dùng lengthMeters khi mọi span có: nửa chiều dài rơi vào span thứ 2', () => {
+    const point = lineMidpoint([
+      { coordinates: [a, b], lengthMeters: 100 },
+      { coordinates: [b, c], lengthMeters: 300 },
+    ]);
+    expect(point![0]).toBeCloseTo(106.1, 6);
+    expect(point![1]).toBeCloseTo(10.1, 6);
+  });
+
+  it('thiếu lengthMeters → dùng độ dài hình học của mọi span (không trộn đơn vị)', () => {
+    const point = lineMidpoint([
+      { coordinates: [a, b], lengthMeters: 100 },
+      { coordinates: [b, c], lengthMeters: null },
+    ]);
+    expect(point![0]).toBeCloseTo(106.1, 6);
+    expect(point![1]).toBeCloseTo(10.1, 6);
+  });
+
+  it('nội suy trong span nhiều đỉnh; không có span → null', () => {
+    const point = lineMidpoint([{ coordinates: [a, b, c], lengthMeters: 400 }]);
+    expect(point![0]).toBeCloseTo(106.1, 6);
+    expect(point![1]).toBeCloseTo(10.1, 6);
+    expect(lineMidpoint([])).toBeNull();
+  });
+});
+
 describe('FE-REQ-207 FR-013 / FR-014 tóm tắt thẻ', () => {
-  it('thẻ Tỉnh: đếm, lỗi mở theo 3 mức, tuyến sắp theo mức lỗi giảm dần', () => {
+  it('thẻ Tỉnh: đếm, lỗi mở theo 2 mức (G4), tuyến sắp theo mức lỗi giảm dần', () => {
     const data = input();
     const hierarchy = buildGisHierarchy(data);
     const hcm = hierarchy.provinces.find((node) => node.id === 'p1')!;
     const summary = summarizeScope(hcm, data, hierarchy);
     expect(summary).toMatchObject({ lineCount: 2, towerCount: 4, spanCount: 2 });
-    expect(summary.openBySeverity).toEqual({ low: 1, medium: 1, high: 1 });
+    expect(summary.openBySeverity).toEqual({ watch: 2, emergency: 1 });
     expect(summary.lines.map((item) => item.id)).toEqual(['l1', 'l2']);
     expect(summary.lines[0]).toMatchObject({
       lineCode: 'LN-110-HCM-182',
       openCount: 1,
-      severity: 'high',
+      severity: 'emergency',
     });
-    expect(summary.lines[1]).toMatchObject({ openCount: 2, severity: 'medium' });
+    expect(summary.lines[1]).toMatchObject({ openCount: 2, severity: 'watch' });
   });
 
   it('tách Đang mở / Lịch sử (Resolved, Rejected), mới nhất trước', () => {
