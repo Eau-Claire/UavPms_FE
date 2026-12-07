@@ -31,6 +31,7 @@
     "src/app/features/gis/pages/gis-monitoring/gis-monitoring.ts|arch/no-cross-feature-import|../../../missions/data-access/mission-target-selection",
     "src/app/features/gis/pages/gis-monitoring/gis-monitoring.ts|arch/no-cross-feature-import|../../../notifications/data-access/notifications-store",
     "src/app/features/gis/pages/gis-monitoring/gis-monitoring.ts|arch/no-cross-feature-import|../../../towers/data-access/tower-labels",
+    "src/app/features/gis/pages/gis-monitoring/gis-monitoring.ts|arch/no-cross-feature-import|../../../towers/data-access/towers-api",
     "src/app/features/maintenance/data-access/maintenance-api.ts|arch/no-cross-feature-import|../../analyst-review/data-access/anomaly-api",
     "src/app/features/maintenance/pages/maintenance-detail/maintenance-detail.ts|arch/no-cross-feature-import|../../../notifications/data-access/notifications-realtime",
     "src/app/features/maintenance/pages/maintenance-detail/maintenance-detail.ts|arch/no-cross-feature-import|../../../notifications/data-access/notifications-store",

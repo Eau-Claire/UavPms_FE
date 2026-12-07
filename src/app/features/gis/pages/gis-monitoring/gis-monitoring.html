@@ -11,36 +11,102 @@
     </div>
   </header>
 
-  <div class="gis-page-wrapper">
-    <!-- Top Floating HUD Bar -->
-    <header class="gis-top-hud">
-      <!-- FE-REQ-207 FR-017: tìm mã cột, mã khoảng cột, mã/tên tuyến -->
-      <div class="gis-hud-search" role="search" aria-label="Tìm tài sản trên bản đồ">
-        <input
-          id="gis-search"
-          type="search"
-          aria-label="Tìm mã cột, mã khoảng cột, mã hoặc tên tuyến"
-          placeholder="Tìm mã cột, khoảng cột, tuyến..."
-          autocomplete="off"
-          [ngModel]="searchQuery()"
-          (ngModelChange)="setSearchQuery($event)"
-        />
-        @if (searchResults().length) {
-          <ul class="gis-search-results" aria-label="Kết quả tìm kiếm">
-            @for (result of searchResults(); track result.kind + result.id) {
-              <li>
-                <button type="button" (click)="selectSearchResult(result)">
-                  <strong>{{ result.label }}</strong>
-                  <span>{{ searchKindLabel(result.kind) }} · {{ result.detail }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        } @else if (searchQuery().trim()) {
-          <p class="gis-search-empty" role="status">Không tìm thấy tài sản phù hợp.</p>
+  <!-- FE-REQ-207 FR-015 / FR-016: lọc Tỉnh/Thành → Phường/Xã → Tuyến, chỉ hiện tài sản có lỗi -->
+  <!-- G1 (góp ý UI 2026-12-07): thanh lọc + tìm kiếm là 1 hàng phía trên khung bản đồ, không đè lên map -->
+  <section class="gis-filter-bar" aria-label="Lọc bản đồ theo tỉnh/thành, phường/xã và tuyến">
+    <!-- FE-REQ-207 FR-017: tìm mã cột, mã khoảng cột, mã/tên tuyến -->
+    <div class="gis-hud-search" role="search" aria-label="Tìm tài sản trên bản đồ">
+      <input
+        id="gis-search"
+        type="search"
+        aria-label="Tìm mã cột, mã khoảng cột, mã hoặc tên tuyến"
+        placeholder="Tìm mã cột, khoảng cột, tuyến..."
+        autocomplete="off"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="setSearchQuery($event)"
+      />
+      @if (searchResults().length) {
+        <ul class="gis-search-results" aria-label="Kết quả tìm kiếm">
+          @for (result of searchResults(); track result.kind + result.id) {
+            <li>
+              <button type="button" (click)="selectSearchResult(result)">
+                <strong>{{ result.label }}</strong>
+                <span>{{ searchKindLabel(result.kind) }} · {{ result.detail }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      } @else if (searchQuery().trim()) {
+        <p class="gis-search-empty" role="status">Không tìm thấy tài sản phù hợp.</p>
+      }
+    </div>
+    <div class="gis-filter-field">
+      <label for="gis-filter-province">Tỉnh/Thành</label>
+      <select
+        id="gis-filter-province"
+        [ngModel]="provinceFilter()"
+        (ngModelChange)="changeProvince($event)"
+      >
+        <option value="">Tất cả tỉnh/thành</option>
+        @for (province of provinceOptions(); track province.id) {
+          <option [value]="province.id">{{ province.name }}</option>
         }
-      </div>
+      </select>
+    </div>
+    <div class="gis-filter-field">
+      <label for="gis-filter-ward">Phường/Xã</label>
+      <select
+        id="gis-filter-ward"
+        [disabled]="!provinceFilter() || !wardOptions().length"
+        [ngModel]="wardFilter()"
+        (ngModelChange)="changeWard($event)"
+      >
+        <option value="">Tất cả phường/xã</option>
+        @for (ward of wardOptions(); track ward.id) {
+          <option [value]="ward.id">{{ ward.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="gis-filter-field">
+      <label for="gis-filter-line">Tuyến</label>
+      <select
+        id="gis-filter-line"
+        [ngModel]="selectedLineId()"
+        (ngModelChange)="selectLine($event)"
+      >
+        <option value="">Tất cả tuyến</option>
+        @for (line of lineOptions(); track line.id) {
+          <option [value]="line.id">
+            {{ line.lineCode }}{{ line.name ? ' – ' + line.name : '' }}
+          </option>
+        }
+      </select>
+    </div>
+    <button
+      type="button"
+      class="app-btn-secondary"
+      [class.active]="onlyDefects()"
+      [attr.aria-pressed]="onlyDefects()"
+      (click)="toggleOnlyDefects()"
+    >
+      Chỉ hiện tài sản có lỗi
+    </button>
+    <button
+      type="button"
+      class="app-btn-secondary"
+      title="Bỏ lọc và xem toàn bộ phạm vi được phân quyền"
+      (click)="showFullExtent()"
+    >
+      Toàn bộ
+    </button>
+    @if (regionsError()) {
+      <span class="gis-filter-error" role="alert">{{ regionsError() }}</span>
+    }
+  </section>
 
+  <div class="gis-page-wrapper">
+    <!-- Top Floating HUD Bar: chỉ còn thống kê (FR-019) -->
+    <header class="gis-top-hud">
       <!-- FR-019: chỉ số, không vẽ lên bản đồ -->
       <div class="gis-metrics-bar">
         <div class="metric-item" title="Số lượng cột điện trong vùng quan sát">
@@ -59,72 +125,6 @@
         </div>
       </div>
     </header>
-
-    <!-- FE-REQ-207 FR-015 / FR-016: lọc Tỉnh/Thành → Phường/Xã → Tuyến, chỉ hiện tài sản có lỗi -->
-    <section class="gis-filter-bar" aria-label="Lọc bản đồ theo tỉnh/thành, phường/xã và tuyến">
-      <div class="gis-filter-field">
-        <label for="gis-filter-province">Tỉnh/Thành</label>
-        <select
-          id="gis-filter-province"
-          [ngModel]="provinceFilter()"
-          (ngModelChange)="changeProvince($event)"
-        >
-          <option value="">Tất cả tỉnh/thành</option>
-          @for (province of provinceOptions(); track province.id) {
-            <option [value]="province.id">{{ province.name }}</option>
-          }
-        </select>
-      </div>
-      <div class="gis-filter-field">
-        <label for="gis-filter-ward">Phường/Xã</label>
-        <select
-          id="gis-filter-ward"
-          [disabled]="!provinceFilter() || !wardOptions().length"
-          [ngModel]="wardFilter()"
-          (ngModelChange)="changeWard($event)"
-        >
-          <option value="">Tất cả phường/xã</option>
-          @for (ward of wardOptions(); track ward.id) {
-            <option [value]="ward.id">{{ ward.name }}</option>
-          }
-        </select>
-      </div>
-      <div class="gis-filter-field">
-        <label for="gis-filter-line">Tuyến</label>
-        <select
-          id="gis-filter-line"
-          [ngModel]="selectedLineId()"
-          (ngModelChange)="selectLine($event)"
-        >
-          <option value="">Tất cả tuyến</option>
-          @for (line of lineOptions(); track line.id) {
-            <option [value]="line.id">
-              {{ line.lineCode }}{{ line.name ? ' – ' + line.name : '' }}
-            </option>
-          }
-        </select>
-      </div>
-      <button
-        type="button"
-        class="app-btn-secondary"
-        [class.active]="onlyDefects()"
-        [attr.aria-pressed]="onlyDefects()"
-        (click)="toggleOnlyDefects()"
-      >
-        Chỉ hiện tài sản có lỗi
-      </button>
-      <button
-        type="button"
-        class="app-btn-secondary"
-        title="Bỏ lọc và xem toàn bộ phạm vi được phân quyền"
-        (click)="showFullExtent()"
-      >
-        Toàn bộ
-      </button>
-      @if (regionsError()) {
-        <span class="gis-filter-error" role="alert">{{ regionsError() }}</span>
-      }
-    </section>
 
     <!-- FR-010: gợi ý theo tầng zoom -->
     <div class="gis-zoom-hint" role="status">{{ zoomHint() }}</div>
@@ -316,16 +316,22 @@
             >
           </label>
 
-          @if (abbreviationLegend().length) {
-            <div class="legend-group-title">Mã vùng rút gọn trên bản đồ</div>
-            <dl class="legend-abbreviations">
-              @for (entry of abbreviationLegend(); track entry.code) {
-                <div>
-                  <dt>{{ entry.code }}</dt>
-                  <dd>→ {{ entry.name }}</dd>
-                </div>
+          <!-- G2: nút trên bản đồ chỉ hiện viết tắt; bảng này liệt kê cả nút bị ẩn do né chồng -->
+          @if (legendNodes().length) {
+            <div class="legend-group-title">Nút đang xem (viết tắt — tên)</div>
+            <ul class="gis-legend-nodes">
+              @for (row of legendNodes(); track row.target.id) {
+                <li>
+                  <button
+                    type="button"
+                    [style.border-left-color]="row.color"
+                    (click)="openCard(row.target)"
+                  >
+                    {{ row.text }}
+                  </button>
+                </li>
               }
-            </dl>
+            </ul>
           }
         </div>
       </section>

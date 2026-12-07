@@ -46,7 +46,10 @@ export const TOWER_LABEL_MIN_ZOOM = 14;
 /** FE-REQ-207 Q1: ranh giới tầng zoom nửa mở `[min, max)`. */
 export const GIS_ZOOM_BANDS = { provinceMax: 9, wardMax: 11, lineMax: 13 } as const;
 /** Nhãn nút dài hơn ngưỡng này → hiện mã vùng (FR-009). */
-export const MAX_LABEL_CHARS = 14;
+/** G2 (góp ý UI Human Owner 2026-12-07): nút Tỉnh/Phường nhỏ gọn, chỉ chữ viết tắt. */
+export const GIS_REGION_NODE_RADIUS_PX = 15;
+/** Ảnh đĩa tròn SDF sinh tại chỗ (không URL) — cho phép né chồng bằng symbol layer. */
+export const GIS_REGION_NODE_ICON_ID = 'gis-region-node-disc';
 /** Tiền tố hành chính bỏ khỏi nhãn nút (Human Owner 2026-12-07). */
 const REGION_NAME_PREFIXES: readonly string[] = ['Thành phố', 'Tỉnh', 'Phường', 'Xã'];
 
@@ -61,8 +64,11 @@ const LOCAL_FONT_STACK = ['Noto Sans Regular'];
 const TOWER_STROKE_WIDTH_PX = 1.5;
 const LABEL_TEXT_SIZE_PX = 11;
 const NODE_TEXT_SIZE_PX = 12;
-const PROVINCE_NODE_RADIUS_PX = 24;
-const WARD_NODE_RADIUS_PX = 20;
+const NODE_ICON_PIXEL_RATIO = 2;
+const NODE_ICON_EDGE_SOFTNESS_PX = 1;
+const OPAQUE_ALPHA = 255;
+const SINGLE_WORD_ABBREVIATION_CHARS = 3;
+const FIRST_DUPLICATE_SUFFIX = 2;
 const LINE_LABEL_DOT_RADIUS_PX = 6;
 const NODE_STROKE_WIDTH_PX = 3;
 const FNV_OFFSET = 2166136261;
@@ -158,14 +164,79 @@ function stripRegionPrefix(name: string): string {
   return trimmed;
 }
 
-/** FR-009: bỏ tiền tố hành chính; còn dài hơn `MAX_LABEL_CHARS` và có mã vùng → hiện mã (có chú giải). */
-export function shortRegionLabel(
-  name: string,
-  code: string | undefined,
-): { label: string; abbreviated: boolean } {
-  const label = stripRegionPrefix(name);
-  if (label.length <= MAX_LABEL_CHARS || !code) return { label, abbreviated: false };
-  return { label: code, abbreviated: true };
+/** Bỏ phần trong ngoặc, ví dụ "(khu Bình Thạnh cũ)". */
+const PARENTHESIZED_PART = /\s*\([^)]*\)/g;
+const COMBINING_MARKS = /[̀-ͯ]/g;
+const DIGITS_ONLY = /^\d+$/;
+const WHITESPACE = /\s+/;
+
+function stripDiacritics(value: string): string {
+  return value.normalize('NFD').replace(COMBINING_MARKS, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+}
+
+/**
+ * G2: viết tắt = chữ cái đầu mỗi từ (bỏ tiền tố, phần trong ngoặc, dấu), viết hoa.
+ * Tên 1 từ → 3 chữ cái đầu (1 chữ cái không phân biệt được); từ là số giữ nguyên ("Phường 12" → "12").
+ */
+export function regionAbbreviation(name: string): string {
+  const base = stripDiacritics(stripRegionPrefix(name.replace(PARENTHESIZED_PART, '')));
+  const words = base.split(WHITESPACE).filter((word) => word.length > 0);
+  if (words.length === 0) return '';
+  if (words.length === 1) {
+    const [word] = words;
+    const short = DIGITS_ONLY.test(word) ? word : word.slice(0, SINGLE_WORD_ABBREVIATION_CHARS);
+    return short.toUpperCase();
+  }
+  return words
+    .map((word) => (DIGITS_ONLY.test(word) ? word : word.charAt(0)))
+    .join('')
+    .toUpperCase();
+}
+
+export interface RegionAbbreviationInput {
+  readonly id: string;
+  readonly name: string;
+  /** Nhóm né trùng: id cấp cha (cùng cấp cha → thêm số). */
+  readonly groupKey: string;
+}
+
+/** G2: trùng viết tắt trong cùng nhóm → thêm số theo thứ tự tên (TH, TH2, TH3). */
+export function assignRegionAbbreviations(
+  items: readonly RegionAbbreviationInput[],
+): ReadonlyMap<string, string> {
+  const sorted = [...items].sort(
+    (left, right) => left.name.localeCompare(right.name, 'vi') || left.id.localeCompare(right.id),
+  );
+  const seen = new Map<string, number>();
+  const result = new Map<string, string>();
+  for (const item of sorted) {
+    const base = regionAbbreviation(item.name);
+    const key = `${item.groupKey}|${base}`;
+    const count = seen.get(key) ?? 0;
+    seen.set(key, count + 1);
+    result.set(item.id, count === 0 ? base : `${base}${count + FIRST_DUPLICATE_SUFFIX - 1}`);
+  }
+  return result;
+}
+
+/** Ảnh đĩa tròn SDF (RGBA) cho nút vùng: tô bằng icon-color, viền bằng icon-halo. */
+export function buildRegionNodeIcon(): { width: number; height: number; data: Uint8ClampedArray } {
+  const size = GIS_REGION_NODE_RADIUS_PX * 2 * NODE_ICON_PIXEL_RATIO;
+  const radius = size / 2 - NODE_ICON_EDGE_SOFTNESS_PX * NODE_ICON_PIXEL_RATIO;
+  const center = (size - 1) / 2;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const distance = Math.hypot(x - center, y - center);
+      const coverage = Math.min(1, Math.max(0, radius - distance + 0.5));
+      const offset = (y * size + x) * 4;
+      data[offset] = OPAQUE_ALPHA;
+      data[offset + 1] = OPAQUE_ALPHA;
+      data[offset + 2] = OPAQUE_ALPHA;
+      data[offset + 3] = Math.round(coverage * OPAQUE_ALPHA);
+    }
+  }
+  return { width: size, height: size, data };
 }
 
 function labelLayer(
@@ -191,30 +262,45 @@ function labelLayer(
   return (filter ? { ...base, filter } : base) as LayerSpecification;
 }
 
-function nodeCircle(
+function regionNodeLayer(
   id: string,
   sourceId: string,
   zoom: ZoomRange,
   filter: ExpressionSpecification,
-  radius: number,
+  withText: boolean,
 ): LayerSpecification {
+  // Symbol (không phải circle) để MapLibre tự ẩn nút chồng nhau; nút lỗi nặng đặt trước (sortKey nhỏ).
+  const text = withText
+    ? {
+        'text-field': ['get', 'label'],
+        'text-font': LOCAL_FONT_STACK,
+        'text-size': NODE_TEXT_SIZE_PX,
+        'text-allow-overlap': false,
+      }
+    : {};
   return {
     id,
-    type: 'circle',
+    type: 'symbol',
     source: sourceId,
     ...zoom,
     filter,
-    paint: {
-      'circle-color': WHITE,
-      'circle-opacity': 0.92,
-      'circle-radius': radius,
-      'circle-stroke-color': ['get', 'color'],
-      'circle-stroke-width': NODE_STROKE_WIDTH_PX,
+    layout: {
+      'icon-image': GIS_REGION_NODE_ICON_ID,
+      'icon-size': 1,
+      'icon-allow-overlap': false,
+      'symbol-sort-key': ['get', 'sortKey'],
+      ...text,
     },
-  };
+    paint: {
+      'icon-color': WHITE,
+      'icon-halo-color': ['get', 'color'],
+      'icon-halo-width': NODE_STROKE_WIDTH_PX,
+      'text-color': LABEL_TEXT_COLOR,
+    },
+  } as LayerSpecification;
 }
 
-/** Nút Tỉnh (zoom < 9) và Phường (9 – < 11): vòng tròn viền màu mức lỗi + nhãn nhiều dòng. */
+/** Nút Tỉnh (zoom < 9) và Phường (9 – < 11): đĩa nhỏ viền màu mức lỗi + chữ viết tắt (G2). */
 export function buildRegionNodeLayers(
   sourceId: string,
   options: { withText: boolean },
@@ -226,22 +312,15 @@ export function buildRegionNodeLayers(
     minzoom: GIS_ZOOM_BANDS.provinceMax,
     maxzoom: GIS_ZOOM_BANDS.wardMax,
   };
-  const circles = [
-    nodeCircle(
+  return [
+    regionNodeLayer(
       `${sourceId}-province`,
       sourceId,
       provinceZoom,
       provinceFilter,
-      PROVINCE_NODE_RADIUS_PX,
+      options.withText,
     ),
-    nodeCircle(`${sourceId}-ward`, sourceId, wardZoom, wardFilter, WARD_NODE_RADIUS_PX),
-  ];
-  if (!options.withText) return circles;
-  const textLayout = { 'text-size': NODE_TEXT_SIZE_PX };
-  return [
-    ...circles,
-    labelLayer(`${sourceId}-province-label`, sourceId, provinceZoom, provinceFilter, textLayout),
-    labelLayer(`${sourceId}-ward-label`, sourceId, wardZoom, wardFilter, textLayout),
+    regionNodeLayer(`${sourceId}-ward`, sourceId, wardZoom, wardFilter, options.withText),
   ];
 }
 

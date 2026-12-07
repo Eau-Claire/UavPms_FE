@@ -4,7 +4,7 @@ import {
   maxSeverityLevel,
   severityLevel,
   severityRank,
-  shortRegionLabel,
+  assignRegionAbbreviations,
 } from '../../../shared/gis/gis-style';
 import type { GisAnomalyFeature, GisAssetType, GisLine, GisSpan, GisTower } from './gis-api';
 
@@ -36,8 +36,8 @@ export interface GisRegionNode extends GisAssetScope {
   readonly level: 'province' | 'ward';
   readonly name: string;
   readonly code: string;
+  /** G2: chữ viết tắt hiện trên nút (tên đầy đủ ở `name`). */
   readonly label: string;
-  readonly abbreviated: boolean;
   readonly parentId: string | null;
   readonly center: readonly [number, number];
   readonly severity: GisSeverityLevel | null;
@@ -216,17 +216,16 @@ function toRegionNode(
   node: NodeAccumulator,
   towerLevels: ReadonlyMap<string, GisSeverityLevel>,
   spanLevels: ReadonlyMap<string, GisSeverityLevel>,
+  abbreviations: ReadonlyMap<string, string>,
 ): GisRegionNode {
   const count = node.towerIds.length;
   const spanIds = [...node.spanIds];
-  const { label, abbreviated } = shortRegionLabel(node.region.name, node.region.code);
   return {
     id: node.region.id,
     level: node.level,
     name: node.region.name,
     code: node.region.code ?? '',
-    label,
-    abbreviated,
+    label: abbreviations.get(node.region.id) ?? '',
     parentId: node.parentId,
     towerIds: node.towerIds,
     lineIds: [...node.lineIds],
@@ -310,7 +309,16 @@ export const buildGisHierarchy = (input: GisHierarchyInput): GisHierarchy => {
     addTower(accumulator(wards, ward, 'ward', placement.provinceId), tower, spanIds);
   }
 
-  const toNode = (node: NodeAccumulator) => toRegionNode(node, towerLevels, spanLevels);
+  // Né trùng viết tắt trong cùng cấp cha (tỉnh: cùng nhóm gốc).
+  const abbreviations = assignRegionAbbreviations(
+    [...provinces.values(), ...wards.values()].map((node) => ({
+      id: node.region.id,
+      name: node.region.name,
+      groupKey: `${node.level}|${node.parentId ?? ''}`,
+    })),
+  );
+  const toNode = (node: NodeAccumulator) =>
+    toRegionNode(node, towerLevels, spanLevels, abbreviations);
   return {
     provinces: [...provinces.values()].map(toNode).sort(byName),
     wards: [...wards.values()].map(toNode).sort(byName),

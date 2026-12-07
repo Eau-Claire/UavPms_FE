@@ -31,7 +31,9 @@
     border: 1px solid #e2e8f0;
     border-radius: 6px;
     background: #ffffff;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
 
     &:hover {
       border-color: #cbd5e1;
@@ -119,21 +121,29 @@
 }
 
 /* FE-REQ-206 FR-008: thanh lọc Khu vực → Tuyến nằm dưới HUD, bên trái. */
+/* G1 (góp ý UI 2026-12-07): 1 hàng phía trên khung bản đồ, xuống dòng gọn khi hẹp — không overlay. */
 .gis-filter-bar {
-  position: absolute;
-  top: 62px;
-  left: 14px;
-  z-index: 500;
+  position: relative;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-sm);
-  max-width: calc(100% - 140px);
+  margin-bottom: var(--space-sm);
   padding: var(--space-sm) 10px;
   background: var(--color-surface-panel);
   border: 1px solid var(--color-border-default);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+
+  .gis-hud-search {
+    flex: 1 1 240px;
+    max-width: 360px;
+
+    input {
+      width: 100%;
+      height: 32px;
+    }
+  }
 
   .gis-filter-field {
     display: flex;
@@ -329,22 +339,27 @@
     height: 4px;
   }
 
-  .legend-abbreviations {
+  .gis-legend-nodes {
+    max-height: 200px;
     margin: 0;
-    font-size: 12px;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
 
-    div {
-      display: flex;
-      gap: 6px;
-    }
+    button {
+      width: 100%;
+      padding: 3px 6px;
+      text-align: left;
+      font-size: 12px;
+      background: transparent;
+      border: 0;
+      border-left: 3px solid transparent;
+      cursor: pointer;
 
-    dt {
-      font-weight: 600;
-    }
-
-    dd {
-      margin: 0;
-      color: var(--color-text-secondary);
+      &:hover,
+      &:focus-visible {
+        background: var(--color-surface-hover, #f1f5f9);
+      }
     }
   }
 }
@@ -460,12 +475,7 @@
 }
 
 @media (max-width: 768px) {
-  .gis-filter-bar {
-    top: 106px;
-    max-width: calc(100% - 28px);
-
-    select {
-      min-width: 140px;
-    }
+  .gis-filter-bar select {
+    min-width: 140px;
   }
 }
