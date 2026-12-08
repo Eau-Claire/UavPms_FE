@@ -85,3 +85,5 @@ src/app/shared/errors/business-error-messages.v3.spec.ts
 src/app/features/gis/data-access/gis-api-210.spec.ts
 src/app/features/gis/pages/gis-monitoring/gis-monitoring-210.spec.ts
 src/app/core/layout/sidebar/sidebar.spec.ts
+# FE-REQ-211-project-create-edit-page (RED 2026-12-08, Human Owner DUYỆT): 6/6 fail đúng lý do.
+src/app/features/projects/pages/project-form/project-form.spec.ts
