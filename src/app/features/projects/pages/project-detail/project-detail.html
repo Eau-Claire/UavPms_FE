@@ -242,10 +242,6 @@
     </section>
   }
 
-  @if (formOpen() && detail(); as data) {
-    <app-project-form-dialog [project]="data.project" [regions]="regions()" [busy]="saving()" [errorMessage]="formError()" (submitted)="save($event)" (closed)="closeForm()" />
-  }
-
   @if (pendingAction() === 'activate') {
     <app-tower-confirm-dialog
       title="Kích hoạt đợt kiểm tra"

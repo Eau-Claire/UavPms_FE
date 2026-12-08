@@ -6,7 +6,6 @@ import { LinesApi } from '../../../../core/services/lines-api';
 import { RegionsApi } from '../../../../core/services/regions-api';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { InspectionProjectSummary, ProjectPage } from '../../../../models/projects.models';
-import { businessErrorMessage } from '../../../../shared/errors/business-error-messages';
 import { ProjectsApi } from '../../data-access/projects-api';
 import { ProjectList } from './project-list';
 
@@ -19,14 +18,12 @@ const project: InspectionProjectSummary = {
 const page: ProjectPage = { items: [project], pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 } };
 
 interface Harness {
-  create(request: unknown): void;
-  formError(): string;
   loadError(): string;
 }
 
 describe('ProjectList (FE-REQ-202)', () => {
   let fixture: ComponentFixture<ProjectList>;
-  let api: Record<'list' | 'create', ReturnType<typeof vi.fn>>;
+  let api: Record<'list', ReturnType<typeof vi.fn>>;
 
   const setup = async () => {
     TestBed.configureTestingModule({
@@ -47,7 +44,7 @@ describe('ProjectList (FE-REQ-202)', () => {
   const harness = () => fixture.componentInstance as unknown as Harness;
 
   beforeEach(() => {
-    api = { list: vi.fn().mockReturnValue(of(page)), create: vi.fn().mockReturnValue(of({ ...project, id: 'p9', status: 'Draft' })) };
+    api = { list: vi.fn().mockReturnValue(of(page)) };
   });
 
   it('HC-04: loads page 1 and shows status as semantic text with only a "Chi tiết" action (Quiet Chrome)', async () => {
@@ -67,19 +64,15 @@ describe('ProjectList (FE-REQ-202)', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chưa tải được danh sách đợt kiểm tra.');
   });
 
-  it('creates a project and opens its detail page', async () => {
+  it('FR-001 (FE-REQ-211): clicking Tạo đợt kiểm tra navigates to /projects/new without opening modal', async () => {
     await setup();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    harness().create({ projectCode: 'DA-9', name: 'X', regionId: 'r1', startDate: 'a', endDate: 'b' });
-    expect(navigate).toHaveBeenCalledWith(['/projects', 'p9']);
-  });
-
-  it('shows the mapped 409 PROJECT_DATE_RANGE_CONFLICT message in the form', async () => {
-    api.create.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'PROJECT_DATE_RANGE_CONFLICT', message: 'raw' } })),
-    );
-    await setup();
-    harness().create({ projectCode: 'DA-9', name: 'X', regionId: 'r1', startDate: 'a', endDate: 'b' });
-    expect(harness().formError()).toContain(businessErrorMessage('PROJECT_DATE_RANGE_CONFLICT')!);
+    const root = fixture.nativeElement as HTMLElement;
+    const createBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (btn) => btn.textContent?.trim() === 'Tạo đợt kiểm tra',
+    )!;
+    createBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/projects/new']);
+    expect(root.querySelector('app-project-form-dialog')).toBeNull();
   });
 });

@@ -1,14 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize, Observable } from 'rxjs';
 import { LinesApi } from '../../../../core/services/lines-api';
-import { RegionsApi } from '../../../../core/services/regions-api';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { RegionLookup } from '../../../../models/assets.models';
 import { TransmissionLineSummary } from '../../../../models/lines.models';
-import { InspectionProjectDetail, InspectionProjectSummary, ProjectCreateRequest, ProjectMakeupPage } from '../../../../models/projects.models';
+import { InspectionProjectDetail, InspectionProjectSummary, ProjectMakeupPage } from '../../../../models/projects.models';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
@@ -16,7 +14,6 @@ import { describeHttpError, readBackendError } from '../../../../shared/errors/b
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
-import { ProjectFormDialog } from '../../components/project-form-dialog/project-form-dialog';
 import { ProjectReasonDialog } from '../../components/project-reason-dialog/project-reason-dialog';
 import {
   canActivateProject,
@@ -38,16 +35,16 @@ type PendingAction = 'activate' | 'complete' | 'cancel' | null;
 /** `/projects/:id`: thông tin, tiến độ, phạm vi cột, nhiệm vụ và danh sách bay bù của dự án (BE-REQ-202). */
 @Component({
   selector: 'app-project-detail',
-  imports: [DecimalPipe, RouterLink, DataState, Pagination, FeedbackToast, ProjectFormDialog, ProjectReasonDialog, ConfirmDialog],
+  imports: [DecimalPipe, RouterLink, DataState, Pagination, FeedbackToast, ProjectReasonDialog, ConfirmDialog],
   templateUrl: './project-detail.html',
   styleUrl: './project-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectDetail {
   private readonly api = inject(ProjectsApi);
-  private readonly regionsApi = inject(RegionsApi);
   private readonly linesApi = inject(LinesApi);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Route parameter (withComponentInputBinding). */
@@ -66,12 +63,8 @@ export class ProjectDetail {
   protected readonly notFound = signal(false);
   protected readonly error = signal('');
 
-  protected readonly regions = signal<readonly RegionLookup[]>([]);
   protected readonly lines = signal<readonly TransmissionLineSummary[]>([]);
   protected readonly linesError = signal('');
-  protected readonly formOpen = signal(false);
-  protected readonly saving = signal(false);
-  protected readonly formError = signal('');
 
   protected readonly pendingAction = signal<PendingAction>(null);
   protected readonly actionBusy = signal(false);
@@ -153,37 +146,7 @@ export class ProjectDetail {
   }
 
   protected openEdit(): void {
-    this.formError.set('');
-    this.formOpen.set(true);
-    if (this.regions().length) return;
-    this.regionsApi
-      .getAll()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (regions) => this.regions.set(regions),
-        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể tải danh sách khu vực.')),
-      });
-  }
-
-  protected closeForm(): void {
-    this.formOpen.set(false);
-  }
-
-  protected save(request: ProjectCreateRequest): void {
-    this.saving.set(true);
-    this.formError.set('');
-    this.api
-      .update(this.id(), request)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
-      .subscribe({
-        next: () => {
-          this.formOpen.set(false);
-          this.toast.success('Đã cập nhật đợt kiểm tra.');
-          this.load();
-        },
-        // PROJECT_DATE_RANGE_CONFLICT / PROJECT_REGION_LOCKED (409) hiện đúng lý do.
-        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể cập nhật đợt kiểm tra.')),
-      });
+    void this.router.navigate(['/projects', this.id(), 'edit']);
   }
 
   protected toggleScopeLine(lineId: string, event: Event): void {

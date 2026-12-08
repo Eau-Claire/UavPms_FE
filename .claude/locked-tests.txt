@@ -86,4 +86,12 @@ src/app/features/gis/data-access/gis-api-210.spec.ts
 src/app/features/gis/pages/gis-monitoring/gis-monitoring-210.spec.ts
 src/app/core/layout/sidebar/sidebar.spec.ts
 # FE-REQ-211-project-create-edit-page (RED 2026-12-08, Human Owner DUYỆT): 6/6 fail đúng lý do.
+# FE-REQ-211-project-create-edit-page FR-002..FR-005 (revision RED 2026-12-08): 5/8 fail đúng lý do.
 src/app/features/projects/pages/project-form/project-form.spec.ts
+
+# FE-REQ-212-assessment-project-scope FR-001..FR-004 (RED 2026-12-08): 2/20 fail đúng lý do; acceptance cũ chỉ đổi fixture và thao tác chọn đợt.
+src/app/features/pre-mission/pages/assessment-create/assessment-create.spec.ts
+
+# FE-REQ-213-assessment-time-window FR-001..FR-004, HC-01..02 (RED 2026-12-08): 15/31 fail đúng lý do. Thay assertions ngày-only bằng giờ UTC+7 nhập hoặc đã lưu; giữ assertions phạm vi, quota và thao tác lưu.
+src/app/features/pre-mission/pages/assessment-create/assessment-create.acceptance.spec.ts
+# GIS-TOOLBAR-FULL-EXTENT (RED 2026-12-08, Human Owner DUYỆT): bỏ nút "Toàn bộ" khỏi gis-toolbar; cập nhật gis-monitoring-207.spec.ts & gis-monitoring-ux.spec.ts.

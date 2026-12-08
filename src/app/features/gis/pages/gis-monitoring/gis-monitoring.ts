@@ -29,6 +29,7 @@ import {
   buildGisSymbolImages,
   GIS_FOCUS_ZOOM,
   GIS_SOURCE_IDS,
+  GIS_ZOOM_BANDS,
   GisZoomBand,
   zoomBandFor,
 } from '../../../../shared/gis/gis-style';
@@ -95,6 +96,8 @@ import {
 
 const FIT_PADDING_PX = 48;
 const FIT_MAX_ZOOM = 15;
+/** Giới hạn zoom khi fit Khu vực để dừng ở tầng Tuyến (12..14), luôn hiện thẻ số lộ. */
+const REGION_FIT_MAX_ZOOM = GIS_ZOOM_BANDS.lineMax - 0.5;
 const GIS_CAMERA_DURATION_MS = 700;
 const GIS_CAMERA_SAVE_DELAY_MS = 200;
 const GIS_ZOOM_STEP = 1;
@@ -199,6 +202,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private map: MapLibreMap | null = null;
   /** Camera yêu cầu trước khi bản đồ sẵn sàng (dữ liệu về trước `load`). */
   private pendingCamera: ((map: MapLibreMap) => void) | null = null;
+  private nextFitMaxZoom: number | null = null;
   private gisRequest?: Subscription;
   private wardDroneRequest?: Subscription;
   private tab2Request?: Subscription;
@@ -484,7 +488,12 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
 
   private fitVisibleTowers(): void {
     const points = this.fitCoordinates();
-    if (points.length > 0) this.fitToCoordinates(points);
+    if (points.length === 0) return;
+    if (this.wardFilter() && !this.selectedLineId()) {
+      this.fitRegionCoordinates(points);
+      return;
+    }
+    this.fitToCoordinates(points);
   }
 
   private storeFullGeometry(data: GisDataSnapshot): void {
@@ -809,6 +818,11 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
       this.rememberSelection(next);
       return;
     }
+    if (kind === 'line' || kind === 'span') {
+      this.activateNavigatedTarget(next);
+      return;
+    }
+    this.syncSelectedLineForTarget(next);
     this.openPanel(next);
     this.rememberSelection(next);
   }
@@ -888,6 +902,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   protected closePanel(save = true, clearHistory = true): void {
     const wasOpen = this.selectedTarget() !== null;
     this.selectedTarget.set(null);
+    if (wasOpen && this.selectedLineId()) this.selectedLineId.set('');
     if (clearHistory) this.panelHistory.set([]);
     this.activePanelTab.set('info');
     this.resetWardDroneState();
@@ -930,9 +945,29 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private activateNavigatedTarget(target: GisMapTarget): void {
+    this.syncSelectedLineForTarget(target);
     this.zoomToTarget(target);
     this.openPanel(target);
     this.rememberSelection(target);
+  }
+
+  private syncSelectedLineForTarget(target: GisMapTarget): void {
+    if (target.kind === 'line') {
+      this.selectedLineId.set(target.id);
+      return;
+    }
+    if (target.kind === 'ward') {
+      this.selectedLineId.set('');
+      return;
+    }
+    if (target.kind === 'span') {
+      const lineId = this.lookup().spans.get(target.id)?.transmissionLineId ?? '';
+      if (lineId) this.selectedLineId.set(lineId);
+      return;
+    }
+    if (!this.selectedLineId()) return;
+    const towerLineId = this.lookup().towers.get(target.id)?.transmissionLineId ?? '';
+    if (towerLineId !== this.selectedLineId()) this.selectedLineId.set(towerLineId);
   }
 
   private zoomToTarget(target: GisMapTarget): void {
@@ -943,7 +978,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     if (target.kind === 'ward') {
       const node = this.regionNode(target.id);
       const coordinates = node ? this.towerCoordinates(node.towerIds) : [];
-      if (coordinates.length > 0) this.fitToCoordinates(coordinates);
+      if (coordinates.length > 0) this.fitRegionCoordinates(coordinates);
       return;
     }
     if (target.kind === 'span') {
@@ -1148,10 +1183,20 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   // ─────────────────────────────────────────────────────────────
 
   protected fitToCoordinates(coordinates: readonly GisCoordinate[]): void {
+    const maxZoom = this.nextFitMaxZoom ?? FIT_MAX_ZOOM;
     const points = coordinates.map(([lng, lat]): [number, number] => [lng, lat]);
     this.withCamera((map) =>
-      fitLocalGisBounds(map, points, FIT_PADDING_PX, FIT_MAX_ZOOM, this.cameraAnimation()),
+      fitLocalGisBounds(map, points, FIT_PADDING_PX, maxZoom, this.cameraAnimation()),
     );
+  }
+
+  private fitRegionCoordinates(coordinates: readonly GisCoordinate[]): void {
+    this.nextFitMaxZoom = REGION_FIT_MAX_ZOOM;
+    try {
+      this.fitToCoordinates(coordinates);
+    } finally {
+      this.nextFitMaxZoom = null;
+    }
   }
 
   protected flyToCoordinate(coordinate: GisCoordinate, zoom: number): void {
@@ -1185,6 +1230,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private focusTarget(target: GisMapTarget): void {
+    this.syncSelectedLineForTarget(target);
     if (target.kind === 'line') {
       this.fitLine(target.id);
       this.openPanel(target);
@@ -1199,7 +1245,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private focusRegion(regionId: string, applyFilter: () => void): void {
     const node = this.regionNode(regionId);
     if (!node) return;
-    this.fitToCoordinates(this.towerCoordinates(node.towerIds));
+    this.fitRegionCoordinates(this.towerCoordinates(node.towerIds));
     applyFilter();
   }
 

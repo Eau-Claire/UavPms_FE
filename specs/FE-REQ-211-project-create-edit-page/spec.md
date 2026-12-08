@@ -1,7 +1,7 @@
 # [FE-REQ-211-project-create-edit-page] Trang riêng Tạo & Chỉnh sửa Đợt kiểm tra có Bản đồ phạm vi Local GIS
 
 - **Req ID**: `FE-REQ-211-project-create-edit-page` *(bất biến, không tái sử dụng)*
-- **Status**: `FROZEN (Human Owner Approved 2026-12-08)`
+- **Status**: `FROZEN (Human Owner Approved Revision 2026-12-08)`
 - **Risk Tier**: `Tier 2 (UI + Local GIS Map)`
 - **Owner (BA/PO)**: `Human Owner`
 - **Named Approver (Judge / Tech-Security)**: `Independent Judge + Human Owner`
@@ -12,8 +12,8 @@
 
 ## 1. Problem & Goal (What & Why)
 
-Đợt kiểm tra (`InspectionProject`) là thực thể cha cấp cao nhất của quy trình kiểm tra lưới điện, nhưng hiện đang tạo và chỉnh sửa qua một modal dialog nhỏ (`ProjectFormDialog`) thiếu bản đồ phạm vi, thiếu chọn cột trực quan và khó thao tác với nhiều tuyến/cột.
-Mục tiêu là thay thế luồng tạo/sửa qua modal bằng cặp trang chuyên dụng `/projects/new` và `/projects/:id/edit` theo bố cục 2 cột Quiet Chrome (tương đồng `/pre-mission/new`), tích hợp bản đồ local PMTiles để chọn trực quan theo Đường dây và Vị trí cột.
+Đợt kiểm tra (`InspectionProject`) là thực thể cha cấp cao nhất của quy trình kiểm tra lưới điện, nhưng hiện đang tạo và chỉnh sửa qua một modal dialog nhỏ (`ProjectFormDialog`) thiếu bản đồ phạm vi và khó thao tác với nhiều đường dây.
+Mục tiêu là thay thế luồng tạo/sửa qua modal bằng cặp trang chuyên dụng `/projects/new` và `/projects/:id/edit` theo bố cục 2 cột Quiet Chrome (tương đồng `/pre-mission/new`). Phạm vi Đợt kiểm tra chỉ chọn theo **Đường dây**; BE tự bung toàn bộ cột active của các đường dây đã chọn. Chọn cột lẻ thuộc luồng Kiểm tra tiền bay MF01, không thực hiện tại trang này.
 
 ---
 
@@ -33,23 +33,28 @@ Mục tiêu là thay thế luồng tạo/sửa qua modal bằng cặp trang chuy
   - WHEN người dùng bấm `Chỉnh sửa` trên `/projects/:id`, THE `ProjectDetail` SHALL điều hướng sang `/projects/:id/edit`.
   - Không mở modal `ProjectFormDialog` ở `/projects` và `/projects/:id`.
 
-- **FR-002 [State/Event — Bố cục 2 cột & Bản đồ phạm vi tương tác]**:
+- **FR-002 [State/Event — Bố cục 2 cột & Chọn phạm vi theo Đường dây]**:
   - WHILE mở `/projects/new` hoặc `/projects/:id/edit`, THE `ProjectForm` SHALL hiển thị bố cục 2 cột:
     - Cột trái gồm:
       1. **Thông tin đợt kiểm tra**: `Mã đợt kiểm tra`, `Khu vực`, `Tên đợt kiểm tra`, `Ngày bắt đầu`, `Ngày kết thúc` (`<app-date-input>`), `Mô tả`.
-      2. **Phạm vi đường dây & vị trí cột**: danh sách **Đường dây** trong khu vực (tick để chọn/bỏ chọn toàn bộ cột thuộc tuyến đó), ô tìm nhanh cột, nút `Chọn tất cả` / `Bỏ chọn`, và danh sách **Vị trí cột**.
-    - Cột phải gồm: **Bản đồ phạm vi** (Local-only PMTiles + nút `Căn chỉnh`) vẽ đường dây và các điểm cột trong khu vực (phân biệt màu đã chọn vs chưa chọn); bấm trực tiếp vào cột trên bản đồ sẽ toggle chọn/bỏ chọn đồng bộ với danh sách bên trái, kèm phần tóm tắt phạm vi đã chọn.
+      2. **Phạm vi Đường dây**: chỉ hiển thị danh sách **Đường dây** thuộc Khu vực đang chọn; mỗi dòng có checkbox và số Vị trí cột thuộc đường dây (ví dụ `5 cột`), kèm nút `Chọn tất cả` / `Bỏ chọn`. Không hiển thị danh sách checkbox Vị trí cột, ô tìm cột, hoặc hành vi chọn cột lẻ.
+    - Cột phải gồm: **Bản đồ phạm vi** (Local-only PMTiles + nút `Căn chỉnh`) vẽ các Đường dây và Vị trí cột thuộc khu vực; Đường dây đang được tick phải được tô nổi. Marker cột và bản đồ chỉ để xem phạm vi, không cho click chọn/bỏ chọn cột lẻ.
 
 - **FR-003 [State — Chế độ Chỉnh sửa & Khóa Khu vực theo rule BE]**:
-  - WHEN mở `/projects/:id/edit`, THE `ProjectForm` SHALL tải `GET /projects/{id}`, nạp sẵn thông tin và danh sách cột thuộc phạm vi hiện tại, đồng thời tải bản đồ/cột của khu vực đó.
+  - WHEN mở `/projects/:id/edit`, THE `ProjectForm` SHALL tải `GET /projects/{id}`, nạp sẵn thông tin và tải bản đồ/cột của khu vực đó; từ `transmissionLineId` của các cột đang thuộc phạm vi, tự động tick sẵn tập Đường dây tương ứng (loại bỏ ID trùng và bỏ qua giá trị `null`).
   - WHILE đợt kiểm tra đang ở trạng thái `Active` hoặc đã có cột trong phạm vi (`towers.length > 0`) hoặc đã có nhiệm vụ (`missions.length > 0`), THE `ProjectForm` SHALL disable ô chọn `Khu vực` (khớp rule `PROJECT_REGION_LOCKED`).
   - IF đợt kiểm tra ở trạng thái `Completed` hoặc `Cancelled` (không đạt `canEditProject`), THEN THE `ProjectForm` SHALL hiển thị trạng thái không thể chỉnh sửa và ẩn nút lưu.
 
 - **FR-004 [Event/Error — Lưu đồng bộ & Không gọi thừa `PUT /towers`]**:
   - WHEN kiểm tra hợp lệ thất bại (thiếu trường bắt buộc hoặc ngày kết thúc < ngày bắt đầu), THE `ProjectForm` SHALL hiển thị lỗi tại trường tương ứng và không gửi request.
-  - WHEN lưu ở chế độ Tạo mới, THE `ProjectForm` SHALL gọi `POST /projects` kèm `towerIds` đã chọn (nếu có) và điều hướng sang `/projects/:id`.
-  - WHEN lưu ở chế độ Chỉnh sửa, THE `ProjectForm` SHALL gọi `PUT /projects/{id}`; **chỉ gọi `PUT /projects/{id}/towers` khi tập `towerIds` thực sự thay đổi** so với phạm vi ban đầu.
+  - WHEN lưu ở chế độ Tạo mới, THE `ProjectForm` SHALL gọi `POST /projects` kèm `transmissionLineIds` đã chọn (nếu có), không gửi `towerIds`, rồi điều hướng sang `/projects/:id`.
+  - WHEN lưu ở chế độ Chỉnh sửa, THE `ProjectForm` SHALL gọi `PUT /projects/{id}`; **chỉ gọi `PUT /projects/{id}/towers` khi tập `transmissionLineIds` thực sự thay đổi** so với các Đường dây suy ra từ phạm vi ban đầu. Request đổi phạm vi chỉ gửi `transmissionLineIds`, không gửi `towerIds`.
   - IF `POST /projects`, `PUT /projects/{id}`, hoặc `PUT /projects/{id}/towers` trả lỗi `409` (`TOWER_LOCKED_IN_PROJECT`, `PROJECT_DATE_RANGE_CONFLICT`, `PROJECT_REGION_LOCKED`, …) hoặc `4xx/5xx`, THEN THE `ProjectForm` SHALL hiển thị thông báo lỗi rõ ràng từ `describeHttpError` và giữ người dùng ở trang để xử lý.
+
+- **FR-005 [State — Mã Đợt kiểm tra gợi ý khi tạo mới]**:
+  - WHEN mở `/projects/new`, THE `ProjectForm` SHALL tự điền `projectCode` theo mẫu `DKT-YYYYMMDD-XXXX`, trong đó `YYYYMMDD` là ngày hiện tại theo giờ máy người dùng và `XXXX` gồm đúng 4 ký tự chữ in hoa hoặc chữ số được sinh để giảm khả năng trùng.
+  - Người dùng SHALL có thể sửa hoặc thay thế toàn bộ mã gợi ý trước khi lưu.
+  - WHEN mở `/projects/:id/edit`, THE `ProjectForm` SHALL giữ nguyên `projectCode` nhận từ BE, không sinh mã mới.
 
 ---
 
@@ -73,4 +78,5 @@ Mục tiêu là thay thế luồng tạo/sửa qua modal bằng cặp trang chuy
 
 - Không sửa contract BE/DB hay `docs/contracts/`.
 - Không thêm API mới ngoài `api-index.md`.
+- Không chọn từng Vị trí cột tại trang tạo/sửa Đợt kiểm tra; chức năng đó thuộc Kiểm tra tiền bay MF01.
 - Không tự commit/push code `FE-REQ-211` khi chưa có lệnh.

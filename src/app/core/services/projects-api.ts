@@ -106,7 +106,7 @@ export class ProjectsApi {
   updateTowers(id: string, request: ProjectTowersRequest): Observable<InspectionProjectDetail> {
     const body = {
       transmissionLineIds: [...(request.transmissionLineIds ?? [])],
-      towerIds: [...(request.towerIds ?? [])],
+      ...(request.towerIds !== undefined ? { towerIds: [...request.towerIds] } : {}),
     };
     return this.http
       .put<unknown>(`${this.url}/${id}/towers`, body)

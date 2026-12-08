@@ -28,7 +28,7 @@
       <!-- Phần 1: Khu vực & Ngày bay dự kiến -->
       <div class="form-section">
         <div class="section-head">
-          <h2 id="scope-title">1. Khu vực và ngày bay dự kiến</h2>
+          <h2 id="scope-title">1. Đợt kiểm tra và ngày bay dự kiến</h2>
         </div>
         <div class="form-grid">
           @if (editId) {
@@ -46,21 +46,29 @@
                 [attr.aria-invalid]="form.controls.projectId.touched && form.controls.projectId.invalid"
               >
                 <option value="">{{ loadingProjects() ? 'Đang tải đợt kiểm tra...' : '-- Chọn đợt kiểm tra đang triển khai --' }}</option>
-                @for (project of regionProjects(); track project.id) {
-                  <option [value]="project.id">{{ project.projectCode }} — {{ project.name }}</option>
+                @for (project of projects(); track project.id) {
+                  <option [value]="project.id">{{ project.projectCode }} · {{ project.name }} · {{ project.regionName ?? '—' }}</option>
                 }
               </select>
               @if (projectsError()) {
                 <span class="error-msg" role="alert">{{ projectsError() }}</span>
                 <button type="button" class="app-btn-action" (click)="loadProjects()">Tải lại đợt kiểm tra</button>
-              } @else if (!loadingProjects() && !regionProjects().length) {
-                <span class="muted">Không có đợt kiểm tra đang triển khai{{ form.controls.regionId.value ? ' trong khu vực này' : '' }}. Quản lý cần kích hoạt đợt kiểm tra trước khi lập hồ sơ.</span>
+              } @else if (!loadingProjects() && !projects().length) {
+                <span class="muted">Không có đợt kiểm tra đang triển khai.</span>
               } @else if (form.controls.projectId.touched && form.controls.projectId.invalid) {
                 <span class="error-msg" role="alert">Vui lòng chọn đợt kiểm tra.</span>
+              }
+              @if (selectedProject(); as project) {
+                <p class="muted">
+                  <strong>Khu vực</strong> {{ project.regionName ?? '—' }}
+                  · <strong>Thời gian</strong>
+                  {{ formatProjectDate(project.startDate, '—') }} – {{ formatProjectDate(project.endDate, '—') }}
+                </p>
               }
             </div>
           }
 
+          @if (editId) {
           <div class="form-group full-width">
             <label for="regionId">Khu vực quản lý <span class="required">*</span></label>
             <select
@@ -78,41 +86,82 @@
               <span class="error-msg">Vui lòng chọn khu vực.</span>
             }
           </div>
+          }
 
-          <div class="form-group">
-            <label for="plannedStart">Ngày bắt đầu dự kiến <span class="required">*</span></label>
-            <app-date-input
-              inputId="plannedStart"
-              formControlName="plannedStart"
-              [min]="minDate"
-              [max]="maxDate"
-              [ariaInvalid]="(form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.invalid || form.hasError('startInPast') || form.controls.plannedStart.hasError('startDateOutOfRange'))"
-            />
-            @if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && form.controls.plannedStart.hasError('required')) {
-              <span class="error-msg" role="alert">Vui lòng chọn ngày bắt đầu dự kiến.</span>
-            } @else if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && form.controls.plannedStart.hasError('invalidDate')) {
-              <span class="error-msg" role="alert">Ngày bắt đầu không hợp lệ (dd/mm/yyyy).</span>
-            } @else if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.hasError('startDateOutOfRange') || form.hasError('startInPast'))) {
-              <span class="error-msg" role="alert">Ngày bắt đầu bay chỉ được chọn trong vòng 7 ngày kể từ hiện tại.</span>
-            }
+          <div class="schedule-pair full-width">
+            <div class="form-group">
+              <label for="plannedStart">Ngày bắt đầu dự kiến <span class="required">*</span></label>
+              <app-date-input
+                inputId="plannedStart"
+                formControlName="plannedStart"
+                [min]="minDate"
+                [max]="maxDate"
+                [ariaInvalid]="(form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.invalid || form.hasError('startInPast') || form.controls.plannedStart.hasError('startDateOutOfRange'))"
+              />
+              @if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && form.controls.plannedStart.hasError('required')) {
+                <span class="error-msg" role="alert">Vui lòng chọn ngày bắt đầu dự kiến.</span>
+              } @else if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && form.controls.plannedStart.hasError('invalidDate')) {
+                <span class="error-msg" role="alert">Ngày bắt đầu không hợp lệ (dd/mm/yyyy).</span>
+              } @else if ((form.controls.plannedStart.touched || form.controls.plannedStart.dirty) && (form.controls.plannedStart.hasError('startDateOutOfRange') || form.hasError('startInPast'))) {
+                <span class="error-msg" role="alert">Ngày bắt đầu bay chỉ được chọn trong vòng 7 ngày kể từ hiện tại.</span>
+              }
+            </div>
+            <div class="form-group">
+              <label for="plannedStartTime">Giờ bắt đầu (UTC+7) <span class="required">*</span></label>
+              <input id="plannedStartTime" type="time" class="app-input" formControlName="plannedStartTime" required
+                [attr.aria-invalid]="form.controls.plannedStartTime.touched && form.controls.plannedStartTime.invalid" />
+              @if (form.controls.plannedStartTime.touched && form.controls.plannedStartTime.invalid && !manualLateToday()) {
+                <span class="error-msg" role="alert">Vui lòng nhập giờ bắt đầu hợp lệ.</span>
+              }
+            </div>
           </div>
-          <div class="form-group">
-            <label for="plannedEnd">Ngày kết thúc dự kiến <span class="required">*</span></label>
-            <app-date-input
-              inputId="plannedEnd"
-              formControlName="plannedEnd"
-              [min]="minEndDate()"
-              [max]="maxEndDate()"
-              [ariaInvalid]="(form.controls.plannedEnd.touched || form.controls.plannedEnd.dirty) && (form.controls.plannedEnd.invalid || form.hasError('endBeforeStart') || form.hasError('endExceedsMaxRange'))"
-            />
-            @if ((form.controls.plannedEnd.touched || form.controls.plannedEnd.dirty) && form.controls.plannedEnd.hasError('required')) {
-              <span class="error-msg" role="alert">Vui lòng chọn ngày kết thúc dự kiến.</span>
-            } @else if ((form.controls.plannedEnd.touched || form.controls.plannedEnd.dirty) && form.controls.plannedEnd.hasError('invalidDate')) {
-              <span class="error-msg" role="alert">Ngày kết thúc không hợp lệ (dd/mm/yyyy).</span>
-            }
+          <div class="schedule-pair full-width">
+            <div class="form-group">
+              <label for="plannedEnd">Ngày kết thúc dự kiến <span class="required">*</span></label>
+              <app-date-input
+                inputId="plannedEnd"
+                formControlName="plannedEnd"
+                [min]="minEndDate()"
+                [max]="maxEndDate()"
+                [ariaInvalid]="(form.controls.plannedEnd.touched || form.controls.plannedEnd.dirty) && (form.controls.plannedEnd.invalid || form.hasError('endBeforeStart') || form.hasError('endExceedsMaxRange'))"
+              />
+              @if ((form.controls.plannedEnd.touched || form.controls.plannedEnd.dirty) && form.controls.plannedEnd.hasError('required')) {
+                <span class="error-msg" role="alert">Vui lòng chọn ngày kết thúc dự kiến.</span>
+              } @else if ((form.controls.plannedEnd.touched || form.controls.plannedEnd.dirty) && form.controls.plannedEnd.hasError('invalidDate')) {
+                <span class="error-msg" role="alert">Ngày kết thúc không hợp lệ (dd/mm/yyyy).</span>
+              }
+            </div>
+            <div class="form-group">
+              <label for="plannedEndTime">Giờ kết thúc (UTC+7) <span class="required">*</span></label>
+              <input id="plannedEndTime" type="time" class="app-input" formControlName="plannedEndTime" required
+                [attr.aria-invalid]="form.controls.plannedEndTime.touched && form.controls.plannedEndTime.invalid" />
+              @if (form.controls.plannedEndTime.touched && form.controls.plannedEndTime.invalid && !manualLateToday()) {
+                <span class="error-msg" role="alert">Vui lòng nhập giờ kết thúc hợp lệ.</span>
+              }
+            </div>
           </div>
           @if (form.hasError('endBeforeStart')) {
             <span class="error-msg full-width" role="alert">Ngày kết thúc không được trước ngày bắt đầu.</span>
+          }
+          @if (manualLateToday() && (form.controls.plannedStartTime.invalid || form.controls.plannedEndTime.invalid)) {
+            <span class="error-msg full-width" role="alert">Vui lòng nhập giờ hợp lệ hoặc chọn ngày khác.</span>
+          }
+          @if (!form.hasError('endBeforeStart') && form.hasError('endNotAfterStart')) {
+            <span class="error-msg full-width" role="alert">Thời điểm kết thúc phải sau thời điểm bắt đầu.</span>
+          } @else if (form.hasError('endInPast')) {
+            <span class="error-msg full-width" role="alert">Thời điểm kết thúc phải ở tương lai.</span>
+          }
+          @if (projectWindowLoading()) {
+            <span class="muted full-width" role="status">Đang tải thời gian của Đợt kiểm tra…</span>
+          } @else if (projectWindowError()) {
+            <div class="form-group full-width">
+              <span id="assessment-project-window-error" class="error-msg" role="alert">{{ projectWindowError() }}</span>
+              <button type="button" class="app-btn-action" (click)="retryEditProjectWindow()">Thử lại</button>
+            </div>
+          } @else if (form.hasError('projectWindowMissing')) {
+            <span class="error-msg full-width" role="alert">Thiếu thông tin thời gian của Đợt kiểm tra.</span>
+          } @else if (form.hasError('outsideProjectWindow')) {
+            <span class="error-msg full-width" role="alert">Khung giờ dự kiến phải nằm trong thời gian của Đợt kiểm tra.</span>
           }
           @if (form.hasError('startInPast')) {
             <span class="error-msg full-width" role="alert">Ngày bắt đầu không được ở trong quá khứ.</span>
@@ -148,10 +197,30 @@
         </div>
 
         @if (!form.controls.regionId.value) {
-          <p class="muted">Chọn khu vực ở mục 1 để tải danh sách vị trí cột.</p>
+          <p class="muted">{{ editId ? 'Chọn Khu vực' : 'Chọn Đợt kiểm tra' }} ở mục 1 để tải danh sách vị trí cột.</p>
         } @else if (loadingTowers()) {
           <p class="muted" role="status">Đang tải danh sách vị trí cột...</p>
+        } @else if (towerScopeError()) {
+          <p class="error-msg" role="alert">{{ towerScopeError() }}</p>
+          @if (!editId) {
+            <button type="button" class="app-btn-action" (click)="retryProjectScope()">Thử lại</button>
+          }
         } @else {
+          @if (scopeLines().length) {
+            <ul class="line-pick-list" aria-label="Chọn theo Đường dây">
+              @for (line of scopeLines(); track line.id) {
+                <li>
+                  <label class="tower-pick-item">
+                    <input type="checkbox" [attr.data-line-id]="line.id"
+                      [checked]="isLineSelected(line.towerIds)"
+                      (change)="toggleScopeLine(line.towerIds, $event)" />
+                    <span class="tower-code">{{ line.code || '—' }}</span>
+                    <span class="tower-meta">{{ line.towerIds.length }} cột</span>
+                  </label>
+                </li>
+              }
+            </ul>
+          }
           <div class="form-group">
             <input
               id="towerSearch"
@@ -281,7 +350,7 @@
       <footer class="card-footer-actions">
         <a class="app-btn-secondary" [routerLink]="editAssessment() ? ['/pre-mission', editId] : ['/pre-mission']">Hủy</a>
         <button type="submit" class="app-btn-primary"
-          [disabled]="busy() || !selectedTowerIds().length || (!!editId && !editAssessment()) || form.controls.plannedStart.hasError('startDateOutOfRange') || form.hasError('startInPast')">
+          [disabled]="busy() || projectWindowLoading() || loadingTowers() || !!towerScopeError() || !selectedTowerIds().length || (!!editId && !editAssessment()) || form.controls.plannedStart.hasError('startDateOutOfRange') || form.hasError('startInPast')">
           @if (busy()) { Đang lưu... } @else if (editId) { Lưu và đánh giá lại } @else { Tạo hồ sơ đánh giá }
         </button>
       </footer>
@@ -302,11 +371,11 @@
           id="createScopeMapContainer"
           class="map-viewport"
           role="img"
-          aria-label="Bản đồ các vị trí cột của khu vực đã chọn"
+          [attr.aria-label]="editId ? 'Bản đồ Vị trí cột của Khu vực' : 'Bản đồ Vị trí cột trong Đợt kiểm tra'"
         ></div>
 
         @if (!form.controls.regionId.value) {
-          <div class="map-floating-pill">Chọn khu vực để hiển thị vị trí cột</div>
+          <div class="map-floating-pill">{{ editId ? 'Chọn Khu vực' : 'Chọn Đợt kiểm tra' }} để hiển thị vị trí cột</div>
         } @else if (loadingTowers()) {
           <div class="map-floating-pill">Đang tải danh sách vị trí cột...</div>
         }

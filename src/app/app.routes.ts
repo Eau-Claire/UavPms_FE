@@ -25,6 +25,8 @@ export const routes: Routes = [
       { path: 'lines', canActivate: [roleGuard(ROUTE_ROLES.lineManagement)], loadComponent: () => import('./features/towers/pages/line-list/line-list').then((m) => m.LineList), title: 'Quản lý đường dây | UAV-PMS' },
       { path: 'lines/:id', canActivate: [roleGuard(ROUTE_ROLES.lineManagement)], loadComponent: () => import('./features/towers/pages/line-detail/line-detail').then((m) => m.LineDetail), title: 'Chi tiết đường dây | UAV-PMS' },
       { path: 'projects', canActivate: [roleGuard(ROUTE_ROLES.projects)], loadComponent: () => import('./features/projects/pages/project-list/project-list').then((m) => m.ProjectList), title: 'Đợt kiểm tra | UAV-PMS' },
+      { path: 'projects/new', canActivate: [roleGuard(ROUTE_ROLES.projects)], loadComponent: () => import('./features/projects/pages/project-form/project-form').then((m) => m.ProjectForm), title: 'Tạo đợt kiểm tra | UAV-PMS' },
+      { path: 'projects/:id/edit', canActivate: [roleGuard(ROUTE_ROLES.projects)], loadComponent: () => import('./features/projects/pages/project-form/project-form').then((m) => m.ProjectForm), title: 'Chỉnh sửa đợt kiểm tra | UAV-PMS' },
       { path: 'projects/:id', canActivate: [roleGuard(ROUTE_ROLES.projects)], loadComponent: () => import('./features/projects/pages/project-detail/project-detail').then((m) => m.ProjectDetail), title: 'Chi tiết đợt kiểm tra | UAV-PMS' },
       { path: 'assets', pathMatch: 'full', redirectTo: 'towers' },
       { path: 'assets/:id', redirectTo: 'towers/:id' },

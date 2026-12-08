@@ -46,7 +46,7 @@
 
   @if (lookupError()) {
     <ng-container [appFeedbackToast]="lookupError()" />
-    <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại khu vực/đường dây</button>
+    <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại khu vực</button>
   }
 
   @if (loadError()) {
@@ -116,15 +116,4 @@
       </footer>
     }
   </section>
-
-  @if (formOpen()) {
-    <app-project-form-dialog
-      [regions]="regions()"
-      [lines]="lines()"
-      [busy]="saving()"
-      [errorMessage]="formError()"
-      (submitted)="create($event)"
-      (closed)="closeForm()"
-    />
-  }
 </div>

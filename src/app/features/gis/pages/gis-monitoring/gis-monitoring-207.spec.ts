@@ -339,14 +339,13 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
   });
 
   describe('FR-005 thanh công cụ 1 hàng', () => {
-    it('thứ tự: tìm kiếm · Tỉnh › Phường · chip · Toàn bộ; tên ô nằm trong ô', () => {
+    it('thứ tự: tìm kiếm · Phường · chip; không còn nút Toàn bộ', () => {
       const { root } = setup();
       const toolbar = root.querySelector<HTMLElement>('.gis-toolbar')!;
       const order = [
         toolbar.querySelector('#gis-search'),
         toolbar.querySelector('#gis-filter-ward'),
         toolbar.querySelector('.gis-chips'),
-        buttonByText(toolbar, 'Toàn bộ'),
       ];
       order.forEach((element, index) => expect(element, `phần tử ${index}`).toBeTruthy());
       for (let index = 1; index < order.length; index += 1) {
@@ -355,6 +354,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
             Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
       }
+      expect(buttonByText(toolbar, 'Toàn bộ')).toBeUndefined();
       expect(text(toolbar.querySelector('label[for="gis-filter-ward"]'))).toBe('Phường:');
       expect(text(toolbar.querySelector('#gis-filter-ward option'))).toBe('Tất cả');
       expect(toolbar.querySelector('#gis-filter-province')).toBeNull();
@@ -369,22 +369,14 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(root.textContent).not.toContain('Chỉ hiện tài sản có lỗi');
     });
 
-    it('chọn Tỉnh → tải lại theo administrativeAreaId; "Toàn bộ" xóa Tỉnh/Phường/chip, tải toàn phạm vi, fit mọi cột', () => {
-      const { component, root, fit } = setup();
+    it('chọn Phường → tải lại theo administrativeAreaId', () => {
+      const { component, root } = setup();
       const select = root.querySelector<HTMLSelectElement>('#gis-filter-ward')!;
       select.value = 'w1';
       select.dispatchEvent(new Event('change'));
       render();
       expect(component.wardFilter()).toBe('w1');
       expect(api.getAllGisData).toHaveBeenLastCalledWith({ administrativeAreaId: 'w1' });
-      component.setChip('emergency');
-      render();
-      buttonByText(root, 'Toàn bộ')!.click();
-      render();
-      expect(component.wardFilter()).toBe('');
-      expect(component.chip()).toBe('all');
-      expect(api.getAllGisData).toHaveBeenLastCalledWith({});
-      expect(fit.mock.calls.at(-1)?.[0]).toHaveLength(6);
     });
   });
 

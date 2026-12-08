@@ -229,7 +229,38 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     expect(cancel).not.toBeNull();
   });
 
-  it('FR-002: loads region lines & towers, toggling a line selects its towers, and creates project with towerIds', async () => {
+  it('FR-002: lists only region lines with tower counts and supports selecting and clearing all lines', async () => {
+    const root = await setup();
+    selectRegion(root, 'r1');
+    const scope = root.querySelector('input[data-line-id="l1"]')!.closest('label')!;
+    expect(scope.textContent).toContain('2 cột');
+    expect(root.querySelector('[data-tower-id]')).toBeNull();
+    expect(root.querySelector('input[data-line-id="l-other"]')).toBeNull();
+
+    const buttons = [...root.querySelectorAll('button')];
+    buttons.find((button) => button.textContent?.trim() === 'Chọn tất cả')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('input[data-line-id]:checked')).toHaveLength(2);
+    buttons.find((button) => button.textContent?.trim() === 'Bỏ chọn')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('input[data-line-id]:checked')).toHaveLength(0);
+  });
+
+  it('FR-005: suggests an editable project code on create and preserves the existing code on edit', async () => {
+    const root = await setup();
+    const input = root.querySelector<HTMLInputElement>('#project-code')!;
+    expect(input.value).toMatch(/^DKT-[0-9]{8}-[A-Z0-9]{4}$/);
+    setInput(root, '#project-code', 'DKT-MANUAL');
+    fixture.detectChanges();
+    expect(input.value).toBe('DKT-MANUAL');
+
+    fixture.componentRef.setInput('id', 'p1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLInputElement>('#project-code')!.value).toBe('DKT-2026-01');
+  });
+
+  it('FR-004: creates a project with transmissionLineIds only for scope', async () => {
     const root = await setup();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
@@ -242,7 +273,6 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     expect(scopeApi.getRegionScope).toHaveBeenCalledWith('r1');
     expect(root.textContent).toContain('LN-HCM-TDUC-171');
     expect(root.textContent).not.toContain('LN-HCM-TDUC-AP');
-    expect(root.textContent).toContain('HCM-TNP-171-T01');
 
     const lineCheckbox = root.querySelector<HTMLInputElement>('input[data-line-id="l1"]')!;
     lineCheckbox.checked = true;
@@ -259,9 +289,10 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
         projectCode: 'DKT-2026-09',
         name: 'Đợt kiểm tra Khu CNC',
         regionId: 'r1',
-        towerIds: ['t1', 't2'],
+        transmissionLineIds: ['l1'],
       }),
     );
+    expect(projectsApi.create.mock.calls[0][0]).not.toHaveProperty('towerIds');
     expect(navigate).toHaveBeenCalledWith(['/projects', 'p1']);
   });
 
@@ -295,12 +326,14 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
   });
 
   it('FR-003 + FR-004: edit mode disables region when Active or has towers/missions, skips updateTowers when scope unchanged', async () => {
-    projectsApi.get.mockReturnValue(of(projectDetail('Active', { towerIds: ['t1', 't2'], hasMission: true })));
+    projectsApi.get.mockReturnValue(of(projectDetail('Active', { towerIds: ['t1'], hasMission: true })));
     const root = await setup('p1');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     const regionSelect = root.querySelector<HTMLSelectElement>('#project-region')!;
     expect(regionSelect.disabled).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('input[data-line-id="l1"]')!.checked).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('input[data-line-id="l2"]')!.checked).toBe(false);
 
     setInput(root, '#project-name', 'Đợt kiểm tra Khu CNC (Cập nhật)');
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
@@ -314,7 +347,7 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     expect(navigate).toHaveBeenCalledWith(['/projects', 'p1']);
   });
 
-  it('FR-004: edit mode calls updateTowers when tower selection changed and surfaces 409 TOWER_LOCKED_IN_PROJECT', async () => {
+  it('FR-004: edit mode sends changed line scope and surfaces 409 TOWER_LOCKED_IN_PROJECT', async () => {
     projectsApi.get.mockReturnValue(of(projectDetail('Draft', { towerIds: ['t1', 't2'] })));
     projectsApi.updateTowers.mockReturnValueOnce(
       throwError(
@@ -330,9 +363,9 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     // Draft với towers.length > 0 cũng phải khóa Khu vực theo rule PROJECT_REGION_LOCKED.
     expect(root.querySelector<HTMLSelectElement>('#project-region')!.disabled).toBe(true);
 
-    const t3Checkbox = root.querySelector<HTMLInputElement>('input[data-tower-id="t3"]')!;
-    t3Checkbox.checked = true;
-    t3Checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    const lineCheckbox = root.querySelector<HTMLInputElement>('input[data-line-id="l2"]')!;
+    lineCheckbox.checked = true;
+    lineCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
     fixture.detectChanges();
 
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
@@ -340,7 +373,7 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
 
     expect(projectsApi.update).toHaveBeenCalledTimes(1);
     expect(projectsApi.updateTowers).toHaveBeenCalledWith('p1', {
-      towerIds: ['t1', 't2', 't3'],
+      transmissionLineIds: ['l1', 'l2'],
     });
     expect(root.textContent).toContain(businessErrorMessage('TOWER_LOCKED_IN_PROJECT')!);
   });
