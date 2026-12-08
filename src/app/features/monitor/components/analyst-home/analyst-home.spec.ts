@@ -94,7 +94,7 @@ describe('AnalystHome', () => {
       'Phát hiện AI chờ duyệt',
       'Nhiệm vụ của tôi',
       'Nhiệm vụ đang vận hành',
-      'Sự cố ghi nhận hệ thống',
+      'Khiếm khuyết ghi nhận hệ thống',
     ]);
     const missionPanel = el.querySelector('[aria-labelledby="analyst-missions-title"]');
     expect(missionPanel?.textContent).toContain('Bạn chưa được phân công nhiệm vụ nào.');

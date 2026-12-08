@@ -2,18 +2,14 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { finalize, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { RegionsApi } from '../../../../core/services/regions-api';
-import { LinesApi } from '../../../../core/services/lines-api';
-import { ToastService } from '../../../../core/toast/toast.service';
 import { RegionLookup } from '../../../../models/assets.models';
-import { TransmissionLineSummary } from '../../../../models/lines.models';
-import { InspectionProjectStatus, ProjectCreateRequest, ProjectPage } from '../../../../models/projects.models';
+import { InspectionProjectStatus, ProjectPage } from '../../../../models/projects.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { formatVietnamDate } from '../../../../shared/utils';
-import { ProjectFormDialog } from '../../components/project-form-dialog/project-form-dialog';
 import { PROJECT_STATUSES, projectStatusLabel, projectStatusToneClass } from '../../data-access/project-labels';
 import { ProjectsApi } from '../../data-access/projects-api';
 
@@ -21,10 +17,10 @@ const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 const EMPTY_PAGE: ProjectPage = { items: [], pagination: { page: 1, pageSize: PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 
-/** `/projects`: danh sách dự án kiểm tra (SystemAdmin/Manager), mới nhất trước (BE `CreatedAt DESC`). */
+/** `/projects`: danh sách đợt kiểm tra (SystemAdmin/Manager), mới nhất trước (BE `CreatedAt DESC`). */
 @Component({
   selector: 'app-project-list',
-  imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast, ProjectFormDialog],
+  imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast],
   templateUrl: './project-list.html',
   styleUrl: './project-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -32,8 +28,6 @@ const EMPTY_PAGE: ProjectPage = { items: [], pagination: { page: 1, pageSize: PA
 export class ProjectList implements OnDestroy {
   private readonly api = inject(ProjectsApi);
   private readonly regionsApi = inject(RegionsApi);
-  private readonly linesApi = inject(LinesApi);
-  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -48,7 +42,6 @@ export class ProjectList implements OnDestroy {
   protected readonly pageSize = PAGE_SIZE;
 
   protected readonly regions = signal<readonly RegionLookup[]>([]);
-  protected readonly lines = signal<readonly TransmissionLineSummary[]>([]);
   protected readonly lookupError = signal('');
   protected readonly result = signal<ProjectPage>(EMPTY_PAGE);
   protected readonly initialLoading = signal(true);
@@ -58,10 +51,6 @@ export class ProjectList implements OnDestroy {
   protected readonly search = signal('');
   protected readonly regionId = signal('');
   protected readonly status = signal<InspectionProjectStatus | ''>('');
-
-  protected readonly formOpen = signal(false);
-  protected readonly saving = signal(false);
-  protected readonly formError = signal('');
 
   constructor() {
     this.loadLookups();
@@ -73,12 +62,16 @@ export class ProjectList implements OnDestroy {
     if (this.searchTimer) clearTimeout(this.searchTimer);
   }
 
-  /** Khu vực + tuyến cho bộ lọc và form; lỗi được báo thật. */
+  /** Khu vực cho bộ lọc; lỗi được báo thật. */
   protected loadLookups(): void {
     this.lookupError.set('');
-    const onError = (error: unknown) => this.lookupError.set(describeHttpError(error, 'Không thể tải khu vực hoặc tuyến dây.'));
-    this.regionsApi.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (r) => this.regions.set(r), error: onError });
-    this.linesApi.listAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (l) => this.lines.set(l), error: onError });
+    this.regionsApi
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => this.regions.set(r),
+        error: (error: unknown) => this.lookupError.set(describeHttpError(error, 'Không thể tải khu vực.')),
+      });
   }
 
   protected load(targetPage = this.result().pagination.page): void {
@@ -102,7 +95,7 @@ export class ProjectList implements OnDestroy {
         error: (error: unknown) => {
           this.initialLoading.set(false);
           this.fetching.set(false);
-          this.loadError.set(describeHttpError(error, 'Không thể tải danh sách dự án kiểm tra.'));
+          this.loadError.set(describeHttpError(error, 'Không thể tải danh sách đợt kiểm tra.'));
         },
       });
   }
@@ -135,28 +128,6 @@ export class ProjectList implements OnDestroy {
   }
 
   protected openCreate(): void {
-    this.formError.set('');
-    this.formOpen.set(true);
-  }
-
-  protected closeForm(): void {
-    this.formOpen.set(false);
-  }
-
-  protected create(request: ProjectCreateRequest): void {
-    this.saving.set(true);
-    this.formError.set('');
-    this.api
-      .create(request)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
-      .subscribe({
-        next: (project) => {
-          this.formOpen.set(false);
-          this.toast.success(`Đã tạo dự án ${project.projectCode || request.projectCode} (Bản nháp).`);
-          if (project.id) void this.router.navigate(['/projects', project.id]);
-          else this.load(1);
-        },
-        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể tạo dự án kiểm tra.')),
-      });
+    void this.router.navigate(['/projects/new']);
   }
 }

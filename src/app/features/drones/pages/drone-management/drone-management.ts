@@ -209,7 +209,7 @@ export class DroneManagement {
       )
       .subscribe({
         next: (items) => this.drones.set(items),
-        error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải danh sách phương tiện UAV.')),
+        error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải danh sách thiết bị UAV.')),
       });
   }
 

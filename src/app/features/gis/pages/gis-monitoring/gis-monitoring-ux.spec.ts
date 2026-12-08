@@ -189,7 +189,7 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       ]);
     });
 
-    it('"Toàn bộ" xóa lọc khu vực + tuyến và tải lại toàn bộ phạm vi', () => {
+    it('không còn nút "Toàn bộ" trên thanh công cụ; showFullExtent() vẫn xóa lọc và tải lại toàn phạm vi', () => {
       const { component, root } = setup();
       component.changeRegion('r-td');
       component.selectLine('l171');
@@ -197,8 +197,8 @@ describe('GisMonitoring FE-REQ-206-gis-ux', () => {
       const button = Array.from(
         root.querySelectorAll<HTMLButtonElement>('.gis-filter-bar button'),
       ).find((b) => b.textContent?.trim() === 'Toàn bộ');
-      expect(button).toBeDefined();
-      button!.click();
+      expect(button).toBeUndefined();
+      component.showFullExtent();
       fixture.detectChanges();
       expect(component.regionFilter()).toBe('');
       expect(component.selectedLineId()).toBe('');

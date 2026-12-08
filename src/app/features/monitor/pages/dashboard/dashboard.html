@@ -35,28 +35,28 @@
             </li>
             <li class="dash-kpi-card">
               <a routerLink="/pre-mission">
-                <span class="kpi-label">Tiền bay sẵn sàng</span>
+                <span class="kpi-label">Kiểm tra tiền bay sẵn sàng</span>
                 <strong class="kpi-value tabular-nums">{{ readyAssessmentsCount() ?? '—' }}</strong>
                 <span class="kpi-sub tabular-nums">Tổng hồ sơ: {{ totalAssessmentsCount() ?? '—' }}</span>
               </a>
             </li>
             <li class="dash-kpi-card">
               <a routerLink="/drones">
-                <span class="kpi-label">Đội bay UAV sẵn sàng</span>
+                <span class="kpi-label">Thiết bị UAV sẵn sàng</span>
                 <strong class="kpi-value tabular-nums">{{ availableDronesCount() ?? '—' }}</strong>
                 <span class="kpi-sub tabular-nums">Tổng đội bay: {{ totalDronesCount() ?? '—' }} UAV</span>
               </a>
             </li>
             <li class="dash-kpi-card">
               <a routerLink="/ai-review">
-                <span class="kpi-label">Khuyết tật chờ thẩm định</span>
+                <span class="kpi-label">Khiếm khuyết chờ thẩm định</span>
                 <strong class="kpi-value tabular-nums text-amber-700">{{ pendingReviewCount() ?? '—' }}</strong>
-                <span class="kpi-sub">Hàng đợi duyệt AI &amp; khẩn cấp</span>
+                <span class="kpi-sub">Hàng đợi thẩm định AI &amp; khẩn cấp</span>
               </a>
             </li>
             <li class="dash-kpi-card">
               <a [routerLink]="['/ai-review']" [queryParams]="{ priority: 'emergency' }">
-                <span class="kpi-label">Sự cố đã xác nhận</span>
+                <span class="kpi-label">Khiếm khuyết đã xác nhận</span>
                 <strong class="kpi-value tabular-nums">{{ summary.totalDefects }}</strong>
                 <span class="kpi-sub tabular-nums text-rose-600">Khẩn cấp / nghiêm trọng: {{ summary.criticalDefects }}</span>
               </a>
@@ -98,14 +98,14 @@
                 <!-- Defect Statistics Panel -->
                 <section class="panel" aria-labelledby="mgr-defects-title">
                   <header>
-                    <h2 id="mgr-defects-title">Thống kê sự cố</h2>
+                    <h2 id="mgr-defects-title">Thống kê khiếm khuyết</h2>
                     <a routerLink="/inspections">Xem lịch sử kiểm tra →</a>
                   </header>
                   <div class="panel-body-padded">
                     @if (store.defectStatistics().length) {
                       <app-defect-statistics-chart [data]="store.defectStatistics()" />
                     } @else {
-                      <app-data-state kind="empty" title="Chưa có thống kê sự cố" />
+                      <app-data-state kind="empty" title="Chưa có thống kê khiếm khuyết" />
                     }
                   </div>
                 </section>
@@ -114,14 +114,14 @@
               <!-- Recent Defects Panel -->
               <section class="panel panel-defects" aria-labelledby="mgr-recent-defects-title">
                 <header>
-                  <h2 id="mgr-recent-defects-title">Sự cố gần đây trên toàn hệ thống</h2>
+                  <h2 id="mgr-recent-defects-title">Khiếm khuyết gần đây trên toàn hệ thống</h2>
                   <a routerLink="/inspections">Xem tất cả kiểm tra →</a>
                 </header>
                 @if (recentDefectsView(); as defects) {
                   @if (defects.items.length) {
                     <app-recent-defects-table [data]="defects" (pageChanged)="store.loadDashboard($event)" />
                   } @else {
-                    <app-data-state kind="empty" title="Chưa có sự cố gần đây" message="Kết quả phát hiện khuyết tật sẽ hiển thị tại đây." />
+                    <app-data-state kind="empty" title="Chưa có khiếm khuyết gần đây" message="Kết quả phát hiện khiếm khuyết sẽ hiển thị tại đây." />
                   }
                 }
               </section>

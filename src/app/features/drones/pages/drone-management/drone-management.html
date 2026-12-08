@@ -5,9 +5,9 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <strong>Quản lý UAV</strong>
+        <strong>Thiết bị UAV</strong>
       </nav>
-      <h1>Quản lý đội bay &amp; Phương tiện UAV</h1>
+      <h1>Quản lý đội bay &amp; Thiết bị UAV</h1>
     </div>
     <div class="head-actions">
       @if (canEditDrone()) {
@@ -19,7 +19,7 @@
   </header>
 
   <!-- Compact Flat Filter Toolbar (36px Controls, 0 Icons, Fixed Xóa lọc) -->
-  <section class="app-filter-bar" role="search" aria-label="Bộ lọc phương tiện UAV">
+  <section class="app-filter-bar" role="search" aria-label="Bộ lọc thiết bị UAV">
     <div class="filter-search">
       <input
         type="search"
@@ -128,7 +128,7 @@
           } @else if (filteredDrones().length === 0) {
             <tr>
               <td colspan="6" class="app-empty-cell">
-                Không tìm thấy phương tiện UAV nào phù hợp với bộ lọc.
+                Không tìm thấy thiết bị UAV nào phù hợp với bộ lọc.
               </td>
             </tr>
           } @else {
@@ -209,7 +209,7 @@
 <div class="modal-backdrop" tabindex="-1"(keydown.escape)="closeModal()">
   <div class="modal-dialog drone-qc-modal" tabindex="-1" >
     <div class="modal-header">
-      <h3>Thêm mới phương tiện UAV</h3>
+      <h3>Thêm mới thiết bị UAV</h3>
       <button type="button" class="app-btn-action" (click)="closeModal()">Đóng</button>
     </div>
 

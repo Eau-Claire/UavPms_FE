@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { LinesApi } from '../../../../core/services/lines-api';
 import { RegionsApi } from '../../../../core/services/regions-api';
@@ -91,7 +91,7 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     expect(text()).toContain('Bản nháp');
     expect(text()).toContain('MS-1');
     const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.head-actions button')].map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(['Chỉnh sửa', 'Kích hoạt', 'Hủy dự án']);
+    expect(buttons).toEqual(['Chỉnh sửa', 'Kích hoạt', 'Hủy đợt kiểm tra']);
     // Phạm vi chỉ cho thêm tuyến cùng khu vực dự án.
     expect(text()).toContain('L110-B');
     expect(text()).not.toContain('L110-Z');
@@ -141,7 +141,7 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     api.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     await setup();
     expect(harness().notFound()).toBe(true);
-    expect(text()).toContain('Không tìm thấy dự án');
+    expect(text()).toContain('Không tìm thấy đợt kiểm tra');
   });
 
   it('shows a real error for 403 instead of an empty page', async () => {
@@ -149,5 +149,17 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     await setup();
     expect(harness().notFound()).toBe(false);
     expect(harness().error()).not.toBe('');
+  });
+
+  it('FR-001 (FE-REQ-211): clicking Chỉnh sửa navigates to /projects/:id/edit without modal', async () => {
+    await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const editBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.head-actions button')).find(
+      (btn) => btn.textContent?.trim() === 'Chỉnh sửa',
+    )!;
+    editBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/projects', 'p1', 'edit']);
+    expect(root.querySelector('app-project-form-dialog')).toBeNull();
   });
 });

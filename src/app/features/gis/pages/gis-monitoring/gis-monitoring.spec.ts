@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { FeatureCollection, Point } from 'geojson';
 import { of, Subject, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
+import { GIS_ZOOM_BANDS, zoomBandFor } from '../../../../shared/gis/gis-style';
 import { GisAnomalyFeature, GisApi, GisDataSnapshot } from '../../data-access/gis-api';
 import { GisMonitoring } from './gis-monitoring';
 
@@ -19,8 +20,15 @@ interface GisHarness {
   error(): string;
   towers(): readonly unknown[];
   changeRegion(regionId: string): void;
+  changeWard(wardId: string): void;
+  selectedLineId(): string;
+  onMapFeatureClick(kind: 'ward' | 'line' | 'span' | 'tower', id: string): void;
+  goBackPanel(): void;
+  closePanel(): void;
+  fitLine(lineId: string): void;
   openAnomalyCount(): number;
   towerFeatures(): FeatureCollection<Point>;
+  lineLabelFeatures(): FeatureCollection<Point>;
 }
 
 describe('GisMonitoring', () => {
@@ -218,5 +226,251 @@ describe('GisMonitoring', () => {
 
     expect(api.getAllGisData).toHaveBeenLastCalledWith({ administrativeAreaId: 'reg-1' });
     expect(codes()).toEqual(['TD-01']);
+  });
+
+  describe('region zoom cap (Tầng: Tuyến)', () => {
+    const setupRegionMap = () => {
+      const fitBounds = vi.fn();
+      const mapMock = {
+        fitBounds,
+        easeTo: vi.fn(),
+        flyTo: vi.fn(),
+        jumpTo: vi.fn(),
+        resize: vi.fn(),
+        remove: vi.fn(),
+        isMoving: () => false,
+        isStyleLoaded: () => false,
+        getSource: vi.fn(),
+        getCenter: () => ({ lng: 106.71, lat: 10.78 }),
+        getZoom: () => 11,
+      };
+      api.getRegions.mockReturnValue(of([{ id: 'r1', name: 'Khu vực 1' }]));
+      api.getAllGisData.mockReturnValue(
+        of({
+          lines: [{ id: 'l1', regionId: 'r1', lineCode: 'LN-171', name: 'Tuyến 171', voltageKv: 110 }],
+          spans: [],
+          towers: [
+            {
+              id: 't1',
+              regionId: 'r1',
+              transmissionLineId: 'l1',
+              towerCode: 'T01',
+              latitude: 10.77,
+              longitude: 106.7,
+            },
+            {
+              id: 't2',
+              regionId: 'r1',
+              transmissionLineId: 'l1',
+              towerCode: 'T02',
+              latitude: 10.772,
+              longitude: 106.702,
+            },
+          ],
+          anomalies: [],
+          alerts: [],
+        }),
+      );
+      fixture.detectChanges();
+      const component = fixture.componentInstance as unknown as GisHarness & {
+        map: { remove?: () => void } | null;
+      };
+      component.map?.remove?.();
+      component.map = mapMock;
+      fitBounds.mockClear();
+      return { component, fitBounds };
+    };
+
+    it('caps zoom at line tier (13.5) when clicking a ward on map', () => {
+      const { component, fitBounds } = setupRegionMap();
+      const expectedMaxZoom = GIS_ZOOM_BANDS.lineMax - 0.5;
+      component.onMapFeatureClick('ward', 'r1');
+
+      expect(zoomBandFor(expectedMaxZoom)).toBe('line');
+      expect(fitBounds).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ maxZoom: expectedMaxZoom }),
+      );
+    });
+
+    it('caps zoom at line tier (13.5) when selecting a ward from dropdown', () => {
+      const { component, fitBounds } = setupRegionMap();
+      const expectedMaxZoom = GIS_ZOOM_BANDS.lineMax - 0.5;
+      component.changeWard('r1');
+
+      expect(fitBounds).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ maxZoom: expectedMaxZoom }),
+      );
+    });
+
+    it('keeps full FIT_MAX_ZOOM (15) when fitting a specific line', () => {
+      const { component, fitBounds } = setupRegionMap();
+      component.fitLine('l1');
+
+      expect(fitBounds).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ maxZoom: 15 }),
+      );
+    });
+  });
+
+  describe('line isolation & zoom hierarchy', () => {
+    const setupMultiLineMap = () => {
+      const fitBounds = vi.fn();
+      const mapMock = {
+        fitBounds,
+        easeTo: vi.fn(),
+        flyTo: vi.fn(),
+        jumpTo: vi.fn(),
+        resize: vi.fn(),
+        remove: vi.fn(),
+        isMoving: () => false,
+        isStyleLoaded: () => false,
+        getSource: vi.fn(),
+        getCenter: () => ({ lng: 106.71, lat: 10.78 }),
+        getZoom: () => 13.5,
+      };
+      api.getRegions.mockReturnValue(of([{ id: 'r1', name: 'Khu vực 1' }]));
+      api.getAllGisData.mockReturnValue(
+        of({
+          lines: [
+            { id: 'l1', regionId: 'r1', lineCode: 'LN-171', name: 'Tuyến 171', voltageKv: 110 },
+            { id: 'l2', regionId: 'r1', lineCode: 'LN-172', name: 'Tuyến 172', voltageKv: 110 },
+          ],
+          spans: [
+            {
+              id: 's1',
+              transmissionLineId: 'l1',
+              spanCode: 'S1',
+              sequenceOrder: 1,
+              lengthMeters: 200,
+              fromTowerId: 't1',
+              toTowerId: 't2',
+              coordinates: [
+                [106.7, 10.77],
+                [106.702, 10.772],
+              ],
+            },
+            {
+              id: 's2',
+              transmissionLineId: 'l2',
+              spanCode: 'S2',
+              sequenceOrder: 1,
+              lengthMeters: 250,
+              fromTowerId: 't3',
+              toTowerId: 't4',
+              coordinates: [
+                [106.705, 10.775],
+                [106.708, 10.778],
+              ],
+            },
+          ],
+          towers: [
+            {
+              id: 't1',
+              regionId: 'r1',
+              transmissionLineId: 'l1',
+              towerCode: 'T01',
+              latitude: 10.77,
+              longitude: 106.7,
+            },
+            {
+              id: 't2',
+              regionId: 'r1',
+              transmissionLineId: 'l1',
+              towerCode: 'T02',
+              latitude: 10.772,
+              longitude: 106.702,
+            },
+            {
+              id: 't3',
+              regionId: 'r1',
+              transmissionLineId: 'l2',
+              towerCode: 'T03',
+              latitude: 10.775,
+              longitude: 106.705,
+            },
+            {
+              id: 't4',
+              regionId: 'r1',
+              transmissionLineId: 'l2',
+              towerCode: 'T04',
+              latitude: 10.778,
+              longitude: 106.708,
+            },
+          ],
+          anomalies: [],
+          alerts: [],
+        }),
+      );
+      fixture.detectChanges();
+      const component = fixture.componentInstance as unknown as GisHarness & {
+        map: { remove?: () => void } | null;
+      };
+      component.map?.remove?.();
+      component.map = mapMock;
+      fitBounds.mockClear();
+      return { component, fitBounds };
+    };
+
+    const featureIds = (collection: FeatureCollection<Point>) =>
+      collection.features.map((item) => String(item.properties?.['id']));
+
+    it('isolates selected line, hides other lines, and zooms to line when clicking a line badge', () => {
+      const { component, fitBounds } = setupMultiLineMap();
+      component.onMapFeatureClick('ward', 'r1');
+      fitBounds.mockClear();
+
+      component.onMapFeatureClick('line', 'l1');
+
+      expect(component.selectedLineId()).toBe('l1');
+      expect(featureIds(component.towerFeatures())).toEqual(['t1', 't2']);
+      expect(featureIds(component.lineLabelFeatures())).toEqual(['l1']);
+      expect(fitBounds).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ maxZoom: 15 }),
+      );
+    });
+
+    it('isolates the parent line and zooms when clicking a span', () => {
+      const { component, fitBounds } = setupMultiLineMap();
+      component.onMapFeatureClick('span', 's1');
+
+      expect(component.selectedLineId()).toBe('l1');
+      expect(featureIds(component.towerFeatures())).toEqual(['t1', 't2']);
+      expect(featureIds(component.lineLabelFeatures())).toEqual(['l1']);
+      expect(fitBounds).toHaveBeenCalled();
+    });
+
+    it('restores all region lines and zooms back to line tier (13.5) on goBackPanel', () => {
+      const { component, fitBounds } = setupMultiLineMap();
+      const expectedRegionZoom = GIS_ZOOM_BANDS.lineMax - 0.5;
+      component.onMapFeatureClick('ward', 'r1');
+      component.onMapFeatureClick('line', 'l1');
+      expect(component.selectedLineId()).toBe('l1');
+      fitBounds.mockClear();
+
+      component.goBackPanel();
+
+      expect(component.selectedLineId()).toBe('');
+      expect(featureIds(component.towerFeatures())).toEqual(['t1', 't2', 't3', 't4']);
+      expect(featureIds(component.lineLabelFeatures())).toEqual(['l1', 'l2']);
+      expect(fitBounds).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ maxZoom: expectedRegionZoom }),
+      );
+    });
+
+    it('clears isolated line when closing the panel', () => {
+      const { component } = setupMultiLineMap();
+      component.onMapFeatureClick('line', 'l1');
+      expect(component.selectedLineId()).toBe('l1');
+
+      component.closePanel();
+
+      expect(component.selectedLineId()).toBe('');
+      expect(featureIds(component.lineLabelFeatures())).toEqual(['l1', 'l2']);
+    });
   });
 });

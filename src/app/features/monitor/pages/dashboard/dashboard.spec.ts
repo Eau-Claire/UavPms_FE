@@ -145,11 +145,11 @@ describe('Dashboard role routing', () => {
 
     const cards = Array.from(el.querySelectorAll('.dash-kpi-card'));
     const textOf = (label: string) => cards.find((c) => c.textContent?.includes(label))?.textContent ?? '';
-    expect(textOf('Tiền bay sẵn sàng')).toContain('1');
+    expect(textOf('Kiểm tra tiền bay sẵn sàng')).toContain('1');
     expect(textOf('Tổng hồ sơ: 2')).toBeTruthy();
-    expect(textOf('Đội bay UAV sẵn sàng')).toContain('2');
+    expect(textOf('Thiết bị UAV sẵn sàng')).toContain('2');
     expect(textOf('Phiếu bảo trì đang mở')).toContain('1');
-    expect(textOf('Khuyết tật chờ thẩm định')).toContain('—');
+    expect(textOf('Khiếm khuyết chờ thẩm định')).toContain('—');
     expect(toast.toasts().some((t) => t.type === 'error')).toBe(true);
   });
 

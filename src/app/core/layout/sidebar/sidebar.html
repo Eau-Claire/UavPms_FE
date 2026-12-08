@@ -1,16 +1,91 @@
 <nav class="app-sidebar" [class.app-sidebar-mobile]="open()" aria-label="Điều hướng chính">
   <div class="app-sidebar-nav">
     <div class="app-sidebar-nav-primary">
-      @for (item of primaryLinks(); track item.path) {
-        <a class="app-nav-item" [routerLink]="item.path" routerLinkActive="app-nav-item-active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: item.exact ?? false }" (click)="closed.emit()">
-          <span class="app-nav-label">{{ item.label }}</span>
-        </a>
+      @for (entry of navEntries(); track entry.kind === 'group' ? entry.id : entry.path) {
+        @if (entry.kind === 'group') {
+          @if (open()) {
+            <div class="app-nav-mobile-group">
+              <span class="app-nav-mobile-group-label">{{ entry.label }}</span>
+              @for (child of entry.items; track child.path) {
+                <a
+                  class="app-nav-item app-nav-mobile-subitem"
+                  [routerLink]="child.path"
+                  routerLinkActive="app-nav-item-active"
+                  ariaCurrentWhenActive="page"
+                  [routerLinkActiveOptions]="{ exact: child.exact ?? false }"
+                  (click)="closeAll()"
+                >
+                  <span class="app-nav-label">{{ child.label }}</span>
+                </a>
+              }
+            </div>
+          } @else {
+            <div class="app-nav-dropdown" [attr.data-group]="entry.id">
+              <button
+                type="button"
+                class="app-nav-item app-nav-dropdown-trigger"
+                [class.app-nav-item-active]="isGroupActive(entry)"
+                [class.is-open]="openGroupId() === entry.id"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="openGroupId() === entry.id"
+                (click)="toggleGroup(entry.id)"
+                (keydown)="onTriggerKeydown(entry.id, $event)"
+              >
+                <span class="app-nav-label">{{ entry.label }}</span>
+                <span class="app-nav-chevron" aria-hidden="true"></span>
+              </button>
+
+              @if (openGroupId() === entry.id) {
+                <div
+                  class="app-nav-dropdown-menu"
+                  role="menu"
+                  tabindex="-1"
+                  [attr.aria-label]="entry.label"
+                  (keydown)="onMenuKeydown(entry.id, $event)"
+                >
+                  @for (child of entry.items; track child.path) {
+                    <a
+                      class="app-nav-dropdown-item"
+                      role="menuitem"
+                      [routerLink]="child.path"
+                      routerLinkActive="is-active"
+                      ariaCurrentWhenActive="page"
+                      [routerLinkActiveOptions]="{ exact: child.exact ?? false }"
+                      (click)="closeAll()"
+                    >
+                      {{ child.label }}
+                    </a>
+                  }
+                </div>
+              }
+            </div>
+          }
+        } @else {
+          <a
+            class="app-nav-item"
+            [routerLink]="entry.path"
+            routerLinkActive="app-nav-item-active"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: entry.exact ?? false }"
+            (click)="closeAll()"
+          >
+            <span class="app-nav-label">{{ entry.label }}</span>
+          </a>
+        }
       }
     </div>
+
     @if (open() && secondaryLinks().length) {
       <div class="app-sidebar-nav-secondary">
         @for (item of secondaryLinks(); track item.path) {
-          <a class="app-nav-item" [routerLink]="item.path" routerLinkActive="app-nav-item-active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: item.exact ?? false }" (click)="closed.emit()">
+          <a
+            class="app-nav-item"
+            [routerLink]="item.path"
+            routerLinkActive="app-nav-item-active"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+            (click)="closeAll()"
+          >
             <span class="app-nav-label">{{ item.label }}</span>
           </a>
         }

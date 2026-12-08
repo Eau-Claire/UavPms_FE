@@ -94,7 +94,34 @@
     padding: 14px 20px;
 
     .button {
+      height: 36px;
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
       cursor: pointer;
+    }
+    .button.primary {
+      background: #1d4f91;
+      border-color: #1d4f91;
+      color: #ffffff;
+
+      &:hover:not(:disabled) {
+        background: #163f75;
+        border-color: #163f75;
+      }
+    }
+    .button.secondary {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #334155;
+
+      &:hover:not(:disabled) {
+        background: #f8fafc;
+        border-color: #94a3b8;
+        color: #0f172a;
+      }
     }
     .button:disabled {
       cursor: not-allowed;

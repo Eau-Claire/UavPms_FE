@@ -135,7 +135,7 @@ export class TowerList implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lines) => this.lines.set(lines),
-        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách tuyến dây.')),
+        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách đường dây.')),
       });
   }
 
@@ -236,8 +236,8 @@ export class TowerList implements OnDestroy {
           this.fetching.set(false);
           this.loadError.set(
             apiErrorStatus(error) === 403
-              ? 'Bạn không có quyền xem danh sách cột điện.'
-              : apiErrorMessage(error, 'Không thể tải danh sách cột điện.'),
+              ? 'Bạn không có quyền xem danh sách vị trí cột.'
+              : apiErrorMessage(error, 'Không thể tải danh sách vị trí cột.'),
           );
         },
       });
@@ -315,12 +315,12 @@ export class TowerList implements OnDestroy {
     request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: () => {
         this.closeForm();
-        this.toast.success(current ? 'Đã cập nhật cột điện thành công.' : 'Đã thêm cột điện thành công.');
+        this.toast.success(current ? 'Đã cập nhật vị trí cột thành công.' : 'Đã thêm vị trí cột thành công.');
         this.pageCache.clear();
         this.load(this.page(), { forceRefresh: true });
       },
       error: (error: unknown) =>
-        this.formError.set(towerApiErrorMessage(error, current ? 'Không thể cập nhật cột điện.' : 'Không thể tạo cột điện.')),
+        this.formError.set(towerApiErrorMessage(error, current ? 'Không thể cập nhật vị trí cột.' : 'Không thể tạo vị trí cột.')),
     });
   }
 
@@ -404,7 +404,7 @@ export class TowerList implements OnDestroy {
           this.importRawRows.set([]);
           this.importFileName.set('');
           this.toast.success(
-            `Đã nhập ${result.importedCount} cột điện, bỏ qua ${result.skippedCount} dòng không hợp lệ hoặc trùng mã.`,
+            `Đã nhập ${result.importedCount} vị trí cột, bỏ qua ${result.skippedCount} dòng không hợp lệ hoặc trùng mã.`,
           );
           this.pageCache.clear();
           this.load(1, { forceRefresh: true });

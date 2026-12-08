@@ -74,11 +74,19 @@
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 12px;
 
   @media (max-width: 640px) {
     grid-template-columns: 1fr;
   }
+}
+
+.schedule-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
 }
 
 .form-group {
@@ -140,6 +148,7 @@
   color: #64748b;
 }
 
+.line-pick-list,
 .tower-pick-list {
   list-style: none;
   margin: 10px 0 0;

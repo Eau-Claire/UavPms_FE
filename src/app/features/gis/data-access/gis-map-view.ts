@@ -147,11 +147,8 @@ export function countsText(counts: GisOpenCounts): string {
   return `${counts.emergency} nghiêm trọng · ${counts.watch} thông thường`;
 }
 
-const hasOpen = (counts: GisOpenCounts): boolean => counts.emergency + counts.watch > 0;
-
 export function regionTooltip(node: GisRegionNode): string {
-  if (!hasOpen(node.openCounts)) return `${node.name} · ${NO_OPEN_TOOLTIP}`;
-  return `${node.name} · ${countsText(node.openCounts)}`;
+  return node.name;
 }
 
 export function lineTitle(line: { readonly lineCode: string; readonly name: string }): string {
@@ -282,6 +279,13 @@ export function formatMeters(value: number | null | undefined): string {
   return `${Math.round(value).toLocaleString('vi-VN')} m`;
 }
 
+export interface GisPanelNavItem {
+  readonly id: string;
+  readonly label: string;
+  readonly secondary?: string;
+  readonly level?: GisSeverityLevel | null;
+}
+
 interface AssetPopoverBase {
   readonly id: string;
   readonly level: GisSeverityLevel | null;
@@ -289,9 +293,11 @@ interface AssetPopoverBase {
 export interface GisTowerPopover extends AssetPopoverBase {
   readonly kind: 'tower';
   readonly code: string;
+  readonly lineId: string | null;
   readonly lineCode: string | null;
   readonly placeId: string | null;
   readonly placeLabel: string;
+  readonly coordinatesLabel: string;
   readonly towerType: string;
 }
 export interface GisSpanPopover extends AssetPopoverBase {
@@ -299,6 +305,10 @@ export interface GisSpanPopover extends AssetPopoverBase {
   readonly codes: string;
   readonly lineId: string | null;
   readonly lineCode: string | null;
+  readonly fromTowerId: string | null;
+  readonly fromTowerCode: string | null;
+  readonly toTowerId: string | null;
+  readonly toTowerCode: string | null;
   readonly length: string;
 }
 export interface GisLinePopover {
@@ -306,21 +316,46 @@ export interface GisLinePopover {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly voltageLabel: string;
   readonly towerCount: number;
   readonly length: string;
   readonly level: GisSeverityLevel | null;
+  readonly towers: readonly GisPanelNavItem[];
+  readonly spans: readonly GisPanelNavItem[];
+}
+export interface GisWardDetail {
+  readonly kind: 'ward';
+  readonly id: string;
+  readonly name: string;
+  readonly code: string;
+  readonly lineCount: number;
+  readonly towerCount: number;
+  readonly level: GisSeverityLevel | null;
+  readonly lines: readonly GisPanelNavItem[];
+  readonly towers: readonly GisPanelNavItem[];
 }
 export type GisPopoverView = GisTowerPopover | GisSpanPopover | GisLinePopover;
+export type GisDetailPanelView = GisPopoverView | GisWardDetail;
 
-/** FR-014: dữ liệu popover; `null` khi đối tượng không còn trong dữ liệu đã tải. */
+/** FR-014 / FE-REQ-210: dữ liệu Right Panel; `null` khi đối tượng không còn trong dữ liệu đã tải. */
+export function buildDetailPanelView(
+  target: GisMapTarget,
+  lookup: GisTooltipLookup,
+): GisDetailPanelView | null {
+  if (target.kind === 'tower') return towerPopover(target.id, lookup);
+  if (target.kind === 'span') return spanPopover(target.id, lookup);
+  if (target.kind === 'line') return linePopover(target.id, lookup);
+  if (target.kind === 'ward') return wardDetail(target.id, lookup);
+  return null;
+}
+
+/** @deprecated Giữ alias cho tương thích ngược với caller cũ. */
 export function buildPopoverView(
   target: GisMapTarget,
   lookup: GisTooltipLookup,
 ): GisPopoverView | null {
-  if (target.kind === 'tower') return towerPopover(target.id, lookup);
-  if (target.kind === 'span') return spanPopover(target.id, lookup);
-  if (target.kind === 'line') return linePopover(target.id, lookup);
-  return null;
+  const view = buildDetailPanelView(target, lookup);
+  return view && view.kind !== 'ward' ? view : null;
 }
 
 function towerPopover(towerId: string, lookup: GisTooltipLookup): GisTowerPopover | null {
@@ -328,20 +363,108 @@ function towerPopover(towerId: string, lookup: GisTooltipLookup): GisTowerPopove
   if (!tower) return null;
   const level = lookup.hierarchy.towerLevels.get(tower.id) ?? null;
   const placement = lookup.hierarchy.towerPlacement.get(tower.id);
-  const lineId = tower.transmissionLineId;
+  const lineId = tower.transmissionLineId ?? null;
   return {
     id: tower.id,
     level,
     kind: 'tower',
     code: tower.towerCode || MISSING,
+    lineId,
     lineCode: (lineId && lookup.lineCodes.get(lineId)) || null,
     placeId: placement?.wardId ?? null,
     placeLabel: towerPlaceName(tower.id, {
       hierarchy: lookup.hierarchy,
       regions: new Map(lookup.input.regions.map((region) => [region.id, region])),
     }),
+    coordinatesLabel: `${tower.latitude.toFixed(5)}, ${tower.longitude.toFixed(5)}`,
     towerType: tower.towerType || MISSING,
   };
+}
+
+function compareSequence(a: number | null | undefined, b: number | null | undefined): number {
+  const orderA = typeof a === 'number' && Number.isFinite(a) ? a : Number.MAX_SAFE_INTEGER;
+  const orderB = typeof b === 'number' && Number.isFinite(b) ? b : Number.MAX_SAFE_INTEGER;
+  return orderA - orderB;
+}
+
+function compareTextNumeric(a: string, b: string): number {
+  return a.localeCompare(b, 'vi', { numeric: true });
+}
+
+function buildLineNavItems(
+  lineIds: readonly string[],
+  lookup: GisTooltipLookup,
+): GisPanelNavItem[] {
+  const byId = new Map(lookup.hierarchy.lines.map((line) => [line.id, line]));
+  return lineIds
+    .map((id) => byId.get(id))
+    .filter((line): line is GisLineNode => Boolean(line))
+    .sort((a, b) => compareTextNumeric(a.lineCode, b.lineCode))
+    .map((line) => ({
+      id: line.id,
+      label: lineTitle(line),
+      secondary: `${line.towerIds.length} cột`,
+      level: line.severity,
+    }));
+}
+
+function compareTowerOrder(a: GisTower, b: GisTower, sortBySequence: boolean): number {
+  if (sortBySequence) {
+    const seqDiff = compareSequence(a.sequenceOrder, b.sequenceOrder);
+    if (seqDiff !== 0) return seqDiff;
+  }
+  return compareTextNumeric(a.towerCode || '', b.towerCode || '');
+}
+
+function formatTowerSecondary(
+  tower: GisTower,
+  sortBySequence: boolean,
+  lineCodes: ReadonlyMap<string, string>,
+): string | undefined {
+  if (sortBySequence) {
+    return tower.sequenceOrder != null ? `Thứ tự ${tower.sequenceOrder}` : undefined;
+  }
+  return tower.transmissionLineId ? lineCodes.get(tower.transmissionLineId) : undefined;
+}
+
+function buildTowerNavItems(
+  towerIds: readonly string[],
+  lookup: GisTooltipLookup,
+  sortBySequence: boolean,
+): GisPanelNavItem[] {
+  return towerIds
+    .map((id) => lookup.towers.get(id))
+    .filter((tower): tower is GisTower => Boolean(tower))
+    .sort((a, b) => compareTowerOrder(a, b, sortBySequence))
+    .map((tower) => {
+      const secondary = formatTowerSecondary(tower, sortBySequence, lookup.lineCodes);
+      return {
+        id: tower.id,
+        label: tower.towerCode || MISSING,
+        ...(secondary ? { secondary } : {}),
+        level: lookup.hierarchy.towerLevels.get(tower.id) ?? null,
+      };
+    });
+}
+
+function buildSpanNavItems(
+  spanIds: readonly string[],
+  lookup: GisTooltipLookup,
+): GisPanelNavItem[] {
+  return spanIds
+    .map((id) => lookup.spans.get(id))
+    .filter((span): span is GisSpan => Boolean(span))
+    .sort((a, b) => {
+      const seqDiff = compareSequence(a.sequenceOrder, b.sequenceOrder);
+      if (seqDiff !== 0) return seqDiff;
+      return compareTextNumeric(a.spanCode || '', b.spanCode || '');
+    })
+    .map((span) => ({
+      id: span.id,
+      label: spanTowerCodes(span, lookup.towers),
+      secondary: formatMeters(span.lengthMeters),
+      level: lookup.hierarchy.spanLevels.get(span.id) ?? null,
+    }));
 }
 
 function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover | null {
@@ -349,6 +472,8 @@ function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover |
   if (!span) return null;
   const level = lookup.hierarchy.spanLevels.get(span.id) ?? null;
   const lineId = span.transmissionLineId || null;
+  const fromTower = span.fromTowerId ? lookup.towers.get(span.fromTowerId) : undefined;
+  const toTower = span.toTowerId ? lookup.towers.get(span.toTowerId) : undefined;
   return {
     id: span.id,
     level,
@@ -356,6 +481,10 @@ function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover |
     codes: spanTowerCodes(span, lookup.towers),
     lineId,
     lineCode: (lineId && lookup.lineCodes.get(lineId)) || null,
+    fromTowerId: fromTower?.id ?? null,
+    fromTowerCode: fromTower?.towerCode || null,
+    toTowerId: toTower?.id ?? null,
+    toTowerCode: toTower?.towerCode || null,
     length: formatMeters(span.lengthMeters),
   };
 }
@@ -368,9 +497,42 @@ function linePopover(lineId: string, lookup: GisTooltipLookup): GisLinePopover |
     id: line.id,
     code: line.lineCode,
     name: line.name,
+    voltageLabel: line.voltageKv !== null ? `${line.voltageKv} kV` : MISSING,
     towerCount: line.towerIds.length,
     length: formatMeters(line.totalLengthMeters),
     level: line.severity,
+    towers: buildTowerNavItems(line.towerIds, lookup, true),
+    spans: buildSpanNavItems(line.spanIds, lookup),
+  };
+}
+
+function wardDetail(wardId: string, lookup: GisTooltipLookup): GisWardDetail | null {
+  const node = lookup.hierarchy.wards.find((item) => item.id === wardId);
+  if (node) {
+    return {
+      kind: 'ward',
+      id: node.id,
+      name: node.name,
+      code: node.code || MISSING,
+      lineCount: node.lineIds.length,
+      towerCount: node.towerIds.length,
+      level: node.severity,
+      lines: buildLineNavItems(node.lineIds, lookup),
+      towers: buildTowerNavItems(node.towerIds, lookup, false),
+    };
+  }
+  const region = lookup.input.regions.find((item) => item.id === wardId);
+  if (!region) return null;
+  return {
+    kind: 'ward',
+    id: region.id,
+    name: region.name || MISSING,
+    code: region.code || MISSING,
+    lineCount: 0,
+    towerCount: 0,
+    level: null,
+    lines: [],
+    towers: [],
   };
 }
 

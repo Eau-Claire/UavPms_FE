@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { Auth } from '../../auth/auth';
 import { Sidebar } from './sidebar';
 
-describe('Sidebar', () => {
+describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
   const setup = (role: string, open = false) => {
     const user = signal<{ id: string; role: string } | null>({ id: 'u1', role });
     TestBed.configureTestingModule({
@@ -24,82 +24,137 @@ describe('Sidebar', () => {
     fixture.detectChanges();
     TestBed.tick();
     fixture.detectChanges();
-    const links = () =>
-      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.app-nav-item')).map((a) => ({
+
+    const root = fixture.nativeElement as HTMLElement;
+    const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const topLabels = () =>
+      Array.from(root.querySelectorAll<HTMLElement>('.app-sidebar-nav-primary > .app-nav-item, .app-sidebar-nav-primary > .app-nav-dropdown > .app-nav-dropdown-trigger')).map(
+        (el) => text(el),
+      );
+    const dropdownTrigger = (label: string) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button.app-nav-dropdown-trigger')).find(
+        (btn) => text(btn) === label,
+      );
+    const menuItems = () =>
+      Array.from(root.querySelectorAll<HTMLAnchorElement>('[role="menu"] [role="menuitem"]')).map((a) => ({
         href: a.getAttribute('href'),
-        label: a.querySelector('.app-nav-label')?.textContent?.trim(),
+        label: text(a),
       }));
-    return { fixture, links };
+
+    return { fixture, root, text, topLabels, dropdownTrigger, menuItems };
   };
 
-  it('gives inspectors field missions, ai-review, maintenance, GIS and towers', () => {
-    const { links } = setup('Inspector');
-    expect(links().map((l) => l.href)).toEqual(['/dashboard', '/missions', '/ai-review', '/maintenance', '/gis', '/towers']);
-    expect(links().find((l) => l.href === '/missions')?.label).toBe('Nhiệm vụ của tôi');
-    expect(links().find((l) => l.href === '/inspections')).toBeUndefined();
-  });
-
-  it('gives analysts ai-review and maintenance links without alert badges', () => {
-    const { fixture, links } = setup('Analyst');
-    expect(links().map((l) => l.href)).toEqual([
-      '/dashboard', '/ai-review', '/maintenance', '/missions', '/gis', '/towers',
+  it('SystemAdmin sees exact 7 top-level items with EVN dropdown labels and no audit/settings inside Quản trị', () => {
+    const { fixture, topLabels, dropdownTrigger, menuItems } = setup('SystemAdmin');
+    expect(topLabels()).toEqual([
+      'Trang chủ',
+      'Bản đồ GIS',
+      'Tài sản',
+      'Kiểm tra',
+      'Bảo trì',
+      'Báo cáo',
+      'Quản trị',
     ]);
-    expect((fixture.nativeElement as HTMLElement).querySelector('.app-nav-badge-danger')).toBeNull();
+
+    dropdownTrigger('Tài sản')!.click();
+    fixture.detectChanges();
+    expect(menuItems()).toEqual([
+      { href: '/admin/regions', label: 'Khu vực quản lý' },
+      { href: '/lines', label: 'Đường dây' },
+      { href: '/towers', label: 'Vị trí cột' },
+      { href: '/drones', label: 'Thiết bị UAV' },
+    ]);
+
+    dropdownTrigger('Kiểm tra')!.click();
+    fixture.detectChanges();
+    expect(menuItems()).toEqual([
+      { href: '/projects', label: 'Đợt kiểm tra' },
+      { href: '/pre-mission', label: 'Kiểm tra tiền bay' },
+      { href: '/missions', label: 'Nhiệm vụ bay' },
+      { href: '/ai-review', label: 'Thẩm định khiếm khuyết' },
+    ]);
+
+    dropdownTrigger('Quản trị')!.click();
+    fixture.detectChanges();
+    expect(menuItems()).toEqual([{ href: '/admin/users', label: 'Người dùng & Phân quyền' }]);
   });
 
-  it('gives technicians maintenance, ai-review, drones, pre-mission and GIS', () => {
+  it('Manager sees 6 top-level items (hides Quản trị and Khu vực quản lý)', () => {
+    const { fixture, topLabels, dropdownTrigger, menuItems } = setup('Manager');
+    expect(topLabels()).toEqual([
+      'Trang chủ',
+      'Bản đồ GIS',
+      'Tài sản',
+      'Kiểm tra',
+      'Bảo trì',
+      'Báo cáo',
+    ]);
+    expect(dropdownTrigger('Quản trị')).toBeUndefined();
+
+    dropdownTrigger('Tài sản')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/lines', '/towers', '/drones']);
+  });
+
+  it('Inspector hides Quản trị, Báo cáo, Khu vực quản lý, Đường dây, and Đợt kiểm tra', () => {
+    const { fixture, topLabels, dropdownTrigger, menuItems } = setup('Inspector');
+    expect(topLabels()).toEqual(['Trang chủ', 'Bản đồ GIS', 'Tài sản', 'Kiểm tra', 'Bảo trì']);
+
+    dropdownTrigger('Tài sản')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/towers', '/drones']);
+
+    dropdownTrigger('Kiểm tra')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/pre-mission', '/missions', '/ai-review']);
+  });
+
+  it('Analyst hides Quản trị, Báo cáo, Kiểm tra tiền bay, Đường dây, and Đợt kiểm tra', () => {
+    const { fixture, topLabels, dropdownTrigger, menuItems } = setup('Analyst');
+    expect(topLabels()).toEqual(['Trang chủ', 'Bản đồ GIS', 'Tài sản', 'Kiểm tra', 'Bảo trì']);
+
+    dropdownTrigger('Kiểm tra')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/missions', '/ai-review']);
+  });
+
+  it('Technician hides Quản trị and Báo cáo while retaining Bảo trì and field links', () => {
     for (const role of ['Technician', 'MaintenanceTechnician']) {
       TestBed.resetTestingModule();
-      const { links } = setup(role);
-      expect(links().map((l) => l.href)).toEqual(['/dashboard', '/maintenance', '/ai-review', '/drones', '/pre-mission', '/missions', '/gis', '/towers']);
-      expect(links().find((l) => l.href === '/maintenance')?.label).toBe('Phiếu bảo trì của tôi');
+      const { fixture, root, topLabels, dropdownTrigger, menuItems } = setup(role);
+      expect(topLabels()).toEqual(['Trang chủ', 'Bản đồ GIS', 'Tài sản', 'Kiểm tra', 'Bảo trì']);
+      expect(root.querySelector('a[href="/maintenance"]')).not.toBeNull();
+
+      dropdownTrigger('Kiểm tra')!.click();
+      fixture.detectChanges();
+      expect(menuItems().map((item) => item.href)).toEqual(['/pre-mission', '/missions', '/ai-review']);
     }
   });
 
-  it('keeps the manager menu and drops dead secondary links', () => {
-    const { links } = setup('Manager', true);
-    const hrefs = links().map((l) => l.href);
-    expect(hrefs).not.toContain('/admin/users');
-    expect(hrefs).toContain('/system/audit-logs');
-    expect(hrefs).not.toContain('/system');
-    expect(hrefs).not.toContain('/ai-analysis/upload');
-    expect(hrefs.filter((h) => h === '/inspections')).toHaveLength(0);
+  it('supports keyboard and ARIA attributes on dropdown triggers and menus', () => {
+    const { fixture, root, dropdownTrigger } = setup('SystemAdmin');
+    const trigger = dropdownTrigger('Tài sản')!;
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const menu = root.querySelector('[role="menu"]');
+    expect(menu).not.toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[role="menu"]')).toBeNull();
   });
 
-  it('shows no secondary links to field roles', () => {
-    const { fixture } = setup('Technician', true);
-    expect((fixture.nativeElement as HTMLElement).querySelector('.app-sidebar-nav-secondary')).toBeNull();
-  });
+  it('keeps mobile secondary links for Admin and Manager only when drawer is open', () => {
+    const admin = setup('SystemAdmin', true);
+    expect(admin.root.querySelectorAll('.app-sidebar-nav-secondary a')).toHaveLength(2);
 
-  it('does not render any icons in nav items', () => {
-    const { fixture } = setup('Manager');
-    const icons = (fixture.nativeElement as HTMLElement).querySelectorAll('a.app-nav-item .app-nav-icon');
-    expect(icons.length).toBe(0);
-  });
-
-  it('FE-REQ-201: shows the transmission line menu only to SystemAdmin and Manager', () => {
-    for (const role of ['SystemAdmin', 'Manager']) {
-      TestBed.resetTestingModule();
-      const { links } = setup(role);
-      expect(links().map((l) => l.href)).toContain('/lines');
-    }
-    for (const role of ['Inspector', 'Analyst', 'Technician']) {
-      TestBed.resetTestingModule();
-      const { links } = setup(role);
-      expect(links().map((l) => l.href)).not.toContain('/lines');
-    }
-  });
-
-  it('FE-REQ-202: shows the inspection project menu only to SystemAdmin and Manager', () => {
-    for (const role of ['SystemAdmin', 'Manager']) {
-      TestBed.resetTestingModule();
-      const { links } = setup(role);
-      expect(links().map((l) => l.href)).toContain('/projects');
-    }
-    for (const role of ['Inspector', 'Analyst', 'Technician']) {
-      TestBed.resetTestingModule();
-      const { links } = setup(role);
-      expect(links().map((l) => l.href)).not.toContain('/projects');
-    }
+    TestBed.resetTestingModule();
+    const tech = setup('Technician', true);
+    expect(tech.root.querySelector('.app-sidebar-nav-secondary')).toBeNull();
   });
 });

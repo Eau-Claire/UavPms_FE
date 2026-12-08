@@ -1,0 +1,313 @@
+<div class="ops-page project-form-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator" aria-hidden="true">/</span>
+        <a routerLink="/projects">Đợt kiểm tra</a>
+        <span class="separator" aria-hidden="true">/</span>
+        <strong>{{ isEdit() ? 'Chỉnh sửa đợt kiểm tra' : 'Tạo đợt kiểm tra mới' }}</strong>
+      </nav>
+      <h1>{{ isEdit() ? 'Chỉnh sửa đợt kiểm tra' : 'Tạo đợt kiểm tra' }}</h1>
+      @if (editDetail(); as detail) {
+        <p>
+          Đợt kiểm tra {{ detail.project.projectCode }} · Trạng thái:
+          <strong>{{ statusLabel(detail.project.status) }}</strong>
+        </p>
+      } @else {
+        <p>Thiết lập thông tin đợt kiểm tra và chọn phạm vi đường dây, vị trí cột trên bản đồ.</p>
+      }
+    </div>
+    <div class="head-actions">
+      <a
+        class="app-btn-secondary"
+        [routerLink]="isEdit() ? ['/projects', id()] : ['/projects']"
+      >
+        Quay lại danh sách
+      </a>
+    </div>
+  </header>
+
+  @if (lookupError()) {
+    <ng-container [appFeedbackToast]="lookupError()" />
+    <div class="app-error-banner" role="alert">
+      <span>{{ lookupError() }}</span>
+      <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại</button>
+    </div>
+  }
+
+  @if (submitError()) {
+    <ng-container [appFeedbackToast]="submitError()" />
+    <div class="app-error-banner" role="alert">
+      <span>{{ submitError() }}</span>
+    </div>
+  }
+
+  @if (detailLoading() && isEdit()) {
+    <section class="app-table-card project-form-state">
+      <app-data-state kind="loading" title="Đang tải thông tin đợt kiểm tra" />
+    </section>
+  } @else if (detailError() && isEdit()) {
+    <section class="app-table-card project-form-state">
+      <app-data-state kind="error" [message]="detailError()" (retry)="reloadDetail()" />
+    </section>
+  } @else if (isEdit() && !canEdit()) {
+    <section class="app-table-card project-form-state">
+      <app-data-state
+        kind="empty"
+        title="Đợt kiểm tra ở trạng thái hiện tại không thể chỉnh sửa"
+        message="Chỉ có thể chỉnh sửa đợt kiểm tra khi đang ở trạng thái Bản nháp hoặc Đang triển khai."
+      />
+    </section>
+  } @else {
+    <form
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      (keydown.enter)="onFormEnter($event)"
+      class="project-workspace-grid"
+      novalidate
+    >
+      <section class="qc-card unified-form-card" aria-label="Thông tin và phạm vi đợt kiểm tra">
+        <div class="form-section">
+          <div class="section-head">
+            <h2>1. Thông tin đợt kiểm tra</h2>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="project-code">Mã đợt kiểm tra <span class="required">*</span></label>
+              <input
+                id="project-code"
+                type="text"
+                formControlName="projectCode"
+                [attr.maxlength]="maxCode"
+                autocomplete="off"
+                placeholder="Ví dụ: DKT-2026-01"
+                [class.has-error]="hasError('projectCode')"
+                [attr.aria-invalid]="hasError('projectCode')"
+              />
+              @if (hasError('projectCode')) {
+                <span class="error-msg" role="alert">
+                  Mã đợt kiểm tra là bắt buộc (tối đa {{ maxCode }} ký tự).
+                </span>
+              }
+            </div>
+
+            <div class="form-group">
+              <label for="project-region">Khu vực <span class="required">*</span></label>
+              <select
+                id="project-region"
+                formControlName="regionId"
+                (change)="onRegionSelect($event)"
+                [class.has-error]="hasError('regionId')"
+                [attr.aria-invalid]="hasError('regionId')"
+              >
+                <option value="" disabled>-- Chọn khu vực --</option>
+                @for (region of regions(); track region.id) {
+                  <option [value]="region.id">{{ region.name }}</option>
+                }
+              </select>
+              @if (regionLocked()) {
+                <span class="field-hint">
+                  Khu vực được khóa vì đợt kiểm tra đã triển khai hoặc đã có phạm vi cột/nhiệm vụ.
+                </span>
+              } @else if (hasError('regionId')) {
+                <span class="error-msg" role="alert">Vui lòng chọn khu vực.</span>
+              }
+            </div>
+
+            <div class="form-group full-width">
+              <label for="project-name">Tên đợt kiểm tra <span class="required">*</span></label>
+              <input
+                id="project-name"
+                type="text"
+                formControlName="name"
+                [attr.maxlength]="maxName"
+                autocomplete="off"
+                placeholder="Ví dụ: Kiểm tra lưới 110kV Khu Công nghệ cao Q4"
+                [class.has-error]="hasError('name')"
+                [attr.aria-invalid]="hasError('name')"
+              />
+              @if (hasError('name')) {
+                <span class="error-msg" role="alert">
+                  Tên đợt kiểm tra là bắt buộc (tối đa {{ maxName }} ký tự).
+                </span>
+              }
+            </div>
+
+            <div class="form-group">
+              <label for="project-start">Ngày bắt đầu <span class="required">*</span></label>
+              <app-date-input
+                inputId="project-start"
+                formControlName="startDate"
+                [ariaInvalid]="hasError('startDate') || dateRangeInvalid()"
+              />
+              @if (hasError('startDate')) {
+                <span class="error-msg" role="alert">Vui lòng chọn ngày bắt đầu.</span>
+              }
+            </div>
+
+            <div class="form-group">
+              <label for="project-end">Ngày kết thúc <span class="required">*</span></label>
+              <app-date-input
+                inputId="project-end"
+                formControlName="endDate"
+                [ariaInvalid]="hasError('endDate') || dateRangeInvalid()"
+              />
+              @if (hasError('endDate')) {
+                <span class="error-msg" role="alert">Vui lòng chọn ngày kết thúc.</span>
+              }
+            </div>
+
+            @if (dateRangeInvalid()) {
+              <span class="error-msg full-width" role="alert">
+                Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.
+              </span>
+            }
+
+            <div class="form-group full-width">
+              <label for="project-description">Mô tả</label>
+              <textarea
+                id="project-description"
+                rows="3"
+                formControlName="description"
+                [attr.maxlength]="maxDescription"
+                placeholder="Ghi chú mục tiêu kiểm tra, lưu ý tuyến dây hoặc phân khu"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="section-head">
+            <h2>
+              2. Đường dây ({{ selectedLineIds().length }}/{{ regionLines().length }})
+            </h2>
+            <div class="section-actions">
+              <button
+                type="button"
+                class="app-btn-secondary btn-sm"
+                [disabled]="scopeLoading() || !!scopeError() || !regionLines().length"
+                (click)="selectAllLines()"
+              >
+                Chọn tất cả
+              </button>
+              <button
+                type="button"
+                class="app-btn-secondary btn-sm"
+                [disabled]="scopeLoading() || !!scopeError() || !selectedLineIds().length"
+                (click)="clearSelection()"
+              >
+                Bỏ chọn
+              </button>
+            </div>
+          </div>
+
+          @if (!form.controls.regionId.getRawValue()) {
+            <p class="muted">Chọn khu vực ở mục 1 để tải đường dây và vị trí cột.</p>
+          } @else if (scopeLoading()) {
+            <p class="muted" role="status">Đang tải danh sách đường dây và vị trí cột…</p>
+          } @else if (scopeError()) {
+            <div class="app-error-banner" role="alert">
+              <span>{{ scopeError() }}</span>
+              <button type="button" class="app-btn-action" (click)="reloadScope()">Thử lại</button>
+            </div>
+          } @else {
+            <div class="scope-block">
+              <p class="scope-subtitle">Chọn nhanh theo Đường dây ({{ regionLines().length }})</p>
+              <div class="project-line-list">
+                @for (line of regionLines(); track line.id) {
+                  <label class="project-line-item" [class.selected]="selectedLineSet().has(line.id)">
+                    <input
+                      type="checkbox"
+                      [attr.data-line-id]="line.id"
+                      [checked]="selectedLineSet().has(line.id)"
+                      (change)="toggleLine(line.id, $event)"
+                    />
+                    <span class="line-item-code">{{ line.lineCode }}</span>
+                    <span class="line-item-name">{{ line.name }}</span>
+                    <span class="line-item-count tabular-nums">
+                      {{ line.towerCount === null ? '—' : line.towerCount + ' cột' }}
+                    </span>
+                  </label>
+                } @empty {
+                  <p class="muted">Khu vực này chưa có đường dây nào.</p>
+                }
+              </div>
+            </div>
+
+          }
+        </div>
+
+        <footer class="card-footer-actions">
+          <a
+            class="app-btn-secondary"
+            [routerLink]="isEdit() ? ['/projects', id()] : ['/projects']"
+          >
+            Hủy
+          </a>
+          <button type="submit" class="app-btn-primary" [disabled]="busy()">
+            {{ busy() ? 'Đang lưu...' : (isEdit() ? 'Lưu thay đổi' : 'Tạo đợt kiểm tra') }}
+          </button>
+        </footer>
+      </section>
+
+      <aside class="qc-card map-route-card" aria-label="Bản đồ phạm vi đợt kiểm tra">
+        <div class="section-head map-head">
+          <h2>Bản đồ phạm vi</h2>
+          <div class="map-header-actions">
+            <button
+              type="button"
+              class="app-btn-secondary btn-sm"
+              aria-label="Căn chỉnh khung nhìn bản đồ"
+              (click)="refreshMap()"
+            >
+              Căn chỉnh
+            </button>
+          </div>
+        </div>
+
+        <div class="map-stage">
+          <div
+            #scopeMapContainer
+            id="project-scope-map"
+            class="map-viewport"
+            role="img"
+            aria-label="Bản đồ các đường dây và vị trí cột của khu vực đã chọn"
+          ></div>
+
+          @if (!form.controls.regionId.getRawValue()) {
+            <div class="map-floating-pill">Chọn khu vực để hiển thị bản đồ phạm vi</div>
+          } @else if (scopeLoading()) {
+            <div class="map-floating-pill">Đang tải bản đồ phạm vi…</div>
+          }
+        </div>
+
+        <div class="map-legend-bar">
+          <span class="legend-item">
+            <span class="legend-dot selected-dot" aria-hidden="true"></span>
+            Vị trí cột trong phạm vi
+          </span>
+          <span class="legend-item">
+            <span class="legend-dot unselected-dot" aria-hidden="true"></span>
+            Vị trí cột ngoài phạm vi
+          </span>
+          <span class="legend-item">
+            <span class="legend-line-sample" aria-hidden="true"></span>
+            Đường dây thuộc phạm vi
+          </span>
+        </div>
+
+        <div class="scope-summary-section">
+          <div class="section-head">
+            <h2>Phạm vi đã chọn</h2>
+            <span class="scope-summary-count tabular-nums">
+              Đã chọn {{ selectedLineIds().length }} đường dây · {{ selectedTowerCount() ?? '—' }} vị trí cột
+            </span>
+          </div>
+
+        </div>
+      </aside>
+    </form>
+  }
+</div>

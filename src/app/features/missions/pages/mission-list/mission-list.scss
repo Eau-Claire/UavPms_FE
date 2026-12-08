@@ -12,8 +12,41 @@
     flex-shrink: 0;
   }
 
+  .app-filter-bar {
+    gap: 6px;
+    padding: 12px 14px;
+
+    .app-scope-tab {
+      padding: 0 9px;
+      font-size: 12px;
+    }
+
+    .filter-search {
+      flex: 1 1 150px;
+      min-width: 140px;
+    }
+
+    .filter-field {
+      gap: 4px;
+
+      select {
+        max-width: 132px;
+        padding: 0 6px;
+        font-size: 12.5px;
+      }
+    }
+
+    .filter-actions {
+      gap: 6px;
+
+      .app-btn-secondary {
+        padding: 0 10px;
+      }
+    }
+  }
+
   .btn-refresh {
-    min-width: 90px;
+    min-width: auto;
   }
 }
 

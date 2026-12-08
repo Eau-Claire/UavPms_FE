@@ -126,14 +126,14 @@ export class DetectionList {
   protected readonly emptyStateDescription = computed(() => {
     switch (this.statusFilter()) {
       case 'Confirmed':
-        return 'Các kết quả phát hiện khuyết tật sau khi được chấp nhận sẽ hiển thị tại đây.';
+        return 'Các kết quả phát hiện khiếm khuyết sau khi được chấp nhận sẽ hiển thị tại đây.';
       case 'Rejected':
         return 'Các kết quả phát hiện bị từ chối hoặc báo động giả sẽ hiển thị tại đây.';
       case 'Labeling':
         return 'Các ảnh đã bị từ chối sẽ xuất hiện tại đây để chuyên viên sửa nhãn và gửi thử cho AI học.';
       case 'Pending':
       default:
-        return 'Tất cả các kết quả phát hiện khuyết tật đã được xử lý hoàn tất hoặc không có dữ liệu phù hợp.';
+        return 'Tất cả các kết quả phát hiện khiếm khuyết đã được xử lý hoàn tất hoặc không có dữ liệu phù hợp.';
     }
   });
 

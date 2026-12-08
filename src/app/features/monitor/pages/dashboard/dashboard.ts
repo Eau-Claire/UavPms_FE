@@ -126,7 +126,7 @@ export class Dashboard {
           // Xóa KPI tiền bay để tránh hiển thị số cũ hoặc số 0 giả khi API lỗi.
           this.totalAssessmentsCount.set(null);
           this.readyAssessmentsCount.set(null);
-          this.toast.error(describeHttpError(err, 'Không thể tải chỉ số tiền bay từ máy chủ.'));
+          this.toast.error(describeHttpError(err, 'Không thể tải chỉ số kiểm tra tiền bay từ máy chủ.'));
         },
       });
 
@@ -143,7 +143,7 @@ export class Dashboard {
         error: (err: unknown) => {
           this.totalDronesCount.set(null);
           this.availableDronesCount.set(null);
-          this.toast.error(describeHttpError(err, 'Không thể tải chỉ số đội bay UAV từ máy chủ.'));
+          this.toast.error(describeHttpError(err, 'Không thể tải chỉ số thiết bị UAV từ máy chủ.'));
         },
       });
 
@@ -176,7 +176,7 @@ export class Dashboard {
         },
         error: (err: unknown) => {
           this.pendingReviewCount.set(null);
-          this.toast.error(describeHttpError(err, 'Không thể tải chỉ số khuyết tật chờ thẩm định từ máy chủ.'));
+          this.toast.error(describeHttpError(err, 'Không thể tải chỉ số khiếm khuyết chờ thẩm định từ máy chủ.'));
         },
       });
 
@@ -192,7 +192,7 @@ export class Dashboard {
           this.confirmedSeverityMap.set(map);
         },
         error: (err: unknown) => {
-          this.toast.error(describeHttpError(err, 'Không thể tải mức độ ưu tiên của sự cố đã xác nhận.'));
+          this.toast.error(describeHttpError(err, 'Không thể tải mức độ ưu tiên của khiếm khuyết đã xác nhận.'));
         },
       });
   }
