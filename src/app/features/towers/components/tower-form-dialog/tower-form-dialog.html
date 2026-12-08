@@ -1,7 +1,7 @@
 <dialog #dialog class="tower-dialog" tabindex="-1" aria-labelledby="tower-form-title" (cancel)="onCancel($event)" (keydown.escape)="onCancel($event)">
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <header class="tower-dialog-head">
-      <h2 id="tower-form-title">{{ tower() ? 'Cập nhật cột điện' : 'Thêm cột điện' }}</h2>
+      <h2 id="tower-form-title">{{ tower() ? 'Cập nhật vị trí cột' : 'Thêm vị trí cột' }}</h2>
       <button type="button" class="tower-dialog-close" aria-label="Đóng" [disabled]="busy()" (click)="close()">×</button>
     </header>
 
@@ -19,14 +19,14 @@
       }
 
       <div class="tower-field">
-        <label for="tower-line">Tuyến dây <span aria-hidden="true">*</span></label>
+        <label for="tower-line">Đường dây <span aria-hidden="true">*</span></label>
         <select id="tower-line" formControlName="transmissionLineId" required [attr.aria-invalid]="hasError('transmissionLineId')" [attr.aria-describedby]="hasError('transmissionLineId') ? 'tower-line-error' : 'tower-line-region'">
-          <option value="" disabled>Chọn tuyến dây</option>
+          <option value="" disabled>Chọn đường dây</option>
           @for (line of lines(); track line.id) {
             <option [value]="line.id">{{ line.lineCode }} — {{ line.name }}</option>
           }
         </select>
-        @if (hasError('transmissionLineId')) { <small id="tower-line-error" class="tower-field-error">Vui lòng chọn tuyến dây.</small> }
+        @if (hasError('transmissionLineId')) { <small id="tower-line-error" class="tower-field-error">Vui lòng chọn đường dây.</small> }
         @else if (selectedLineRegion()) { <small id="tower-line-region" class="tower-field-hint">Khu vực: {{ selectedLineRegion() }}</small> }
       </div>
 

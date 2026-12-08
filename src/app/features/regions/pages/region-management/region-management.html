@@ -49,7 +49,7 @@
       >
         Xóa lọc
       </button>
-      <button type="button" class="app-btn-secondary" style="min-width: 90px;" (click)="load()">
+      <button type="button" class="app-btn-secondary" (click)="load()">
         {{ fetching() ? 'Đang tải...' : 'Làm mới' }}
       </button>
     </div>
@@ -279,7 +279,7 @@
               id="region-description"
               rows="3"
               formControlName="description"
-              placeholder="Ghi chú phạm vi tuyến dây hoặc địa bàn quản lý"
+              placeholder="Ghi chú phạm vi đường dây hoặc địa bàn quản lý"
             ></textarea>
           </label>
 

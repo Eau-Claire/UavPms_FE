@@ -309,7 +309,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     fixture.detectChanges();
     expect(api.create).not.toHaveBeenCalled();
-    expect(root.textContent).toContain('Vui lòng chọn dự án kiểm tra.');
+    expect(root.textContent).toContain('Vui lòng chọn đợt kiểm tra.');
 
     const projectSelect = root.querySelector<HTMLSelectElement>('#projectId')!;
     projectSelect.value = 'p1';
@@ -335,7 +335,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     const { fixture } = createComponent();
     const alert = (fixture.nativeElement as HTMLElement).querySelector('#projectId ~ .error-msg[role="alert"]');
     expect(alert?.textContent?.trim()).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tải lại dự án');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tải lại đợt kiểm tra');
   });
 
   it('FE-REQ-202: shows the mapped message for 409 PROJECT_NOT_ACTIVE', () => {

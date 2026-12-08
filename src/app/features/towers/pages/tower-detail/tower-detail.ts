@@ -266,7 +266,7 @@ export class TowerDetail {
         switchMap(({ id, filters }) =>
           this.api.history(id, filters).pipe(
             map((history) => ({ history, status: 0, error: '' })),
-            catchError((error: unknown) => of({ history: null, status: apiErrorStatus(error), error: apiErrorMessage(error, 'Không thể tải lịch sử cột điện.') })),
+            catchError((error: unknown) => of({ history: null, status: apiErrorStatus(error), error: apiErrorMessage(error, 'Không thể tải lịch sử vị trí cột.') })),
           ),
         ),
         takeUntilDestroyed(this.destroyRef),
@@ -417,7 +417,7 @@ export class TowerDetail {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lines) => this.lines.set(lines),
-        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách tuyến dây.')),
+        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách đường dây.')),
       });
   }
 
@@ -432,10 +432,10 @@ export class TowerDetail {
       .subscribe({
         next: () => {
           this.formOpen.set(false);
-          this.toast.success('Đã cập nhật cột điện thành công.');
+          this.toast.success('Đã cập nhật vị trí cột thành công.');
           this.load();
         },
-        error: (error: unknown) => this.formError.set(towerApiErrorMessage(error, 'Không thể cập nhật cột điện.')),
+        error: (error: unknown) => this.formError.set(towerApiErrorMessage(error, 'Không thể cập nhật vị trí cột.')),
       });
   }
 
@@ -457,12 +457,12 @@ export class TowerDetail {
       .subscribe({
         next: () => {
           this.statusConfirmOpen.set(false);
-          this.toast.success(nextActive ? 'Đã kích hoạt lại cột điện thành công.' : 'Đã ngừng hoạt động cột điện thành công.');
+          this.toast.success(nextActive ? 'Đã kích hoạt lại vị trí cột thành công.' : 'Đã ngừng hoạt động vị trí cột thành công.');
           this.load();
         },
         error: (error: unknown) =>
           this.statusError.set(
-            apiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại cột điện.' : 'Không thể ngừng hoạt động cột điện.'),
+            apiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại vị trí cột.' : 'Không thể ngừng hoạt động vị trí cột.'),
           ),
       });
   }

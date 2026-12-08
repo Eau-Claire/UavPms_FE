@@ -5,9 +5,9 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <strong>Duyệt kết quả phát hiện</strong>
+        <strong>Thẩm định khiếm khuyết</strong>
       </nav>
-      <h1>Hàng đợi thẩm định khuyết tật AI</h1>
+      <h1>Thẩm định khiếm khuyết AI</h1>
     </div>
   </header>
 
@@ -76,8 +76,8 @@
     <div class="filter-search">
       <input
         type="search"
-        aria-label="Tìm kiếm sự cố"
-        placeholder="Tìm theo loại khuyết tật, mã cột điện"
+        aria-label="Tìm kiếm khiếm khuyết"
+        placeholder="Tìm theo loại khiếm khuyết, mã cột"
         [value]="search()"
         (input)="onSearchInput($event)"
       />
@@ -154,8 +154,8 @@
           <thead>
             <tr>
               <th scope="col" class="col-center">Ảnh</th>
-              <th scope="col">Loại khuyết tật</th>
-              <th scope="col">Cột điện</th>
+              <th scope="col">Loại khiếm khuyết</th>
+              <th scope="col">Cột</th>
               <th scope="col" class="col-center">Trạng thái</th>
               <th scope="col">Thời gian</th>
               <th scope="col" class="col-center col-sticky-right">Thao tác</th>
@@ -357,7 +357,7 @@
                     }
                   </div>
                   <div class="meta-row">
-                    <span>Cột điện</span>
+                    <span>Cột</span>
                     @if (item.towerId) {
                       <strong>{{ item.towerCode || 'Đã gắn cột' }}</strong>
                     } @else {

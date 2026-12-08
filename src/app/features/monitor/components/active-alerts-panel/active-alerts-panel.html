@@ -90,15 +90,15 @@
       </div>
 
       <div class="footer-row-bottom">
-        <a routerLink="/ai-review" [queryParams]="{ priority: 'emergency' }" class="emergency-center-link" title="Xem hàng đợi khuyết tật khẩn cấp">
-          Khuyết tật khẩn cấp →
+        <a routerLink="/ai-review" [queryParams]="{ priority: 'emergency' }" class="emergency-center-link" title="Xem hàng đợi khiếm khuyết khẩn cấp">
+          Khiếm khuyết khẩn cấp →
         </a>
       </div>
     </footer>
   } @else if (filteredAlerts().length > 0) {
     <footer class="alerts-footer-compact">
-      <a routerLink="/ai-review" [queryParams]="{ priority: 'emergency' }" class="emergency-center-link" title="Xem hàng đợi khuyết tật khẩn cấp">
-        Khuyết tật khẩn cấp →
+      <a routerLink="/ai-review" [queryParams]="{ priority: 'emergency' }" class="emergency-center-link" title="Xem hàng đợi khiếm khuyết khẩn cấp">
+        Khiếm khuyết khẩn cấp →
       </a>
     </footer>
   }

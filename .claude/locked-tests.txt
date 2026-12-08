@@ -78,3 +78,10 @@ src/app/features/drones/data-access/drone-management-api.spec.ts
 src/app/features/pre-mission/data-access/pre-mission-api.spec.ts
 src/app/features/reports/data-access/reports-api.spec.ts
 src/app/shared/errors/business-error-messages.v3.spec.ts
+# FE-REQ-210-ux-ui-wave-1a (RED 2026-12-08, Human Owner DUYỆT Q1): 44/79 fail đúng lý do.
+# Q1 supersede (C-07): gis-monitoring-207.spec.ts cập nhật các assertion cũ của .gis-popover / cấm [role="tab"] / placeholder tìm kiếm cũ sang Right Panel 2 Tab (<app-gis-detail-panel>) và placeholder mới; các case khác giữ nguyên.
+# Tinh chỉnh trực quan vòng 2 (Human Owner 2026-12-08): cập nhật gis-monitoring-207.spec.ts (bỏ kiểm tra .gis-detail-title do Header bỏ tiêu đề lặp; đổi selector nút chính button[nz-button] -> button.app-btn-primary; tooltip ward chỉ hiện tên đầy đủ) và mở rộng gis-monitoring-210.spec.ts (Header Quay lại/Đóng .app-btn-secondary + lùi cấp cha & quay về toàn bộ khu vực tại Ward, collapsible dropdown Tab 1 + zoom/Back stack, Tab 2 item clickable theo RBAC, .app-btn-primary).
+# sidebar.spec.ts cập nhật theo Navbar 7 mục dropdown & thuật ngữ EVN mới.
+src/app/features/gis/data-access/gis-api-210.spec.ts
+src/app/features/gis/pages/gis-monitoring/gis-monitoring-210.spec.ts
+src/app/core/layout/sidebar/sidebar.spec.ts

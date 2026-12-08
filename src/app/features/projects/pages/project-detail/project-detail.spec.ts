@@ -91,7 +91,7 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     expect(text()).toContain('Bản nháp');
     expect(text()).toContain('MS-1');
     const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.head-actions button')].map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(['Chỉnh sửa', 'Kích hoạt', 'Hủy dự án']);
+    expect(buttons).toEqual(['Chỉnh sửa', 'Kích hoạt', 'Hủy đợt kiểm tra']);
     // Phạm vi chỉ cho thêm tuyến cùng khu vực dự án.
     expect(text()).toContain('L110-B');
     expect(text()).not.toContain('L110-Z');
@@ -141,7 +141,7 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     api.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     await setup();
     expect(harness().notFound()).toBe(true);
-    expect(text()).toContain('Không tìm thấy dự án');
+    expect(text()).toContain('Không tìm thấy đợt kiểm tra');
   });
 
   it('shows a real error for 403 instead of an empty page', async () => {

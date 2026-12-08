@@ -2,13 +2,13 @@
   <div
     class="chart"
     role="img"
-    [attr.aria-label]="'Biểu đồ phân bổ sự cố, tổng cộng ' + total() + ' sự cố'"
+    [attr.aria-label]="'Biểu đồ phân bổ khiếm khuyết, tổng cộng ' + total() + ' khiếm khuyết'"
     [style.background]="gradient()"
   ></div>
 
   <div class="chart-meta">
     <strong class="chart-total">{{ total() }}</strong>
-    <span class="chart-caption">Tổng sự cố</span>
+    <span class="chart-caption">Tổng khiếm khuyết</span>
     <ul>
       @for (item of data(); track item.defectType; let index = $index) {
         <li>

@@ -1,0 +1,585 @@
+<aside
+  class="gis-detail-panel"
+  tabindex="-1"
+  [attr.aria-label]="panelLabel()"
+  (keydown.escape)="closed.emit()"
+>
+  <header class="gis-detail-head">
+    <button
+      type="button"
+      class="app-btn-secondary gis-detail-head-btn"
+      [disabled]="!canGoBack()"
+      (click)="goBack.emit()"
+    >
+      Quay lại
+    </button>
+    <button
+      type="button"
+      class="app-btn-secondary gis-detail-head-btn"
+      aria-label="Đóng"
+      (click)="closed.emit()"
+    >
+      Đóng
+    </button>
+  </header>
+
+  <nav class="gis-detail-tabs" role="tablist" aria-label="Chi tiết đối tượng">
+    <button
+      id="gis-tab-info"
+      type="button"
+      role="tab"
+      class="gis-detail-tab"
+      [class.is-active]="activeTab() === 'info'"
+      [attr.aria-selected]="activeTab() === 'info'"
+      aria-controls="gis-tabpanel-info"
+      (click)="tabChange.emit('info')"
+    >
+      Thông tin
+    </button>
+    <button
+      id="gis-tab-issues"
+      type="button"
+      role="tab"
+      class="gis-detail-tab"
+      [class.is-active]="activeTab() === 'issues'"
+      [attr.aria-selected]="activeTab() === 'issues'"
+      aria-controls="gis-tabpanel-issues"
+      (click)="tabChange.emit('issues')"
+    >
+      Khiếm khuyết &amp; Bảo trì
+    </button>
+  </nav>
+
+  @if (activeTab() === 'info') {
+    <section
+      id="gis-tabpanel-info"
+      class="gis-detail-body"
+      role="tabpanel"
+      aria-labelledby="gis-tab-info"
+    >
+      <dl class="gis-detail-grid">
+        @if (tower(); as t) {
+          <div class="gis-detail-row">
+            <dt>Mã cột</dt>
+            <dd class="tabular-nums">{{ t.code }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Đường dây</dt>
+            <dd>
+              @if (t.lineId && t.lineCode) {
+                <button
+                  type="button"
+                  class="gis-inline-nav-btn"
+                  (click)="selectTarget('line', t.lineId)"
+                >
+                  {{ t.lineCode }}
+                </button>
+              } @else {
+                {{ t.lineCode ?? '—' }}
+              }
+            </dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Phường/Xã</dt>
+            <dd><app-entity-link type="region" [id]="t.placeId" [label]="t.placeLabel" /></dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Tọa độ GPS</dt>
+            <dd class="tabular-nums">{{ t.coordinatesLabel }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Loại cột</dt>
+            <dd>{{ t.towerType }}</dd>
+          </div>
+        }
+
+        @if (line(); as l) {
+          <div class="gis-detail-row">
+            <dt>Mã đường dây</dt>
+            <dd class="tabular-nums">{{ l.code }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Tên đường dây</dt>
+            <dd>{{ l.name || '—' }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Cấp điện áp</dt>
+            <dd class="tabular-nums">{{ l.voltageLabel }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Chiều dài</dt>
+            <dd class="tabular-nums">{{ l.length }}</dd>
+          </div>
+        }
+
+        @if (span(); as s) {
+          <div class="gis-detail-row">
+            <dt>Khoảng cột</dt>
+            <dd class="tabular-nums">{{ s.codes }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Đường dây</dt>
+            <dd>
+              @if (s.lineId && s.lineCode) {
+                <button
+                  type="button"
+                  class="gis-inline-nav-btn"
+                  (click)="selectTarget('line', s.lineId)"
+                >
+                  {{ s.lineCode }}
+                </button>
+              } @else {
+                {{ s.lineCode ?? '—' }}
+              }
+            </dd>
+          </div>
+          @if (s.fromTowerCode || s.toTowerCode) {
+            <div class="gis-detail-row">
+              <dt>Cột đầu / cuối</dt>
+              <dd class="gis-inline-pair">
+                @if (s.fromTowerId && s.fromTowerCode) {
+                  <button
+                    type="button"
+                    class="gis-inline-nav-btn tabular-nums"
+                    (click)="selectTarget('tower', s.fromTowerId)"
+                  >
+                    {{ s.fromTowerCode }}
+                  </button>
+                } @else {
+                  <span class="tabular-nums">{{ s.fromTowerCode ?? '—' }}</span>
+                }
+                <span class="gis-pair-sep" aria-hidden="true">→</span>
+                @if (s.toTowerId && s.toTowerCode) {
+                  <button
+                    type="button"
+                    class="gis-inline-nav-btn tabular-nums"
+                    (click)="selectTarget('tower', s.toTowerId)"
+                  >
+                    {{ s.toTowerCode }}
+                  </button>
+                } @else {
+                  <span class="tabular-nums">{{ s.toTowerCode ?? '—' }}</span>
+                }
+              </dd>
+            </div>
+          }
+          <div class="gis-detail-row">
+            <dt>Chiều dài</dt>
+            <dd class="tabular-nums">{{ s.length }}</dd>
+          </div>
+        }
+
+        @if (ward(); as w) {
+          <div class="gis-detail-row">
+            <dt>Khu vực</dt>
+            <dd>{{ w.name }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Mã khu vực</dt>
+            <dd class="tabular-nums">{{ w.code }}</dd>
+          </div>
+          <div class="gis-detail-row">
+            <dt>Thiết bị UAV</dt>
+            <dd>
+              @if (wardDroneLoading()) {
+                <span class="gis-detail-muted">Đang tải…</span>
+              } @else if (wardDroneError()) {
+                <span class="gis-detail-inline-error" role="alert">{{ wardDroneError() }}</span>
+              } @else {
+                <span class="tabular-nums">{{ wardDroneCount() ?? '—' }}</span>
+              }
+            </dd>
+          </div>
+        }
+
+        @if (categoryReady()) {
+          <div class="gis-detail-row">
+            <dt>Trạng thái</dt>
+            <dd>
+              @if (level(); as grade) {
+                <span class="gis-status-text" [class]="'gis-status-text grade-' + grade">{{
+                  severityLabels[grade]
+                }}</span>
+              } @else {
+                <span class="gis-detail-muted">Không có lỗi mở</span>
+              }
+            </dd>
+          </div>
+        }
+      </dl>
+
+      @if (ward(); as w) {
+        <div class="gis-nav-accordions">
+          <div class="gis-nav-group">
+            <button
+              type="button"
+              class="gis-nav-trigger"
+              [attr.aria-expanded]="isSectionOpen('ward-lines')"
+              aria-controls="gis-nav-ward-lines"
+              (click)="toggleSection('ward-lines')"
+            >
+              <span>Đường dây ({{ w.lines.length }})</span>
+              <svg
+                class="gis-nav-chevron"
+                [class.is-open]="isSectionOpen('ward-lines')"
+                viewBox="0 0 16 16"
+                width="16"
+                height="16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 6l4 4 4-4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            @if (isSectionOpen('ward-lines')) {
+              <ul id="gis-nav-ward-lines" class="gis-nav-list">
+                @for (item of w.lines; track item.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="gis-nav-item"
+                      (click)="selectTarget('line', item.id)"
+                    >
+                      <span class="gis-nav-item-main">
+                        @if (item.level) {
+                          <span
+                            class="gis-nav-dot"
+                            [class]="'gis-nav-dot grade-' + item.level"
+                            aria-hidden="true"
+                          ></span>
+                        }
+                        <span class="gis-nav-item-label">{{ item.label }}</span>
+                      </span>
+                      @if (item.secondary) {
+                        <span class="gis-nav-item-meta tabular-nums">{{ item.secondary }}</span>
+                      }
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="gis-nav-empty">Không có đường dây trong khu vực.</li>
+                }
+              </ul>
+            }
+          </div>
+
+          <div class="gis-nav-group">
+            <button
+              type="button"
+              class="gis-nav-trigger"
+              [attr.aria-expanded]="isSectionOpen('ward-towers')"
+              aria-controls="gis-nav-ward-towers"
+              (click)="toggleSection('ward-towers')"
+            >
+              <span>Vị trí cột ({{ w.towers.length }})</span>
+              <svg
+                class="gis-nav-chevron"
+                [class.is-open]="isSectionOpen('ward-towers')"
+                viewBox="0 0 16 16"
+                width="16"
+                height="16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 6l4 4 4-4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            @if (isSectionOpen('ward-towers')) {
+              <ul id="gis-nav-ward-towers" class="gis-nav-list">
+                @for (item of w.towers; track item.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="gis-nav-item"
+                      (click)="selectTarget('tower', item.id)"
+                    >
+                      <span class="gis-nav-item-main">
+                        @if (item.level) {
+                          <span
+                            class="gis-nav-dot"
+                            [class]="'gis-nav-dot grade-' + item.level"
+                            aria-hidden="true"
+                          ></span>
+                        }
+                        <span class="gis-nav-item-label tabular-nums">{{ item.label }}</span>
+                      </span>
+                      @if (item.secondary) {
+                        <span class="gis-nav-item-meta">{{ item.secondary }}</span>
+                      }
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="gis-nav-empty">Không có vị trí cột trong khu vực.</li>
+                }
+              </ul>
+            }
+          </div>
+        </div>
+      }
+
+      @if (line(); as l) {
+        <div class="gis-nav-accordions">
+          <div class="gis-nav-group">
+            <button
+              type="button"
+              class="gis-nav-trigger"
+              [attr.aria-expanded]="isSectionOpen('line-towers')"
+              aria-controls="gis-nav-line-towers"
+              (click)="toggleSection('line-towers')"
+            >
+              <span>Vị trí cột ({{ l.towers.length }})</span>
+              <svg
+                class="gis-nav-chevron"
+                [class.is-open]="isSectionOpen('line-towers')"
+                viewBox="0 0 16 16"
+                width="16"
+                height="16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 6l4 4 4-4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            @if (isSectionOpen('line-towers')) {
+              <ul id="gis-nav-line-towers" class="gis-nav-list">
+                @for (item of l.towers; track item.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="gis-nav-item"
+                      (click)="selectTarget('tower', item.id)"
+                    >
+                      <span class="gis-nav-item-main">
+                        @if (item.level) {
+                          <span
+                            class="gis-nav-dot"
+                            [class]="'gis-nav-dot grade-' + item.level"
+                            aria-hidden="true"
+                          ></span>
+                        }
+                        <span class="gis-nav-item-label tabular-nums">{{ item.label }}</span>
+                      </span>
+                      @if (item.secondary) {
+                        <span class="gis-nav-item-meta tabular-nums">{{ item.secondary }}</span>
+                      }
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="gis-nav-empty">Không có vị trí cột trên tuyến.</li>
+                }
+              </ul>
+            }
+          </div>
+
+          @if (l.spans.length > 0) {
+            <div class="gis-nav-group">
+              <button
+                type="button"
+                class="gis-nav-trigger"
+                [attr.aria-expanded]="isSectionOpen('line-spans')"
+                aria-controls="gis-nav-line-spans"
+                (click)="toggleSection('line-spans')"
+              >
+                <span>Khoảng cột ({{ l.spans.length }})</span>
+                <svg
+                  class="gis-nav-chevron"
+                  [class.is-open]="isSectionOpen('line-spans')"
+                  viewBox="0 0 16 16"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 6l4 4 4-4"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+              @if (isSectionOpen('line-spans')) {
+                <ul id="gis-nav-line-spans" class="gis-nav-list">
+                  @for (item of l.spans; track item.id) {
+                    <li>
+                      <button
+                        type="button"
+                        class="gis-nav-item"
+                        (click)="selectTarget('span', item.id)"
+                      >
+                        <span class="gis-nav-item-main">
+                          @if (item.level) {
+                            <span
+                              class="gis-nav-dot"
+                              [class]="'gis-nav-dot grade-' + item.level"
+                              aria-hidden="true"
+                            ></span>
+                          }
+                          <span class="gis-nav-item-label tabular-nums">{{ item.label }}</span>
+                        </span>
+                        @if (item.secondary) {
+                          <span class="gis-nav-item-meta tabular-nums">{{ item.secondary }}</span>
+                        }
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (canOpenDetail()) {
+        <div class="gis-detail-actions">
+          <button type="button" class="app-btn-primary gis-detail-primary-btn" (click)="openDetail()">
+            {{ detailButtonLabel() }}
+          </button>
+        </div>
+      }
+    </section>
+  } @else {
+    <section
+      id="gis-tabpanel-issues"
+      class="gis-detail-body"
+      role="tabpanel"
+      aria-labelledby="gis-tab-issues"
+    >
+      @if (tab2Loading()) {
+        <p class="gis-detail-state" role="status">Đang tải khiếm khuyết và bảo trì…</p>
+      } @else if (tab2Error()) {
+        <div class="gis-detail-error" role="alert">
+          <p>{{ tab2Error() }}</p>
+          <button
+            type="button"
+            class="app-btn-secondary gis-detail-retry"
+            (click)="retryTab2.emit()"
+          >
+            Thử lại
+          </button>
+        </div>
+      } @else {
+        <div class="gis-detail-section">
+          <h3 class="gis-detail-section-title">Khiếm khuyết ({{ anomalies().length }})</h3>
+          <ul class="gis-detail-list">
+            @for (item of anomalies(); track item.id) {
+              @let link = anomalyLink(item.id);
+              <li>
+                @if (link) {
+                  <a
+                    class="gis-detail-item is-link"
+                    [routerLink]="link.commands"
+                    [queryParams]="link.queryParams"
+                    (click)="openingDetail.emit()"
+                  >
+                    <ng-container *ngTemplateOutlet="anomalyBody; context: { $implicit: item }" />
+                  </a>
+                } @else {
+                  <div class="gis-detail-item">
+                    <ng-container *ngTemplateOutlet="anomalyBody; context: { $implicit: item }" />
+                  </div>
+                }
+              </li>
+            } @empty {
+              <li class="gis-detail-empty">Không có khiếm khuyết nào.</li>
+            }
+          </ul>
+        </div>
+
+        <div class="gis-detail-section">
+          <h3 class="gis-detail-section-title">Phiếu bảo trì ({{ tickets().length }})</h3>
+          @if (tab2Notice()) {
+            <p class="gis-detail-empty">{{ tab2Notice() }}</p>
+          } @else {
+            <ul class="gis-detail-list">
+              @for (ticket of tickets(); track ticket.id) {
+                @let link = ticketLink(ticket.id);
+                <li>
+                  @if (link) {
+                    <a
+                      class="gis-detail-item is-link"
+                      [routerLink]="link.commands"
+                      [queryParams]="link.queryParams"
+                      (click)="openingDetail.emit()"
+                    >
+                      <ng-container *ngTemplateOutlet="ticketBody; context: { $implicit: ticket }" />
+                    </a>
+                  } @else {
+                    <div class="gis-detail-item">
+                      <ng-container *ngTemplateOutlet="ticketBody; context: { $implicit: ticket }" />
+                    </div>
+                  }
+                </li>
+              } @empty {
+                <li class="gis-detail-empty">Không có phiếu bảo trì nào.</li>
+              }
+            </ul>
+          }
+        </div>
+      }
+    </section>
+  }
+</aside>
+
+<ng-template #anomalyBody let-item>
+  <div class="gis-detail-item-head">
+    <span class="gis-detail-item-title">{{ item.categoryName }}</span>
+    <span
+      class="gis-status-text"
+      [class.grade-emergency]="item.isEmergency"
+      [class.grade-watch]="!item.isEmergency"
+    >
+      {{ item.isEmergency ? severityLabels.emergency : severityLabels.watch }}
+    </span>
+  </div>
+  <div class="gis-detail-item-meta">
+    <span>{{ anomalyStatusText(item.status) }}</span>
+    @if (item.detectedAt) {
+      <span class="tabular-nums">{{ formatDateTime(item.detectedAt) }}</span>
+    }
+  </div>
+</ng-template>
+
+<ng-template #ticketBody let-ticket>
+  <div class="gis-detail-item-head">
+    <span class="gis-detail-item-title tabular-nums">{{ ticket.ticketCode || ticket.id }}</span>
+    <span
+      class="gis-status-text"
+      [class.grade-emergency]="
+        ticket.priority === 'Emergency' || ticket.priority === 'Critical'
+      "
+      [class.grade-watch]="
+        ticket.priority !== 'Emergency' && ticket.priority !== 'Critical'
+      "
+    >
+      {{ ticketPriorityText(ticket.priority) }}
+    </span>
+  </div>
+  @if (ticket.description) {
+    <p class="gis-detail-item-desc">{{ ticket.description }}</p>
+  }
+  <div class="gis-detail-item-meta">
+    <span>{{ ticketStatusText(ticket.status) }}</span>
+    @if (ticket.dueDate) {
+      <span class="tabular-nums">Hạn: {{ formatDateOnly(ticket.dueDate) }}</span>
+    }
+  </div>
+</ng-template>

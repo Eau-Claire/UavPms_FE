@@ -150,7 +150,7 @@ describe('DetectionReview', () => {
     const host = setup(of(item('Pending')), 'Analyst').nativeElement as HTMLElement;
     const panel = host.querySelector('app-anomaly-tower-assignment');
     expect(panel).not.toBeNull();
-    expect(panel?.textContent).toContain('Chưa gắn cột điện');
+    expect(panel?.textContent).toContain('Chưa gắn cột');
     expect(panel?.textContent).not.toContain('Gợi ý cột gần nhất');
   });
 
@@ -229,6 +229,6 @@ describe('DetectionReview', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('10.810500');
     expect(text).toContain('106.709100');
-    expect(text).toContain('(Tọa độ cột điện)');
+    expect(text).toContain('(Tọa độ cột)');
   });
 });

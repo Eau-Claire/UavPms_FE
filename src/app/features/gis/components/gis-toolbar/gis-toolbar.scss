@@ -5,7 +5,7 @@
 
 .gis-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-sm);
   min-height: 52px;
@@ -17,10 +17,25 @@
   color: var(--color-text-primary);
 }
 
+@media (max-width: 1199px) {
+  .gis-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
 .gis-search {
   position: relative;
-  flex: 0 1 280px;
-  min-width: 200px;
+  flex: 1 1 380px;
+  min-width: 350px;
+  max-width: 460px;
+}
+
+@media (max-width: 768px) {
+  .gis-search {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 .gis-search-input,
@@ -82,6 +97,8 @@ button:focus-visible {
 .gis-field {
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
   height: 32px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
@@ -95,10 +112,17 @@ button:focus-visible {
 
   select {
     height: 30px;
-    max-width: 200px;
+    min-width: 0;
+    max-width: 170px;
     padding: 0 6px;
     border: 0;
+    text-overflow: ellipsis;
   }
+}
+
+.gis-chips {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .gis-toolbar-error {
@@ -107,6 +131,7 @@ button:focus-visible {
 }
 
 .gis-full-extent {
+  flex: 0 0 auto;
   margin-left: auto;
   height: 32px;
   padding: 0 14px;
@@ -116,6 +141,7 @@ button:focus-visible {
   color: var(--color-brand-primary);
   font: inherit;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 

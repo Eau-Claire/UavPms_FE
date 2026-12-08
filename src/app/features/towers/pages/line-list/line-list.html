@@ -4,25 +4,25 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <a routerLink="/towers">Cột điện</a>
+        <a routerLink="/towers">Vị trí cột</a>
         <span class="separator">/</span>
-        <strong>Tuyến dây</strong>
+        <strong>Đường dây</strong>
       </nav>
-      <h1>Quản lý tuyến dây 110kV</h1>
+      <h1>Quản lý đường dây 110kV</h1>
     </div>
     <div class="head-actions">
-      <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
-      <button type="button" class="app-btn-primary" (click)="openCreate()">Thêm tuyến dây</button>
+      <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
+      <button type="button" class="app-btn-primary" (click)="openCreate()">Thêm đường dây</button>
     </div>
   </header>
 
-  <section class="app-filter-bar" role="search" aria-label="Lọc tuyến dây">
+  <section class="app-filter-bar" role="search" aria-label="Lọc đường dây">
     <div class="filter-search">
       <input
         id="line-search"
         type="search"
-        aria-label="Tìm kiếm tuyến dây"
-        placeholder="Tìm theo mã hoặc tên tuyến"
+        aria-label="Tìm kiếm đường dây"
+        placeholder="Tìm theo mã hoặc tên đường dây"
         autocomplete="off"
         [value]="search()"
         (input)="onSearchEvent($event)"
@@ -69,8 +69,8 @@
       <table class="app-data-table">
         <thead>
           <tr>
-            <th>Mã tuyến</th>
-            <th>Tên tuyến</th>
+            <th>Mã đường dây</th>
+            <th>Tên đường dây</th>
             <th>Khu vực</th>
             <th class="col-center">Điện áp</th>
             <th class="col-center">Số cột</th>
@@ -95,7 +95,7 @@
             }
           } @else if (!result().items.length) {
             <tr>
-              <td colspan="8" class="app-empty-cell">{{ loadError() ? 'Chưa tải được danh sách tuyến dây.' : 'Không có tuyến dây nào phù hợp với bộ lọc.' }}</td>
+              <td colspan="8" class="app-empty-cell">{{ loadError() ? 'Chưa tải được danh sách đường dây.' : 'Không có đường dây nào phù hợp với bộ lọc.' }}</td>
             </tr>
           } @else {
             @for (line of result().items; track line.id) {

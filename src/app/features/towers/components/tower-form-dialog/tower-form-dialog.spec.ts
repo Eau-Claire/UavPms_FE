@@ -43,7 +43,7 @@ describe('TowerFormDialog (FE-REQ-201)', () => {
     setValue('#tower-sequence', '1');
     submit();
     expect(emitted).toEqual([]);
-    expect(host().textContent).toContain('Vui lòng chọn tuyến dây.');
+    expect(host().textContent).toContain('Vui lòng chọn đường dây.');
   });
 
   it('sends transmissionLineId, region of the line, towerType and sequenceOrder (no poleType)', () => {
@@ -88,7 +88,7 @@ describe('TowerFormDialog (FE-REQ-201)', () => {
   });
 
   it('shows a lines load error instead of an empty silent list', () => {
-    setup(null, 'Không thể tải danh sách tuyến dây.');
-    expect(host().querySelector('[role="alert"]')?.textContent).toContain('Không thể tải danh sách tuyến dây.');
+    setup(null, 'Không thể tải danh sách đường dây.');
+    expect(host().querySelector('[role="alert"]')?.textContent).toContain('Không thể tải danh sách đường dây.');
   });
 });

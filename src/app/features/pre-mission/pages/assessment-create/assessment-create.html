@@ -4,13 +4,13 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator" aria-hidden="true">/</span>
-        <a routerLink="/pre-mission">Đánh giá tiền nhiệm vụ</a>
+        <a routerLink="/pre-mission">Kiểm tra tiền bay</a>
         <span class="separator" aria-hidden="true">/</span>
-        <strong>{{ editId ? 'Chỉnh sửa đánh giá' : 'Tạo đánh giá mới' }}</strong>
+        <strong>{{ editId ? 'Chỉnh sửa kiểm tra tiền bay' : 'Tạo hồ sơ mới' }}</strong>
       </nav>
-      <h1>{{ editId ? 'Chỉnh sửa đánh giá tiền nhiệm vụ' : 'Khởi tạo đánh giá tiền nhiệm vụ' }}</h1>
+      <h1>{{ editId ? 'Chỉnh sửa kiểm tra tiền bay' : 'Khởi tạo kiểm tra tiền bay' }}</h1>
       @if (editAssessment(); as assessment) {
-        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể thay đổi khu vực, ngày bay dự kiến, danh sách cột điện, định mức nhân sự và số lượng UAV.</p>
+        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể thay đổi khu vực, ngày bay dự kiến, danh sách vị trí cột, định mức nhân sự và số lượng UAV.</p>
       }
     </div>
     <div class="head-actions">
@@ -24,7 +24,7 @@
 
   <form [formGroup]="form" (ngSubmit)="submit()" (keydown.enter)="onFormEnter($event)" class="assessment-workspace-grid">
     <!-- Cột trái: 1 thẻ biểu mẫu liền mạch chia 3 phần bằng đường kẻ mảnh -->
-    <section class="qc-card unified-form-card" aria-label="Thông số đánh giá tiền nhiệm vụ">
+    <section class="qc-card unified-form-card" aria-label="Thông số kiểm tra tiền bay">
       <!-- Phần 1: Khu vực & Ngày bay dự kiến -->
       <div class="form-section">
         <div class="section-head">
@@ -33,11 +33,11 @@
         <div class="form-grid">
           @if (editId) {
             <div class="form-group full-width">
-              <p class="muted"><strong>Dự án kiểm tra:</strong> {{ editProjectDisplay() }}</p>
+              <p class="muted"><strong>Đợt kiểm tra:</strong> {{ editProjectDisplay() }}</p>
             </div>
           } @else {
             <div class="form-group full-width">
-              <label for="projectId">Dự án kiểm tra <span class="required">*</span></label>
+              <label for="projectId">Đợt kiểm tra <span class="required">*</span></label>
               <select
                 id="projectId"
                 formControlName="projectId"
@@ -45,18 +45,18 @@
                 [class.has-error]="form.controls.projectId.touched && form.controls.projectId.invalid"
                 [attr.aria-invalid]="form.controls.projectId.touched && form.controls.projectId.invalid"
               >
-                <option value="">{{ loadingProjects() ? 'Đang tải dự án...' : '-- Chọn dự án đang triển khai --' }}</option>
+                <option value="">{{ loadingProjects() ? 'Đang tải đợt kiểm tra...' : '-- Chọn đợt kiểm tra đang triển khai --' }}</option>
                 @for (project of regionProjects(); track project.id) {
                   <option [value]="project.id">{{ project.projectCode }} — {{ project.name }}</option>
                 }
               </select>
               @if (projectsError()) {
                 <span class="error-msg" role="alert">{{ projectsError() }}</span>
-                <button type="button" class="app-btn-action" (click)="loadProjects()">Tải lại dự án</button>
+                <button type="button" class="app-btn-action" (click)="loadProjects()">Tải lại đợt kiểm tra</button>
               } @else if (!loadingProjects() && !regionProjects().length) {
-                <span class="muted">Không có dự án đang triển khai{{ form.controls.regionId.value ? ' trong khu vực này' : '' }}. Quản lý cần kích hoạt dự án trước khi lập hồ sơ.</span>
+                <span class="muted">Không có đợt kiểm tra đang triển khai{{ form.controls.regionId.value ? ' trong khu vực này' : '' }}. Quản lý cần kích hoạt đợt kiểm tra trước khi lập hồ sơ.</span>
               } @else if (form.controls.projectId.touched && form.controls.projectId.invalid) {
-                <span class="error-msg" role="alert">Vui lòng chọn dự án kiểm tra.</span>
+                <span class="error-msg" role="alert">Vui lòng chọn đợt kiểm tra.</span>
               }
             </div>
           }
@@ -123,10 +123,10 @@
         </div>
       </div>
 
-      <!-- Phần 2: Chọn cột điện -->
+      <!-- Phần 2: Chọn vị trí cột -->
       <div class="form-section">
         <div class="section-head">
-          <h2 id="towers-title">2. Cột điện cần kiểm tra ({{ selectedTowerIds().length }}/{{ towers().length }})</h2>
+          <h2 id="towers-title">2. Vị trí cột cần kiểm tra ({{ selectedTowerIds().length }}/{{ towers().length }})</h2>
           <div class="section-actions">
             <button
               type="button"
@@ -148,9 +148,9 @@
         </div>
 
         @if (!form.controls.regionId.value) {
-          <p class="muted">Chọn khu vực ở mục 1 để tải danh sách cột điện.</p>
+          <p class="muted">Chọn khu vực ở mục 1 để tải danh sách vị trí cột.</p>
         } @else if (loadingTowers()) {
-          <p class="muted" role="status">Đang tải danh sách cột điện...</p>
+          <p class="muted" role="status">Đang tải danh sách vị trí cột...</p>
         } @else {
           <div class="form-group">
             <input
@@ -159,11 +159,11 @@
               aria-label="Tìm cột theo mã hoặc địa chỉ"
               [value]="towerSearch()"
               (input)="onTowerSearch($event)"
-              placeholder="Tìm theo mã cột điện, địa chỉ"
+              placeholder="Tìm theo mã cột, địa chỉ"
               autocomplete="off"
             />
           </div>
-          <ul class="tower-pick-list" aria-label="Danh sách cột điện">
+          <ul class="tower-pick-list" aria-label="Danh sách vị trí cột">
             @for (t of filteredTowers(); track t.id) {
               <li>
                 <label class="tower-pick-item" [class.selected]="isTowerSelected(t.id)">
@@ -181,7 +181,7 @@
                 </label>
               </li>
             } @empty {
-              <li class="muted">Không có cột điện phù hợp.</li>
+              <li class="muted">Không có cột phù hợp.</li>
             }
           </ul>
         }
@@ -302,13 +302,13 @@
           id="createScopeMapContainer"
           class="map-viewport"
           role="img"
-          aria-label="Bản đồ các cột điện của khu vực đã chọn"
+          aria-label="Bản đồ các vị trí cột của khu vực đã chọn"
         ></div>
 
         @if (!form.controls.regionId.value) {
-          <div class="map-floating-pill">Chọn khu vực để hiển thị vị trí cột điện</div>
+          <div class="map-floating-pill">Chọn khu vực để hiển thị vị trí cột</div>
         } @else if (loadingTowers()) {
-          <div class="map-floating-pill">Đang tải danh sách cột điện...</div>
+          <div class="map-floating-pill">Đang tải danh sách vị trí cột...</div>
         }
       </div>
 
@@ -354,7 +354,7 @@
             }
           </div>
         } @else {
-          <p class="empty-sequence-msg">Chưa có cột điện nào được chọn. Chọn cột ở danh sách hoặc nhấp trực tiếp trên bản đồ.</p>
+          <p class="empty-sequence-msg">Chưa có cột nào được chọn. Chọn cột ở danh sách hoặc nhấp trực tiếp trên bản đồ.</p>
         }
       </div>
     </aside>

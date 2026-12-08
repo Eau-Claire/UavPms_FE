@@ -98,13 +98,13 @@ describe('TowerList', () => {
 
   it('shows management actions only to SystemAdmin/Manager', () => {
     setup();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Thêm cột điện');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Thêm vị trí cột');
 
     TestBed.resetTestingModule();
     role.set('Inspector');
     setup();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).not.toContain('Thêm cột điện');
+    expect(element.textContent).not.toContain('Thêm vị trí cột');
     expect(element.querySelector('[aria-label="Sửa cột T-01"]')).toBeNull();
   });
 
@@ -115,7 +115,7 @@ describe('TowerList', () => {
     component.save(request);
     expect(api.create).toHaveBeenCalledWith(request);
     expect(api.list).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledWith('Đã thêm cột điện thành công.');
+    expect(toast.success).toHaveBeenCalledWith('Đã thêm vị trí cột thành công.');
   });
 
   it('updates the tower being edited and surfaces backend validation errors', () => {
@@ -133,13 +133,13 @@ describe('TowerList', () => {
     setup();
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('app-tower-confirm-dialog')).toBeNull();
-    expect(host.textContent).not.toContain('Xóa cột điện');
+    expect(host.textContent).not.toContain('Xóa vị trí cột');
   });
 
   it('keeps the tower form open on a backdrop click and still closes with its button', () => {
     setup();
     const host = fixture.nativeElement as HTMLElement;
-    const openButton = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Thêm cột điện'))!;
+    const openButton = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('Thêm vị trí cột'))!;
     openButton.click();
     fixture.detectChanges();
     const dialog = host.querySelector('app-tower-form-dialog dialog')!;
@@ -245,15 +245,15 @@ describe('TowerList', () => {
   it('FE-REQ-201: shows line code and sequence order columns', () => {
     setup();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Tuyến dây');
+    expect(text).toContain('Đường dây');
     expect(text).toContain('L110-HP');
   });
 
   it('FE-REQ-201: surfaces a lines load failure instead of an empty line list', () => {
     linesApi.listAll.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'boom' } })));
     setup();
-    expect(toast.error).toHaveBeenCalledWith('Không thể tải danh sách tuyến dây.');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tải lại tuyến');
+    expect(toast.error).toHaveBeenCalledWith('Không thể tải danh sách đường dây.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tải lại đường dây');
   });
 
   it('FE-REQ-201: maps DUPLICATE_TOWER_CODE (409) to a Vietnamese message', () => {

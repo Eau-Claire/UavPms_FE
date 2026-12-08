@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, timeout } from 'rxjs';
 import { environment } from '../../../../environments/environment';
@@ -8,6 +8,13 @@ import {
   SelectableAsset,
   SpatialTowerQueryRequest,
 } from '../../../models/assets.models';
+import {
+  asRecord,
+  readArray,
+  readFirstString,
+  readOptionalString,
+  readString,
+} from '../../../shared/utils';
 import { RegionsApi } from '../../towers/data-access/regions-api';
 
 /** Tower marker from GET /gis/infrastructure (GisTowerDto). */
@@ -106,6 +113,35 @@ export interface GisInfrastructureFilters {
   readonly administrativeAreaId?: string;
 }
 
+export interface GisTabAnomalyItem {
+  readonly id: string;
+  readonly categoryName: string;
+  readonly status: string;
+  readonly isEmergency: boolean;
+  readonly detectedAt?: string;
+  readonly towerCode?: string;
+  readonly spanCode?: string;
+}
+
+export interface GisTabTicketItem {
+  readonly id: string;
+  readonly ticketCode: string;
+  readonly anomalyId: string;
+  readonly towerId?: string;
+  readonly spanId?: string;
+  readonly towerCode?: string;
+  readonly status: string;
+  readonly priority: string;
+  readonly description: string;
+  readonly createdAt: string;
+  readonly dueDate?: string;
+}
+
+export interface GisTowerTabHistory {
+  readonly anomalies: readonly GisTabAnomalyItem[];
+  readonly tickets: readonly GisTabTicketItem[];
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -114,9 +150,9 @@ export class GisApi {
   private readonly regionsApi = inject(RegionsApi);
   private readonly baseUrl = environment.apiBaseUrl;
 
-  /** All regions (GET /regions, every page). */
+  /** All regions in user scope (Ward, Commune, inactive, and Level-1) so GIS never renders `—`. */
   getRegions(): Observable<readonly RegionLookup[]> {
-    return this.regionsApi.getAll();
+    return this.regionsApi.listAll({ includeInactive: true, includeLevel1: true });
   }
 
   getDefectCategories(): Observable<readonly GisDefectCategory[]> {
@@ -174,7 +210,107 @@ export class GisApi {
       }),
     );
   }
+
+  /** Đếm UAV thuộc khu vực (`GET /drones?regionId=`) cho Tab 1 Right Panel. */
+  getWardDroneCount(regionId: string): Observable<number> {
+    const params = new HttpParams().set('regionId', regionId);
+    return this.http.get<unknown>(`${this.baseUrl}/drones`, { params }).pipe(
+      timeout(15000),
+      map((response) => {
+        const data = unwrapApiData<unknown>(response);
+        if (Array.isArray(data)) return data.length;
+        const items = asRecord(data)?.['items'];
+        if (Array.isArray(items)) return items.length;
+        throw new Error('Invalid drones response');
+      }),
+    );
+  }
+
+  /** Lazy-load lịch sử khiếm khuyết & phiếu bảo trì của cột (`GET /towers/{id}/history`). */
+  getTowerHistory(towerId: string): Observable<GisTowerTabHistory> {
+    const params = new HttpParams().set('page', '1').set('pageSize', '20');
+    return this.http.get<unknown>(`${this.baseUrl}/towers/${towerId}/history`, { params }).pipe(
+      timeout(15000),
+      map((response) => {
+        const data = asRecord(unwrapApiData<unknown>(response));
+        if (!data) throw new Error('Invalid tower history response');
+        const tower = asRecord(data['tower']);
+        const towerCode = readFirstString(tower, ['towerCode', 'code']) || undefined;
+        const anomalies = readArray(data['anomalies']).map(normalizeTabAnomaly);
+        const tickets = readArray(data['maintenanceHistory']).map((entry) =>
+          normalizeTabTicket(entry, towerId, towerCode),
+        );
+        return { anomalies, tickets };
+      }),
+    );
+  }
+
+  /** Lazy-load phiếu bảo trì (`GET /maintenance/tickets`) để lọc theo phạm vi trên /gis. */
+  getMaintenanceTickets(pageSize = 50): Observable<readonly GisTabTicketItem[]> {
+    const params = new HttpParams().set('page', '1').set('pageSize', String(pageSize));
+    return this.http.get<unknown>(`${this.baseUrl}/maintenance/tickets`, { params }).pipe(
+      timeout(15000),
+      map((response) => {
+        const data = unwrapApiData<unknown>(response);
+        const items = Array.isArray(data) ? data : readArray(asRecord(data)?.['items']);
+        return items.map((entry) => normalizeTabTicket(entry));
+      }),
+    );
+  }
 }
+
+const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
+
+const optionalGuid = (source: Record<string, unknown> | null, key: string): string | undefined => {
+  const value = readOptionalString(source, key);
+  return value && value !== EMPTY_GUID ? value : undefined;
+};
+
+const normalizeTabAnomaly = (entry: unknown): GisTabAnomalyItem => {
+  const item = asRecord(entry);
+  const detectedAt = readOptionalString(item, 'detectedAt') ?? undefined;
+  const towerCode = readOptionalString(item, 'towerCode') ?? undefined;
+  const spanCode = readOptionalString(item, 'spanCode') ?? undefined;
+  return {
+    id: readString(item, 'id'),
+    categoryName: readFirstString(item, ['categoryName', 'category'], '—'),
+    status: readFirstString(item, ['validationStatus', 'status']),
+    isEmergency: item?.['isEmergency'] === true || item?.['isEmergencyClass'] === true,
+    ...(detectedAt ? { detectedAt } : {}),
+    ...(towerCode ? { towerCode } : {}),
+    ...(spanCode ? { spanCode } : {}),
+  };
+};
+
+const normalizeTabTicket = (
+  entry: unknown,
+  fallbackTowerId?: string,
+  fallbackTowerCode?: string,
+): GisTabTicketItem => {
+  const item = asRecord(entry);
+  const tower = asRecord(item?.['tower']);
+  const span = asRecord(item?.['span']);
+  const towerId = optionalGuid(item, 'towerId') ?? optionalGuid(tower, 'id') ?? fallbackTowerId;
+  const spanId = optionalGuid(item, 'spanId') ?? optionalGuid(span, 'id');
+  const towerCode =
+    readFirstString(item, ['towerCode']) ||
+    readFirstString(tower, ['towerCode']) ||
+    fallbackTowerCode;
+  const dueDate = readOptionalString(item, 'dueDate') ?? undefined;
+  return {
+    id: readString(item, 'id'),
+    ticketCode: readString(item, 'ticketCode'),
+    anomalyId: readString(item, 'anomalyId'),
+    ...(towerId ? { towerId } : {}),
+    ...(spanId ? { spanId } : {}),
+    ...(towerCode ? { towerCode } : {}),
+    status: readString(item, 'status'),
+    priority: readString(item, 'priority'),
+    description: readString(item, 'description'),
+    createdAt: readString(item, 'createdAt'),
+    ...(dueDate ? { dueDate } : {}),
+  };
+};
 
 export function isPointInPolygon(
   point: { lat: number; lng: number },

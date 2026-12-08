@@ -310,11 +310,11 @@
   }
 }
 
-/* Compact Flat Filter Toolbar (36px Controls, Single-Row Flow) */
+/* Compact Flat Filter Toolbar (36px Controls, Single-Row Flow on 1280px+) */
 .app-filter-bar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   padding: 12px 16px;
   margin-bottom: 16px;
@@ -322,14 +322,20 @@
   border: 1px solid #e2e8f0;
   border-radius: 6px;
 
+  @media (max-width: 1199px) {
+    flex-wrap: wrap;
+  }
+
   .filter-search {
-    flex: 1 1 240px;
-    min-width: 200px;
+    flex: 1 1 200px;
+    min-width: 170px;
   }
 
   .filter-field {
     display: inline-flex;
     align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
     gap: 6px;
     margin: 0;
   }
@@ -339,6 +345,7 @@
     font-weight: 500;
     color: #64748b;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   input[type='search'],
@@ -347,7 +354,7 @@
   select {
     height: 36px;
     min-height: 36px;
-    padding: 0 12px;
+    padding: 0 10px;
     font-size: 13px;
     font-weight: 400;
     color: #0f172a;
@@ -371,6 +378,13 @@
     }
   }
 
+  select {
+    min-width: 0;
+    max-width: 170px;
+    padding: 0 8px;
+    text-overflow: ellipsis;
+  }
+
   .filter-search input {
     width: 100%;
   }
@@ -378,8 +392,10 @@
   .filter-actions {
     display: inline-flex;
     align-items: center;
+    flex: 0 0 auto;
     gap: 8px;
     margin-left: auto;
+    white-space: nowrap;
   }
 }
 
@@ -536,6 +552,7 @@
 .app-scope-tabs {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   padding: 2px;
   background-color: #f1f5f9;
   border-radius: 4px;
@@ -547,7 +564,7 @@
     align-items: center;
     justify-content: center;
     height: 32px;
-    padding: 0 12px;
+    padding: 0 10px;
     border: none;
     border-radius: 3px;
     background: transparent;

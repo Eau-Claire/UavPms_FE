@@ -127,7 +127,7 @@
   border: 0;
   border-bottom: 1px solid #0c2654;
   background: #10387d;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .app-sidebar-nav {
@@ -137,13 +137,8 @@
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: visible;
   white-space: nowrap;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 }
 
 .app-sidebar-nav-primary,

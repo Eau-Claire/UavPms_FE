@@ -64,7 +64,7 @@ describe('ProjectList (FE-REQ-202)', () => {
     api.list.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'Forbidden' } })));
     await setup();
     expect(harness().loadError()).not.toBe('');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chưa tải được danh sách dự án.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chưa tải được danh sách đợt kiểm tra.');
   });
 
   it('creates a project and opens its detail page', async () => {

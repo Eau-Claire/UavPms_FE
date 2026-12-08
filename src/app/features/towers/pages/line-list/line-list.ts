@@ -96,7 +96,7 @@ export class LineList implements OnDestroy {
         error: (error: unknown) => {
           this.initialLoading.set(false);
           this.fetching.set(false);
-          this.loadError.set(describeHttpError(error, 'Không thể tải danh sách tuyến dây.'));
+          this.loadError.set(describeHttpError(error, 'Không thể tải danh sách đường dây.'));
         },
       });
   }
@@ -158,11 +158,11 @@ export class LineList implements OnDestroy {
     request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: () => {
         this.closeForm();
-        this.toast.success(current ? 'Đã cập nhật tuyến dây.' : 'Đã thêm tuyến dây.');
+        this.toast.success(current ? 'Đã cập nhật đường dây.' : 'Đã thêm đường dây.');
         this.load();
       },
       error: (error: unknown) =>
-        this.formError.set(describeHttpError(error, current ? 'Không thể cập nhật tuyến dây.' : 'Không thể tạo tuyến dây.')),
+        this.formError.set(describeHttpError(error, current ? 'Không thể cập nhật đường dây.' : 'Không thể tạo đường dây.')),
     });
   }
 

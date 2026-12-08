@@ -17,9 +17,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, PointLike } from 'maplibre-gl';
-import { CloseOutline, MinusOutline, PlusOutline } from '@ant-design/icons-angular/icons';
+import { MinusOutline, PlusOutline } from '@ant-design/icons-angular/icons';
 import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
 import { finalize, type Subscription } from 'rxjs';
+import { Auth } from '../../../../core/auth/auth';
+import { canAccess } from '../../../../core/auth/route-access';
 import { ToastService } from '../../../../core/toast/toast.service';
 import type { RegionLookup } from '../../../../models/assets.models';
 import {
@@ -40,8 +42,8 @@ import {
   LocalMapMode,
 } from '../../../../shared/gis/local-gis';
 import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
+import { GisDetailPanel } from '../../components/gis-detail-panel/gis-detail-panel';
 import { GisLegendBar } from '../../components/gis-legend-bar/gis-legend-bar';
-import { GisPopover } from '../../components/gis-popover/gis-popover';
 import { GisToolbar } from '../../components/gis-toolbar/gis-toolbar';
 import {
   GisAlert,
@@ -50,11 +52,16 @@ import {
   GisDataSnapshot,
   GisLine,
   GisSpan,
+  GisTabAnomalyItem,
+  GisTabTicketItem,
   GisTower,
 } from '../../data-access/gis-api';
 import {
   anomalyAssetType,
+  anomalyLevel,
+  anomaliesInScope,
   buildGisHierarchy,
+  GisAssetScope,
   GisHierarchy,
   GisHierarchyInput,
   GisRegionNode,
@@ -65,8 +72,8 @@ import {
   wardOptions,
 } from '../../data-access/gis-hierarchy';
 import {
+  buildDetailPanelView,
   buildLineLabelFeatures,
-  buildPopoverView,
   buildRegionNodeFeatures,
   buildSpanFeatures,
   buildTowerFeatures,
@@ -95,10 +102,10 @@ const HTTP_FORBIDDEN = 403;
 const REGIONS_LOAD_ERROR = 'Không tải được khu vực';
 const DATA_FORBIDDEN = '403 — Bạn không có quyền xem dữ liệu GIS.';
 const DATA_LOAD_ERROR = 'Không thể tải dữ liệu GIS. Vui lòng thử lại.';
-/** Khoảng cách popover với điểm neo và mép khung bản đồ. */
-const POPOVER_OFFSET_PX = 14;
-const POPOVER_WIDTH_PX = 300;
-const FRAME_MARGIN_PX = 8;
+const TAB2_FORBIDDEN = '403 — Bạn không có quyền xem lịch sử khiếm khuyết và bảo trì.';
+const TAB2_LOAD_ERROR = 'Không tải được dữ liệu khiếm khuyết và bảo trì.';
+const DRONE_COUNT_FORBIDDEN = 'Không có quyền xem số UAV';
+const DRONE_COUNT_ERROR = 'Không tải được số UAV';
 
 const LAYER_IDS = {
   ward: `${GIS_SOURCE_IDS.nodes}-ward`,
@@ -170,15 +177,16 @@ function httpStatus(error: unknown): number | null {
 
 @Component({
   selector: 'app-gis-monitoring',
-  imports: [GisToolbar, GisPopover, GisLegendBar, NzIconModule],
+  imports: [GisToolbar, GisDetailPanel, GisLegendBar, NzIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gis-monitoring.html',
   styleUrl: './gis-monitoring.scss',
   host: { class: 'gis-monitoring-page' },
-  // HC-07: chỉ 5 icon chức năng (đóng, thu gọn/mở bảng, phóng to/thu nhỏ) — đăng ký tại trang để dùng được độc lập.
-  providers: [provideNzIconsPatch([CloseOutline, PlusOutline, MinusOutline])],
+  // HC-07: icon chức năng (phóng to/thu nhỏ) — đăng ký tại trang để dùng được độc lập.
+  providers: [provideNzIconsPatch([PlusOutline, MinusOutline])],
 })
 export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
+  private readonly auth = inject(Auth);
   private readonly gisApi = inject(GisApi);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
@@ -192,6 +200,9 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   /** Camera yêu cầu trước khi bản đồ sẵn sàng (dữ liệu về trước `load`). */
   private pendingCamera: ((map: MapLibreMap) => void) | null = null;
   private gisRequest?: Subscription;
+  private wardDroneRequest?: Subscription;
+  private tab2Request?: Subscription;
+  private tab2LoadedKey: string | null = null;
   private historySelection: string | null = null;
   private restoringView = false;
   private viewportTimer: ReturnType<typeof setTimeout> | null = null;
@@ -228,8 +239,18 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   // ── Trạng thái bản đồ / giao diện ───────────────────────────
   protected readonly mapMode = signal<LocalMapMode>('pmtiles');
   protected readonly mapZoom = signal(DEFAULT_LOCAL_MAP_ZOOM);
-  protected readonly popover = signal<GisMapTarget | null>(null);
-  protected readonly popoverPoint = signal<ScreenPoint | null>(null);
+  protected readonly selectedTarget = signal<GisMapTarget | null>(null);
+  protected readonly panelHistory = signal<readonly GisMapTarget[]>([]);
+  protected readonly canGoBack = computed(() => this.selectedTarget() !== null);
+  protected readonly activePanelTab = signal<'info' | 'issues'>('info');
+  protected readonly wardDroneCount = signal<number | null>(null);
+  protected readonly wardDroneLoading = signal(false);
+  protected readonly wardDroneError = signal('');
+  protected readonly tab2Loading = signal(false);
+  protected readonly tab2Error = signal('');
+  protected readonly tab2Notice = signal('');
+  protected readonly tab2Anomalies = signal<readonly GisTabAnomalyItem[]>([]);
+  protected readonly tab2Tickets = signal<readonly GisTabTicketItem[]>([]);
   private readonly hoverTarget = signal<GisMapTarget | null>(null);
   protected readonly tooltipPoint = signal<ScreenPoint | null>(null);
   protected readonly searchQuery = signal('');
@@ -278,12 +299,17 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
 
   protected readonly wardOptions = computed(() => {
     const options = new Map(wardOptions(this.optionsHierarchy()).map((item) => [item.id, item]));
-    const regions = new Map(this.regions().map((region) => [region.id, region.name]));
+    const regions = new Map(
+      this.regions().map((region) => [region.id, region.name || region.code || '']),
+    );
     for (const line of this.fullScopeLines()) {
       if (!line.regionId || options.has(line.regionId)) continue;
-      options.set(line.regionId, { id: line.regionId, name: regions.get(line.regionId) || '—' });
+      const name = regions.get(line.regionId);
+      if (name) options.set(line.regionId, { id: line.regionId, name });
     }
-    return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    return [...options.values()]
+      .filter((item) => item.name && item.name !== '—')
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   });
   protected readonly lineOptions = computed(() => {
     const regionId = this.regionFilter();
@@ -337,9 +363,9 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     const lines = this.hierarchy().lines.filter((line) => !lineId || line.id === lineId);
     return buildLineLabelFeatures(lines, this.chipAssets());
   });
-  /** Quầng sáng (FR-012): đối tượng đang rê chuột, không thì đối tượng đang mở popover. */
+  /** Quầng sáng (FR-012): đối tượng đang rê chuột, không thì đối tượng đang chọn trên Right Panel. */
   private readonly haloFeatures = computed<FeatureCollection<Point | LineString>>(() =>
-    this.haloFor(this.hoverTarget() ?? this.popover()),
+    this.haloFor(this.hoverTarget() ?? this.selectedTarget()),
   );
 
   protected readonly zoomBand = computed(() => zoomBandFor(this.mapZoom()));
@@ -349,9 +375,9 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     const target = this.hoverTarget();
     return target ? mapTooltip(target, this.lookup()) : null;
   });
-  protected readonly popoverView = computed(() => {
-    const target = this.popover();
-    return target ? buildPopoverView(target, this.lookup()) : null;
+  protected readonly detailPanelView = computed(() => {
+    const target = this.selectedTarget();
+    return target ? buildDetailPanelView(target, this.lookup()) : null;
   });
 
   protected readonly searchResults = computed<readonly GisSearchResult[]>(() =>
@@ -400,6 +426,8 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.viewportTimer) clearTimeout(this.viewportTimer);
     this.viewportTimer = null;
+    this.wardDroneRequest?.unsubscribe();
+    this.tab2Request?.unsubscribe();
     this.map?.remove();
     this.map = null;
   }
@@ -525,7 +553,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     this.wardFilter.set(ward);
     this.selectedLineId.set('');
     this.restoringView = true;
-    this.closePopover(false);
+    this.closePanel(false);
     const restore = () => {
       this.applyHistorySelection(query, saved);
       this.restoringView = false;
@@ -548,7 +576,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     const target = key && id ? this.resolveDeepLink(key, id) : null;
     this.historySelection = target ? selection : null;
     if (saved) {
-      if (target) this.openPopover(target);
+      if (target) this.openPanel(target);
       this.withCamera((map) =>
         map.easeTo({
           center: saved.center,
@@ -678,9 +706,9 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   // Lọc (thanh công cụ)
   // ─────────────────────────────────────────────────────────────
 
-  protected changeWard(wardId: string, after: AfterLoad = 'visible'): void {
+  protected changeWard(wardId: string, after: AfterLoad = 'visible', clearHistory = true): void {
     this.wardFilter.set(wardId);
-    this.changeRegion(wardId, after);
+    this.changeRegion(wardId, after, clearHistory);
     if (after !== 'visible') return;
     if (wardId) this.rememberSelection({ kind: 'ward', id: wardId });
     else {
@@ -690,11 +718,11 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /** Lọc vùng phía BE: `GET /gis/infrastructure?administrativeAreaId=` (BE gồm cả vùng con). */
-  protected changeRegion(regionId: string, after: AfterLoad = 'visible'): void {
+  protected changeRegion(regionId: string, after: AfterLoad = 'visible', clearHistory = true): void {
     if (this.regionFilter() === regionId) return;
     this.regionFilter.set(regionId);
     this.selectedLineId.set('');
-    this.closePopover(false);
+    this.closePanel(false, clearHistory);
     this.loadGisData(after);
   }
 
@@ -713,7 +741,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     this.selectedLineId.set('');
     this.wardFilter.set('');
     this.chip.set('all');
-    this.closePopover();
+    this.closePanel();
     this.historySelection = null;
     this.writeHistory(true);
     if (this.regionFilter()) {
@@ -738,6 +766,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     this.searchQuery.set(result.label);
     if (result.kind !== 'region') {
       const target = { kind: result.kind, id: result.id };
+      this.pushPanelHistory(this.selectedTarget(), target);
       this.focusTarget(target);
       this.rememberSelection(target);
       return;
@@ -772,13 +801,16 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected onMapFeatureClick(kind: GisMapKind, id: string): void {
+    const next: GisMapTarget = { kind, id };
+    this.pushPanelHistory(this.selectedTarget(), next);
     if (kind === 'ward') {
-      this.focusRegion(id, () => this.changeWard(id, 'none'));
-      this.rememberSelection({ kind, id });
+      this.focusRegion(id, () => this.changeWard(id, 'none', false));
+      this.openPanel(next);
+      this.rememberSelection(next);
       return;
     }
-    this.openPopover({ kind, id });
-    this.rememberSelection({ kind, id });
+    this.openPanel(next);
+    this.rememberSelection(next);
   }
 
   protected onMapFeatureDoubleClick(kind: GisMapKind, id: string): void {
@@ -808,18 +840,307 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     if (coordinates.length > 0) this.fitToCoordinates(coordinates);
   }
 
-  protected openPopover(target: GisMapTarget): void {
-    this.popover.set(target);
-    this.updatePopoverPoint();
+  protected openPanel(target: GisMapTarget): void {
+    const current = this.selectedTarget();
+    const sameTarget = Boolean(current && current.kind === target.kind && current.id === target.id);
+    if (!sameTarget) {
+      this.resetTab2State();
+      this.resetWardDroneState();
+    }
+    this.selectedTarget.set(target);
+    if (!sameTarget && target.kind === 'ward') {
+      this.loadWardDroneCount(target.id);
+    }
+    if (!sameTarget && this.activePanelTab() === 'issues') {
+      this.loadTab2(target, true);
+    }
+    queueMicrotask(() => this.map?.resize());
   }
 
-  protected closePopover(save = true): void {
-    const wasOpen = this.popover() !== null;
-    this.popover.set(null);
-    this.popoverPoint.set(null);
+  protected navigatePanelTarget(target: GisMapTarget): void {
+    this.pushPanelHistory(this.selectedTarget(), target);
+    this.activateNavigatedTarget(target);
+  }
+
+  protected goBackPanel(): void {
+    const history = this.panelHistory();
+    const previous =
+      history.length > 0
+        ? history[history.length - 1]
+        : this.parentTarget(this.selectedTarget());
+    if (!previous) {
+      this.showFullExtent();
+      return;
+    }
+    if (history.length > 0) {
+      this.panelHistory.set(history.slice(0, -1));
+    }
+    if (!this.hasTargetInScope(previous) && this.regionFilter()) {
+      this.wardFilter.set('');
+      this.regionFilter.set('');
+      this.selectedLineId.set('');
+      this.loadGisData('none', () => this.activateNavigatedTarget(previous));
+      return;
+    }
+    this.activateNavigatedTarget(previous);
+  }
+
+  protected closePanel(save = true, clearHistory = true): void {
+    const wasOpen = this.selectedTarget() !== null;
+    this.selectedTarget.set(null);
+    if (clearHistory) this.panelHistory.set([]);
+    this.activePanelTab.set('info');
+    this.resetWardDroneState();
+    this.resetTab2State();
+    queueMicrotask(() => this.map?.resize());
     if (!save || !wasOpen) return;
     this.historySelection = null;
     this.writeHistory(true);
+  }
+
+  private pushPanelHistory(previous: GisMapTarget | null, next: GisMapTarget): void {
+    if (!previous) return;
+    if (previous.kind === next.kind && previous.id === next.id) return;
+    this.panelHistory.update((items) => [...items, previous]);
+  }
+
+  private parentTarget(target: GisMapTarget | null): GisMapTarget | null {
+    if (!target || target.kind === 'ward') return null;
+    const lookup = this.lookup();
+    if (target.kind === 'tower') {
+      const lineId = lookup.towers.get(target.id)?.transmissionLineId;
+      if (lineId && lookup.hierarchy.lines.some((line) => line.id === lineId)) {
+        return { kind: 'line', id: lineId };
+      }
+      const wardId = lookup.hierarchy.towerPlacement.get(target.id)?.wardId;
+      return wardId && this.regionNode(wardId) ? { kind: 'ward', id: wardId } : null;
+    }
+    if (target.kind === 'span') {
+      const lineId = lookup.spans.get(target.id)?.transmissionLineId;
+      if (!lineId || !lookup.hierarchy.lines.some((line) => line.id === lineId)) return null;
+      return { kind: 'line', id: lineId };
+    }
+    const line = lookup.hierarchy.lines.find((item) => item.id === target.id);
+    const wardId = line?.wardIds.find((id) => Boolean(this.regionNode(id)));
+    return wardId ? { kind: 'ward', id: wardId } : null;
+  }
+
+  private hasTargetInScope(target: GisMapTarget): boolean {
+    return buildDetailPanelView(target, this.lookup()) !== null;
+  }
+
+  private activateNavigatedTarget(target: GisMapTarget): void {
+    this.zoomToTarget(target);
+    this.openPanel(target);
+    this.rememberSelection(target);
+  }
+
+  private zoomToTarget(target: GisMapTarget): void {
+    if (target.kind === 'line') {
+      this.fitLine(target.id);
+      return;
+    }
+    if (target.kind === 'ward') {
+      const node = this.regionNode(target.id);
+      const coordinates = node ? this.towerCoordinates(node.towerIds) : [];
+      if (coordinates.length > 0) this.fitToCoordinates(coordinates);
+      return;
+    }
+    if (target.kind === 'span') {
+      const span = this.lookup().spans.get(target.id);
+      if (span && span.coordinates.length >= 2) {
+        this.fitToCoordinates(span.coordinates);
+        return;
+      }
+    }
+    const coordinate = targetCoordinate(target, this.lookup());
+    if (coordinate) this.flyToCoordinate(coordinate, GIS_FOCUS_ZOOM);
+  }
+
+  protected selectPanelTab(tab: 'info' | 'issues'): void {
+    this.activePanelTab.set(tab);
+    const target = this.selectedTarget();
+    if (tab === 'issues' && target) {
+      this.loadTab2(target);
+    }
+  }
+
+  protected retryTab2(): void {
+    const target = this.selectedTarget();
+    if (target) this.loadTab2(target, true);
+  }
+
+  private resetWardDroneState(): void {
+    this.wardDroneRequest?.unsubscribe();
+    this.wardDroneRequest = undefined;
+    this.wardDroneLoading.set(false);
+    this.wardDroneError.set('');
+    this.wardDroneCount.set(null);
+  }
+
+  private resetTab2State(): void {
+    this.tab2Request?.unsubscribe();
+    this.tab2Request = undefined;
+    this.tab2LoadedKey = null;
+    this.tab2Loading.set(false);
+    this.tab2Error.set('');
+    this.tab2Notice.set('');
+    this.tab2Anomalies.set([]);
+    this.tab2Tickets.set([]);
+  }
+
+  private isCurrentTarget(target: GisMapTarget): boolean {
+    const active = this.selectedTarget();
+    return Boolean(active && active.kind === target.kind && active.id === target.id);
+  }
+
+  private loadWardDroneCount(wardId: string): void {
+    this.wardDroneRequest?.unsubscribe();
+    if (typeof this.gisApi.getWardDroneCount !== 'function') {
+      this.wardDroneLoading.set(false);
+      this.wardDroneCount.set(null);
+      return;
+    }
+    this.wardDroneLoading.set(true);
+    this.wardDroneError.set('');
+    this.wardDroneCount.set(null);
+    this.wardDroneRequest = this.gisApi
+      .getWardDroneCount(wardId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.wardDroneLoading.set(false)),
+      )
+      .subscribe({
+        next: (count) => {
+          if (!this.isCurrentTarget({ kind: 'ward', id: wardId })) return;
+          this.wardDroneLoading.set(false);
+          this.wardDroneCount.set(count);
+        },
+        error: (error: unknown) => {
+          if (!this.isCurrentTarget({ kind: 'ward', id: wardId })) return;
+          this.wardDroneLoading.set(false);
+          this.wardDroneError.set(
+            httpStatus(error) === HTTP_FORBIDDEN ? DRONE_COUNT_FORBIDDEN : DRONE_COUNT_ERROR,
+          );
+        },
+      });
+  }
+
+  private loadTab2(target: GisMapTarget, force = false): void {
+    const key = `${target.kind}:${target.id}`;
+    if (!force && this.tab2LoadedKey === key) return;
+    this.tab2Request?.unsubscribe();
+    this.tab2Loading.set(true);
+    this.tab2Error.set('');
+    this.tab2Notice.set('');
+    this.tab2Anomalies.set([]);
+    this.tab2Tickets.set([]);
+
+    if (target.kind === 'tower') {
+      this.tab2Request = this.gisApi
+        .getTowerHistory(target.id)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => this.tab2Loading.set(false)),
+        )
+        .subscribe({
+          next: (history) => {
+            if (!this.isCurrentTarget(target)) return;
+            this.tab2Loading.set(false);
+            this.tab2Anomalies.set(history.anomalies);
+            this.tab2Tickets.set(history.tickets);
+            this.tab2LoadedKey = key;
+          },
+          error: (error: unknown) => {
+            if (!this.isCurrentTarget(target)) return;
+            this.tab2Loading.set(false);
+            this.tab2Error.set(
+              httpStatus(error) === HTTP_FORBIDDEN ? TAB2_FORBIDDEN : TAB2_LOAD_ERROR,
+            );
+          },
+        });
+      return;
+    }
+
+    const scope = this.scopeForTarget(target);
+    const scopedAnomalies = this.scopedTabAnomalies(scope);
+    const canReadTickets = canAccess(this.auth.user()?.role, [
+      'Admin',
+      'SystemAdmin',
+      'Manager',
+      'Technician',
+    ]);
+    if (!canReadTickets) {
+      this.tab2Anomalies.set(scopedAnomalies);
+      this.tab2Tickets.set([]);
+      this.tab2Notice.set('Vai trò hiện tại chỉ xem phiếu bảo trì trong chi tiết vị trí cột.');
+      this.tab2Loading.set(false);
+      this.tab2LoadedKey = key;
+      return;
+    }
+
+    const anomalyIds = new Set(scopedAnomalies.map((item) => item.id));
+    const towerIds = new Set(scope.towerIds);
+    const spanIds = new Set(scope.spanIds);
+    this.tab2Request = this.gisApi
+      .getMaintenanceTickets(50)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.tab2Loading.set(false)),
+      )
+      .subscribe({
+        next: (tickets) => {
+          if (!this.isCurrentTarget(target)) return;
+          this.tab2Loading.set(false);
+          const matching = tickets.filter(
+            (ticket) =>
+              (ticket.anomalyId && anomalyIds.has(ticket.anomalyId)) ||
+              (ticket.towerId && towerIds.has(ticket.towerId)) ||
+              (ticket.spanId && spanIds.has(ticket.spanId)),
+          );
+          this.tab2Anomalies.set(scopedAnomalies);
+          this.tab2Tickets.set(matching);
+          this.tab2LoadedKey = key;
+        },
+        error: (error: unknown) => {
+          if (!this.isCurrentTarget(target)) return;
+          this.tab2Loading.set(false);
+          this.tab2Error.set(
+            httpStatus(error) === HTTP_FORBIDDEN ? TAB2_FORBIDDEN : TAB2_LOAD_ERROR,
+          );
+        },
+      });
+  }
+
+  private scopeForTarget(target: GisMapTarget): GisAssetScope {
+    if (target.kind === 'span') {
+      return { towerIds: [], spanIds: [target.id], lineIds: [] };
+    }
+    if (target.kind === 'line') {
+      const line = this.hierarchy().lines.find((item) => item.id === target.id);
+      return line ?? { towerIds: [], spanIds: [], lineIds: [target.id] };
+    }
+    if (target.kind === 'ward') {
+      const ward = this.regionNode(target.id);
+      return ward ?? { towerIds: [], spanIds: [], lineIds: [] };
+    }
+    return { towerIds: [target.id], spanIds: [], lineIds: [] };
+  }
+
+  private scopedTabAnomalies(scope: GisAssetScope): GisTabAnomalyItem[] {
+    const input = this.hierarchyInput();
+    return anomaliesInScope(scope, this.anomalies())
+      .slice()
+      .sort((a, b) => (b.detectedAt ?? '').localeCompare(a.detectedAt ?? ''))
+      .map((anomaly) => ({
+        id: anomaly.anomalyId || anomaly.id,
+        categoryName: anomaly.category || '—',
+        status: anomaly.status,
+        isEmergency: anomalyLevel(input, anomaly) === 'emergency',
+        ...(anomaly.detectedAt ? { detectedAt: anomaly.detectedAt } : {}),
+        ...(anomaly.towerCode ? { towerCode: anomaly.towerCode } : {}),
+        ...(anomaly.spanCode ? { spanCode: anomaly.spanCode } : {}),
+      }));
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -866,19 +1187,18 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private focusTarget(target: GisMapTarget): void {
     if (target.kind === 'line') {
       this.fitLine(target.id);
-      this.openPopover(target);
+      this.openPanel(target);
       return;
     }
     const coordinate = targetCoordinate(target, this.lookup());
     if (coordinate) this.flyToCoordinate(coordinate, GIS_FOCUS_ZOOM);
-    this.openPopover(target);
+    this.openPanel(target);
   }
 
   /** Bấm nút vùng: fit cột của vùng rồi cập nhật ô lọc (tải lại theo vùng, giữ camera vừa fit). */
   private focusRegion(regionId: string, applyFilter: () => void): void {
     const node = this.regionNode(regionId);
     if (!node) return;
-    this.closePopover(false);
     this.fitToCoordinates(this.towerCoordinates(node.towerIds));
     applyFilter();
   }
@@ -949,7 +1269,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
     map.on('style.load', () => this.renderMapData());
     map.on('zoomend', () => this.onZoomChanged(map.getZoom()));
     map.on('moveend', () => this.onViewportChanged());
-    map.on('move', () => this.updatePopoverPoint());
     map.on('mousemove', (event: MapMouseEvent) => this.onPointerMove(event));
     map.on('mouseout', () => this.onMapFeatureLeave());
     map.on('click', (event: MapMouseEvent) => this.onPointerClick(event));
@@ -988,7 +1307,7 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private onPointerClick(event: MapMouseEvent): void {
     const target = this.targetAt(event.point);
     if (!target) {
-      this.closePopover();
+      this.closePanel();
       return;
     }
     this.onMapFeatureClick(target.kind, target.id);
@@ -997,21 +1316,6 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private onPointerDoubleClick(event: MapMouseEvent): void {
     const target = this.targetAt(event.point);
     if (target) this.onMapFeatureDoubleClick(target.kind, target.id);
-  }
-
-  /** Neo popover cạnh đối tượng, kẹp trong khung bản đồ. */
-  private updatePopoverPoint(): void {
-    const map = this.map;
-    const target = this.popover();
-    if (!map || !target) return;
-    const coordinate = targetCoordinate(target, this.lookup());
-    if (!coordinate) return;
-    const projected = map.project([coordinate[0], coordinate[1]]);
-    const frame = map.getContainer();
-    const maxX = frame.clientWidth - POPOVER_WIDTH_PX - FRAME_MARGIN_PX;
-    const x = Math.min(Math.max(projected.x + POPOVER_OFFSET_PX, FRAME_MARGIN_PX), maxX);
-    const y = Math.max(projected.y - POPOVER_OFFSET_PX, FRAME_MARGIN_PX);
-    this.popoverPoint.set({ x, y });
   }
 
   private registerSymbolImages(map: MapLibreMap): void {

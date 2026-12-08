@@ -125,7 +125,7 @@ export class ProjectDetail {
             this.notFound.set(true);
             return;
           }
-          this.error.set(describeHttpError(error, 'Không thể tải chi tiết dự án.'));
+          this.error.set(describeHttpError(error, 'Không thể tải chi tiết đợt kiểm tra.'));
         },
       });
   }
@@ -148,7 +148,7 @@ export class ProjectDetail {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lines) => this.lines.set(lines),
-        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách tuyến dây.')),
+        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách đường dây.')),
       });
   }
 
@@ -178,11 +178,11 @@ export class ProjectDetail {
       .subscribe({
         next: () => {
           this.formOpen.set(false);
-          this.toast.success('Đã cập nhật dự án.');
+          this.toast.success('Đã cập nhật đợt kiểm tra.');
           this.load();
         },
         // PROJECT_DATE_RANGE_CONFLICT / PROJECT_REGION_LOCKED (409) hiện đúng lý do.
-        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể cập nhật dự án.')),
+        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể cập nhật đợt kiểm tra.')),
       });
   }
 
@@ -209,11 +209,11 @@ export class ProjectDetail {
       .subscribe({
         next: () => {
           this.scopeLineIds.set(new Set());
-          this.toast.success('Đã cập nhật phạm vi cột của dự án.');
+          this.toast.success('Đã cập nhật phạm vi cột của đợt kiểm tra.');
           this.load();
           this.loadMakeup(1);
         },
-        error: (error: unknown) => this.scopeError.set(describeHttpError(error, 'Không thể cập nhật phạm vi dự án.')),
+        error: (error: unknown) => this.scopeError.set(describeHttpError(error, 'Không thể cập nhật phạm vi đợt kiểm tra.')),
       });
   }
 
@@ -227,16 +227,16 @@ export class ProjectDetail {
   }
 
   protected confirmActivate(): void {
-    this.runAction(this.api.activate(this.id()), 'Đã kích hoạt dự án.', 'Không thể kích hoạt dự án.');
+    this.runAction(this.api.activate(this.id()), 'Đã kích hoạt đợt kiểm tra.', 'Không thể kích hoạt đợt kiểm tra.');
   }
 
   protected confirmComplete(reason: string): void {
     const earlyCloseReason = this.needsEarlyCloseReason() ? reason : undefined;
-    this.runAction(this.api.complete(this.id(), earlyCloseReason), 'Đã đóng dự án.', 'Không thể đóng dự án.');
+    this.runAction(this.api.complete(this.id(), earlyCloseReason), 'Đã đóng đợt kiểm tra.', 'Không thể đóng đợt kiểm tra.');
   }
 
   protected confirmCancel(reason: string): void {
-    this.runAction(this.api.cancel(this.id(), reason), 'Đã hủy dự án.', 'Không thể hủy dự án.');
+    this.runAction(this.api.cancel(this.id(), reason), 'Đã hủy đợt kiểm tra.', 'Không thể hủy đợt kiểm tra.');
   }
 
   protected inspectedLabel(isInspected: boolean | null): string {

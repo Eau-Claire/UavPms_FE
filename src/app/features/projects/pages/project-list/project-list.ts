@@ -76,7 +76,7 @@ export class ProjectList implements OnDestroy {
   /** Khu vực + tuyến cho bộ lọc và form; lỗi được báo thật. */
   protected loadLookups(): void {
     this.lookupError.set('');
-    const onError = (error: unknown) => this.lookupError.set(describeHttpError(error, 'Không thể tải khu vực hoặc tuyến dây.'));
+    const onError = (error: unknown) => this.lookupError.set(describeHttpError(error, 'Không thể tải khu vực hoặc đường dây.'));
     this.regionsApi.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (r) => this.regions.set(r), error: onError });
     this.linesApi.listAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: (l) => this.lines.set(l), error: onError });
   }
@@ -102,7 +102,7 @@ export class ProjectList implements OnDestroy {
         error: (error: unknown) => {
           this.initialLoading.set(false);
           this.fetching.set(false);
-          this.loadError.set(describeHttpError(error, 'Không thể tải danh sách dự án kiểm tra.'));
+          this.loadError.set(describeHttpError(error, 'Không thể tải danh sách đợt kiểm tra.'));
         },
       });
   }
@@ -152,11 +152,11 @@ export class ProjectList implements OnDestroy {
       .subscribe({
         next: (project) => {
           this.formOpen.set(false);
-          this.toast.success(`Đã tạo dự án ${project.projectCode || request.projectCode} (Bản nháp).`);
+          this.toast.success(`Đã tạo đợt kiểm tra ${project.projectCode || request.projectCode} (Bản nháp).`);
           if (project.id) void this.router.navigate(['/projects', project.id]);
           else this.load(1);
         },
-        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể tạo dự án kiểm tra.')),
+        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể tạo đợt kiểm tra.')),
       });
   }
 }

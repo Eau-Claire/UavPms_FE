@@ -4,18 +4,18 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <strong>Dự án kiểm tra</strong>
+        <strong>Đợt kiểm tra</strong>
       </nav>
-      <h1>Dự án kiểm tra</h1>
+      <h1>Đợt kiểm tra</h1>
     </div>
     <div class="head-actions">
-      <button type="button" class="app-btn-primary" (click)="openCreate()">Tạo dự án</button>
+      <button type="button" class="app-btn-primary" (click)="openCreate()">Tạo đợt kiểm tra</button>
     </div>
   </header>
 
-  <section class="app-filter-bar" role="search" aria-label="Lọc dự án kiểm tra">
+  <section class="app-filter-bar" role="search" aria-label="Lọc đợt kiểm tra">
     <div class="filter-search">
-      <input id="project-search" type="search" aria-label="Tìm kiếm dự án" placeholder="Tìm theo mã hoặc tên dự án" autocomplete="off" [value]="search()" (input)="onSearchEvent($event)" />
+      <input id="project-search" type="search" aria-label="Tìm kiếm đợt kiểm tra" placeholder="Tìm theo mã hoặc tên đợt kiểm tra" autocomplete="off" [value]="search()" (input)="onSearchEvent($event)" />
     </div>
 
     <label class="filter-field" for="project-region-filter">
@@ -46,7 +46,7 @@
 
   @if (lookupError()) {
     <ng-container [appFeedbackToast]="lookupError()" />
-    <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại khu vực/tuyến</button>
+    <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại khu vực/đường dây</button>
   }
 
   @if (loadError()) {
@@ -59,8 +59,8 @@
       <table class="app-data-table">
         <thead>
           <tr>
-            <th>Mã dự án</th>
-            <th>Tên dự án</th>
+            <th>Mã đợt kiểm tra</th>
+            <th>Tên đợt kiểm tra</th>
             <th>Khu vực</th>
             <th>Thời gian</th>
             <th class="col-center">Tiến độ</th>
@@ -83,7 +83,7 @@
             }
           } @else if (!result().items.length) {
             <tr>
-              <td colspan="7" class="app-empty-cell">{{ loadError() ? 'Chưa tải được danh sách dự án.' : 'Không có dự án nào phù hợp với bộ lọc.' }}</td>
+              <td colspan="7" class="app-empty-cell">{{ loadError() ? 'Chưa tải được danh sách đợt kiểm tra.' : 'Không có đợt kiểm tra nào phù hợp với bộ lọc.' }}</td>
             </tr>
           } @else {
             @for (project of result().items; track project.id) {
