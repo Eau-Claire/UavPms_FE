@@ -38,7 +38,6 @@ export class GisToolbar {
   readonly searchChange = output<string>();
   readonly searchSelect = output<GisSearchResult>();
   readonly searchClose = output<void>();
-  readonly fullExtent = output<void>();
 
   protected readonly chips = CHIPS;
 

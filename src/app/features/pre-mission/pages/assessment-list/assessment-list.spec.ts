@@ -73,7 +73,7 @@ describe('AssessmentList', () => {
       'a[href="/pre-mission/new"]',
     );
 
-    expect(createLink?.textContent?.trim()).toBe('Tạo đánh giá tiền nhiệm vụ');
+    expect(createLink?.textContent?.trim()).toBe('Tạo kiểm tra tiền bay');
   });
 
   it.each(['Inspector', 'Analyst', 'Technician'])(

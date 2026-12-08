@@ -491,7 +491,7 @@
         <h2>Dữ liệu nhiệm vụ</h2>
         <dl>
           <div>
-            <dt>Dự án kiểm tra</dt>
+            <dt>Đợt kiểm tra</dt>
             <dd>{{ projectDisplay() }}</dd>
           </div>
           <div>
@@ -1309,8 +1309,8 @@
                 <div class="filter-search">
                   <input
                     type="search"
-                    aria-label="Tìm kiếm sự cố"
-                    placeholder="Tìm theo loại khuyết tật, mã cột điện, mô tả"
+                    aria-label="Tìm kiếm khiếm khuyết"
+                    placeholder="Tìm theo loại khiếm khuyết, mã cột, mô tả"
                     [value]="resultSearch()"
                     (input)="onResultSearchInput($event)"
                   />
@@ -1387,8 +1387,8 @@
                       <thead>
                         <tr>
                           <th scope="col" class="col-center">Ảnh</th>
-                          <th scope="col">Loại khuyết tật</th>
-                          <th scope="col">Cột điện</th>
+                          <th scope="col">Loại khiếm khuyết</th>
+                          <th scope="col">Cột</th>
                           <th scope="col" class="col-center">Trạng thái</th>
                           <th scope="col">Thời gian</th>
                           <th scope="col" class="col-center col-sticky-right">Thao tác</th>

@@ -14,6 +14,12 @@
   min-height: 0;
 }
 
+@media (max-width: 960px) {
+  .gis-body {
+    flex-direction: column;
+  }
+}
+
 .gis-map-frame {
   position: relative;
   flex: 1 1 auto;
@@ -119,8 +125,11 @@ button:focus-visible {
   top: 56px;
   left: 50%;
   z-index: 8;
-  max-width: 360px;
+  width: max-content;
+  max-width: min(440px, calc(100% - 24px));
   padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: var(--color-text-primary);
   border-radius: var(--radius-sm);
   color: var(--color-surface-panel);
@@ -131,17 +140,6 @@ button:focus-visible {
 
 .gis-map-tooltip.is-anchored {
   transform: translate(12px, 12px);
-}
-
-.gis-popover-host {
-  position: absolute;
-  top: 56px;
-  right: 56px;
-  z-index: 10;
-}
-
-.gis-popover-host.is-anchored {
-  right: auto;
 }
 
 .gis-zoom-hint {

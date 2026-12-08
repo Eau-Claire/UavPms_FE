@@ -5,24 +5,24 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <strong>Đánh giá tiền nhiệm vụ</strong>
+        <strong>Kiểm tra tiền bay</strong>
       </nav>
-      <h1>Danh sách đánh giá tiền nhiệm vụ</h1>
+      <h1>Danh sách kiểm tra tiền bay</h1>
     </div>
     @if (canCreate()) {
       <div class="head-actions">
-        <a class="app-btn-primary" routerLink="/pre-mission/new">Tạo đánh giá tiền nhiệm vụ</a>
+        <a class="app-btn-primary" routerLink="/pre-mission/new">Tạo kiểm tra tiền bay</a>
       </div>
     }
   </header>
 
   <!-- Compact Flat Filter Toolbar (36px Controls, Single-Row Flow, No Icons) -->
-  <section class="app-filter-bar" aria-label="Bộ lọc đánh giá tiền nhiệm vụ">
+  <section class="app-filter-bar" aria-label="Bộ lọc kiểm tra tiền bay">
     <div class="filter-search">
       <input
         type="search"
         aria-label="Tìm kiếm theo mã hồ sơ, khu vực, mã cột"
-        placeholder="Tìm theo mã hồ sơ, tên khu vực, mã cột điện"
+        placeholder="Tìm theo mã hồ sơ, tên khu vực, mã cột"
         [value]="searchQuery()"
         (input)="onSearchEvent($event)"
       />
@@ -141,7 +141,7 @@
           } @else if (!filteredItems().length) {
             <tr>
               <td colspan="11" class="assessment-empty-cell">
-                Chưa có bản ghi đánh giá tiền nhiệm vụ nào phù hợp điều kiện lọc.
+                Chưa có bản ghi kiểm tra tiền bay nào phù hợp điều kiện lọc.
               </td>
             </tr>
           } @else {
@@ -278,7 +278,7 @@
         (keydown.escape)="closeCancelModal()"
       >
         <div class="assessment-modal-header">
-          <h3 id="cancelListModalTitle">Xác nhận hủy đánh giá tiền nhiệm vụ</h3>
+          <h3 id="cancelListModalTitle">Xác nhận hủy kiểm tra tiền bay</h3>
           <button
             type="button"
             class="app-btn-action"

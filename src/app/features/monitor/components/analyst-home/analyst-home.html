@@ -26,7 +26,7 @@
     </li>
     <li class="count-tile tone-red">
       <div>
-        <span class="tile-label">Sự cố ghi nhận hệ thống</span>
+        <span class="tile-label">Khiếm khuyết ghi nhận hệ thống</span>
         <strong class="tile-value">{{ recentDefectsTotal() }}</strong>
       </div>
     </li>
@@ -51,8 +51,8 @@
               <caption class="sr-only">Phát hiện AI chờ duyệt</caption>
               <thead>
                 <tr>
-                  <th>Loại sự cố</th>
-                  <th>Cột điện</th>
+                  <th>Loại khiếm khuyết</th>
+                  <th>Cột</th>
                   <th>Nhiệm vụ</th>
                   <th>Phát hiện lúc</th>
                   <th class="col-center">Thao tác</th>
@@ -154,19 +154,19 @@
     <!-- System recent defects (full-width — no horizontal clipping) -->
     <section class="panel panel-defects" aria-labelledby="analyst-defects-title">
       <header>
-        <h2 id="analyst-defects-title">Sự cố gần đây trên toàn hệ thống</h2>
+        <h2 id="analyst-defects-title">Khiếm khuyết gần đây trên toàn hệ thống</h2>
         <a routerLink="/inspections">Xem lịch sử kiểm tra →</a>
       </header>
       @if (defects.value(); as page) {
         @if (page.items.length) {
           <app-recent-defects-table [data]="page" (pageChanged)="changeDefectsPage($event)" />
         } @else {
-          <p class="panel-empty">Chưa có sự cố gần đây.</p>
+          <p class="panel-empty">Chưa có khiếm khuyết gần đây.</p>
         }
       } @else if (defects.error()) {
         <app-data-state kind="error" [message]="defects.error() || ''" (retry)="defects.refresh()" />
       } @else {
-        <app-data-state kind="loading" title="Đang tải sự cố gần đây" />
+        <app-data-state kind="loading" title="Đang tải khiếm khuyết gần đây" />
       }
     </section>
   </div>

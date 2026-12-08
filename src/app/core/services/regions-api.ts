@@ -25,6 +25,7 @@ const MAX_PAGE_SIZE = 100;
 
 export interface RegionListOptions {
   readonly includeInactive?: boolean;
+  readonly includeLevel1?: boolean;
   readonly refresh?: boolean;
   readonly type?: RegionType;
 }
@@ -56,11 +57,16 @@ export class RegionsApi {
   /** Lấy danh sách khu vực phục vụ màn quản trị hoặc tra cứu theo `type` / `includeInactive`. */
   listAll(options: RegionListOptions = {}): Observable<readonly RegionLookup[]> {
     const requestedType = options.type;
-    if (!options.includeInactive && (!requestedType || requestedType === REGION_TYPE_WARD)) {
+    if (
+      !options.includeInactive &&
+      !options.includeLevel1 &&
+      (!requestedType || requestedType === REGION_TYPE_WARD)
+    ) {
       return this.getAll(Boolean(options.refresh));
     }
     return this.fetchAllPages({
       includeInactive: Boolean(options.includeInactive),
+      includeLevel1: Boolean(options.includeLevel1),
       type: requestedType,
     });
   }
@@ -97,10 +103,13 @@ export class RegionsApi {
 
   private fetchAllPages(options: {
     readonly includeInactive: boolean;
+    readonly includeLevel1?: boolean;
     readonly type?: RegionType;
   }): Observable<readonly RegionLookup[]> {
     const excludeLevel1 =
-      options.type !== REGION_TYPE_CITY && options.type !== REGION_TYPE_PROVINCE;
+      !options.includeLevel1 &&
+      options.type !== REGION_TYPE_CITY &&
+      options.type !== REGION_TYPE_PROVINCE;
     const page = (number: number) => {
       let params = new HttpParams().set('page', number).set('pageSize', MAX_PAGE_SIZE);
       if (options.includeInactive) {

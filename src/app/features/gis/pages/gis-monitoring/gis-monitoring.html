@@ -13,7 +13,6 @@
   (searchChange)="setSearchQuery($event)"
   (searchSelect)="selectSearchResult($event)"
   (searchClose)="closeSearch()"
-  (fullExtent)="showFullExtent()"
 />
 
 <div class="gis-body">
@@ -71,20 +70,30 @@
       </div>
     }
 
-    @if (popoverView(); as view) {
-      <app-gis-popover
-        class="gis-popover-host"
-        [class.is-anchored]="popoverPoint() !== null"
-        [style.left.px]="popoverPoint()?.x ?? null"
-        [style.top.px]="popoverPoint()?.y ?? null"
-        [view]="view"
-        [categoryReady]="categoryReady()"
-        (closed)="closePopover()"
-        (openingDetail)="saveDetailView()"
-      />
-    }
-
     <p class="gis-zoom-hint">{{ zoomHint() }}</p>
     <app-gis-legend-bar class="gis-legend-host" [bandLabel]="bandLabel()" />
   </section>
+
+  @if (detailPanelView(); as view) {
+    <app-gis-detail-panel
+      [view]="view"
+      [canGoBack]="canGoBack()"
+      [categoryReady]="categoryReady()"
+      [activeTab]="activePanelTab()"
+      [wardDroneCount]="wardDroneCount()"
+      [wardDroneLoading]="wardDroneLoading()"
+      [wardDroneError]="wardDroneError()"
+      [tab2Loading]="tab2Loading()"
+      [tab2Error]="tab2Error()"
+      [tab2Notice]="tab2Notice()"
+      [anomalies]="tab2Anomalies()"
+      [tickets]="tab2Tickets()"
+      (tabChange)="selectPanelTab($event)"
+      (goBack)="goBackPanel()"
+      (navigateTarget)="navigatePanelTarget($event)"
+      (closed)="closePanel()"
+      (openingDetail)="saveDetailView()"
+      (retryTab2)="retryTab2()"
+    />
+  }
 </div>

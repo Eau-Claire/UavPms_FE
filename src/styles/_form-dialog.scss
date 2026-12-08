@@ -10,12 +10,15 @@
 .tower-field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: start;
   gap: 12px;
 }
 
 .tower-field {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  min-width: 0;
   margin-bottom: 14px;
 
   label {
@@ -26,26 +29,54 @@
     span { color: #b91c1c; }
   }
 
-  input,
-  select,
-  textarea {
+  input:not([type='checkbox']),
+  select {
     width: 100%;
-    min-height: 40px;
-    border: 1px solid #94a3b8;
+    height: 36px;
+    min-height: 36px;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
     border-radius: 4px;
-    background: #fff;
-    color: #17324d;
-    padding: 8px 10px;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 0 10px;
     font: inherit;
-    font-size: 14px;
+    font-size: 13.5px;
   }
 
-  textarea { resize: vertical; }
+  input[type='checkbox'] {
+    width: auto;
+    height: auto;
+    min-height: 0;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 76px;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 13.5px;
+    resize: vertical;
+  }
+
+  input[readonly] {
+    background: #f8fafc;
+    color: #475569;
+    border-color: #e2e8f0;
+    cursor: default;
+  }
 
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #005bac;
+    outline: 2px solid #1d4f91;
     outline-offset: 1px;
   }
 

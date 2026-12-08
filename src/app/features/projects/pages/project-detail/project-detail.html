@@ -4,15 +4,15 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <a routerLink="/projects">Dự án kiểm tra</a>
+        <a routerLink="/projects">Đợt kiểm tra</a>
         <span class="separator">/</span>
         <strong>{{ detail()?.project?.projectCode || 'Chi tiết' }}</strong>
       </nav>
-      <h1>{{ detail() ? 'Dự án ' + detail()!.project.projectCode : 'Chi tiết dự án kiểm tra' }}</h1>
-      <p>Phạm vi cột, tiến độ kiểm tra và nhiệm vụ thuộc dự án</p>
+      <h1>{{ detail() ? 'Đợt kiểm tra ' + detail()!.project.projectCode : 'Chi tiết đợt kiểm tra' }}</h1>
+      <p>Phạm vi cột, tiến độ kiểm tra và nhiệm vụ thuộc đợt kiểm tra</p>
     </div>
     <div class="head-actions">
-      <a class="app-btn-secondary" routerLink="/projects">Danh sách dự án</a>
+      <a class="app-btn-secondary" routerLink="/projects">Danh sách đợt kiểm tra</a>
       @if (detail()) {
         @if (canEdit()) {
           <button type="button" class="app-btn-secondary" (click)="openEdit()">Chỉnh sửa</button>
@@ -21,10 +21,10 @@
           <button type="button" class="app-btn-primary" (click)="askAction('activate')">Kích hoạt</button>
         }
         @if (canComplete()) {
-          <button type="button" class="app-btn-primary" (click)="askAction('complete')">Đóng dự án</button>
+          <button type="button" class="app-btn-primary" (click)="askAction('complete')">Đóng đợt kiểm tra</button>
         }
         @if (canCancel()) {
-          <button type="button" class="app-btn-danger" (click)="askAction('cancel')">Hủy dự án</button>
+          <button type="button" class="app-btn-danger" (click)="askAction('cancel')">Hủy đợt kiểm tra</button>
         }
       }
     </div>
@@ -32,11 +32,11 @@
 
   @if (loading() && !detail()) {
     <section class="app-table-card line-state-box">
-      <app-data-state kind="loading" title="Đang tải chi tiết dự án" />
+      <app-data-state kind="loading" title="Đang tải chi tiết đợt kiểm tra" />
     </section>
   } @else if (notFound()) {
     <section class="app-table-card line-state-box">
-      <app-data-state kind="empty" title="Không tìm thấy dự án" message="Dự án không tồn tại hoặc nằm ngoài khu vực bạn được giao." />
+      <app-data-state kind="empty" title="Không tìm thấy đợt kiểm tra" message="Đợt kiểm tra không tồn tại hoặc nằm ngoài khu vực bạn được giao." />
     </section>
   } @else if (error() && !detail()) {
     <section class="app-table-card line-state-box">
@@ -44,14 +44,14 @@
     </section>
   } @else if (detail(); as data) {
     <section class="line-overview-card" aria-labelledby="project-info-title">
-      <h2 id="project-info-title" class="sr-only">Thông tin dự án</h2>
+      <h2 id="project-info-title" class="sr-only">Thông tin đợt kiểm tra</h2>
       <div class="line-meta-grid">
         <div class="meta-item">
-          <span class="meta-label">Mã dự án</span>
+          <span class="meta-label">Mã đợt kiểm tra</span>
           <strong class="meta-val">{{ data.project.projectCode }}</strong>
         </div>
         <div class="meta-item">
-          <span class="meta-label">Tên dự án</span>
+          <span class="meta-label">Tên đợt kiểm tra</span>
           <span class="meta-val">{{ data.project.name || '—' }}</span>
         </div>
         <div class="meta-item">
@@ -109,17 +109,17 @@
           @if (linesError()) {
             <ng-container [appFeedbackToast]="linesError()" />
             <span class="line-inline-error" role="alert">{{ linesError() }}</span>
-            <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại tuyến</button>
+            <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại đường dây</button>
           } @else {
             <fieldset class="project-scope-lines">
-              <legend>Thêm tuyến vào phạm vi (giữ nguyên cột đã có)</legend>
+              <legend>Thêm đường dây vào phạm vi (giữ nguyên cột đã có)</legend>
               @for (line of regionLines(); track line.id) {
                 <label class="project-scope-line">
                   <input type="checkbox" [checked]="scopeLineIds().has(line.id)" (change)="toggleScopeLine(line.id, $event)" />
                   {{ line.lineCode }} — {{ line.name }}
                 </label>
               } @empty {
-                <span>Khu vực của dự án chưa có tuyến dây.</span>
+                <span>Khu vực của đợt kiểm tra chưa có đường dây.</span>
               }
             </fieldset>
             <button type="button" class="app-btn-primary" [disabled]="!scopeLineIds().size || scopeSaving()" (click)="saveScope()">
@@ -135,7 +135,7 @@
         <table class="app-data-table">
           <thead>
             <tr>
-              <th>Tuyến</th>
+              <th>Đường dây</th>
               <th class="col-center">Thứ tự</th>
               <th>Mã cột</th>
               <th>Loại cột</th>
@@ -154,7 +154,7 @@
                 <td class="tabular-nums cell-secondary">{{ formatDateTime(tower.lastConfirmedAt) }}</td>
               </tr>
             } @empty {
-              <tr><td colspan="6" class="app-empty-cell">Dự án chưa có cột trong phạm vi.</td></tr>
+              <tr><td colspan="6" class="app-empty-cell">Đợt kiểm tra chưa có cột trong phạm vi.</td></tr>
             }
           </tbody>
         </table>
@@ -163,7 +163,7 @@
 
     <section class="app-table-card line-section" aria-labelledby="project-missions-title">
       <div class="line-section-head">
-        <h2 id="project-missions-title">Nhiệm vụ thuộc dự án</h2>
+        <h2 id="project-missions-title">Nhiệm vụ thuộc đợt kiểm tra</h2>
       </div>
       <div class="app-table-scroll">
         <table class="app-data-table">
@@ -188,7 +188,7 @@
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="5" class="app-empty-cell">Chưa có nhiệm vụ nào thuộc dự án.</td></tr>
+              <tr><td colspan="5" class="app-empty-cell">Chưa có nhiệm vụ nào thuộc đợt kiểm tra.</td></tr>
             }
           </tbody>
         </table>
@@ -210,7 +210,7 @@
         <table class="app-data-table">
           <thead>
             <tr>
-              <th>Tuyến</th>
+              <th>Đường dây</th>
               <th class="col-center">Thứ tự</th>
               <th>Mã cột</th>
               <th class="col-center">Tình trạng</th>
@@ -242,14 +242,10 @@
     </section>
   }
 
-  @if (formOpen() && detail(); as data) {
-    <app-project-form-dialog [project]="data.project" [regions]="regions()" [busy]="saving()" [errorMessage]="formError()" (submitted)="save($event)" (closed)="closeForm()" />
-  }
-
   @if (pendingAction() === 'activate') {
     <app-tower-confirm-dialog
-      title="Kích hoạt dự án"
-      message="Sau khi kích hoạt, dự án có thể dùng để lập hồ sơ đánh giá (MF01) và nhiệm vụ bay."
+      title="Kích hoạt đợt kiểm tra"
+      message="Sau khi kích hoạt, đợt kiểm tra có thể dùng để lập hồ sơ kiểm tra tiền bay (MF01) và nhiệm vụ bay."
       confirmLabel="Kích hoạt"
       tone="primary"
       [busy]="actionBusy()"
@@ -261,10 +257,10 @@
 
   @if (pendingAction() === 'complete') {
     <app-project-reason-dialog
-      title="Đóng dự án"
-      [message]="needsEarlyCloseReason() ? 'Dự án chưa kiểm tra đủ 100% cột. Vui lòng nhập lý do đóng sớm.' : 'Đóng dự án đã kiểm tra đủ phạm vi.'"
+      title="Đóng đợt kiểm tra"
+      [message]="needsEarlyCloseReason() ? 'Đợt kiểm tra chưa kiểm tra đủ 100% cột. Vui lòng nhập lý do đóng sớm.' : 'Đóng đợt kiểm tra đã kiểm tra đủ phạm vi.'"
       reasonLabel="Lý do đóng sớm"
-      confirmLabel="Đóng dự án"
+      confirmLabel="Đóng đợt kiểm tra"
       [reasonRequired]="needsEarlyCloseReason()"
       [busy]="actionBusy()"
       [errorMessage]="actionError()"
@@ -275,10 +271,10 @@
 
   @if (pendingAction() === 'cancel') {
     <app-project-reason-dialog
-      title="Hủy dự án"
-      message="Không thể hủy khi dự án còn nhiệm vụ đã điều phối chưa kết thúc."
+      title="Hủy đợt kiểm tra"
+      message="Không thể hủy khi đợt kiểm tra còn nhiệm vụ đã điều phối chưa kết thúc."
       reasonLabel="Lý do hủy"
-      confirmLabel="Hủy dự án"
+      confirmLabel="Hủy đợt kiểm tra"
       [busy]="actionBusy()"
       [errorMessage]="actionError()"
       (confirmed)="confirmCancel($event)"

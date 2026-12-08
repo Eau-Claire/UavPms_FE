@@ -4,11 +4,11 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator" aria-hidden="true">/</span>
-        <a routerLink="/drones">Quản lý UAV</a>
+        <a routerLink="/drones">Thiết bị UAV</a>
         <span class="separator" aria-hidden="true">/</span>
         <strong>{{ drone()?.code || 'Chi tiết UAV' }}</strong>
       </nav>
-      <h1>{{ drone()?.name || 'Chi tiết phương tiện UAV' }}</h1>
+      <h1>{{ drone()?.name || 'Chi tiết thiết bị UAV' }}</h1>
     </div>
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/drones">Quay lại danh sách UAV</a>

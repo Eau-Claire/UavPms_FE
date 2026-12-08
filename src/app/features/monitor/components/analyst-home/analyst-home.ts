@@ -48,7 +48,7 @@ export class AnalystHome {
     errorMessage: 'Không thể tải danh sách phát hiện AI chờ duyệt.',
   });
   protected readonly defects = pollResource(() => this.monitorApi.getRecentDefects(this.defectsPage(), 5), {
-    errorMessage: 'Không thể tải sự cố gần đây.',
+    errorMessage: 'Không thể tải khiếm khuyết gần đây.',
   });
 
   protected readonly loading = computed(() => this.pending.loading() || this.defects.loading() || this.missions.loading());

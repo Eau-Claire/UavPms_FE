@@ -8,21 +8,21 @@
         @if (from() === 'gis') {
           <a routerLink="/gis">Bản đồ GIS</a>
         } @else {
-          <a routerLink="/towers">Cột điện</a>
+          <a routerLink="/towers">Vị trí cột</a>
         }
         <span class="separator">/</span>
         <strong>{{ tower()?.towerCode || 'Chi tiết' }}</strong>
       </nav>
-      <h1>{{ tower() ? 'Cột ' + tower()!.towerCode : 'Chi tiết cột điện' }}</h1>
-      <p>Bất thường do AI phát hiện và lịch sử bảo trì của cột điện</p>
+      <h1>{{ tower() ? 'Cột ' + tower()!.towerCode : 'Chi tiết vị trí cột' }}</h1>
+      <p>Khiếm khuyết do AI phát hiện và lịch sử bảo trì của cột</p>
     </div>
     <div class="head-actions">
       @if (from() === 'gis') {
         <a class="app-btn-secondary" routerLink="/gis">Quay lại Bản đồ GIS</a>
-        <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
+        <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
       } @else {
         <a class="app-btn-secondary" routerLink="/gis">Bản đồ GIS</a>
-        <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
+        <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
       }
       @if (tower() && canManage()) {
         <button type="button" class="app-btn-primary" (click)="openEdit()">
@@ -43,11 +43,11 @@
 
   @if (!history() && loading()) {
     <section class="app-table-card tower-state-box">
-      <app-data-state kind="loading" title="Đang tải lịch sử cột điện" />
+      <app-data-state kind="loading" title="Đang tải lịch sử vị trí cột" />
     </section>
   } @else if (!history() && notFound()) {
     <section class="app-table-card tower-state-box">
-      <app-data-state kind="empty" title="Không tìm thấy cột điện" message="Cột điện không tồn tại hoặc đã bị xóa." />
+      <app-data-state kind="empty" title="Không tìm thấy vị trí cột" message="Vị trí cột không tồn tại hoặc đã bị xóa." />
     </section>
   } @else if (!history() && error()) {
     <section class="app-table-card tower-state-box">
@@ -61,7 +61,7 @@
 
     <!-- Quiet Chrome Overview Card: Tower Metadata Only (No KPI Strip) -->
     <section class="tower-overview-card" aria-labelledby="tower-info-title">
-      <h2 id="tower-info-title" class="sr-only">Thông tin cột điện</h2>
+      <h2 id="tower-info-title" class="sr-only">Thông tin vị trí cột</h2>
       <div class="tower-meta-grid">
         <div class="meta-item">
           <span class="meta-label">Mã cột</span>
@@ -72,7 +72,7 @@
           <span class="meta-val">{{ data.tower.regionName || '—' }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-label">Tuyến dây</span>
+          <span class="meta-label">Đường dây</span>
           @if (data.tower.transmissionLineId && canManage()) {
             <a class="meta-val" [routerLink]="['/lines', data.tower.transmissionLineId]">{{ data.tower.transmissionLineCode || '—' }}</a>
           } @else {
@@ -109,7 +109,7 @@
     </section>
 
     <!-- Tabs -->
-    <nav class="tower-detail-tabs" role="tablist" aria-label="Lịch sử cột điện">
+    <nav class="tower-detail-tabs" role="tablist" aria-label="Lịch sử vị trí cột">
       <button
         #anomaliesTab
         id="tower-tab-anomalies"
@@ -148,8 +148,8 @@
         <input
           id="history-search"
           type="search"
-          aria-label="Tìm theo sự cố, nội dung"
-          placeholder="Tìm theo loại khuyết tật, người duyệt, mã phiếu, mô tả"
+          aria-label="Tìm theo loại khiếm khuyết, nội dung"
+          placeholder="Tìm theo loại khiếm khuyết, người duyệt, mã phiếu, mô tả"
           [value]="historySearch()"
           (input)="onSearchEvent($event)"
         />
@@ -411,11 +411,11 @@
 
   @if (statusConfirmOpen() && tower(); as t) {
     <app-tower-confirm-dialog
-      [title]="isTowerActive() ? 'Ngừng hoạt động cột điện' : 'Kích hoạt lại cột điện'"
+      [title]="isTowerActive() ? 'Ngừng hoạt động vị trí cột' : 'Kích hoạt lại vị trí cột'"
       [message]="
         isTowerActive()
-          ? 'Ngừng hoạt động cột điện ' + t.towerCode + '? Cột điện sẽ chuyển sang trạng thái Ngừng hoạt động và không được chọn trong nhiệm vụ mới, nhưng vẫn xem lại được trong danh sách.'
-          : 'Kích hoạt lại cột điện ' + t.towerCode + ' để tiếp tục đưa vào kế hoạch kiểm tra và nhiệm vụ mới?'
+          ? 'Ngừng hoạt động cột ' + t.towerCode + '? Cột sẽ chuyển sang trạng thái Ngừng hoạt động và không được chọn trong nhiệm vụ mới, nhưng vẫn xem lại được trong danh sách.'
+          : 'Kích hoạt lại cột ' + t.towerCode + ' để tiếp tục đưa vào kế hoạch kiểm tra và nhiệm vụ mới?'
       "
       [confirmLabel]="isTowerActive() ? 'Ngừng hoạt động' : 'Kích hoạt lại'"
       [busy]="statusBusy()"

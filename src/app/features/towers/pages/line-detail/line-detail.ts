@@ -104,7 +104,7 @@ export class LineDetail {
             this.notFound.set(true);
             return;
           }
-          this.error.set(describeHttpError(error, 'Không thể tải chi tiết tuyến dây.'));
+          this.error.set(describeHttpError(error, 'Không thể tải chi tiết đường dây.'));
         },
       });
   }
@@ -184,11 +184,11 @@ export class LineDetail {
       .subscribe({
         next: () => {
           this.formOpen.set(false);
-          this.toast.success('Đã cập nhật tuyến dây.');
+          this.toast.success('Đã cập nhật đường dây.');
           this.load();
         },
         // LINE_HAS_TOWERS (đổi vùng), RESOURCE_IN_ACTIVE_MISSION (tắt tuyến), DUPLICATE_LINE_CODE…
-        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể cập nhật tuyến dây.')),
+        error: (error: unknown) => this.formError.set(describeHttpError(error, 'Không thể cập nhật đường dây.')),
       });
   }
 
@@ -210,11 +210,11 @@ export class LineDetail {
       .subscribe({
         next: () => {
           this.deleteOpen.set(false);
-          this.toast.success('Đã xóa tuyến dây.');
+          this.toast.success('Đã xóa đường dây.');
           void this.router.navigate(['/lines']);
         },
         // LINE_HAS_TOWERS / RESOURCE_IN_ACTIVE_MISSION (409) hiện đúng lý do trong hộp xác nhận.
-        error: (error: unknown) => this.deleteError.set(describeHttpError(error, 'Không thể xóa tuyến dây.')),
+        error: (error: unknown) => this.deleteError.set(describeHttpError(error, 'Không thể xóa đường dây.')),
       });
   }
 

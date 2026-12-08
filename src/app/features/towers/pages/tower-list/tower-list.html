@@ -4,9 +4,9 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <strong>Cột điện</strong>
+        <strong>Vị trí cột</strong>
       </nav>
-      <h1>Quản lý cột điện</h1>
+      <h1>Quản lý vị trí cột</h1>
     </div>
     @if (canManage()) {
       <div class="head-actions">
@@ -15,7 +15,7 @@
         </button>
         <label
           class="app-btn-secondary"
-          title="Tệp Excel (.xlsx) hoặc CSV (.csv). Cột: mã tuyến, mã cột, vĩ độ, kinh độ, loại cột, địa chỉ, thứ tự."
+          title="Tệp Excel (.xlsx) hoặc CSV (.csv). Cột: mã đường dây, mã cột, vĩ độ, kinh độ, loại cột, địa chỉ, thứ tự."
         >
           <span>{{ importParsing() ? 'Đang đọc...' : importing() ? 'Đang nhập...' : 'Nhập Excel' }}</span>
           <input
@@ -26,19 +26,19 @@
             (change)="importFile($event)"
           />
         </label>
-        <a class="app-btn-secondary" routerLink="/lines">Quản lý tuyến</a>
-        <button type="button" class="app-btn-primary" (click)="openCreate()">Thêm cột điện</button>
+        <a class="app-btn-secondary" routerLink="/lines">Quản lý đường dây</a>
+        <button type="button" class="app-btn-primary" (click)="openCreate()">Thêm vị trí cột</button>
       </div>
     }
   </header>
 
-  <section class="app-filter-bar" role="search" aria-label="Lọc cột điện">
+  <section class="app-filter-bar" role="search" aria-label="Lọc vị trí cột">
     <div class="filter-search">
       <input
         id="tower-search"
         type="search"
-        aria-label="Tìm kiếm cột điện"
-        placeholder="Tìm theo mã cột điện, địa chỉ"
+        aria-label="Tìm kiếm vị trí cột"
+        placeholder="Tìm theo mã cột, địa chỉ"
         autocomplete="off"
         [value]="search()"
         (input)="onSearchEvent($event)"
@@ -56,9 +56,9 @@
     </label>
 
     <label class="filter-field" for="tower-line-filter">
-      <span class="filter-label">Tuyến dây</span>
+      <span class="filter-label">Đường dây</span>
       <select id="tower-line-filter" [value]="lineId()" (change)="onLineEvent($event)">
-        <option value="">Tất cả tuyến</option>
+        <option value="">Tất cả đường dây</option>
         @for (line of lines(); track line.id) {
           <option [value]="line.id">{{ line.lineCode }} — {{ line.name }}</option>
         }
@@ -91,7 +91,7 @@
 
   @if (linesError()) {
     <ng-container [appFeedbackToast]="linesError()" />
-    <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại tuyến</button>
+    <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại đường dây</button>
   }
 
   @if (loadError()) {
@@ -116,7 +116,7 @@
         <thead>
           <tr>
             <th>Mã cột</th>
-            <th>Tuyến dây</th>
+            <th>Đường dây</th>
             <th class="col-center">Thứ tự</th>
             <th>Khu vực</th>
             <th>Loại cột</th>
@@ -143,7 +143,7 @@
             }
           } @else if (!displayedItems().length) {
             <tr>
-              <td colspan="9" class="app-empty-cell">Không tìm thấy cột điện nào phù hợp với bộ lọc.</td>
+              <td colspan="9" class="app-empty-cell">Không tìm thấy cột nào phù hợp với bộ lọc.</td>
             </tr>
           } @else {
             @for (tower of displayedItems(); track tower.id) {
@@ -232,7 +232,7 @@
       >
         <header class="import-preview-head">
           <div>
-            <h2 id="tower-import-preview-title">Xem trước danh sách nhập cột điện</h2>
+            <h2 id="tower-import-preview-title">Xem trước danh sách nhập vị trí cột</h2>
             <p class="import-preview-file">{{ importFileName() }}</p>
           </div>
           <button
@@ -271,7 +271,7 @@
             <thead>
               <tr>
                 <th class="col-center">Dòng</th>
-                <th>Tuyến dây</th>
+                <th>Đường dây</th>
                 <th>Mã cột</th>
                 <th>Tọa độ</th>
                 <th>Loại cột</th>

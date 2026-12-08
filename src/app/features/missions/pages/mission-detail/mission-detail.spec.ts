@@ -466,7 +466,7 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const text = host.textContent ?? '';
-    expect(text).toContain('Dự án kiểm tra');
+    expect(text).toContain('Đợt kiểm tra');
     expect(text).toContain('DA-01 — Dự án thử nghiệm');
     expect(host.querySelector('#mission-spans-title')?.textContent).toContain('Khoảng cột (2)');
     const spanCodes = Array.from(host.querySelectorAll('[aria-labelledby="mission-spans-title"] dd')).map((dd) => dd.textContent?.trim());
@@ -1860,8 +1860,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     ).map((th) => th.textContent?.trim());
     expect(headers).toEqual([
       'Ảnh',
-      'Loại khuyết tật',
-      'Cột điện',
+      'Loại khiếm khuyết',
+      'Cột',
       'Trạng thái',
       'Thời gian',
       'Thao tác',

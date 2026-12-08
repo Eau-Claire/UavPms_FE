@@ -112,7 +112,7 @@ describe('TowerDetail', () => {
   it('shows a not-found state for 404', async () => {
     api.history.mockReturnValue(throwError(() => ({ status: 404, error: { message: 'Tower not found' } })));
     await setup();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Không tìm thấy cột điện');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Không tìm thấy vị trí cột');
   });
 
   it('renders "Quay lại Bản đồ GIS" button when from="gis"', async () => {
@@ -247,7 +247,7 @@ describe('TowerDetail', () => {
     fixture.detectChanges();
 
     expect(api.setStatus).toHaveBeenCalledWith('t1', false);
-    expect(toast.success).toHaveBeenCalledWith('Đã ngừng hoạt động cột điện thành công.');
+    expect(toast.success).toHaveBeenCalledWith('Đã ngừng hoạt động vị trí cột thành công.');
     expect(api.history).toHaveBeenCalledTimes(historyCallsBeforeToggle + 1);
   });
 });

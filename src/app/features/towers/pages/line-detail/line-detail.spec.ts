@@ -105,6 +105,6 @@ describe('LineDetail (FE-REQ-201)', () => {
     api.get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404, error: { errorCode: 'NOT_FOUND' } })));
     await setup();
     expect(harness().notFound()).toBe(true);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Không tìm thấy tuyến dây');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Không tìm thấy đường dây');
   });
 });

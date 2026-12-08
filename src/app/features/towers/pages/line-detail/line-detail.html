@@ -4,30 +4,30 @@
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
         <a routerLink="/dashboard">Tổng quan</a>
         <span class="separator">/</span>
-        <a routerLink="/lines">Tuyến dây</a>
+        <a routerLink="/lines">Đường dây</a>
         <span class="separator">/</span>
         <strong>{{ detail()?.line?.lineCode || 'Chi tiết' }}</strong>
       </nav>
-      <h1>{{ detail() ? 'Tuyến ' + detail()!.line.lineCode : 'Chi tiết tuyến dây' }}</h1>
-      <p>Thứ tự cột điện và khoảng cột trên tuyến</p>
+      <h1>{{ detail() ? 'Đường dây ' + detail()!.line.lineCode : 'Chi tiết đường dây' }}</h1>
+      <p>Thứ tự cột và khoảng cột trên đường dây</p>
     </div>
     <div class="head-actions">
-      <a class="app-btn-secondary" routerLink="/lines">Danh sách tuyến</a>
-      <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
+      <a class="app-btn-secondary" routerLink="/lines">Danh sách đường dây</a>
+      <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
       @if (detail()) {
         <button type="button" class="app-btn-primary" (click)="openEdit()">Chỉnh sửa</button>
-        <button type="button" class="app-btn-danger" (click)="askDelete()">Xóa tuyến</button>
+        <button type="button" class="app-btn-danger" (click)="askDelete()">Xóa đường dây</button>
       }
     </div>
   </header>
 
   @if (loading() && !detail()) {
     <section class="app-table-card line-state-box">
-      <app-data-state kind="loading" title="Đang tải chi tiết tuyến dây" />
+      <app-data-state kind="loading" title="Đang tải chi tiết đường dây" />
     </section>
   } @else if (notFound()) {
     <section class="app-table-card line-state-box">
-      <app-data-state kind="empty" title="Không tìm thấy tuyến dây" message="Tuyến không tồn tại, đã bị xóa hoặc nằm ngoài khu vực bạn được giao." />
+      <app-data-state kind="empty" title="Không tìm thấy đường dây" message="Đường dây không tồn tại, đã bị xóa hoặc nằm ngoài khu vực bạn được giao." />
     </section>
   } @else if (error() && !detail()) {
     <section class="app-table-card line-state-box">
@@ -35,14 +35,14 @@
     </section>
   } @else if (detail(); as data) {
     <section class="line-overview-card" aria-labelledby="line-info-title">
-      <h2 id="line-info-title" class="sr-only">Thông tin tuyến dây</h2>
+      <h2 id="line-info-title" class="sr-only">Thông tin đường dây</h2>
       <div class="line-meta-grid">
         <div class="meta-item">
-          <span class="meta-label">Mã tuyến</span>
+          <span class="meta-label">Mã đường dây</span>
           <strong class="meta-val">{{ data.line.lineCode }}</strong>
         </div>
         <div class="meta-item">
-          <span class="meta-label">Tên tuyến</span>
+          <span class="meta-label">Tên đường dây</span>
           <span class="meta-val">{{ data.line.name || '—' }}</span>
         </div>
         <div class="meta-item">
@@ -106,7 +106,7 @@
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="6" class="app-empty-cell">Tuyến chưa có cột điện đang hoạt động.</td></tr>
+              <tr><td colspan="6" class="app-empty-cell">Đường dây chưa có cột đang hoạt động.</td></tr>
             }
           </tbody>
         </table>
@@ -189,9 +189,9 @@
 
   @if (deleteOpen() && detail(); as data) {
     <app-tower-confirm-dialog
-      title="Xóa tuyến dây"
-      [message]="'Xóa tuyến ' + data.line.lineCode + '? Tuyến còn cột điện sẽ không xóa được.'"
-      confirmLabel="Xóa tuyến"
+      title="Xóa đường dây"
+      [message]="'Xóa đường dây ' + data.line.lineCode + '? Đường dây còn cột sẽ không xóa được.'"
+      confirmLabel="Xóa đường dây"
       [busy]="deleteBusy()"
       [errorMessage]="deleteError()"
       (confirmed)="confirmDelete()"

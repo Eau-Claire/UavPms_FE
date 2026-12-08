@@ -4,8 +4,8 @@
       id="gis-search"
       type="search"
       class="gis-search-input"
-      placeholder="Tìm mã cột, tuyến, phường…"
-      aria-label="Tìm mã cột, tuyến, phường"
+      placeholder="Tìm theo mã, tên đường dây, mã cột hoặc phường"
+      aria-label="Tìm theo mã, tên đường dây, mã cột hoặc phường"
       autocomplete="off"
       [value]="searchQuery()"
       (input)="onSearch($event)"
@@ -57,6 +57,4 @@
   @if (categoryError()) {
     <span class="gis-toolbar-error gis-category-error" role="alert">{{ categoryError() }}</span>
   }
-
-  <button type="button" class="gis-full-extent" (click)="fullExtent.emit()">Toàn bộ</button>
 </div>

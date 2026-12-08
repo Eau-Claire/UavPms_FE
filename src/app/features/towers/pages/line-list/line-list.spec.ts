@@ -62,7 +62,7 @@ describe('LineList (FE-REQ-201)', () => {
     api.list.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { errorCode: 'FORBIDDEN' } })));
     setup();
     expect(toast.error).toHaveBeenCalledWith('Bạn không có quyền thực hiện thao tác này.');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chưa tải được danh sách tuyến dây.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chưa tải được danh sách đường dây.');
   });
 
   it('Quiet Chrome: table rows only offer "Chi tiết"', () => {
