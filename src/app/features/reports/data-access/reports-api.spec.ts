@@ -122,4 +122,24 @@ describe('ReportsApi', () => {
     http.expectOne((r) => r.url === `${environment.apiBaseUrl}/regions`).flush({ success: true, data: { items: [{ id: 'r1', regionName: 'Hải Phòng', geomWkt: null }], pagination: {} } });
     expect(names).toEqual(['Hải Phòng']);
   });
+
+  it('FR-005: requests type=Ward and filters out City/Province from getRegions()', () => {
+    let regions: readonly { id: string; name: string }[] = [];
+    api.getRegions().subscribe((res) => (regions = res));
+
+    const req = http.expectOne((r) => r.url === `${environment.apiBaseUrl}/regions`);
+    expect(req.request.params.get('type')).toBe('Ward');
+    req.flush({
+      success: true,
+      data: {
+        items: [
+          { id: 'c1', name: 'TP. Hồ Chí Minh', type: 'City' },
+          { id: 'p1', name: 'Tỉnh Long An', type: 'Province' },
+          { id: 'w1', name: 'Phường Đa Kao', type: 'Ward' },
+        ],
+        pagination: {},
+      },
+    });
+    expect(regions).toEqual([{ id: 'w1', name: 'Phường Đa Kao' }]);
+  });
 });

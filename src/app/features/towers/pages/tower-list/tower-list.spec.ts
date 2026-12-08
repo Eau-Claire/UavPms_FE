@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { CloseCircleOutline, EditOutline, EyeOutline, FileExcelOutline, FilterOutline, HistoryOutline, PlusOutline, RedoOutline, ReloadOutline, SearchOutline } from '@ant-design/icons-angular/icons';
@@ -7,11 +8,20 @@ import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { TowerPage, TowerSummary } from '../../../../models/assets.models';
+import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
+import { TransmissionLineSummary } from '../../../../models/lines.models';
 import { TowersApi } from '../../data-access/towers-api';
 import { TowerList } from './tower-list';
 
-const tower: TowerSummary = { id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', poleType: 'Thép', address: 'Số 1', latitude: 20.8, longitude: 106.6 };
+const tower: TowerSummary = {
+  id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', towerType: 'Thép', address: 'Số 1', latitude: 20.8, longitude: 106.6,
+  transmissionLineId: 'l1', transmissionLineCode: 'L110-HP', sequenceOrder: 1,
+};
+const line: TransmissionLineSummary = {
+  id: 'l1', regionId: 'r1', regionName: 'Hải Phòng', lineCode: 'L110-HP', name: 'Tuyến 110kV Hải Phòng', voltageKv: 110,
+  description: null, isActive: true, towerCount: 1, activeSpanCount: 0, createdAt: '2026-12-01T00:00:00Z', updatedAt: null,
+};
 const page = (items: readonly TowerSummary[]): TowerPage => ({ items, pagination: { page: 1, pageSize: 10, totalItems: items.length, totalPages: 1 } });
 
 interface TowerListHarness {
@@ -25,6 +35,7 @@ interface TowerListHarness {
 describe('TowerList', () => {
   let fixture: ComponentFixture<TowerList>;
   let api: { list: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; import: ReturnType<typeof vi.fn> };
+  let linesApi: { listAll: ReturnType<typeof vi.fn> };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> };
   const role = signal('Manager');
 
@@ -36,6 +47,7 @@ describe('TowerList', () => {
         provideNzIcons([CloseCircleOutline, EditOutline, EyeOutline, FileExcelOutline, FilterOutline, HistoryOutline, PlusOutline, RedoOutline, ReloadOutline, SearchOutline]),
         { provide: TowersApi, useValue: api },
         { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r1', name: 'Hải Phòng' }]) } },
+        { provide: LinesApi, useValue: linesApi },
         { provide: Auth, useValue: { user: () => ({ id: 'u1', role: role() }) } },
         { provide: ToastService, useValue: toast },
       ],
@@ -51,6 +63,7 @@ describe('TowerList', () => {
       error: vi.fn(),
       info: vi.fn(),
     };
+    linesApi = { listAll: vi.fn().mockReturnValue(of([line])) };
     api = {
       list: vi.fn().mockReturnValue(of(page([tower]))),
       create: vi.fn().mockReturnValue(of(tower)),
@@ -164,9 +177,10 @@ describe('TowerList', () => {
       expect(clickSpy).toHaveBeenCalledTimes(1);
 
       const csvContent = [
-        'RegionId,TowerCode,Latitude,Longitude,PoleType,Address',
-        'Hải Phòng,T-02,20.85,106.68,Thép,Số 2',
-        'Không tồn tại,T-01,20.85,106.68,Thép,Số 3',
+        'TransmissionLineCode,TowerCode,Latitude,Longitude,TowerType,Address,SequenceOrder',
+        'L110-HP,T-02,20.85,106.68,Thép,Số 2,2',
+        'KHONG-CO,T-03,20.85,106.68,Thép,Số 3,',
+        'L110-HP,T-01,20.85,106.68,Thép,Số 4,',
       ].join('\n');
       const file = new File([csvContent], 'towers.csv', { type: 'text/csv' });
       const fileInput = host.querySelector('input[type="file"]') as HTMLInputElement;
@@ -181,8 +195,8 @@ describe('TowerList', () => {
       const modal = host.querySelector('.import-preview-modal');
       expect(modal).not.toBeNull();
       expect(modal?.textContent).toContain('T-02');
-      expect(modal?.textContent).toContain('Không tìm thấy khu vực hợp lệ');
-      expect(modal?.textContent).toContain('Trùng mã cột đã có');
+      expect(modal?.textContent).toContain('Không tìm thấy tuyến trong phạm vi của bạn');
+      expect(modal?.textContent).toContain('Trùng mã cột đã có trên tuyến');
 
       // Clicking backdrop does not close the modal.
       const backdrop = host.querySelector('.import-preview-backdrop') as HTMLElement;
@@ -206,8 +220,10 @@ describe('TowerList', () => {
       expect(api.import).toHaveBeenCalledTimes(1);
       const sentFile = api.import.mock.calls[0][0] as File;
       const sentText = await sentFile.text();
-      expect(sentText).toContain('r1,T-02,20.85,106.68,Thép,Số 2');
+      expect(sentText.split('\r\n')[0]).toBe('TransmissionLineCode,TowerCode,Latitude,Longitude,TowerType,Address,SequenceOrder');
+      expect(sentText).toContain('L110-HP,T-02,20.85,106.68,Thép,Số 2,2');
       expect(sentText).not.toContain('T-01');
+      expect(sentText).not.toContain('T-03');
       expect(host.querySelector('.import-preview-modal')).toBeNull();
       expect(toast.success).toHaveBeenCalled();
     } finally {
@@ -215,5 +231,38 @@ describe('TowerList', () => {
       Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createUrlOrig });
       Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeUrlOrig });
     }
+  });
+
+  it('FE-REQ-201: filters the list by transmission line', () => {
+    setup();
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('#tower-line-filter')!;
+    expect(select.textContent).toContain('L110-HP');
+    select.value = 'l1';
+    select.dispatchEvent(new Event('change'));
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ transmissionLineId: 'l1', page: 1 }));
+  });
+
+  it('FE-REQ-201: shows line code and sequence order columns', () => {
+    setup();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Tuyến dây');
+    expect(text).toContain('L110-HP');
+  });
+
+  it('FE-REQ-201: surfaces a lines load failure instead of an empty line list', () => {
+    linesApi.listAll.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'boom' } })));
+    setup();
+    expect(toast.error).toHaveBeenCalledWith('Không thể tải danh sách tuyến dây.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tải lại tuyến');
+  });
+
+  it('FE-REQ-201: maps DUPLICATE_TOWER_CODE (409) to a Vietnamese message', () => {
+    api.create.mockReturnValue(throwError(() => new HttpErrorResponse({
+      status: 409, error: { success: false, errorCode: 'DUPLICATE_TOWER_CODE', message: "TowerCode 'T-01' already exists in this transmission line." },
+    })));
+    setup();
+    const component = fixture.componentInstance as unknown as TowerListHarness;
+    component.save({ regionId: 'r1', transmissionLineId: 'l1', towerCode: 'T-01', latitude: 21, longitude: 105, sequenceOrder: 1, isActive: true });
+    expect(component.formError()).toBe('Mã cột đã tồn tại trên tuyến này. Vui lòng dùng mã cột khác.');
   });
 });

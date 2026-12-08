@@ -7,3 +7,74 @@
 
 # (empty) FE-REQ-101 cleared 2026-12-06: Codex R2 APPROVE + merged to main via PR #63.
 # Note: *.acceptance.spec.ts and e2e/** stay protected by the hook pattern regardless of this list.
+# 2026-12-07 Human Owner: BE-REQ-202 bắt buộc projectId → cập nhật setup FE-REQ-101 acceptance (mock ProjectsApi, chọn p1, poleType→towerType), giữ assertion
+# FE-REQ-206-gis-ux (RED 2026-12-07). local-gis.spec.ts:139 đổi 'schematic'→'pmtiles': FE-REQ-206 FR-001 supersede FE-REQ-004: không tụt cả bản đồ về schematic vì điểm ngoài vùng phủ — Human Owner duyệt 2026-12-07; Q6 cùng lý do: assessment-create.spec.ts:147 + assessment-workspace.spec.ts:209 'schematic'→'pmtiles' (2 file này không thuộc danh sách khóa)
+src/app/shared/gis/local-gis-ux.spec.ts
+src/app/shared/gis/local-gis.spec.ts
+src/app/features/gis/data-access/gis-api-206.spec.ts
+src/app/features/gis/pages/gis-monitoring/gis-monitoring-ux.spec.ts
+# FE-REQ-207-gis-anchor (RED 2026-12-07). Sửa file khóa FE-REQ-206 (local-gis-ux.spec.ts, gis-monitoring-ux.spec.ts) CHỈ các case acceptance.md §2:
+# "FE-REQ-207 supersede theo Human Owner 2026-12-07 (bỏ icon cảnh báo, cluster, popup; trạng thái bằng màu tài sản, zoom theo cấp, lọc 2 cấp)". gis-api-206.spec.ts không đổi.
+src/app/shared/gis/gis-levels.spec.ts
+src/app/features/gis/data-access/gis-hierarchy.spec.ts
+src/app/features/gis/data-access/gis-api-207.spec.ts
+src/app/features/gis/pages/gis-monitoring/gis-monitoring-207.spec.ts
+# RED vòng 2 (2026-12-07): gis-api-206.spec.ts:60 thêm voltageKv: 110 — "FE-REQ-207 FR-020 thêm voltageKv (Human Owner 2026-12-07)".
+# gis-levels.spec.ts, gis-hierarchy.spec.ts, gis-monitoring-207.spec.ts: "FE-REQ-207 góp ý UI Human Owner 2026-12-07 (viết tắt + chú giải, lọc ngoài bản đồ)".
+#   G2 thay FR-009 (shortRegionLabel/MAX_LABEL_CHARS → regionAbbreviation/assignRegionAbbreviations); nút vùng = symbol icon đĩa local
+#   (GIS_REGION_NODE_ICON_ID, bán kính 14–16px, allow-overlap=false, symbol-sort-key) — ngoại lệ có chủ đích cho FR-005 "không addImage/icon-image",
+#   FR-005 vẫn cấm icon lỗi/cluster. FR-018 bảng "mã → tên" thành bảng nút đang xem (viết tắt — tên · N tuyến · M cột). G1: thanh lọc + tìm kiếm ngoài khung map.
+#   Tên 1 từ → 3 chữ cái đầu; số giữ nguyên (Human Owner ĐỒNG Ý 2026-12-07). specs/ bị khóa → spec.md cập nhật ở phiên SPEC sau / JUDGE đối chiếu ghi chú này.
+# RED vòng 3 (2026-12-07): "FE-REQ-207 góp ý UI Human Owner 2026-12-07 (thẻ tuyến số lộ, 2 mức lỗi theo dữ liệu thật, dây 1 màu)".
+#   Đổi: local-gis-ux.spec.ts (bảng 8 màu tuyến → GIS_LINE_COLOR tím; severity 3 mức → 'none'|'watch'|'emergency', ngưỡng GIS_EMERGENCY_SEVERITY = 4,
+#   màu = token warning/danger), gis-monitoring-ux.spec.ts (chú giải: bỏ mã tuyến theo màu + Thấp/Trung bình/Cao), gis-levels.spec.ts (G3 thẻ tuyến
+#   symbol + icon chữ nhật local, lineBadgeLabel, lớp bấm dây 12px; G4 2 mức), gis-hierarchy.spec.ts (tâm tuyến = điểm giữa theo chiều dài span
+#   thay cột giữa [106.72, 10.82]; mức watch/emergency), gis-monitoring-207.spec.ts (label 'LN-110-HCM-182' → badge '182' + tooltip; dây tím;
+#   bảng số lộ; badge 2 mức trong thẻ). Ngoại lệ FR-005 addImage CHỈ cho đĩa nút vùng + thẻ tuyến (Human Owner ĐỒNG Ý 2026-12-07).
+#   G3 "zoom ≥ 13 cột ưu tiên": thẻ tuyến maxzoom 13 (ẩn khi hiện cột).
+# FE-REQ-207-gis-anchor BẢN CHỐT (RED 2026-12-07, spec 343be20 Human Owner DUYỆT Q-A..Q-D): "FE-REQ-207 bản chốt cuối theo mockup Human Owner 2026-12-07".
+#   Chỉ đổi case thuộc acceptance.md §2: gis-levels.spec.ts (tầng 9/12/14, màu ký hiệu #ea580c/#b91c1c, viền cột tím, 9 ảnh nút/thẻ thay ảnh SDF),
+#   local-gis-ux.spec.ts (GIS_SEVERITY_COLORS), gis-monitoring-207.spec.ts (viết lại: bỏ drawer/breadcrumb/Lịch sử/TowersApi/ô Tuyến/"Chỉ hiện tài sản có lỗi"/
+#   chú giải bật-tắt kể cả not.toContain('Khẩn cấp')), gis-monitoring-ux.spec.ts (nút Căn giữa, chú giải bật-tắt → thanh cố định; label ô Tuyến → không còn
+#   #gis-filter-line theo Q-D), gis-hierarchy.spec.ts (searchGisAssets nhãn ghép + tham số hierarchy). Thêm case mới (không nới case cũ): local-gis.spec.ts FR-010.
+#   File mới khóa: entity-link.spec.ts (FR-024), shell-gis.spec.ts (FR-004; tách khỏi shell.spec.ts), tower-list-region-query.spec.ts (FR-025 Q-A; tách khỏi tower-list.spec.ts).
+src/app/shared/components/entity-link/entity-link.spec.ts
+src/app/core/layout/shell/shell-gis.spec.ts
+src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts
+# FE-REQ-207 G10–G16 (Human Owner Approved 2026-12-07 qua Control Tower): RED 12 sai hành vi / 72.
+# FR-011: giữ tập cột tỉnh ban đầu; FR-031 thêm kiểm thời lượng camera và reduced motion.
+# FR-013: G15 bỏ zoom riêng của cột, khoảng cột fit toàn tuyến; giữ bấm đơn mở popover.
+# FR-014: G10/G11 thay chi tiết lỗi, trạng thái xử lý và link chữ bằng mức lỗi + nút chi tiết; bỏ Zoom vừa tuyến.
+# FR-016: G12 chọn tab Điểm nóng trước khi kiểm dòng/sắp xếp/empty; giữ assertion nội dung và camera.
+# FR-017: G12 khóa thứ tự và tab mặc định; G13 khóa nhãn vùng không mũi tên.
+# FR-019: FR-033 thêm URL selection/tab, giữ các deep-link và kết quả selection hiện hữu.
+# FR-021: giữ assertion tìm kiếm và tập tọa độ; FR-031 áp quy tắc animation cho helper dùng chung trên /gis.
+# HC-09: push/replace sau chọn và pan/zoom không đưa tâm camera vào query.
+# Hai file đã khóa ở trên: gis-monitoring-207.spec.ts và local-gis.spec.ts.
+
+# FE-REQ-207 G17 (Approved 2026-12-07 qua Control Tower), RED 44/134 ca fail theo hành vi mới.
+# gis-monitoring-207: FR-004/006/015/016/017/025/029/030 bỏ panel/tab/hotspot; FR-005/009/011/013/019/021 bỏ cấp Tỉnh, dùng tập BE.
+# gis-monitoring-207: FR-014/018/020/027/028 dùng hai nhãn/mức danh mục; FR-032/033 và HC-09 giữ camera/history, bỏ padding panel và query tab.
+# gis-monitoring-ux: đổi kỳ vọng toolbar Phường và nhãn chú giải.
+# gis-levels/local-gis-ux: FR-002/009/012 đổi nguồn phân loại, nhãn, bỏ tầng và ký hiệu Tỉnh; giữ màu/token và kiểm tra nền local.
+# gis-hierarchy: FR-002/003/011/015/016/018 thay suy mức theo điểm, fallback tỉnh và case chỉ phục vụ hotpots; giữ các kiểm tra gộp/phân bố còn hiệu lực.
+# gis-api-207: bổ sung FR-039 đọc danh mục và giữ lỗi HTTP; giữ parsing cũ. Các path đã có trong danh sách khóa.
+# G17 RED follow-up: cấp danh mục cho fixture đỏ của tháp/span và đổi các kiểm tra layer chỉ dành cho nút Tỉnh đã bị FR-037 supersede.
+# G17 RED follow-up: HC-08 giữ kiểm tra chữ màu trong popover sau khi bỏ panel; giữ kiểm tra rotation/text của thẻ số lộ theo vị trí layer mới.
+# G17 FR-034: gỡ assertion shortLineCode vì helper chỉ tạo nhãn dòng Điểm nóng.
+# FE-REQ-204-maintenance-v3 (RED 2026-12-07, Control Tower FROZEN): 28/49 fail đúng lý do, map FR-001..FR-009 & HC-01..HC-05.
+src/app/shared/utils/date-format.util.spec.ts
+src/app/features/maintenance/data-access/maintenance-labels.spec.ts
+src/app/features/maintenance/data-access/maintenance-api.spec.ts
+src/app/features/maintenance/components/proof-upload/proof-upload.spec.ts
+src/app/features/maintenance/pages/maintenance-list/maintenance-list.spec.ts
+src/app/features/maintenance/pages/maintenance-detail/maintenance-detail.spec.ts
+# FE-REQ-209-ward-only-regions (RED 2026-12-08, Control Tower FROZEN): 18/72 fail đúng lý do, map FR-001..FR-007 & HC-01..HC-05.
+src/app/core/services/regions-api.spec.ts
+src/app/features/regions/pages/region-management/region-management.spec.ts
+src/app/features/users/components/user-scope-dialog/user-scope-dialog.spec.ts
+src/app/core/facility/facility-store.spec.ts
+src/app/features/drones/data-access/drone-management-api.spec.ts
+src/app/features/pre-mission/data-access/pre-mission-api.spec.ts
+src/app/features/reports/data-access/reports-api.spec.ts
+src/app/shared/errors/business-error-messages.v3.spec.ts

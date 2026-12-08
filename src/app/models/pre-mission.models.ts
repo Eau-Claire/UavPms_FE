@@ -1,4 +1,5 @@
 import { BaseAuditableEntity } from './api.models';
+import { ProjectReference } from './projects.models';
 
 /**
  * Trạng thái hồ sơ đánh giá tiền khả thi theo State Machine doc:
@@ -124,7 +125,7 @@ export interface AssessmentTower {
   readonly towerId: string;
   readonly sequence: number;
   readonly towerCode?: string | null;
-  readonly poleType?: string | null;
+  readonly towerType?: string | null;
 }
 
 export interface TechnicalMetric {
@@ -193,8 +194,8 @@ export interface PreMissionWeatherForecast {
   readonly longitude: number | null;
 }
 
-/** Hồ sơ đánh giá tiền khả thi (`PreMissionAssessmentDto`). */
-export interface PreMissionAssessment extends BaseAuditableEntity {
+/** Hồ sơ đánh giá tiền khả thi (`PreMissionAssessmentDto`); dự án chỉ đọc theo BE-REQ-202 FR-009. */
+export interface PreMissionAssessment extends BaseAuditableEntity, ProjectReference {
   readonly id: string;
   readonly assessmentCode: string;
   readonly managerId: string;
@@ -265,8 +266,10 @@ export interface AssessmentFilterOptions {
   search?: string;
 }
 
-/** Body của `POST /pre-mission-assessments` (`BE-REQ-101`). */
+/** Body của `POST /pre-mission-assessments` (`BE-REQ-101`, `BE-REQ-202`). */
 export interface AssessmentCreateRequest {
+  /** Bắt buộc từ V3 (`400 PROJECT_REQUIRED`); dự án phải `Active`. */
+  readonly projectId: string;
   readonly regionId: string;
   readonly plannedStart: string;
   readonly plannedEnd: string;
@@ -311,7 +314,7 @@ export interface AssessmentTowerOption {
   readonly regionId: string;
   readonly regionName?: string | null;
   readonly towerCode: string;
-  readonly poleType?: string | null;
+  readonly towerType?: string | null;
   readonly address?: string | null;
   readonly latitude: number;
   readonly longitude: number;

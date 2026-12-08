@@ -3,14 +3,30 @@ import { inject, Injectable } from '@angular/core';
 import { EMPTY, expand, map, Observable, reduce, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { unwrapApiData } from '../../models/api.models';
-import { RegionLookup, RegionUpsertRequest } from '../../models/assets.models';
-import { asRecord, readArray, readFirstString, readNumber, readOptionalString, readString } from '../../shared/utils';
+import {
+  isLevel1RegionType,
+  REGION_TYPE_CITY,
+  REGION_TYPE_PROVINCE,
+  REGION_TYPE_WARD,
+  RegionLookup,
+  RegionType,
+  RegionUpsertRequest,
+} from '../../models/assets.models';
+import {
+  asRecord,
+  readArray,
+  readFirstString,
+  readNumber,
+  readOptionalString,
+  readString,
+} from '../../shared/utils';
 
 const MAX_PAGE_SIZE = 100;
 
 export interface RegionListOptions {
   readonly includeInactive?: boolean;
   readonly refresh?: boolean;
+  readonly type?: RegionType;
 }
 
 /** Truy cập CRUD và tra cứu `GET/POST/PUT/PATCH /api/v1/regions` (OperationsService). */
@@ -20,10 +36,12 @@ export class RegionsApi {
   private readonly url = `${environment.apiBaseUrl}/regions`;
   private cache$: Observable<readonly RegionLookup[]> | null = null;
 
-  /** Lấy tất cả khu vực đang hoạt động (cache theo phiên; truyền `refresh = true` để tải lại). */
+  /** Lấy tất cả Phường đang hoạt động (cache theo phiên; truyền `refresh = true` để tải lại). */
   getAll(refresh = false): Observable<readonly RegionLookup[]> {
     if (!this.cache$ || refresh) {
-      const request$ = this.fetchAllPages(false).pipe(shareReplay({ bufferSize: 1, refCount: false }));
+      const request$ = this.fetchAllPages({ includeInactive: false, type: REGION_TYPE_WARD }).pipe(
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
       this.cache$ = request$;
       // Xóa cache nếu request lỗi để lần gọi sau thử lại.
       request$.subscribe({
@@ -35,12 +53,16 @@ export class RegionsApi {
     return this.cache$;
   }
 
-  /** Lấy danh sách khu vực phục vụ màn quản trị (gồm cả bản ghi Ngừng hoạt động khi `includeInactive = true`). */
+  /** Lấy danh sách khu vực phục vụ màn quản trị hoặc tra cứu theo `type` / `includeInactive`. */
   listAll(options: RegionListOptions = {}): Observable<readonly RegionLookup[]> {
-    if (options.includeInactive) {
-      return this.fetchAllPages(true);
+    const requestedType = options.type;
+    if (!options.includeInactive && (!requestedType || requestedType === REGION_TYPE_WARD)) {
+      return this.getAll(Boolean(options.refresh));
     }
-    return this.getAll(Boolean(options.refresh));
+    return this.fetchAllPages({
+      includeInactive: Boolean(options.includeInactive),
+      type: requestedType,
+    });
   }
 
   create(request: RegionUpsertRequest): Observable<RegionLookup> {
@@ -73,11 +95,19 @@ export class RegionsApi {
     this.cache$ = null;
   }
 
-  private fetchAllPages(includeInactive: boolean): Observable<readonly RegionLookup[]> {
+  private fetchAllPages(options: {
+    readonly includeInactive: boolean;
+    readonly type?: RegionType;
+  }): Observable<readonly RegionLookup[]> {
+    const excludeLevel1 =
+      options.type !== REGION_TYPE_CITY && options.type !== REGION_TYPE_PROVINCE;
     const page = (number: number) => {
       let params = new HttpParams().set('page', number).set('pageSize', MAX_PAGE_SIZE);
-      if (includeInactive) {
+      if (options.includeInactive) {
         params = params.set('includeInactive', 'true');
+      }
+      if (options.type) {
+        params = params.set('type', options.type);
       }
       return this.http.get<unknown>(this.url, { params }).pipe(
         map((response) => {
@@ -85,10 +115,13 @@ export class RegionsApi {
           const data = asRecord(unwrapped);
           const pagination = asRecord(data?.['pagination']);
           const items = Array.isArray(unwrapped) ? unwrapped : readArray(data?.['items']);
+          const normalized = items
+            .map(normalizeRegion)
+            .filter((region) => region.id && (!excludeLevel1 || !isLevel1RegionType(region.type)));
           return {
             page: number,
             totalPages: readNumber(pagination, 'totalPages', 1) || 1,
-            items: items.map(normalizeRegion).filter((region) => region.id),
+            items: normalized,
           };
         }),
       );
@@ -101,30 +134,30 @@ export class RegionsApi {
   }
 }
 
-const buildRegionBody = (request: RegionUpsertRequest): Record<string, unknown> => {
-  const code = request.code.trim();
-  const name = request.name.trim();
-  const description = request.description?.trim() || undefined;
-  return {
-    code,
-    regionCode: code,
-    name,
-    regionName: name,
-    ...(description ? { description } : {}),
-  };
-};
+const buildRegionBody = (request: RegionUpsertRequest): Record<string, unknown> => ({
+  code: request.code.trim(),
+  name: request.name.trim(),
+  type: request.type ?? REGION_TYPE_WARD,
+  parentId: request.parentId ?? null,
+  description: request.description?.trim() || null,
+});
 
 export const normalizeRegion = (value: unknown): RegionLookup => {
   const source = asRecord(value);
   const code = readFirstString(source, ['code', 'regionCode']);
   const description = readOptionalString(source, 'description') ?? undefined;
-  const hasActiveFlag = source && ('isActive' in source || 'isDeleted' in source || 'status' in source);
+  const hasActiveFlag =
+    source && ('isActive' in source || 'isDeleted' in source || 'status' in source);
   let isActive: boolean | undefined;
   if (hasActiveFlag) {
     const rawStatus = readOptionalString(source, 'status')?.toLowerCase();
     if (source['isActive'] === false || source['isDeleted'] === true || rawStatus === 'inactive') {
       isActive = false;
-    } else if (source['isActive'] === true || source['isDeleted'] === false || rawStatus === 'active') {
+    } else if (
+      source['isActive'] === true ||
+      source['isDeleted'] === false ||
+      rawStatus === 'active'
+    ) {
       isActive = true;
     }
   }
@@ -137,5 +170,8 @@ export const normalizeRegion = (value: unknown): RegionLookup => {
     ...(isActive !== undefined ? { isActive } : {}),
     createdAt: readOptionalString(source, 'createdAt') ?? undefined,
     updatedAt: readOptionalString(source, 'updatedAt') ?? undefined,
+    // BE-REQ-207 (D-20): dựng cây Tỉnh/Thành → Phường/Xã; thiếu thì không bịa cấp cha.
+    parentId: readOptionalString(source, 'parentId'),
+    type: readString(source, 'type'),
   };
 };

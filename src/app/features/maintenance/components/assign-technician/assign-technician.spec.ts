@@ -14,7 +14,6 @@ const ticket = (overrides: Partial<MaintenanceTicket> = {}): MaintenanceTicket =
   description: 'Nứt sứ',
   createdAt: '2026-10-31T00:00:00Z',
   proofs: [],
-  materials: [],
   ...overrides,
 });
 

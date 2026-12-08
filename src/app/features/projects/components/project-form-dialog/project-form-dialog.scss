@@ -1,0 +1,37 @@
+@use '../../../../../styles/form-dialog';
+
+.project-line-options {
+  display: grid;
+  gap: var(--space-xs);
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm);
+}
+
+.project-line-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--color-text-primary);
+  font-size: 13px;
+
+  input {
+    width: auto;
+    min-height: 0;
+  }
+}
+
+fieldset.tower-field {
+  margin: 0 0 14px;
+  border: 0;
+  padding: 0;
+
+  legend {
+    margin-bottom: 6px;
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+}

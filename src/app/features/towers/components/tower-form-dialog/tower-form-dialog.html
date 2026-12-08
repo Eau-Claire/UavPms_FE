@@ -10,15 +10,24 @@
         <p class="tower-dialog-error" role="alert">{{ errorMessage() }}</p>
       }
 
+      @if (missingActiveFlag()) {
+        <p class="tower-dialog-error" role="alert">Thiếu dữ liệu trạng thái cột, vui lòng tải lại trang trước khi lưu.</p>
+      }
+
+      @if (linesError()) {
+        <p class="tower-dialog-error" role="alert">{{ linesError() }}</p>
+      }
+
       <div class="tower-field">
-        <label for="tower-region">Khu vực <span aria-hidden="true">*</span></label>
-        <select id="tower-region" formControlName="regionId" required [attr.aria-invalid]="hasError('regionId')" [attr.aria-describedby]="hasError('regionId') ? 'tower-region-error' : null">
-          <option value="" disabled>Chọn khu vực</option>
-          @for (region of regions(); track region.id) {
-            <option [value]="region.id">{{ region.name }}</option>
+        <label for="tower-line">Tuyến dây <span aria-hidden="true">*</span></label>
+        <select id="tower-line" formControlName="transmissionLineId" required [attr.aria-invalid]="hasError('transmissionLineId')" [attr.aria-describedby]="hasError('transmissionLineId') ? 'tower-line-error' : 'tower-line-region'">
+          <option value="" disabled>Chọn tuyến dây</option>
+          @for (line of lines(); track line.id) {
+            <option [value]="line.id">{{ line.lineCode }} — {{ line.name }}</option>
           }
         </select>
-        @if (hasError('regionId')) { <small id="tower-region-error" class="tower-field-error">Vui lòng chọn khu vực.</small> }
+        @if (hasError('transmissionLineId')) { <small id="tower-line-error" class="tower-field-error">Vui lòng chọn tuyến dây.</small> }
+        @else if (selectedLineRegion()) { <small id="tower-line-region" class="tower-field-hint">Khu vực: {{ selectedLineRegion() }}</small> }
       </div>
 
       <div class="tower-field">
@@ -40,9 +49,16 @@
         </div>
       </div>
 
-      <div class="tower-field">
-        <label for="tower-pole-type">Loại cột</label>
-        <input id="tower-pole-type" type="text" formControlName="poleType" maxlength="100" autocomplete="off" />
+      <div class="tower-field-row">
+        <div class="tower-field">
+          <label for="tower-sequence">Thứ tự trên tuyến <span aria-hidden="true">*</span></label>
+          <input id="tower-sequence" type="number" min="1" step="1" inputmode="numeric" formControlName="sequenceOrder" required [attr.aria-invalid]="hasError('sequenceOrder')" [attr.aria-describedby]="hasError('sequenceOrder') ? 'tower-sequence-error' : null" />
+          @if (hasError('sequenceOrder')) { <small id="tower-sequence-error" class="tower-field-error">Thứ tự là số nguyên từ 1 trở lên.</small> }
+        </div>
+        <div class="tower-field">
+          <label for="tower-type">Loại cột</label>
+          <input id="tower-type" type="text" formControlName="towerType" maxlength="100" autocomplete="off" />
+        </div>
       </div>
 
       <div class="tower-field">

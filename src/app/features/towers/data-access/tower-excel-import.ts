@@ -1,10 +1,21 @@
-import { RegionLookup } from '../../../models/assets.models';
+import { TransmissionLineSummary } from '../../../models/lines.models';
 
 const MAX_TOWER_CODE_LENGTH = 50;
 const MIN_LATITUDE = -90;
 const MAX_LATITUDE = 90;
 const MIN_LONGITUDE = -180;
 const MAX_LONGITUDE = 180;
+
+/** Header chuẩn BE-REQ-201 FR-003 (Q2a); `SequenceOrder` để trống thì BE tự đánh nối tiếp. */
+export const TOWER_IMPORT_HEADER = [
+  'TransmissionLineCode',
+  'TowerCode',
+  'Latitude',
+  'Longitude',
+  'TowerType',
+  'Address',
+  'SequenceOrder',
+] as const;
 
 const ZIP_EOCD_SIGNATURE = 0x06054b50;
 const ZIP_CD_SIGNATURE = 0x02014b50;
@@ -17,21 +28,30 @@ const textDecoder = new TextDecoder('utf-8');
 
 export interface RawTowerImportRow {
   readonly rowNumber: number;
-  readonly rawRegion: string;
+  readonly rawLineCode: string;
   readonly towerCode: string;
   readonly rawLatitude: string;
   readonly rawLongitude: string;
-  readonly poleType: string;
+  readonly towerType: string;
   readonly address: string;
+  readonly rawSequenceOrder: string;
 }
 
 export interface ValidatedTowerImportRow extends RawTowerImportRow {
-  readonly resolvedRegionId: string;
-  readonly resolvedRegionName: string;
+  readonly resolvedLineId: string;
+  readonly resolvedLineCode: string;
+  readonly resolvedLineName: string;
   readonly latitude: number | null;
   readonly longitude: number | null;
+  /** `null` = để trống, BE tự đánh thứ tự nối tiếp. */
+  readonly sequenceOrder: number | null;
   readonly errors: readonly string[];
   readonly isValid: boolean;
+}
+
+/** Khóa duy nhất của cột trong V3: `(TransmissionLineId, TowerCode)` — cùng mã được phép ở tuyến khác. */
+export function towerImportKey(transmissionLineId: string, towerCode: string): string {
+  return `${transmissionLineId.trim().toLowerCase()}|${compactLower(towerCode)}`;
 }
 
 /** Đọc văn bản CSV (tự nhận dấu phẩy hoặc chấm phẩy, hỗ trợ dấu ngoặc kép RFC 4180). */
@@ -95,7 +115,7 @@ export async function parseXlsxRows(buffer: ArrayBuffer): Promise<string[][]> {
   return parseWorksheetXml(sheetXml, sharedStrings);
 }
 
-/** Đọc tệp .xlsx hoặc .csv từ người dùng, bỏ qua dòng 1 tiêu đề và trả các dòng dữ liệu A..F. */
+/** Đọc tệp .xlsx hoặc .csv từ người dùng, bỏ qua dòng 1 tiêu đề và trả các dòng dữ liệu A..G. */
 export async function parseTowerImportFile(file: File): Promise<readonly RawTowerImportRow[]> {
   const name = file.name.toLowerCase();
   const isCsv = name.endsWith('.csv') || file.type.includes('csv');
@@ -112,96 +132,88 @@ export async function parseTowerImportFile(file: File): Promise<readonly RawTowe
     const cols = rawRows[i];
     const row: RawTowerImportRow = {
       rowNumber: i + 1,
-      rawRegion: (cols[0] ?? '').trim(),
+      rawLineCode: (cols[0] ?? '').trim(),
       towerCode: (cols[1] ?? '').trim(),
       rawLatitude: (cols[2] ?? '').trim(),
       rawLongitude: (cols[3] ?? '').trim(),
-      poleType: (cols[4] ?? '').trim(),
+      towerType: (cols[4] ?? '').trim(),
       address: (cols[5] ?? '').trim(),
+      rawSequenceOrder: (cols[6] ?? '').trim(),
     };
-    const hasAnyValue = Boolean(
-      row.rawRegion || row.towerCode || row.rawLatitude || row.rawLongitude || row.poleType || row.address,
-    );
-    if (hasAnyValue) mapped.push(row);
+    const cells = [row.rawLineCode, row.towerCode, row.rawLatitude, row.rawLongitude, row.towerType, row.address, row.rawSequenceOrder];
+    if (cells.some(Boolean)) mapped.push(row);
   }
 
   return mapped;
 }
 
-/** Đối chiếu dữ liệu từng dòng với danh mục khu vực và mã cột hiện có. */
+/**
+ * Đối chiếu từng dòng với danh mục tuyến (theo `LineCode`) và cột hiện có (`towerImportKey`).
+ * Chỉ để xem trước; BE vẫn là nơi quyết định cuối cùng (bỏ qua dòng lỗi, trả `skippedCount`).
+ */
 export function validateTowerImportRows(
   rows: readonly RawTowerImportRow[],
-  regions: readonly RegionLookup[],
-  existingTowerCodes: ReadonlySet<string>,
+  lines: readonly TransmissionLineSummary[],
+  existingTowerKeys: ReadonlySet<string>,
 ): readonly ValidatedTowerImportRow[] {
-  const regionIndex = buildRegionLookupIndex(regions);
-  const existingSet = new Set(Array.from(existingTowerCodes, (code) => compactLower(code)).filter(Boolean));
+  const lineIndex = new Map(lines.map((line) => [compactLower(line.lineCode), line] as const));
   const seenInFile = new Set<string>();
 
   return rows.map((row) => {
     const errors: string[] = [];
 
-    const matchedRegion = matchRegion(row.rawRegion, regionIndex);
-    if (!matchedRegion) {
-      errors.push('Không tìm thấy khu vực hợp lệ');
+    const matchedLine = lineIndex.get(compactLower(row.rawLineCode)) ?? null;
+    if (!row.rawLineCode) {
+      errors.push('Thiếu mã tuyến');
+    } else if (!matchedLine) {
+      errors.push('Không tìm thấy tuyến trong phạm vi của bạn');
     }
 
-    const codeKey = compactLower(row.towerCode);
-    if (!row.towerCode) {
-      errors.push('Thiếu mã cột');
-    } else if (row.towerCode.length > MAX_TOWER_CODE_LENGTH) {
-      errors.push('Mã cột vượt quá 50 ký tự');
-    } else if (existingSet.has(codeKey)) {
-      errors.push('Trùng mã cột đã có');
-    } else if (seenInFile.has(codeKey)) {
-      errors.push('Trùng mã trong file');
-    }
-    if (codeKey) seenInFile.add(codeKey);
+    errors.push(...towerCodeErrors(row.towerCode, matchedLine, existingTowerKeys, seenInFile));
 
     const latitude = parseDecimalCoordinate(row.rawLatitude);
-    if (latitude === null) {
-      errors.push('Vĩ độ không hợp lệ');
-    } else if (latitude < MIN_LATITUDE || latitude > MAX_LATITUDE) {
-      errors.push('Vĩ độ phải nằm trong [-90, 90]');
-    }
+    errors.push(...coordinateErrors(latitude, 'Vĩ độ', MIN_LATITUDE, MAX_LATITUDE));
 
     const longitude = parseDecimalCoordinate(row.rawLongitude);
-    if (longitude === null) {
-      errors.push('Kinh độ không hợp lệ');
-    } else if (longitude < MIN_LONGITUDE || longitude > MAX_LONGITUDE) {
-      errors.push('Kinh độ phải nằm trong [-180, 180]');
+    errors.push(...coordinateErrors(longitude, 'Kinh độ', MIN_LONGITUDE, MAX_LONGITUDE));
+
+    const sequenceOrder = parseSequenceOrder(row.rawSequenceOrder);
+    if (row.rawSequenceOrder && sequenceOrder === null) {
+      errors.push('Thứ tự phải là số nguyên từ 1 trở lên');
     }
 
     return {
       ...row,
-      resolvedRegionId: matchedRegion?.id ?? '',
-      resolvedRegionName: matchedRegion?.name ?? '',
+      resolvedLineId: matchedLine?.id ?? '',
+      resolvedLineCode: matchedLine?.lineCode ?? '',
+      resolvedLineName: matchedLine?.name ?? '',
       latitude,
       longitude,
+      sequenceOrder,
       errors,
       isValid: errors.length === 0,
     };
   });
 }
 
-/** Dựng tệp CSV sạch chỉ gồm các dòng hợp lệ với cột A là RegionId (GUID) để BE import chính xác. */
+/** Dựng tệp CSV sạch 7 cột chuẩn chỉ gồm các dòng hợp lệ, mã tuyến lấy đúng theo danh mục. */
 export function buildCleanImportFile(
   rows: readonly ValidatedTowerImportRow[],
   fileName = 'towers-import-clean.csv',
 ): File {
-  const header = 'RegionId,TowerCode,Latitude,Longitude,PoleType,Address';
-  const lines = [header];
+  const lines = [TOWER_IMPORT_HEADER.join(',')];
 
   for (const row of rows) {
-    if (!row.isValid || !row.resolvedRegionId || row.latitude === null || row.longitude === null) continue;
+    if (!row.isValid || !row.resolvedLineCode || row.latitude === null || row.longitude === null) continue;
     lines.push(
       [
-        escapeCsvCell(row.resolvedRegionId),
+        escapeCsvCell(row.resolvedLineCode),
         escapeCsvCell(row.towerCode),
         escapeCsvCell(String(row.latitude)),
         escapeCsvCell(String(row.longitude)),
-        escapeCsvCell(row.poleType),
+        escapeCsvCell(row.towerType),
         escapeCsvCell(row.address),
+        row.sequenceOrder === null ? '' : String(row.sequenceOrder),
       ].join(','),
     );
   }
@@ -209,12 +221,15 @@ export function buildCleanImportFile(
   return new File([lines.join('\r\n')], fileName, { type: 'text/csv;charset=utf-8' });
 }
 
-/** Tạo tệp Excel .xlsx mẫu chuẩn OOXML (0 thư viện ngoài) kèm 1 dòng ví dụ từ khu vực đầu tiên. */
-export function buildTowerSampleXlsx(regions: readonly RegionLookup[]): Blob {
-  const sampleRegion = regions[0]?.code || regions[0]?.id || regions[0]?.name || 'REGION-01';
+/** Mã tuyến mẫu khi người dùng chưa có tuyến nào (chỉ là chữ trong file mẫu, không gửi lên BE). */
+const SAMPLE_LINE_CODE = 'TUYEN-110KV-01';
+
+/** Tạo tệp Excel .xlsx mẫu chuẩn OOXML (0 thư viện ngoài) kèm 1 dòng ví dụ từ tuyến đầu tiên. */
+export function buildTowerSampleXlsx(lines: readonly TransmissionLineSummary[]): Blob {
+  const sampleLine = lines[0]?.lineCode || SAMPLE_LINE_CODE;
   const sheetXml = buildSampleWorksheetXml([
-    ['RegionId', 'TowerCode', 'Latitude', 'Longitude', 'PoleType', 'Address'],
-    [sampleRegion, 'COT-MAU-01', 21.028511, 105.804817, 'Thép đơn thân', 'Số 1 Đường mẫu'],
+    [...TOWER_IMPORT_HEADER],
+    [sampleLine, 'COT-MAU-01', 21.028511, 105.804817, 'Thép đơn thân', 'Số 1 Đường mẫu', 1],
   ]);
 
   const files: readonly ZipInputEntry[] = [
@@ -301,38 +316,33 @@ function compactLower(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-function abbreviateRegionName(name: string): string {
-  return compactLower(
-    name
-      .replace(/^Phường\s+/i, 'P. ')
-      .replace(/,\s*Quận\s+/i, ', Q. ')
-      .replace(/^Quận\s+/i, 'Q. ')
-      .replace(/,\s*TP\.\s*/i, ', '),
-  );
+function towerCodeErrors(
+  towerCode: string,
+  line: TransmissionLineSummary | null,
+  existingKeys: ReadonlySet<string>,
+  seenInFile: Set<string>,
+): string[] {
+  if (!towerCode) return ['Thiếu mã cột'];
+  if (towerCode.length > MAX_TOWER_CODE_LENGTH) return ['Mã cột vượt quá 50 ký tự'];
+  if (!line) return [];
+
+  const key = towerImportKey(line.id, towerCode);
+  if (existingKeys.has(key)) return ['Trùng mã cột đã có trên tuyến'];
+  if (seenInFile.has(key)) return ['Trùng mã cột trong file'];
+  seenInFile.add(key);
+  return [];
 }
 
-function buildRegionLookupIndex(regions: readonly RegionLookup[]): ReadonlyMap<string, RegionLookup> {
-  const index = new Map<string, RegionLookup>();
-  for (const region of regions) {
-    const idKey = compactLower(region.id);
-    if (idKey) index.set(idKey, region);
-
-    const codeKey = region.code ? compactLower(region.code) : '';
-    if (codeKey && !index.has(codeKey)) index.set(codeKey, region);
-
-    const nameKey = compactLower(region.name);
-    if (nameKey && !index.has(nameKey)) index.set(nameKey, region);
-
-    const shortKey = abbreviateRegionName(region.name);
-    if (shortKey && !index.has(shortKey)) index.set(shortKey, region);
-  }
-  return index;
+function coordinateErrors(value: number | null, label: string, min: number, max: number): string[] {
+  if (value === null) return [`${label} không hợp lệ`];
+  if (value < min || value > max) return [`${label} phải nằm trong [${min}, ${max}]`];
+  return [];
 }
 
-function matchRegion(rawRegion: string, index: ReadonlyMap<string, RegionLookup>): RegionLookup | null {
-  const key = compactLower(rawRegion);
-  if (!key) return null;
-  return index.get(key) ?? index.get(abbreviateRegionName(rawRegion)) ?? null;
+function parseSequenceOrder(raw: string): number | null {
+  if (!/^\d+$/.test(raw.trim())) return null;
+  const parsed = Number(raw.trim());
+  return parsed >= 1 ? parsed : null;
 }
 
 function parseDecimalCoordinate(raw: string): number | null {

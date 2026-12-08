@@ -1,4 +1,5 @@
 import { BaseAuditableEntity } from './api.models';
+import { MissionSpan, ProjectReference } from './projects.models';
 import { statusLabel } from '../shared/status/status';
 
 export type MissionPriority = 'NORMAL' | 'HIGH' | 'EMERGENCY' | string;
@@ -275,8 +276,8 @@ export interface MissionTarget extends BaseAuditableEntity {
   readonly updatedAt?: string | null;
 }
 
-/** `GET /missions/{id}` (`MissionDto`). */
-export interface Mission extends BaseAuditableEntity {
+/** `GET /missions/{id}` (`MissionDto`). Dự án + `spans` chỉ đọc (BE-REQ-202 FR-006, FR-009). */
+export interface Mission extends BaseAuditableEntity, ProjectReference {
   readonly id: string;
   readonly missionCode: string;
   readonly title: string;
@@ -296,6 +297,8 @@ export interface Mission extends BaseAuditableEntity {
   readonly createdBy?: string | null;
   readonly updatedBy?: string | null;
   readonly targets: readonly MissionTarget[];
+  /** Snapshot khoảng cột lúc Dispatch; `[]` khi BE chưa snapshot (Draft). */
+  readonly spans?: readonly MissionSpan[];
   readonly sourceAssessmentId?: string | null;
   readonly sourceAssessmentCode?: string | null;
   readonly scheduledStartAt?: string | null;

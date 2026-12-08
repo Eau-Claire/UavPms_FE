@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { isLevel1RegionType, REGION_TYPE_WARD } from '../../../models/assets.models';
 import { asRecord, readArray, readBoolean, readNumber, readOptionalString, readString } from '../../../shared/utils';
 import {
   MissionReport,
@@ -177,12 +178,21 @@ export class ReportsApi {
     return this.http.delete<unknown>(`${this.baseUrl}/${encodeURIComponent(id)}`);
   }
 
-  /** `GET /regions` (page size is capped at 100 by the backend). */
+  /** `GET /regions?type=Ward` (page size is capped at 100 by the backend). */
   getRegions(): Observable<readonly RegionOption[]> {
-    const params = new HttpParams().set('page', 1).set('pageSize', 100);
+    const params = new HttpParams()
+      .set('page', 1)
+      .set('pageSize', 100)
+      .set('type', REGION_TYPE_WARD);
     return this.http
       .get<unknown>(this.regionsUrl, { params })
-      .pipe(map((response) => readArray(asRecord(unwrapApiData(response))?.['items']).map(normalizeRegion)));
+      .pipe(
+        map((response) =>
+          readArray(asRecord(unwrapApiData(response))?.['items'])
+            .filter((item) => !isLevel1RegionType(readString(asRecord(item), 'type')))
+            .map(normalizeRegion),
+        ),
+      );
   }
 }
 

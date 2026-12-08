@@ -1,66 +1,67 @@
-import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, finalize, map, Observable, of, Subject, switchMap, tap } from 'rxjs';
-import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
+import { catchError, finalize, map, of, Subject, switchMap, tap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { MaintenanceProof, MaintenanceTicket } from '../../../../models/maintenance.models';
-import { DataState } from '../../../../shared/components/data-state/data-state';
+import { ToastService } from '../../../../core/toast/toast.service';
+import {
+  MaintenanceExecutionMethod,
+  MaintenanceProof,
+  MaintenanceTicket,
+  SubmitVerificationRequest,
+} from '../../../../models/maintenance.models';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
+import { DataState } from '../../../../shared/components/data-state/data-state';
+import { statusColorClass } from '../../../../shared/status/status';
+import {
+  formatVietnamDate,
+  formatVietnamDateTime,
+  parseVietnamDateTimeToIso,
+} from '../../../../shared/utils';
+import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
+import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
 import { AssignTechnician } from '../../components/assign-technician/assign-technician';
 import { DefectImage } from '../../components/defect-image/defect-image';
 import { ProofUpload } from '../../components/proof-upload/proof-upload';
 import { TicketTimeline } from '../../components/ticket-timeline/ticket-timeline';
-import { ToastService } from '../../../../core/toast/toast.service';
-import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
-import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
-import { MaintenanceApi, maintenanceErrorMessage, maintenanceErrorStatus } from '../../data-access/maintenance-api';
+import {
+  MaintenanceApi,
+  maintenanceErrorMessage,
+  maintenanceErrorStatus,
+} from '../../data-access/maintenance-api';
 import {
   cleanPersonName,
   isClosedStatus,
   isMaintenanceManager,
   isMaintenanceTechnician,
+  maintenanceExecutionMethodLabel,
+  maintenancePriorityColorClass,
   maintenancePriorityLabel,
   maintenancePriorityTone,
+  maintenanceProofTypeLabel,
   maintenanceStatusLabel,
   maintenanceStatusTone,
 } from '../../data-access/maintenance-labels';
 
-export type TicketAction = 'start' | 'submit' | 'close';
+const MIN_REPORT_TEXT_LENGTH = 10;
+const MAX_REPORT_TEXT_LENGTH = 2000;
+const MAX_NOTE_LENGTH = 2000;
+const MAX_CANCEL_REASON_LENGTH = 500;
 
-interface ActionConfig {
-  readonly title: string;
-  readonly message: string;
-  readonly label: string;
-  readonly success: string;
-}
-
-const ACTIONS: Record<TicketAction, ActionConfig> = {
-  start: {
-    title: 'Bắt đầu sửa chữa',
-    message: 'Chuyển phiếu sang trạng thái "Đang sửa chữa"? Sau khi bắt đầu không thể đổi kỹ thuật viên.',
-    label: 'Bắt đầu sửa chữa',
-    success: 'Đã chuyển phiếu sang "Đang sửa chữa".',
-  },
-  submit: {
-    title: 'Gửi nghiệm thu',
-    message: 'Gửi phiếu cho quản lý nghiệm thu? Hãy chắc chắn đã tải đủ ảnh minh chứng sau sửa chữa.',
-    label: 'Gửi nghiệm thu',
-    success: 'Đã gửi phiếu chờ nghiệm thu.',
-  },
-  close: {
-    title: 'Nghiệm thu & đóng phiếu',
-    message: 'Xác nhận công việc đạt yêu cầu và đóng phiếu? Khuyết tật liên quan sẽ được đánh dấu "Đã khắc phục".',
-    label: 'Nghiệm thu & đóng phiếu',
-    success: 'Đã nghiệm thu và đóng phiếu. Khuyết tật được đánh dấu đã khắc phục.',
-  },
-};
-
-/** `/maintenance/:id`: ticket detail with the MF04 workflow actions allowed for the current role. */
+/** `/maintenance/:id`: chi tiết phiếu bảo trì V3 (Technician sửa chữa + Manager/Admin nghiệm thu/rework/hủy). */
 @Component({
   selector: 'app-maintenance-detail',
-  imports: [DatePipe, RouterLink, DataState, ConfirmDialog, AssignTechnician, DefectImage, ProofUpload, TicketTimeline],
+  imports: [RouterLink, DataState, ConfirmDialog, AssignTechnician, DefectImage, ProofUpload, TicketTimeline],
   templateUrl: './maintenance-detail.html',
   styleUrl: './maintenance-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,7 +85,11 @@ export class MaintenanceDetail {
   protected readonly statusColorClass = statusColorClass;
   protected readonly priorityLabel = maintenancePriorityLabel;
   protected readonly priorityTone = maintenancePriorityTone;
-  protected readonly priorityColorClass = priorityColorClass;
+  protected readonly priorityColorClass = maintenancePriorityColorClass;
+  protected readonly proofTypeLabel = maintenanceProofTypeLabel;
+  protected readonly executionMethodLabel = maintenanceExecutionMethodLabel;
+  protected readonly formatDate = formatVietnamDate;
+  protected readonly formatDateTime = formatVietnamDateTime;
 
   protected readonly ticket = signal<MaintenanceTicket | null>(null);
   protected readonly loading = signal(true);
@@ -92,13 +97,37 @@ export class MaintenanceDetail {
   protected readonly notFound = signal(false);
   protected readonly accessDenied = signal(false);
   protected readonly notice = signal<{ readonly tone: 'success' | 'error'; readonly text: string } | null>(null);
-  protected readonly pendingAction = signal<TicketAction | null>(null);
+  protected readonly startConfirmOpen = signal(false);
   protected readonly actionBusy = signal(false);
   protected readonly actionError = signal('');
+
+  // Form gửi nghiệm thu V3 (`InProgress -> PendingVerification`)
+  protected readonly submitDialogOpen = signal(false);
+  protected readonly submitRootCause = signal('');
+  protected readonly submitCorrectiveAction = signal('');
+  protected readonly submitExecutionMethod = signal<MaintenanceExecutionMethod | ''>('');
+  protected readonly submitActualCompletedAt = signal('');
+  protected readonly submitFormError = signal('');
+  protected readonly submitBusy = signal(false);
+
+  // Dialog nghiệm thu & đóng phiếu (`PendingVerification -> Closed`)
+  protected readonly closeDialogOpen = signal(false);
+  protected readonly closeNotes = signal('');
+  protected readonly closeNotesError = signal('');
+  protected readonly closeBusy = signal(false);
+
+  // Dialog trả làm lại (`PendingVerification -> InProgress`)
+  protected readonly reworkDialogOpen = signal(false);
+  protected readonly reworkReason = signal('');
+  protected readonly reworkReasonError = signal('');
+  protected readonly reworkBusy = signal(false);
+
+  // Dialog hủy phiếu (`Open | Assigned -> Cancelled`)
   protected readonly cancelDialogOpen = signal(false);
   protected readonly cancelReason = signal('');
-  protected readonly cancelBusy = signal(false);
   protected readonly cancelReasonError = signal('');
+  protected readonly cancelBusy = signal(false);
+
   /** Bộ đếm phiên làm mới dropdown giao kỹ thuật viên sau khi đổi người phụ trách. */
   protected readonly assignRefreshKey = signal(0);
   /** Bảng đếm số phiếu đang mở theo từng kỹ thuật viên, cập nhật tức thời (-1 / +1) khi chuyển giao. */
@@ -144,28 +173,58 @@ export class MaintenanceDetail {
   private readonly status = computed(() => this.ticket()?.status ?? '');
   protected readonly isClosed = computed(() => isClosedStatus(this.status()));
   protected readonly isCancelled = computed(() => this.status() === 'Cancelled');
-  protected readonly hasProof = computed(() => (this.ticket()?.proofs.length ?? 0) > 0);
-  /** Chỉ duy nhất Technician được giao phiếu mới có quyền bắt đầu sửa chữa, tải minh chứng và gửi nghiệm thu. */
+  protected readonly hasBeforeProof = computed(() =>
+    (this.ticket()?.proofs ?? []).some((proof) => proof.proofType.trim().toUpperCase() === 'BEFORE'),
+  );
+  protected readonly hasAfterProof = computed(() =>
+    (this.ticket()?.proofs ?? []).some((proof) => proof.proofType.trim().toUpperCase() === 'AFTER'),
+  );
+  protected readonly hasRequiredProofs = computed(() => this.hasBeforeProof() && this.hasAfterProof());
+  /** Chỉ duy nhất Technician được giao phiếu mới có quyền bắt đầu sửa chữa, tải minh chứng và gửi nghiệm thu (D-07). */
   protected readonly canWork = computed(() => this.isAssignedTechnician());
   protected readonly canAssign = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
   protected readonly canCancel = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
   protected readonly canStart = computed(() =>
     Boolean(this.ticket()?.technicianId) && this.canWork() && (this.status() === 'Open' || this.status() === 'Assigned'));
-  // Bắt buộc bấm "Bắt đầu sửa chữa" trước: chưa InProgress thì không được gửi nghiệm thu.
-  protected readonly canSubmit = computed(() => this.hasProof() && this.canWork() && this.status() === 'InProgress');
-  protected readonly canClose = computed(() => this.hasProof() && this.isManager() && this.status() === 'PendingVerification');
-  // Chỉ tải minh chứng khi đang sửa chữa; Open / Assigned phải bắt đầu sửa chữa trước.
+  protected readonly canSubmit = computed(() => this.hasRequiredProofs() && this.canWork() && this.status() === 'InProgress');
+  protected readonly canClose = computed(() => this.isManager() && this.status() === 'PendingVerification');
+  protected readonly canRework = computed(() => this.isManager() && this.status() === 'PendingVerification');
   protected readonly canAddEvidence = computed(() => this.canWork() && this.status() === 'InProgress');
-  protected readonly hasActions = computed(() => this.canAssign() || this.canCancel() || this.canStart() || this.canSubmit() || this.canClose());
+  protected readonly hasActions = computed(
+    () =>
+      this.canAssign() ||
+      this.canCancel() ||
+      this.canStart() ||
+      this.canSubmit() ||
+      this.canClose() ||
+      this.canRework(),
+  );
+
+  protected readonly sortedReworks = computed(() =>
+    [...(this.ticket()?.reworks ?? [])].sort((a, b) => b.reworkNumber - a.reworkNumber),
+  );
+
+  protected readonly hasTechnicalReport = computed(() => {
+    const current = this.ticket();
+    if (!current) return false;
+    return Boolean(
+      current.rootCause ||
+        current.correctiveAction ||
+        current.executionMethod ||
+        current.actualCompletedAt ||
+        current.verificationNotes ||
+        current.status === 'PendingVerification' ||
+        this.isClosed(),
+    );
+  });
 
   protected cleanNote(text: string | null | undefined): string {
     if (!text) return '';
-    const cleaned = text
+    return text
       .replace(/AI evaluation:[\s\S]*?(confidence\s*[\d.,]+\s*%\.?|$)/gi, '')
       .replace(/\[AI Review\]\s*/gi, '')
       .replace(/:\s*$/, '')
       .trim();
-    return cleaned;
   }
 
   protected readonly missionId = computed(() => this.ticket()?.anomaly?.missionId);
@@ -173,10 +232,6 @@ export class MaintenanceDetail {
   protected readonly isOverdue = computed(() => {
     const ticket = this.ticket();
     return Boolean(ticket?.dueDate) && !this.isClosed() && new Date(ticket?.dueDate as string).getTime() < this.loadedAt();
-  });
-  protected readonly actionConfig = computed(() => {
-    const action = this.pendingAction();
-    return action ? ACTIONS[action] : null;
   });
 
   constructor() {
@@ -192,7 +247,13 @@ export class MaintenanceDetail {
         switchMap((id) =>
           this.api.get(id).pipe(
             map((ticket) => ({ ticket, status: 0, error: '' })),
-            catchError((error: unknown) => of({ ticket: null, status: maintenanceErrorStatus(error), error: maintenanceErrorMessage(error, 'Không thể tải phiếu bảo trì.') })),
+            catchError((error: unknown) =>
+              of({
+                ticket: null,
+                status: maintenanceErrorStatus(error),
+                error: maintenanceErrorMessage(error, 'Không thể tải phiếu bảo trì.'),
+              }),
+            ),
           ),
         ),
         takeUntilDestroyed(this.destroyRef),
@@ -219,6 +280,7 @@ export class MaintenanceDetail {
       untracked(() => {
         this.ticket.set(null);
         this.notice.set(null);
+        this.actionError.set('');
         this.accessDenied.set(false);
         this.technicianTicketCounts.set(new Map());
         this.joinMissionRealtimeGroup('');
@@ -228,7 +290,6 @@ export class MaintenanceDetail {
     });
 
     this.realtime.connect();
-    // Sự kiện bảo trì của đúng phiếu này, hoặc thông báo tham chiếu tới phiếu này: tải lại để khỏi cần F5.
     this.realtime.maintenanceEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (!this.isThisTicket(event.ticketId) && !this.isThisMission(event.missionId ?? '')) return;
 
@@ -289,64 +350,283 @@ export class MaintenanceDetail {
     this.request$.next(id);
   }
 
-  protected ask(action: TicketAction): void {
+  protected openStartConfirm(): void {
     this.actionError.set('');
-    this.pendingAction.set(action);
+    this.startConfirmOpen.set(true);
   }
 
-  protected cancelAction(): void {
-    if (!this.actionBusy()) this.pendingAction.set(null);
+  protected closeStartConfirm(): void {
+    if (!this.actionBusy()) this.startConfirmOpen.set(false);
   }
 
-  protected runAction(): void {
-    const action = this.pendingAction();
+  protected confirmStartRepair(): void {
     const ticket = this.ticket();
-    if (!action || !ticket || this.actionBusy()) return;
-    const request$: Observable<MaintenanceTicket> =
-      action === 'close' ? this.api.close(ticket.id) : this.api.updateStatus(ticket.id, action === 'start' ? 'InProgress' : 'PendingVerification');
+    if (!ticket || this.actionBusy()) return;
     this.actionBusy.set(true);
     this.actionError.set('');
-    request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.actionBusy.set(false))).subscribe({
-      next: () => {
-        this.pendingAction.set(null);
-        if (ticket) {
+    this.api
+      .updateStatus(ticket.id, 'InProgress')
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.actionBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.startConfirmOpen.set(false);
           this.notificationsStore?.markReadByReference('maintenanceticket', ticket.id);
-        }
-        const msg = ACTIONS[action].success;
-        this.notice.set({ tone: 'success', text: msg });
-        this.toast.success(msg);
-        this.load();
-      },
-      error: (error: unknown) => {
-        const msg = maintenanceErrorMessage(error, `Không thể thực hiện "${ACTIONS[action].label}".`);
-        this.pendingAction.set(null);
-        this.actionError.set('');
-        this.toast.error(msg);
-      },
-    });
+          const msg = 'Đã chuyển phiếu sang "Đang sửa chữa".';
+          this.notice.set({ tone: 'success', text: msg });
+          this.toast.success(msg);
+          this.load();
+        },
+        error: (error: unknown) => {
+          const msg = maintenanceErrorMessage(error, 'Không thể bắt đầu sửa chữa.');
+          this.startConfirmOpen.set(false);
+          this.actionError.set(msg);
+          this.toast.error(msg);
+        },
+      });
   }
 
-  protected onAssigned(updatedTicket?: MaintenanceTicket): void {
-    const previousTechnicianId = this.ticket()?.technicianId;
-    const nextTechnicianId = updatedTicket?.technicianId;
-    if (updatedTicket) {
-      this.ticket.set(updatedTicket);
-    }
-    this.updateTechnicianCountsOnReassign(previousTechnicianId, nextTechnicianId);
-    if (!this.isAssignedTechnician() && this.pendingAction()) {
-      this.pendingAction.set(null);
-    }
-    this.assignRefreshKey.update((version) => version + 1);
+  protected openSubmitDialog(): void {
+    const current = this.ticket();
+    const method = current?.executionMethod;
+    this.submitRootCause.set(current?.rootCause ?? '');
+    this.submitCorrectiveAction.set(current?.correctiveAction ?? '');
+    this.submitExecutionMethod.set(method === 'PowerCut' || method === 'Hotline' ? method : '');
+    this.submitActualCompletedAt.set(
+      current?.actualCompletedAt
+        ? formatVietnamDateTime(current.actualCompletedAt)
+        : formatVietnamDateTime(new Date()),
+    );
+    this.submitFormError.set('');
+    this.actionError.set('');
+    this.submitDialogOpen.set(true);
+  }
 
-    const msg = 'Đã giao kỹ thuật viên cho phiếu. Kỹ thuật viên sẽ nhận được thông báo.';
-    this.notice.set({ tone: 'success', text: msg });
-    this.toast.success(msg);
-    this.load();
+  protected closeSubmitDialog(): void {
+    if (this.submitBusy()) return;
+    this.submitDialogOpen.set(false);
+    this.submitFormError.set('');
+  }
+
+  protected onSubmitRootCauseInput(event: Event): void {
+    this.submitRootCause.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+    if (this.submitFormError()) this.submitFormError.set('');
+  }
+
+  protected onSubmitCorrectiveActionInput(event: Event): void {
+    this.submitCorrectiveAction.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+    if (this.submitFormError()) this.submitFormError.set('');
+  }
+
+  protected onSubmitExecutionMethodChange(event: Event): void {
+    const val = (event.target as HTMLSelectElement | null)?.value ?? '';
+    this.submitExecutionMethod.set(val === 'PowerCut' || val === 'Hotline' ? val : '');
+    if (this.submitFormError()) this.submitFormError.set('');
+  }
+
+  protected onSubmitActualCompletedAtInput(event: Event): void {
+    this.submitActualCompletedAt.set((event.target as HTMLInputElement | null)?.value ?? '');
+    if (this.submitFormError()) this.submitFormError.set('');
+  }
+
+  private buildValidatedSubmitPayload(
+    current: MaintenanceTicket,
+  ): { readonly payload?: SubmitVerificationRequest; readonly error?: string } {
+    const rootCause = this.submitRootCause().trim();
+    if (rootCause.length < MIN_REPORT_TEXT_LENGTH || rootCause.length > MAX_REPORT_TEXT_LENGTH) {
+      return { error: 'Nguyên nhân sự cố phải từ 10 đến 2000 ký tự.' };
+    }
+
+    const correctiveAction = this.submitCorrectiveAction().trim();
+    if (correctiveAction.length < MIN_REPORT_TEXT_LENGTH || correctiveAction.length > MAX_REPORT_TEXT_LENGTH) {
+      return { error: 'Biện pháp khắc phục phải từ 10 đến 2000 ký tự.' };
+    }
+
+    const executionMethod = this.submitExecutionMethod();
+    if (executionMethod !== 'PowerCut' && executionMethod !== 'Hotline') {
+      return { error: 'Vui lòng chọn hình thức thi công (Cắt điện hoặc Hotline).' };
+    }
+
+    const actualCompletedAt = parseVietnamDateTimeToIso(this.submitActualCompletedAt());
+    if (!actualCompletedAt) {
+      return { error: 'Thời điểm hoàn thành phải đúng định dạng dd/MM/yyyy HH:mm (giờ Việt Nam UTC+7).' };
+    }
+
+    const completedMs = Date.parse(actualCompletedAt);
+    const startedRaw = current.actualStartedAt ?? current.startedAt;
+    if (startedRaw) {
+      const startedMs = Date.parse(startedRaw);
+      if (Number.isFinite(startedMs) && completedMs < startedMs) {
+        return { error: 'Thời điểm hoàn thành không được trước thời điểm bắt đầu sửa chữa.' };
+      }
+    }
+    if (completedMs > Date.now()) {
+      return { error: 'Thời điểm hoàn thành không được ở trong tương lai.' };
+    }
+
+    return {
+      payload: {
+        rootCause,
+        correctiveAction,
+        executionMethod,
+        actualCompletedAt,
+      },
+    };
+  }
+
+  protected confirmSubmitVerification(): void {
+    const current = this.ticket();
+    if (!current || this.submitBusy()) return;
+
+    const validated = this.buildValidatedSubmitPayload(current);
+    if (!validated.payload) {
+      this.submitFormError.set(validated.error ?? 'Dữ liệu báo cáo kỹ thuật không hợp lệ.');
+      return;
+    }
+
+    this.submitBusy.set(true);
+    this.submitFormError.set('');
+    this.actionError.set('');
+    this.api
+      .submitForVerification(current.id, validated.payload)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.submitBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.submitDialogOpen.set(false);
+          this.notificationsStore?.markReadByReference('maintenanceticket', current.id);
+          const msg = 'Đã gửi báo cáo kỹ thuật chờ nghiệm thu.';
+          this.notice.set({ tone: 'success', text: msg });
+          this.toast.success(msg);
+          this.load();
+        },
+        error: (error: unknown) => {
+          const msg = maintenanceErrorMessage(error, 'Không thể gửi phiếu nghiệm thu.');
+          this.submitFormError.set(msg);
+          this.actionError.set(msg);
+          this.toast.error(msg);
+        },
+      });
+  }
+
+  protected openCloseDialog(): void {
+    this.closeNotes.set('');
+    this.closeNotesError.set('');
+    this.actionError.set('');
+    this.closeDialogOpen.set(true);
+  }
+
+  protected closeCloseDialog(): void {
+    if (this.closeBusy()) return;
+    this.closeDialogOpen.set(false);
+    this.closeNotes.set('');
+    this.closeNotesError.set('');
+  }
+
+  protected onCloseNotesInput(event: Event): void {
+    this.closeNotes.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+    if (this.closeNotesError()) this.closeNotesError.set('');
+  }
+
+  protected confirmCloseTicket(): void {
+    const current = this.ticket();
+    if (!current || this.closeBusy()) return;
+
+    const notes = this.closeNotes().trim();
+    if (!notes) {
+      this.closeNotesError.set('Vui lòng nhập ghi chú nghiệm thu.');
+      return;
+    }
+    if (notes.length > MAX_NOTE_LENGTH) {
+      this.closeNotesError.set('Ghi chú nghiệm thu tối đa 2000 ký tự.');
+      return;
+    }
+
+    this.closeBusy.set(true);
+    this.closeNotesError.set('');
+    this.actionError.set('');
+    this.api
+      .close(current.id, notes)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.closeBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.closeDialogOpen.set(false);
+          this.closeNotes.set('');
+          this.notificationsStore?.markReadByReference('maintenanceticket', current.id);
+          const msg = 'Đã nghiệm thu và đóng phiếu. Khuyết tật được đánh dấu đã khắc phục.';
+          this.notice.set({ tone: 'success', text: msg });
+          this.toast.success(msg);
+          this.load();
+        },
+        error: (error: unknown) => {
+          const msg = maintenanceErrorMessage(error, 'Không thể nghiệm thu và đóng phiếu.');
+          this.closeNotesError.set(msg);
+          this.actionError.set(msg);
+          this.toast.error(msg);
+        },
+      });
+  }
+
+  protected openReworkDialog(): void {
+    this.reworkReason.set('');
+    this.reworkReasonError.set('');
+    this.actionError.set('');
+    this.reworkDialogOpen.set(true);
+  }
+
+  protected closeReworkDialog(): void {
+    if (this.reworkBusy()) return;
+    this.reworkDialogOpen.set(false);
+    this.reworkReason.set('');
+    this.reworkReasonError.set('');
+  }
+
+  protected onReworkReasonInput(event: Event): void {
+    this.reworkReason.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+    if (this.reworkReasonError()) this.reworkReasonError.set('');
+  }
+
+  protected confirmReworkTicket(): void {
+    const current = this.ticket();
+    if (!current || this.reworkBusy()) return;
+
+    const reason = this.reworkReason().trim();
+    if (!reason) {
+      this.reworkReasonError.set('Vui lòng nhập lý do trả làm lại.');
+      return;
+    }
+    if (reason.length > MAX_NOTE_LENGTH) {
+      this.reworkReasonError.set('Lý do trả làm lại tối đa 2000 ký tự.');
+      return;
+    }
+
+    this.reworkBusy.set(true);
+    this.reworkReasonError.set('');
+    this.actionError.set('');
+    this.api
+      .rework(current.id, reason)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.reworkBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.reworkDialogOpen.set(false);
+          this.reworkReason.set('');
+          this.notificationsStore?.markReadByReference('maintenanceticket', current.id);
+          const msg = 'Đã trả phiếu bảo trì về trạng thái đang sửa chữa để làm lại.';
+          this.notice.set({ tone: 'success', text: msg });
+          this.toast.success(msg);
+          this.load();
+        },
+        error: (error: unknown) => {
+          const msg = maintenanceErrorMessage(error, 'Không thể trả phiếu bảo trì làm lại.');
+          this.reworkReasonError.set(msg);
+          this.actionError.set(msg);
+          this.toast.error(msg);
+        },
+      });
   }
 
   protected openCancelDialog(): void {
     this.cancelReason.set('');
     this.cancelReasonError.set('');
+    this.actionError.set('');
     this.cancelDialogOpen.set(true);
   }
 
@@ -373,9 +653,14 @@ export class MaintenanceDetail {
       this.cancelReasonError.set('Vui lòng nhập lý do hủy phiếu.');
       return;
     }
+    if (reason.length > MAX_CANCEL_REASON_LENGTH) {
+      this.cancelReasonError.set('Lý do hủy phiếu tối đa 500 ký tự.');
+      return;
+    }
 
     this.cancelBusy.set(true);
     this.cancelReasonError.set('');
+    this.actionError.set('');
     this.api
       .cancelTicket(ticket.id, reason)
       .pipe(
@@ -399,9 +684,29 @@ export class MaintenanceDetail {
         },
         error: (error: unknown) => {
           const msg = maintenanceErrorMessage(error, 'Không thể hủy phiếu bảo trì.');
+          this.cancelReasonError.set(msg);
+          this.actionError.set(msg);
           this.toast.error(msg);
         },
       });
+  }
+
+  protected onAssigned(updatedTicket?: MaintenanceTicket): void {
+    const previousTechnicianId = this.ticket()?.technicianId;
+    const nextTechnicianId = updatedTicket?.technicianId;
+    if (updatedTicket) {
+      this.ticket.set(updatedTicket);
+    }
+    this.updateTechnicianCountsOnReassign(previousTechnicianId, nextTechnicianId);
+    if (!this.isAssignedTechnician() && this.startConfirmOpen()) {
+      this.startConfirmOpen.set(false);
+    }
+    this.assignRefreshKey.update((version) => version + 1);
+
+    const msg = 'Đã giao kỹ thuật viên cho phiếu. Kỹ thuật viên sẽ nhận được thông báo.';
+    this.notice.set({ tone: 'success', text: msg });
+    this.toast.success(msg);
+    this.load();
   }
 
   private handleRealtimeReassignment(nextTechnicianId: string): void {
@@ -425,7 +730,7 @@ export class MaintenanceDetail {
     }
 
     if (wasCurrentUserAssigned && !this.isAssignedTechnician()) {
-      this.pendingAction.set(null);
+      this.startConfirmOpen.set(false);
       this.toast.info('Phiếu bảo trì đã được chuyển giao cho kỹ thuật viên khác.');
     }
   }

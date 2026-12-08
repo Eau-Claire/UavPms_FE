@@ -1,0 +1,201 @@
+<div class="ops-page line-detail-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <a routerLink="/lines">Tuyến dây</a>
+        <span class="separator">/</span>
+        <strong>{{ detail()?.line?.lineCode || 'Chi tiết' }}</strong>
+      </nav>
+      <h1>{{ detail() ? 'Tuyến ' + detail()!.line.lineCode : 'Chi tiết tuyến dây' }}</h1>
+      <p>Thứ tự cột điện và khoảng cột trên tuyến</p>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/lines">Danh sách tuyến</a>
+      <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
+      @if (detail()) {
+        <button type="button" class="app-btn-primary" (click)="openEdit()">Chỉnh sửa</button>
+        <button type="button" class="app-btn-danger" (click)="askDelete()">Xóa tuyến</button>
+      }
+    </div>
+  </header>
+
+  @if (loading() && !detail()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="loading" title="Đang tải chi tiết tuyến dây" />
+    </section>
+  } @else if (notFound()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="empty" title="Không tìm thấy tuyến dây" message="Tuyến không tồn tại, đã bị xóa hoặc nằm ngoài khu vực bạn được giao." />
+    </section>
+  } @else if (error() && !detail()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="error" [message]="error()" (retry)="load()" />
+    </section>
+  } @else if (detail(); as data) {
+    <section class="line-overview-card" aria-labelledby="line-info-title">
+      <h2 id="line-info-title" class="sr-only">Thông tin tuyến dây</h2>
+      <div class="line-meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Mã tuyến</span>
+          <strong class="meta-val">{{ data.line.lineCode }}</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Tên tuyến</span>
+          <span class="meta-val">{{ data.line.name || '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Khu vực</span>
+          <span class="meta-val">{{ data.line.regionName || '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Điện áp</span>
+          <span class="meta-val tabular-nums">{{ data.line.voltageKv !== null ? data.line.voltageKv + ' kV' : '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Trạng thái</span>
+          <span class="meta-val" [class]="statusClass(data.line.isActive)">{{ statusLabel(data.line.isActive) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Mô tả</span>
+          <span class="meta-val">{{ data.line.description || '—' }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="app-table-card line-section" aria-labelledby="line-towers-title">
+      <div class="line-section-head">
+        <div>
+          <h2 id="line-towers-title">Thứ tự cột đang hoạt động</h2>
+          <p>Đổi thứ tự sẽ tắt khoảng cột cũ bị ngắt và tạo khoảng cột mới cho cặp cột kề mới.</p>
+        </div>
+        <div class="line-section-actions">
+          <button type="button" class="app-btn-secondary" [disabled]="!orderChanged() || reordering()" (click)="resetOrder()">Hoàn tác</button>
+          <button type="button" class="app-btn-primary" [disabled]="!orderChanged() || reordering()" (click)="saveOrder()">
+            {{ reordering() ? 'Đang lưu...' : 'Lưu thứ tự' }}
+          </button>
+        </div>
+      </div>
+      @if (reorderError()) {
+        <p class="line-inline-error" role="alert">{{ reorderError() }}</p>
+      }
+      <div class="app-table-scroll">
+        <table class="app-data-table">
+          <thead>
+            <tr>
+              <th class="col-center">Vị trí</th>
+              <th>Mã cột</th>
+              <th>Loại cột</th>
+              <th>Tọa độ</th>
+              <th class="col-center">Thứ tự hiện lưu</th>
+              <th class="col-center">Sắp xếp</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (tower of orderedTowers(); track tower.id; let i = $index; let first = $first; let last = $last) {
+              <tr>
+                <td class="col-center tabular-nums">{{ i + 1 }}</td>
+                <td><a class="cell-primary" [routerLink]="['/towers', tower.id]">{{ tower.towerCode }}</a></td>
+                <td class="cell-secondary">{{ tower.towerType || '—' }}</td>
+                <td class="tabular-nums cell-secondary">{{ tower.latitude | number: '1.5-6' }}, {{ tower.longitude | number: '1.5-6' }}</td>
+                <td class="col-center tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                <td class="col-center">
+                  <button type="button" class="app-btn-action" [disabled]="first || reordering()" [attr.aria-label]="'Đưa cột ' + tower.towerCode + ' lên trước'" (click)="moveTower(i, -1)">Lên</button>
+                  <button type="button" class="app-btn-action" [disabled]="last || reordering()" [attr.aria-label]="'Đưa cột ' + tower.towerCode + ' xuống sau'" (click)="moveTower(i, 1)">Xuống</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="app-empty-cell">Tuyến chưa có cột điện đang hoạt động.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (inactiveTowers().length) {
+        <p class="line-inactive-note">
+          Cột ngừng hoạt động (không tự nối lại):
+          @for (tower of inactiveTowers(); track tower.id; let last = $last) {
+            <a [routerLink]="['/towers', tower.id]">{{ tower.towerCode }}</a>{{ last ? '' : ', ' }}
+          }
+        </p>
+      }
+    </section>
+
+    <section class="app-table-card line-section" aria-labelledby="line-spans-title" [attr.aria-busy]="spansLoading()">
+      <div class="line-section-head">
+        <h2 id="line-spans-title">Khoảng cột</h2>
+        <label class="line-section-actions" for="line-spans-inactive">
+          <input id="line-spans-inactive" type="checkbox" [checked]="includeInactiveSpans()" (change)="toggleInactiveSpans($event)" />
+          Hiện cả khoảng cột đã ngừng (lịch sử)
+        </label>
+      </div>
+      @if (spansError()) {
+        <ng-container [appFeedbackToast]="spansError()" />
+        <p class="line-inline-error" role="alert">{{ spansError() }}</p>
+        <button type="button" class="app-btn-action" (click)="loadSpans()">Thử lại</button>
+      }
+      <div class="app-table-scroll">
+        <table class="app-data-table">
+          <thead>
+            <tr>
+              <th class="col-center">Thứ tự</th>
+              <th>Mã khoảng cột</th>
+              <th>Từ cột</th>
+              <th>Đến cột</th>
+              <th class="col-center">Chiều dài (m)</th>
+              <th class="col-center">Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (span of spans().items; track span.id) {
+              <tr>
+                <td class="col-center tabular-nums">{{ span.sequenceOrder ?? '—' }}</td>
+                <td class="cell-primary">{{ span.spanCode || '—' }}</td>
+                <td class="cell-secondary">{{ span.fromTowerCode || '—' }}</td>
+                <td class="cell-secondary">{{ span.toTowerCode || '—' }}</td>
+                <td class="col-center tabular-nums">{{ span.lengthMeters !== null ? (span.lengthMeters | number: '1.0-1') : '—' }}</td>
+                <td class="col-center"><span [class]="statusClass(span.isActive)">{{ statusLabel(span.isActive) }}</span></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="app-empty-cell">{{ spansLoading() ? 'Đang tải khoảng cột...' : 'Chưa có khoảng cột.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (spans().pagination.totalItems > 0) {
+        <footer class="app-pagination-footer">
+          <app-pagination
+            [page]="spans().pagination.page"
+            [totalPages]="spans().pagination.totalPages"
+            [totalCount]="spans().pagination.totalItems"
+            [pageSize]="spanPageSize"
+            (pageChanged)="loadSpans($event)"
+          />
+        </footer>
+      }
+    </section>
+  }
+
+  @if (formOpen() && detail(); as data) {
+    <app-line-form-dialog
+      [line]="data.line"
+      [regions]="regions()"
+      [busy]="saving()"
+      [errorMessage]="formError()"
+      (submitted)="save($event)"
+      (closed)="closeForm()"
+    />
+  }
+
+  @if (deleteOpen() && detail(); as data) {
+    <app-tower-confirm-dialog
+      title="Xóa tuyến dây"
+      [message]="'Xóa tuyến ' + data.line.lineCode + '? Tuyến còn cột điện sẽ không xóa được.'"
+      confirmLabel="Xóa tuyến"
+      [busy]="deleteBusy()"
+      [errorMessage]="deleteError()"
+      (confirmed)="confirmDelete()"
+      (closed)="closeDelete()"
+    />
+  }
+</div>

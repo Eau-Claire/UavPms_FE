@@ -1,6 +1,6 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
+import { formatVietnamDateTime } from '../../../../shared/utils';
 import { cleanPersonName, isClosedStatus } from '../../data-access/maintenance-labels';
 
 export type TimelineState = 'done' | 'current' | 'pending';
@@ -13,7 +13,14 @@ export interface TimelineStep {
   readonly state: TimelineState;
 }
 
-const STATUS_ORDER: Record<string, number> = { Open: 0, InProgress: 1, PendingVerification: 2, Resolved: 3, Closed: 3 };
+const STATUS_ORDER: Record<string, number> = {
+  Open: 0,
+  Assigned: 0,
+  InProgress: 1,
+  PendingVerification: 2,
+  Resolved: 3,
+  Closed: 3,
+};
 
 /** Builds the five MF04 steps of a ticket: created → assigned → repairing → awaiting verification → closed. */
 export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[] => {
@@ -22,11 +29,16 @@ export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[
   const technicianName = cleanPersonName(ticket.technician?.fullName) || ticket.technician?.email;
   const doneFlags = [true, assigned, stage >= 1, stage >= 2, isClosedStatus(ticket.status)];
   const firstOpen = doneFlags.indexOf(false);
+  const startedAt = ticket.actualStartedAt ?? ticket.startedAt ?? undefined;
   const steps: Omit<TimelineStep, 'state'>[] = [
     { key: 'created', label: 'Tạo phiếu', at: ticket.createdAt },
     { key: 'assigned', label: 'Giao kỹ thuật viên', at: ticket.assignedAt, detail: technicianName },
-    { key: 'started', label: 'Bắt đầu sửa chữa', at: ticket.startedAt },
-    { key: 'submitted', label: 'Gửi nghiệm thu', detail: ticket.proofs.length ? `${ticket.proofs.length} ảnh minh chứng` : undefined },
+    { key: 'started', label: 'Bắt đầu sửa chữa', at: startedAt },
+    {
+      key: 'submitted',
+      label: 'Gửi nghiệm thu',
+      detail: ticket.proofs.length ? `${ticket.proofs.length} ảnh minh chứng` : undefined,
+    },
     { key: 'closed', label: 'Nghiệm thu & đóng phiếu', at: ticket.resolvedAt },
   ];
   return steps.map((step, index) => ({
@@ -37,7 +49,6 @@ export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[
 
 @Component({
   selector: 'app-ticket-timeline',
-  imports: [DatePipe],
   template: `
     <ol class="timeline">
       @for (step of steps(); track step.key) {
@@ -46,7 +57,7 @@ export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[
           <div class="timeline-body">
             <strong>{{ step.label }}</strong>
             <span class="sr-only">{{ step.state === 'done' ? '(đã xong)' : step.state === 'current' ? '(bước hiện tại)' : '(chưa tới)' }}</span>
-            @if (step.at && step.state === 'done') { <span class="timeline-time">{{ step.at | date: 'dd/MM/yyyy HH:mm' }}</span> }
+            @if (step.at && step.state === 'done') { <span class="timeline-time">{{ formatDateTime(step.at, '—') }}</span> }
             @if (step.detail) { <span class="timeline-detail">{{ step.detail }}</span> }
           </div>
         </li>
@@ -73,4 +84,5 @@ export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[
 export class TicketTimeline {
   readonly ticket = input.required<MaintenanceTicket>();
   protected readonly steps = computed(() => buildTimeline(this.ticket()));
+  protected readonly formatDateTime = formatVietnamDateTime;
 }

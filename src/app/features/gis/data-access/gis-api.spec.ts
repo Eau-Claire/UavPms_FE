@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../../environments/environment';
-import { GisApi } from './gis-api';
+import { GisApi, GisDataSnapshot, normalizeGisSpan } from './gis-api';
 
 describe('GisApi', () => {
   let api: GisApi;
@@ -55,13 +55,15 @@ describe('GisApi', () => {
       let result: unknown;
       api.getAllGisData().subscribe((value) => result = value);
       http.expectOne(`${environment.apiBaseUrl}/gis/infrastructure`).flush({ success: true, data: {
-        towers: [{ id: 't1', code: 'NPC_HP_01_001', regionId: 'r1', poleType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542 }],
+        towers: [{ id: 't1', code: 'NPC_HP_01_001', regionId: 'r1', towerType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542 }],
         anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', confidenceScore: 0.91, imageUrl: null, detectedAt: '2026-10-01T00:00:00Z' }],
         alerts: [{ id: 'al1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', latitude: 20.86, longitude: 106.68, status: 'Active', priority: 'Critical', title: 'Cháy', triggeredAt: '2026-10-01T00:00:00Z' }],
       } });
       expect(result).toEqual({
-        towers: [{ id: 't1', towerCode: 'NPC_HP_01_001', regionId: 'r1', poleType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542 }],
-        anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', imageUrl: undefined, detectedAt: '2026-10-01T00:00:00Z' }],
+        towers: [{ id: 't1', towerCode: 'NPC_HP_01_001', regionId: 'r1', towerType: 'Cột thép', address: 'Hải Phòng', latitude: 20.865143, longitude: 106.683542, sequenceOrder: null }],
+        lines: [],
+        spans: [],
+        anomalies: [{ id: 'a1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', category: 'Nứt sứ', severity: 4, latitude: 20.86, longitude: 106.68, status: 'Pending', imageUrl: undefined, detectedAt: '2026-10-01T00:00:00Z', targetAssetType: 'Tower' }],
         alerts: [{ id: 'al1', anomalyId: 'a1', towerId: 't1', towerCode: 'NPC_HP_01_001', latitude: 20.86, longitude: 106.68, status: 'Active', priority: 'Critical', title: 'Cháy', triggeredAt: '2026-10-01T00:00:00Z' }],
       });
     });
@@ -87,11 +89,40 @@ describe('GisApi', () => {
       expect(result?.towers.map((tower) => tower.id)).toEqual(['t1']);
     });
 
+    it('FE-REQ-201: maps lines and drawable spans ([lng, lat]) from GisInfrastructureResponse', () => {
+      let result: GisDataSnapshot | undefined;
+      api.getAllGisData().subscribe((value) => result = value);
+      http.expectOne(`${environment.apiBaseUrl}/gis/infrastructure`).flush({ data: {
+        towers: [],
+        lines: [{ id: 'l1', regionId: 'r1', lineCode: 'L110-A', name: 'Tuyến A', voltageKv: 110, isActive: true }],
+        spans: [
+          { id: 's1', transmissionLineId: 'l1', fromTowerId: 't1', toTowerId: 't2', spanCode: 'L110-A:C1-C2', sequenceOrder: 1, coordinates: [[106.1, 10.1], [106.2, 10.2]], lengthMeters: 1500.5 },
+        ],
+        anomalies: [], alerts: [],
+      } });
+      expect(result?.lines).toEqual([{ id: 'l1', regionId: 'r1', lineCode: 'L110-A', name: 'Tuyến A', voltageKv: 110 }]);
+      expect(result?.spans).toEqual([
+        { id: 's1', transmissionLineId: 'l1', fromTowerId: 't1', toTowerId: 't2', spanCode: 'L110-A:C1-C2', sequenceOrder: 1, lengthMeters: 1500.5, coordinates: [[106.1, 10.1], [106.2, 10.2]], openAnomalyCount: 0, maxSeverity: null },
+      ]);
+    });
+
+    it('FE-REQ-201: drops spans with invalid, missing or too few coordinates (no partial lines)', () => {
+      expect(normalizeGisSpan({ id: 's1', coordinates: [[106.1, 10.1], [0, 0]] })).toEqual([]);
+      expect(normalizeGisSpan({ id: 's2', coordinates: [[106.1, 10.1], ['x', 10.2]] })).toEqual([]);
+      expect(normalizeGisSpan({ id: 's3', coordinates: [[106.1, 10.1]] })).toEqual([]);
+      expect(normalizeGisSpan({ id: 's4', coordinates: [[106.1, 95], [106.2, 10.2]] })).toEqual([]);
+      expect(normalizeGisSpan({ coordinates: [[106.1, 10.1], [106.2, 10.2]] })).toEqual([]);
+      expect(normalizeGisSpan(null)).toEqual([]);
+      const [span] = normalizeGisSpan({ id: 's5', coordinates: [[106.1, 10.1], [106.2, 10.2]] });
+      expect(span.sequenceOrder).toBeNull();
+      expect(span.lengthMeters).toBeNull();
+    });
+
     it('distinguishes an empty response from a malformed response', () => {
       let empty: unknown;
       api.getAllGisData().subscribe((value) => empty = value);
       http.expectOne(`${environment.apiBaseUrl}/gis/infrastructure`).flush({ data: { towers: [], anomalies: [], alerts: [] } });
-      expect(empty).toEqual({ towers: [], anomalies: [], alerts: [] });
+      expect(empty).toEqual({ towers: [], lines: [], spans: [], anomalies: [], alerts: [] });
       let failed = false;
       api.getAllGisData().subscribe({ error: () => failed = true });
       http.expectOne(`${environment.apiBaseUrl}/gis/infrastructure`).flush({ data: {} });
@@ -107,6 +138,9 @@ describe('GisApi', () => {
     first.flush({ data: { items: [{ id: 'r1', regionName: 'Hải Phòng' }], pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 2 } } });
     http.expectOne((req) => req.url === `${environment.apiBaseUrl}/regions` && req.params.get('page') === '2')
       .flush({ data: { items: [{ id: 'r2', regionName: 'Hà Nội' }], pagination: { page: 2, pageSize: 100, totalItems: 2, totalPages: 2 } } });
-    expect(result).toEqual([{ id: 'r1', name: 'Hải Phòng' }, { id: 'r2', name: 'Hà Nội' }]);
+    expect(result).toEqual([
+      { id: 'r1', name: 'Hải Phòng', parentId: null, type: '' },
+      { id: 'r2', name: 'Hà Nội', parentId: null, type: '' },
+    ]);
   });
 });

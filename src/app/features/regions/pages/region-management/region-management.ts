@@ -5,7 +5,13 @@ import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { RegionsApi } from '../../../../core/services/regions-api';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { RegionLookup, RegionUpsertRequest } from '../../../../models/assets.models';
+import {
+  isLevel1RegionType,
+  REGION_TYPE_CITY,
+  REGION_TYPE_WARD,
+  RegionLookup,
+  RegionUpsertRequest,
+} from '../../../../models/assets.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
@@ -27,6 +33,8 @@ export class RegionManagement {
   private readonly toast = inject(ToastService);
 
   protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly activeCities = signal<readonly RegionLookup[]>([]);
+  protected readonly cityLoadError = signal('');
   protected readonly initialLoading = signal(true);
   protected readonly fetching = signal(false);
   protected readonly busy = signal(false);
@@ -83,8 +91,10 @@ export class RegionManagement {
   protected load(): void {
     this.fetching.set(true);
     this.error.set('');
+    this.cityLoadError.set('');
+
     this.api
-      .listAll({ includeInactive: true, refresh: true })
+      .listAll({ includeInactive: true, type: REGION_TYPE_WARD, refresh: true })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -93,9 +103,23 @@ export class RegionManagement {
         }),
       )
       .subscribe({
-        next: (items) => this.regions.set(items),
+        next: (items) =>
+          this.regions.set(items.filter((region) => !isLevel1RegionType(region.type))),
         error: (err: unknown) => {
           this.error.set(describeHttpError(err, 'Không thể tải danh sách khu vực.'));
+        },
+      });
+
+    this.api
+      .listAll({ type: REGION_TYPE_CITY, refresh: true })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (cities) => this.activeCities.set(cities.filter((city) => city.isActive !== false)),
+        error: (err: unknown) => {
+          this.activeCities.set([]);
+          this.cityLoadError.set(
+            describeHttpError(err, 'Không thể tải thông tin Thành phố/Tỉnh cấp cha.'),
+          );
         },
       });
   }
@@ -176,13 +200,21 @@ export class RegionManagement {
       return;
     }
 
+    const current = this.editing();
+    const resolved = this.resolveParentId(current);
+    if (resolved.error || !resolved.parentId) {
+      this.formError.set(resolved.error ?? 'Không xác định được khu vực cấp cha.');
+      return;
+    }
+
     const payload: RegionUpsertRequest = {
       code,
       name,
-      description: description || undefined,
+      description: description || null,
+      type: REGION_TYPE_WARD,
+      parentId: resolved.parentId,
     };
 
-    const current = this.editing();
     this.busy.set(true);
     const request$ = current ? this.api.update(current.id, payload) : this.api.create(payload);
 
@@ -243,5 +275,23 @@ export class RegionManagement {
           );
         },
       });
+  }
+
+  private resolveParentId(current: RegionLookup | null): {
+    readonly parentId?: string;
+    readonly error?: string;
+  } {
+    if (current?.parentId) return { parentId: current.parentId };
+    if (this.cityLoadError()) return { error: this.cityLoadError() };
+    const cities = this.activeCities();
+    if (cities.length === 0) {
+      return { error: 'Chưa có Thành phố/Tỉnh đang hoạt động để gắn khu vực cấp Phường.' };
+    }
+    if (cities.length > 1) {
+      return {
+        error: 'Hệ thống đang có nhiều hơn 1 Thành phố đang hoạt động, không thể tự động gán khu vực cấp cha.',
+      };
+    }
+    return { parentId: cities[0].id };
   }
 }

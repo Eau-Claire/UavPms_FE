@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { UserRecord } from '../../../../models/users.models';
@@ -65,5 +66,54 @@ describe('UserScopeDialog', () => {
     (Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find((b) => b.textContent?.includes('Lưu phạm vi')) as HTMLButtonElement).click();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Chỉ Quản trị viên hệ thống hoặc Quản lý');
+  });
+
+  it('FR-006: hides legacy City/Province scopes, omits select-province button, strips non-ward IDs, and shows BE-209 errors', () => {
+    usersApi.getGeographicScopes.mockReturnValue(
+      of({
+        userId: 'u1',
+        regions: [
+          { regionId: 'city-1', code: 'HCM', name: 'Thành phố Hồ Chí Minh', type: 'City' },
+          { regionId: 'r1', code: 'HCM-TD', name: 'Phường Thủ Đức', type: 'Ward' },
+        ],
+      }),
+    );
+    TestBed.configureTestingModule({
+      imports: [UserScopeDialog],
+      providers: [
+        { provide: UsersApi, useValue: usersApi },
+        {
+          provide: RegionsApi,
+          useValue: {
+            getAll: () =>
+              of([
+                { id: 'r1', name: 'Phường Thủ Đức', type: 'Ward', parentId: 'city-1' },
+                { id: 'r2', name: 'Phường Thảo Điền', type: 'Ward', parentId: 'city-1' },
+              ]),
+          },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(UserScopeDialog);
+    fixture.componentRef.setInput('user', user);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const labels = checkboxes().map((box) => box.parentElement?.textContent?.trim());
+    expect(labels).toEqual(['Phường Thảo Điền', 'Phường Thủ Đức']);
+    expect(host.textContent).not.toContain('Thành phố Hồ Chí Minh');
+    expect(Array.from(host.querySelectorAll('button')).some((b) => /chọn cả tỉnh/i.test(b.textContent ?? ''))).toBe(false);
+
+    const saveBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Lưu phạm vi')) as HTMLButtonElement;
+    saveBtn.click();
+    expect(usersApi.setGeographicScopes).toHaveBeenCalledWith('u1', ['r1']);
+
+    usersApi.setGeographicScopes.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 400, error: { errorCode: 'REGION_LEVEL_NOT_OPERATIONAL' } })),
+    );
+    saveBtn.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Chỉ được chọn khu vực cấp Phường đang hoạt động');
   });
 });

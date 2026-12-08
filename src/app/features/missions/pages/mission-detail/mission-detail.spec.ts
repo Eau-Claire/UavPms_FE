@@ -398,6 +398,80 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     expect(text).not.toContain('manager@evn.vn');
     expect(text).not.toContain('(Manager)');
   });
+
+  it('FE-REQ-202 FR-009: shows the inspection project and mission spans sorted by sequenceOrder', () => {
+    const managerUser: AuthUser = {
+      id: 'manager-1',
+      email: 'mgr@example.test',
+      fullName: 'Quản lý A',
+      role: 'Manager',
+      mustChangePassword: false,
+    };
+    const projectMission: Mission = {
+      ...mission([]),
+      projectId: 'p1',
+      projectCode: 'DA-01',
+      projectName: 'Dự án thử nghiệm',
+      spans: [
+        { id: 'ms2', spanId: 's2', spanCode: 'L110-A:C2-C3', sequenceOrder: 2, geometry: null },
+        { id: 'ms1', spanId: 's1', spanCode: 'L110-A:C1-C2', sequenceOrder: 1, geometry: null },
+      ],
+    };
+
+    TestBed.configureTestingModule({
+      imports: [MissionDetail],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: 'mission-1' }),
+              queryParamMap: convertToParamMap({ tab: 'overview' }),
+            },
+          },
+        },
+        { provide: Auth, useValue: { user: signal(managerUser) } },
+        { provide: UsersApi, useValue: { getAll: () => of([]), getAssignable: () => of([]) } },
+        {
+          provide: NotificationsRealtime,
+          useValue: {
+            status$: new Subject(),
+            aiAnalysisStatus$: new Subject(),
+            missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
+            notifications$: new Subject(),
+            connect: vi.fn(),
+            joinMission: vi.fn(),
+            leaveMission: vi.fn(),
+          },
+        },
+        {
+          provide: MissionsApi,
+          useValue: {
+            get: () => of(projectMission),
+            getMissionMediaReviewStatuses: () => of({ statuses: new Map(), hasIncompleteRows: false }),
+            getAssignmentsOverview: () =>
+              of({ missionId: 'mission-1', totalRequiredCount: 0, confirmedCount: 0, allConfirmed: false, assignments: [] }),
+            getMissionDetections: () => of([]),
+            getMissionMaintenanceTasks: () => of([]),
+            getMissionActivities: () => of([]),
+          },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(MissionDetail);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const text = host.textContent ?? '';
+    expect(text).toContain('Dự án kiểm tra');
+    expect(text).toContain('DA-01 — Dự án thử nghiệm');
+    expect(host.querySelector('#mission-spans-title')?.textContent).toContain('Khoảng cột (2)');
+    const spanCodes = Array.from(host.querySelectorAll('[aria-labelledby="mission-spans-title"] dd')).map((dd) => dd.textContent?.trim());
+    expect(spanCodes).toEqual(['L110-A:C1-C2', 'L110-A:C2-C3']);
+  });
 });
 
 describe('MissionDetail AI upload pipeline guard', () => {

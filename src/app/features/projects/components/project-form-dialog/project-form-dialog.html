@@ -1,0 +1,85 @@
+<dialog #dialog class="tower-dialog" tabindex="-1" aria-labelledby="project-form-title" (cancel)="onCancel($event)" (keydown.escape)="onCancel($event)">
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <header class="tower-dialog-head">
+      <h2 id="project-form-title">{{ project() ? 'Cập nhật dự án kiểm tra' : 'Tạo dự án kiểm tra' }}</h2>
+      <button type="button" class="tower-dialog-close" aria-label="Đóng" [disabled]="busy()" (click)="close()">×</button>
+    </header>
+
+    <div class="tower-dialog-body">
+      @if (errorMessage()) {
+        <p class="tower-dialog-error" role="alert">{{ errorMessage() }}</p>
+      }
+
+      <div class="tower-field-row">
+        <div class="tower-field">
+          <label for="project-code">Mã dự án <span aria-hidden="true">*</span></label>
+          <input id="project-code" type="text" formControlName="projectCode" [attr.maxlength]="maxCode" autocomplete="off" required [attr.aria-invalid]="hasError('projectCode')" [attr.aria-describedby]="hasError('projectCode') ? 'project-code-error' : null" />
+          @if (hasError('projectCode')) { <small id="project-code-error" class="tower-field-error">Mã dự án là bắt buộc (tối đa {{ maxCode }} ký tự).</small> }
+        </div>
+        <div class="tower-field">
+          <label for="project-region">Khu vực <span aria-hidden="true">*</span></label>
+          <select id="project-region" formControlName="regionId" required [attr.aria-invalid]="hasError('regionId')" [attr.aria-describedby]="hasError('regionId') ? 'project-region-error' : null">
+            <option value="" disabled>Chọn khu vực</option>
+            @for (region of regions(); track region.id) {
+              <option [value]="region.id">{{ region.name }}</option>
+            }
+          </select>
+          @if (hasError('regionId')) { <small id="project-region-error" class="tower-field-error">Vui lòng chọn khu vực.</small> }
+        </div>
+      </div>
+
+      <div class="tower-field">
+        <label for="project-name">Tên dự án <span aria-hidden="true">*</span></label>
+        <input id="project-name" type="text" formControlName="name" [attr.maxlength]="maxName" autocomplete="off" required [attr.aria-invalid]="hasError('name')" [attr.aria-describedby]="hasError('name') ? 'project-name-error' : null" />
+        @if (hasError('name')) { <small id="project-name-error" class="tower-field-error">Tên dự án là bắt buộc (tối đa {{ maxName }} ký tự).</small> }
+      </div>
+
+      <div class="tower-field-row">
+        <div class="tower-field">
+          <label for="project-start">Ngày bắt đầu <span aria-hidden="true">*</span></label>
+          <app-date-input inputId="project-start" formControlName="startDate" [ariaInvalid]="hasError('startDate')" />
+          @if (hasError('startDate')) { <small class="tower-field-error">Vui lòng chọn ngày bắt đầu.</small> }
+        </div>
+        <div class="tower-field">
+          <label for="project-end">Ngày kết thúc <span aria-hidden="true">*</span></label>
+          <app-date-input inputId="project-end" formControlName="endDate" [ariaInvalid]="hasError('endDate') || dateRangeInvalid()" />
+          @if (hasError('endDate')) { <small class="tower-field-error">Vui lòng chọn ngày kết thúc.</small> }
+        </div>
+      </div>
+      @if (dateRangeInvalid()) {
+        <p class="tower-field-error" role="alert">Ngày kết thúc dự án phải sau ngày bắt đầu.</p>
+      }
+
+      <div class="tower-field">
+        <label for="project-description">Mô tả</label>
+        <textarea id="project-description" rows="2" formControlName="description"></textarea>
+      </div>
+
+      @if (!project()) {
+        <fieldset class="tower-field">
+          <legend>Phạm vi ban đầu (tuyến dây)</legend>
+          @if (!form.controls.regionId.value) {
+            <small class="tower-field-hint">Chọn khu vực để xem các tuyến.</small>
+          } @else {
+            <div class="project-line-options">
+              @for (line of regionLines(); track line.id) {
+                <label class="project-line-option">
+                  <input type="checkbox" [checked]="selectedLineIds().has(line.id)" (change)="toggleLine(line.id, $event)" />
+                  {{ line.lineCode }} — {{ line.name }}
+                </label>
+              } @empty {
+                <small class="tower-field-hint">Khu vực chưa có tuyến dây.</small>
+              }
+            </div>
+          }
+          <small class="tower-field-hint">Có thể bổ sung phạm vi sau ở trang chi tiết. Dự án cần ít nhất 1 cột trước khi kích hoạt.</small>
+        </fieldset>
+      }
+    </div>
+
+    <footer class="tower-dialog-actions">
+      <button type="button" class="button secondary" [disabled]="busy()" (click)="close()">Hủy</button>
+      <button type="submit" class="button primary" [disabled]="busy()">{{ busy() ? 'Đang lưu...' : 'Lưu' }}</button>
+    </footer>
+  </form>
+</dialog>

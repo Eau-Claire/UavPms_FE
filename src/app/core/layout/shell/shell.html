@@ -9,7 +9,7 @@
         <div class="app-content-inner">
           <router-outlet />
         </div>
-        @if (!isAssetRoute()) {
+        @if (!isAssetRoute() && !isGisRoute()) {
           <footer class="app-footer" role="contentinfo">
             <div class="app-footer-inner">
               <div class="app-footer-brand">

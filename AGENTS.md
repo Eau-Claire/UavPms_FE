@@ -3,6 +3,10 @@
 Angular 21 frontend for UAV Powerline Monitoring System (UAV-PMS). Backend: `D:\UavPms_BEE`.
 This file is the always-on entry point (Layer 1). Scoped rules (Layer 2) live in `.claude/rules/`, on-demand skills (Layer 3) in `.agents/skills/`, single source of truth (Layer 4) in `.specify/` + `docs/`.
 
+**Antigravity / agent không có hook:** BẮT BUỘC theo `.agent/rules/10-phase-gate.md` — Fast Lane: 1 REQ = 1 phiên BUILD (PLAN → dừng duyệt → TEST khóa → CODE → VERIFY) + 1 phiên JUDGE độc lập; in STATUS mỗi bước.
+
+**Phạm vi dự án (Human Owner, 2026-12-07):** Đây là **đồ án capstone**, không phải hệ thống production/enterprise. Ưu tiên số 1: **luồng chính chạy đúng và giao diện dùng mượt** (không lỗi console, không màn trắng, lỗi BE hiện thông báo rõ). Giữ các bất biến cốt lõi trong constitution (route theo role, không mock/dữ liệu giả, không nuốt lỗi, GIS local). **Không** tự mở rộng sang edge case sâu (race condition hiếm, kịch bản tấn công giả định, chuỗi lỗi lồng nhiều tầng, hardening bảo mật ngoài spec): ghi vào "Quyết định tạm"/backlog, không chặn slice, không tự thêm FR. JUDGE chỉ Blocking khi sai spec FROZEN, vỡ luồng chính/UI, hoặc vi phạm constitution rõ ràng.
+
 ## 1. Fast Verification Commands
 
 Run the narrowest check while iterating; run `npm run verify:all` once before any PR / Judge review.

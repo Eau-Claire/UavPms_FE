@@ -15,36 +15,19 @@ import {
 } from '../../../shared/utils';
 import {
   AssignTechnicianRequest,
-  LogMaterialRequest,
   MaintenanceAnomalyRef,
   MaintenancePerson,
   MaintenanceProof,
+  MaintenanceProofType,
   MaintenanceTicket,
   MaintenanceTicketFilters,
   MaintenanceTicketPage,
+  MaintenanceTicketRework,
   MaintenanceTowerRef,
-  MaterialLog,
+  SubmitVerificationRequest,
   TechnicianSummary,
 } from '../../../models/maintenance.models';
 import { parseBoundingBox } from '../../analyst-review/data-access/anomaly-api';
-
-export function sanitizeTicketImage(url?: string | null, categoryCode?: string): string {
-  if (!url || url.startsWith('blob:')) {
-    switch ((categoryCode || '').toUpperCase()) {
-      case 'CORROSION':
-        return '/images/defect-insulator-dirty.png';
-      case 'INSULATOR_CRACK':
-        return '/images/defect-insulator-crack.png';
-      case 'MISSING_BOLT':
-        return '/images/defect-bolt-missing.png';
-      case 'VEGETATION_CLEARANCE':
-        return '/images/defect-corridor-tree.png';
-      default:
-        return '/images/defect-preview-frame.png';
-    }
-  }
-  return url;
-}
 
 /** Maintenance tickets (MF04): OperationsService `/maintenance/tickets`. */
 @Injectable({ providedIn: 'root' })
@@ -52,13 +35,17 @@ export class MaintenanceApi {
   private readonly http = inject(HttpClient);
   private readonly url = `${environment.apiBaseUrl}/maintenance/tickets`;
 
-  /** All tickets, paged (pageIndex is 0-based). */
+  /** Danh sách phiếu bảo trì phân trang 1-based theo chuẩn BE V3 (`page`/`pageSize`). */
   list(filters: MaintenanceTicketFilters): Observable<MaintenanceTicketPage> {
+    const pageNumber = Math.max(1, filters.page);
     let params = new HttpParams()
-      .set('pageIndex', Math.max(0, filters.pageIndex))
+      .set('page', pageNumber)
       .set('pageSize', filters.pageSize);
     if (filters.status) params = params.set('status', filters.status);
-    if (filters.priority) params = params.set('priority', filters.priority);
+    // BE enum chỉ có Low|Medium|High|Emergency; không gửi priority=Normal.
+    if (filters.priority && filters.priority !== 'Normal') {
+      params = params.set('priority', filters.priority);
+    }
     if (filters.search?.trim()) params = params.set('search', filters.search.trim());
     return this.http.get<unknown>(this.url, { params }).pipe(
       map((response) => {
@@ -67,10 +54,11 @@ export class MaintenanceApi {
         const backendItems = (
           Array.isArray(unwrapped) ? unwrapped : readArray(data?.['items'])
         ).map(normalizeTicket);
+        const rawTotal = readOptionalNumber(data, 'totalCount');
         return {
           items: backendItems,
-          totalCount: readNumber(data, 'totalCount') || backendItems.length,
-          pageIndex: readNumber(data, 'pageIndex', filters.pageIndex),
+          totalCount: rawTotal ?? backendItems.length,
+          page: readNumber(data, 'page', pageNumber),
           pageSize: readNumber(data, 'pageSize') || filters.pageSize,
         };
       }),
@@ -106,51 +94,68 @@ export class MaintenanceApi {
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
-  updateStatus(
-    id: string,
-    status: 'InProgress' | 'PendingVerification',
-  ): Observable<MaintenanceTicket> {
+  updateStatus(id: string, status: 'InProgress'): Observable<MaintenanceTicket> {
     return this.http
       .put<unknown>(`${this.url}/${id}/status`, { status })
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
-  uploadProof(id: string, file: File, technicianNotes: string): Observable<MaintenanceProof> {
+  /** Upload ảnh minh chứng Trước sửa (`Before`) hoặc Sau sửa (`After`). */
+  uploadProof(
+    id: string,
+    file: File,
+    technicianNotes: string,
+    proofType: MaintenanceProofType,
+  ): Observable<MaintenanceProof> {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('technicianNotes', technicianNotes.trim());
-    // BE phân loại minh chứng sau sửa chữa bằng proofType = 'After' (AfterRepair).
-    form.append('proofType', 'After');
+    form.append('proofType', proofType);
     return this.http
       .post<unknown>(`${this.url}/${id}/proof`, form)
       .pipe(map((response) => normalizeProof(unwrapApiData(response))));
   }
 
-  logMaterial(id: string, request: LogMaterialRequest): Observable<MaterialLog> {
+  /** Gửi nghiệm thu V3 kèm 4 trường báo cáo kỹ thuật. */
+  submitForVerification(
+    id: string,
+    request: SubmitVerificationRequest,
+  ): Observable<MaintenanceTicket> {
     const body = {
-      componentName: request.componentName.trim(),
-      componentCode: request.componentCode?.trim() || undefined,
-      quantityUsed: Math.trunc(Number(request.quantityUsed)),
-      unit: request.unit.trim(),
-      fieldObservations: request.fieldObservations?.trim() || undefined,
+      status: 'PendingVerification',
+      rootCause: request.rootCause.trim(),
+      correctiveAction: request.correctiveAction.trim(),
+      executionMethod: request.executionMethod,
+      actualCompletedAt: request.actualCompletedAt,
     };
     return this.http
-      .post<unknown>(`${this.url}/${id}/materials`, body)
-      .pipe(map((response) => normalizeMaterial(unwrapApiData(response))));
+      .put<unknown>(`${this.url}/${id}/status`, body)
+      .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
-  close(id: string): Observable<MaintenanceTicket> {
+  /** Trả phiếu về `InProgress` kèm lý do làm lại (Manager/SystemAdmin). */
+  rework(id: string, reworkReason: string): Observable<MaintenanceTicket> {
+    const body = {
+      status: 'InProgress',
+      reworkReason: reworkReason.trim(),
+    };
     return this.http
-      .put<unknown>(`${this.url}/${id}/close`, {})
+      .put<unknown>(`${this.url}/${id}/status`, body)
+      .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
+  }
+
+  /** Nghiệm thu & đóng phiếu kèm ghi chú nghiệm thu bắt buộc. */
+  close(id: string, verificationNotes: string): Observable<MaintenanceTicket> {
+    return this.http
+      .put<unknown>(`${this.url}/${id}/close`, { verificationNotes: verificationNotes.trim() })
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
   /**
-   * Hủy phiếu: BE không có route `/cancel` riêng mà dùng `PUT /{id}/status` với `status: 'Cancelled'` và lý do
-   * (chỉ Manager/SystemAdmin, phiếu Open/Assigned, lý do tối đa 500 ký tự).
+   * Hủy phiếu: gửi `cancelReason` theo hợp đồng BE V3 (không gửi `reason` legacy).
    */
-  cancelTicket(ticketId: string, reason: string): Observable<MaintenanceTicket> {
-    const body = { status: 'Cancelled', reason: reason.trim() };
+  cancelTicket(ticketId: string, cancelReason: string): Observable<MaintenanceTicket> {
+    const body = { status: 'Cancelled', cancelReason: cancelReason.trim() };
     return this.http
       .put<unknown>(`${this.url}/${ticketId}/status`, body)
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
@@ -159,6 +164,27 @@ export class MaintenanceApi {
 
 /** Vietnamese messages for the maintenance endpoints' errors (errorCode, or the English BusinessRule message). */
 const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
+  [
+    'TICKET_WORK_REQUIRES_TECHNICIAN',
+    'Chỉ kỹ thuật viên được giao phiếu mới có quyền thực hiện thao tác sửa chữa này.',
+  ],
+  [
+    'REPAIR_PROOF_BEFORE_AFTER_REQUIRED',
+    'Cần tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa trước khi gửi nghiệm thu.',
+  ],
+  ['ROOT_CAUSE_REQUIRED', 'Vui lòng nhập nguyên nhân sự cố.'],
+  ['INVALID_ROOT_CAUSE_LENGTH', 'Nguyên nhân sự cố phải từ 10 đến 2000 ký tự.'],
+  ['CORRECTIVE_ACTION_REQUIRED', 'Vui lòng nhập biện pháp khắc phục.'],
+  ['INVALID_CORRECTIVE_ACTION_LENGTH', 'Biện pháp khắc phục phải từ 10 đến 2000 ký tự.'],
+  ['INVALID_EXECUTION_METHOD', 'Hình thức thi công chỉ nhận Cắt điện hoặc Hotline.'],
+  ['ACTUAL_COMPLETED_AT_REQUIRED', 'Vui lòng nhập thời điểm hoàn thành thực tế.'],
+  [
+    'INVALID_ACTUAL_COMPLETED_AT',
+    'Thời điểm hoàn thành không hợp lệ (không được trước lúc bắt đầu và không ở tương lai).',
+  ],
+  ['VERIFICATION_NOTES_REQUIRED', 'Vui lòng nhập ghi chú nghiệm thu trước khi đóng phiếu.'],
+  ['REWORK_REASON_REQUIRED', 'Vui lòng nhập lý do trả làm lại.'],
+  ['ENDPOINT_GONE', 'Tính năng ghi nhận vật tư đã được gỡ bỏ khỏi quy trình bảo trì V3.'],
   ['TICKET_NOT_OPEN', 'Chỉ có thể giao kỹ thuật viên cho phiếu đang chờ xử lý.'],
   ['TICKET_NOT_PENDING_VERIFICATION', 'Chỉ có thể nghiệm thu phiếu đang chờ nghiệm thu.'],
   [
@@ -172,7 +198,7 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['TICKET_CANNOT_CANCEL', 'Chỉ có thể hủy phiếu bảo trì đang mở hoặc đã giao.'],
   ['Cannot cancel ticket', 'Chỉ có thể hủy phiếu bảo trì đang mở hoặc đã giao.'],
   ['Cancel reason is required', 'Vui lòng nhập lý do hủy phiếu.'],
-  ['TICKET_CLOSED', 'Phiếu đã đóng, không thể thêm minh chứng hoặc vật tư.'],
+  ['TICKET_CLOSED', 'Phiếu đã đóng, không thể thêm minh chứng.'],
   ['STORAGE_FAILURE', 'Không thể lưu ảnh minh chứng vào kho lưu trữ. Vui lòng thử lại.'],
   ['Due date cannot be in the past', 'Hạn xử lý không được ở trong quá khứ.'],
   ['Assigned user is not a Technician', 'Người được chọn không phải kỹ thuật viên.'],
@@ -181,14 +207,15 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['Anomaly not found', 'Không tìm thấy bất thường liên quan.'],
   ['no technician assigned', 'Phiếu chưa được giao kỹ thuật viên nên chưa thể bắt đầu sửa chữa.'],
   ['Cannot start progress on ticket', 'Chỉ có thể bắt đầu sửa chữa phiếu đang chờ xử lý.'],
-  ['without repair proof photo', 'Cần tải lên ít nhất một ảnh minh chứng sau sửa chữa.'],
+  [
+    'without repair proof photo',
+    'Cần tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa trước khi gửi nghiệm thu.',
+  ],
   ['already closed ticket', 'Phiếu đã đóng, không thể thay đổi trạng thái.'],
   ['Cannot transition ticket', 'Trạng thái hiện tại của phiếu không cho phép thao tác này.'],
   ['Cannot close ticket from status', 'Chỉ có thể nghiệm thu phiếu đang chờ nghiệm thu.'],
   ['cannot exceed 50MB', 'Ảnh minh chứng không được rỗng và tối đa 50MB.'],
   ['File extension is prohibited', 'Định dạng tệp không được hỗ trợ (chỉ JPG, PNG, WEBP, TIFF).'],
-  ['componentName and unit are required', 'Tên vật tư và đơn vị tính là bắt buộc.'],
-  ['quantityUsed must be greater than 0', 'Số lượng phải lớn hơn 0.'],
   ['not assigned to this ticket', 'Bạn không được giao phiếu bảo trì này.'],
 ];
 
@@ -231,6 +258,8 @@ export const maintenanceErrorMessage = (error: unknown, fallback: string): strin
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
   if (status === 404) return 'Không tìm thấy phiếu bảo trì.';
+  if (status === 409) return 'Trạng thái phiếu đang xung đột dữ liệu. Vui lòng tải lại.';
+  if (status === 410) return 'Tính năng ghi nhận vật tư đã ngừng hỗ trợ trong quy trình V3.';
   if (status === 413) return 'Ảnh quá lớn (tối đa 50MB).';
   return fallback;
 };
@@ -294,7 +323,7 @@ const normalizeTower = (value: unknown): MaintenanceTowerRef | undefined => {
   return {
     id,
     towerCode: readString(source, 'towerCode'),
-    poleType: optionalText(source, 'poleType'),
+    towerType: optionalText(source, 'towerType'),
     regionId: optionalId(source, 'regionId'),
   };
 };
@@ -372,16 +401,14 @@ export const normalizeProof = (value: unknown): MaintenanceProof => {
   };
 };
 
-export const normalizeMaterial = (value: unknown): MaterialLog => {
+const normalizeRework = (value: unknown): MaintenanceTicketRework => {
   const source = asRecord(value);
   return {
-    id: readString(source, 'id'),
-    componentName: readString(source, 'componentName'),
-    componentCode: readString(source, 'componentCode'),
-    quantityUsed: readNumber(source, 'quantityUsed'),
-    unit: readString(source, 'unit'),
-    fieldObservations: readString(source, 'fieldObservations'),
-    loggedAt: readString(source, 'loggedAt'),
+    reworkNumber: readNumber(source, 'reworkNumber'),
+    reason: readString(source, 'reason'),
+    requestedById: optionalId(source, 'requestedById') ?? null,
+    requestedAt: readString(source, 'requestedAt'),
+    resubmittedAt: readOptionalString(source, 'resubmittedAt') ?? null,
   };
 };
 
@@ -402,6 +429,10 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
   const missionTechnicianIds = readStringIdList(
     source?.['missionTechnicianIds'] ?? missionRecord?.['technicianIds'],
   );
+  const startedAt = optionalText(source, 'startedAt') ?? optionalText(source, 'actualStartedAt');
+  const actualStartedAt =
+    readOptionalString(source, 'actualStartedAt') ?? readOptionalString(source, 'startedAt') ?? null;
+
   return {
     id: readString(source, 'id'),
     ticketCode: readString(source, 'ticketCode'),
@@ -414,15 +445,21 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     description: readString(source, 'description'),
     dueDate: optionalText(source, 'dueDate'),
     assignedAt: optionalText(source, 'assignedAt'),
-    startedAt: optionalText(source, 'startedAt'),
+    startedAt,
+    actualStartedAt,
     resolvedAt: optionalText(source, 'resolvedAt'),
+    rootCause: readOptionalString(source, 'rootCause') ?? null,
+    correctiveAction: readOptionalString(source, 'correctiveAction') ?? null,
+    executionMethod: readOptionalString(source, 'executionMethod') ?? null,
+    actualCompletedAt: readOptionalString(source, 'actualCompletedAt') ?? null,
+    verificationNotes: readOptionalString(source, 'verificationNotes') ?? null,
+    reworks: readArray(source?.['reworks']).map(normalizeRework),
     createdAt: readString(source, 'createdAt'),
     tower,
     anomaly: normalizeAnomaly(source?.['anomaly']),
     manager: normalizePerson(source?.['manager'], managerFallbackName),
     technician: normalizePerson(source?.['technician'], technicianFallbackName),
     proofs: readArray(source?.['maintenanceProofs'] ?? source?.['proofs']).map(normalizeProof),
-    materials: readArray(source?.['materialLogs'] ?? source?.['materials']).map(normalizeMaterial),
     ...(missionTechnicianIds.length ? { missionTechnicianIds } : {}),
   };
 };

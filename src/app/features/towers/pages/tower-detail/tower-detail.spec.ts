@@ -6,6 +6,7 @@ import { of, throwError } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { TowerHistory } from '../../../../models/assets.models';
+import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
 import { TowersApi } from '../../data-access/towers-api';
 import { TowerDetail } from './tower-detail';
@@ -40,6 +41,7 @@ describe('TowerDetail', () => {
         provideNzIcons([AppstoreOutline, ArrowLeftOutline, AuditOutline, EnvironmentOutline, FilterOutline, ReloadOutline, SearchOutline]),
         { provide: TowersApi, useValue: api },
         { provide: RegionsApi, useValue: { getAll: () => of([{ id: 'r1', name: 'Hải Phòng' }]) } },
+        { provide: LinesApi, useValue: { listAll: () => of([]) } },
         { provide: ToastService, useValue: toast },
         { provide: Auth, useValue: { user: () => ({ id: 'u1', role }) } },
       ],
@@ -99,6 +101,12 @@ describe('TowerDetail', () => {
     component.goToAnomalyPage(3);
     component.selectTab('maintenance');
     expect(api.history).toHaveBeenLastCalledWith('t1', expect.objectContaining({ page: 1 }));
+  });
+
+  it('FE-REQ-201: 403 no longer shows the old "ngoài phạm vi khu vực" text (out-of-scope reads are 404)', async () => {
+    api.history.mockReturnValue(throwError(() => ({ status: 403, error: { message: 'Forbidden' } })));
+    await setup();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('ngoài phạm vi khu vực');
   });
 
   it('shows a not-found state for 404', async () => {
@@ -192,7 +200,6 @@ describe('TowerDetail', () => {
             createdAt: '2026-10-02T00:00:00Z',
             dueDate: '2026-10-10T00:00:00Z',
             proofs: [{ id: 'p1', proofType: 'After', fileUrl: '/p1.jpg', technicianNotes: '', uploadedAt: '2026-10-05T00:00:00Z' }],
-            materials: [{ id: 'mat-1', componentCode: 'INS', componentName: 'Sứ', quantityUsed: 2, unit: 'cái', loggedAt: '2026-10-05T00:00:00Z' }],
           },
         ],
         maintenancePagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },

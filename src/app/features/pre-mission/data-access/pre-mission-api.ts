@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { isLevel1RegionType, REGION_TYPE_WARD } from '../../../models/assets.models';
 import { formatVietnamDateTime } from '../../../shared/utils/date-format.util';
 import { asRecord, readArray, readOptionalNumber } from '../../../shared/utils';
 import {
@@ -119,6 +120,7 @@ export class PreMissionApi {
     const analystCount = request.analystCount ?? request.requiredAnalysts ?? 1;
     const technicianCount = request.technicianCount ?? request.requiredTechnicians ?? 1;
     const payload = {
+      projectId: request.projectId,
       regionId: request.regionId,
       plannedStart: toBoundaryIsoString(request.plannedStart, 'start'),
       plannedEnd: toBoundaryIsoString(request.plannedEnd, 'end'),
@@ -230,13 +232,18 @@ export class PreMissionApi {
   // --- Danh mục phục vụ lập hồ sơ ---
 
   getRegions(): Observable<readonly RegionOption[]> {
-    const params = new HttpParams().set('page', 1).set('pageSize', 100);
+    const params = new HttpParams()
+      .set('page', 1)
+      .set('pageSize', 100)
+      .set('type', REGION_TYPE_WARD);
     return this.http.get<unknown>(`${this.baseUrl}/regions`, { params }).pipe(
       map((response) =>
-        itemsOf(unwrapApiData(response)).map((item) => {
-          const r = objectOf(item);
-          return { id: stringOf(r['id']), name: stringOf(r['regionName'] ?? r['name']) };
-        }),
+        itemsOf(unwrapApiData(response))
+          .filter((item) => !isLevel1RegionType(stringOf(objectOf(item)['type'])))
+          .map((item) => {
+            const r = objectOf(item);
+            return { id: stringOf(r['id']), name: stringOf(r['regionName'] ?? r['name']) };
+          }),
       ),
     );
   }
@@ -714,7 +721,7 @@ const normalizeTower = (value: unknown): AssessmentTower => {
     towerId: stringOf(t['towerId']),
     sequence: Number(t['sequence'] ?? 0),
     towerCode: optionalStringOf(t['towerCode']),
-    poleType: optionalStringOf(t['poleType']),
+    towerType: optionalStringOf(t['towerType']),
   };
 };
 
@@ -725,7 +732,7 @@ const normalizeTowerOption = (value: unknown): AssessmentTowerOption => {
     regionId: stringOf(t['regionId']),
     regionName: optionalStringOf(t['regionName']),
     towerCode: stringOf(t['towerCode']),
-    poleType: optionalStringOf(t['poleType']),
+    towerType: optionalStringOf(t['towerType']),
     address: optionalStringOf(t['address']),
     latitude: Number(t['latitude'] ?? 0),
     longitude: Number(t['longitude'] ?? 0),
@@ -841,6 +848,9 @@ export const normalizeAssessment = (value: unknown): PreMissionAssessment => {
     managerId: stringOf(x['managerId']),
     regionId,
     regionName: stringOf(x['regionName']),
+    projectId: optionalStringOf(x['projectId']),
+    projectCode: optionalStringOf(x['projectCode']),
+    projectName: optionalStringOf(x['projectName']),
     plannedStart: stringOf(x['plannedStart']),
     plannedEnd: stringOf(x['plannedEnd']),
     status,

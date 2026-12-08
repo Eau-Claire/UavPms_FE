@@ -177,7 +177,7 @@ describe('AssessmentWorkspace unit & local GIS', () => {
     expect(currentMapType()).toBe('schematic');
   });
 
-  it('filters malformed scope tower coordinates safely and switches to schematic outside EVNSPC coverage', () => {
+  it('filters malformed scope tower coordinates safely and keeps PMTiles outside EVNSPC coverage', () => {
     const c = create();
     const itemSignal = c['item'] as unknown as { set: (v: PreMissionAssessment) => void };
     const regionTowersSignal = c['regionTowers'] as unknown as {
@@ -206,7 +206,8 @@ describe('AssessmentWorkspace unit & local GIS', () => {
 
     c['setMapType']('pmtiles');
     c['renderScopeOnMap']();
-    expect(currentMapType()).toBe('schematic');
+    // FE-REQ-206 FR-001 supersede FE-REQ-004: điểm ngoài vùng phủ không làm tụt cả bản đồ (Human Owner duyệt 2026-12-07, Q6).
+    expect(currentMapType()).toBe('pmtiles');
   });
 
   it('creates workspace scope pin elements using textContent without HTML injection', () => {

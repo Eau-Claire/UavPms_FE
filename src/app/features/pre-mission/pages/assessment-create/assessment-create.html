@@ -31,6 +31,36 @@
           <h2 id="scope-title">1. Khu vực và ngày bay dự kiến</h2>
         </div>
         <div class="form-grid">
+          @if (editId) {
+            <div class="form-group full-width">
+              <p class="muted"><strong>Dự án kiểm tra:</strong> {{ editProjectDisplay() }}</p>
+            </div>
+          } @else {
+            <div class="form-group full-width">
+              <label for="projectId">Dự án kiểm tra <span class="required">*</span></label>
+              <select
+                id="projectId"
+                formControlName="projectId"
+                (change)="onProjectSelect($event)"
+                [class.has-error]="form.controls.projectId.touched && form.controls.projectId.invalid"
+                [attr.aria-invalid]="form.controls.projectId.touched && form.controls.projectId.invalid"
+              >
+                <option value="">{{ loadingProjects() ? 'Đang tải dự án...' : '-- Chọn dự án đang triển khai --' }}</option>
+                @for (project of regionProjects(); track project.id) {
+                  <option [value]="project.id">{{ project.projectCode }} — {{ project.name }}</option>
+                }
+              </select>
+              @if (projectsError()) {
+                <span class="error-msg" role="alert">{{ projectsError() }}</span>
+                <button type="button" class="app-btn-action" (click)="loadProjects()">Tải lại dự án</button>
+              } @else if (!loadingProjects() && !regionProjects().length) {
+                <span class="muted">Không có dự án đang triển khai{{ form.controls.regionId.value ? ' trong khu vực này' : '' }}. Quản lý cần kích hoạt dự án trước khi lập hồ sơ.</span>
+              } @else if (form.controls.projectId.touched && form.controls.projectId.invalid) {
+                <span class="error-msg" role="alert">Vui lòng chọn dự án kiểm tra.</span>
+              }
+            </div>
+          }
+
           <div class="form-group full-width">
             <label for="regionId">Khu vực quản lý <span class="required">*</span></label>
             <select
@@ -142,8 +172,8 @@
                     <span class="tower-seq-badge tabular-nums">#{{ seq }}</span>
                   }
                   <span class="tower-code">{{ t.towerCode }}</span>
-                  @if (t.poleType) {
-                    <span class="tower-meta">{{ t.poleType }}</span>
+                  @if (t.towerType) {
+                    <span class="tower-meta">{{ t.towerType }}</span>
                   }
                   @if (t.address) {
                     <span class="tower-meta">{{ t.address }}</span>
@@ -311,8 +341,8 @@
                 <span class="seq-badge tabular-nums">#{{ i + 1 }}</span>
                 <div class="tower-info">
                   <span class="tower-name">{{ t.towerCode }}</span>
-                  @if (t.poleType || t.address) {
-                    <span class="tower-details">{{ t.poleType || 'Cột' }}{{ t.address ? ' · ' + t.address : '' }}</span>
+                  @if (t.towerType || t.address) {
+                    <span class="tower-details">{{ t.towerType || 'Cột' }}{{ t.address ? ' · ' + t.address : '' }}</span>
                   }
                 </div>
                 <div class="sequence-actions">

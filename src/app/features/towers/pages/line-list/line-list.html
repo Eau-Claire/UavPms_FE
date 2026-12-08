@@ -1,0 +1,143 @@
+<div class="ops-page tower-list-benchmark">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <a routerLink="/towers">Cột điện</a>
+        <span class="separator">/</span>
+        <strong>Tuyến dây</strong>
+      </nav>
+      <h1>Quản lý tuyến dây 110kV</h1>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/towers">Danh sách cột</a>
+      <button type="button" class="app-btn-primary" (click)="openCreate()">Thêm tuyến dây</button>
+    </div>
+  </header>
+
+  <section class="app-filter-bar" role="search" aria-label="Lọc tuyến dây">
+    <div class="filter-search">
+      <input
+        id="line-search"
+        type="search"
+        aria-label="Tìm kiếm tuyến dây"
+        placeholder="Tìm theo mã hoặc tên tuyến"
+        autocomplete="off"
+        [value]="search()"
+        (input)="onSearchEvent($event)"
+      />
+    </div>
+
+    <label class="filter-field" for="line-region-filter">
+      <span class="filter-label">Khu vực</span>
+      <select id="line-region-filter" [value]="regionId()" (change)="onRegionEvent($event)">
+        <option value="">Tất cả khu vực</option>
+        @for (region of regions(); track region.id) {
+          <option [value]="region.id">{{ region.name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="filter-field" for="line-status-filter">
+      <span class="filter-label">Trạng thái</span>
+      <select id="line-status-filter" [value]="statusFilter()" (change)="onStatusEvent($event)">
+        <option value="">Tất cả trạng thái</option>
+        <option value="active">Hoạt động</option>
+        <option value="inactive">Ngừng hoạt động</option>
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button type="button" class="app-btn-secondary" [disabled]="!hasActiveFilters()" (click)="resetFilters()">Xóa lọc</button>
+      <button type="button" class="app-btn-secondary btn-refresh" (click)="load()">{{ fetching() ? 'Đang tải...' : 'Làm mới' }}</button>
+    </div>
+  </section>
+
+  @if (regionsError()) {
+    <ng-container [appFeedbackToast]="regionsError()" />
+    <button type="button" class="app-btn-action" (click)="loadRegions()">Tải lại khu vực</button>
+  }
+
+  @if (loadError()) {
+    <ng-container [appFeedbackToast]="loadError()" />
+    <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
+  }
+
+  <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
+    <div class="app-table-scroll app-table-stage">
+      <table class="app-data-table">
+        <thead>
+          <tr>
+            <th>Mã tuyến</th>
+            <th>Tên tuyến</th>
+            <th>Khu vực</th>
+            <th class="col-center">Điện áp</th>
+            <th class="col-center">Số cột</th>
+            <th class="col-center">Khoảng cột</th>
+            <th class="col-center">Trạng thái</th>
+            <th class="col-center col-sticky-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody [class.is-fetching]="fetching() && !initialLoading()">
+          @if (initialLoading()) {
+            @for (row of skeletonRows; track row) {
+              <tr aria-hidden="true">
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td><span class="app-skeleton-bar w-36"></span></td>
+                <td><span class="app-skeleton-bar w-32"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-14"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-14"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-14"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
+                <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-24"></span></td>
+              </tr>
+            }
+          } @else if (!result().items.length) {
+            <tr>
+              <td colspan="8" class="app-empty-cell">{{ loadError() ? 'Chưa tải được danh sách tuyến dây.' : 'Không có tuyến dây nào phù hợp với bộ lọc.' }}</td>
+            </tr>
+          } @else {
+            @for (line of result().items; track line.id) {
+              <tr>
+                <td><span class="cell-primary cell-truncate" [title]="line.lineCode">{{ line.lineCode }}</span></td>
+                <td><span class="cell-secondary cell-truncate" [title]="line.name">{{ line.name }}</span></td>
+                <td><span class="cell-secondary cell-truncate">{{ line.regionName || '—' }}</span></td>
+                <td class="col-center tabular-nums">{{ line.voltageKv !== null ? line.voltageKv + ' kV' : '—' }}</td>
+                <td class="col-center tabular-nums">{{ line.towerCount !== null ? (line.towerCount | number) : '—' }}</td>
+                <td class="col-center tabular-nums">{{ line.activeSpanCount !== null ? (line.activeSpanCount | number) : '—' }}</td>
+                <td class="col-center"><span [class]="statusClass(line)">{{ statusLabel(line) }}</span></td>
+                <td class="col-center col-sticky-right">
+                  <a class="app-btn-action" [routerLink]="['/lines', line.id]" [attr.aria-label]="'Chi tiết tuyến ' + line.lineCode">Chi tiết</a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (result().pagination.totalItems > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="result().pagination.page"
+          [totalPages]="result().pagination.totalPages"
+          [totalCount]="result().pagination.totalItems"
+          [pageSize]="pageSize"
+          (pageChanged)="load($event)"
+        />
+      </footer>
+    }
+  </section>
+
+  @if (formOpen()) {
+    <app-line-form-dialog
+      [line]="editing()"
+      [regions]="regions()"
+      [busy]="saving()"
+      [errorMessage]="formError()"
+      (submitted)="save($event)"
+      (closed)="closeForm()"
+    />
+  }
+
+</div>

@@ -1,11 +1,15 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AssessmentTowerOption, PreMissionAssessment } from '../../../../models/pre-mission.models';
+import { businessErrorMessage } from '../../../../shared/errors/business-error-messages';
 import { LocalMapMode } from '../../../../shared/gis/local-gis';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
+import { ProjectsApi } from '../../../../core/services/projects-api';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { PreMissionApi } from '../../data-access/pre-mission-api';
 import {
   addCalendarDays,
@@ -22,10 +26,15 @@ function makeTower(overrides: Partial<AssessmentTowerOption> = {}): AssessmentTo
     towerCode: 'SYN-01',
     latitude: 10.5,
     longitude: 106.5,
-    poleType: 'Cột thép',
+    towerType: 'Cột thép',
     ...overrides,
   };
 }
+
+const ACTIVE_PROJECTS = [
+  { id: 'p1', projectCode: 'DA-01', name: 'Dự án khu vực 1', regionId: 'r1', status: 'Active' },
+  { id: 'p2', projectCode: 'DA-02', name: 'Dự án khu vực 2', regionId: 'r2', status: 'Active' },
+];
 
 describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
   const createComponent = (edit?: Partial<PreMissionAssessment>) => {
@@ -34,7 +43,10 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
       getRegionTowers: vi.fn(() => of([makeTower()])),
       get: vi.fn(() => of(edit)),
       reEvaluate: vi.fn(() => of(edit)),
-      create: vi.fn(),
+      create: vi.fn((request: { id?: string }) => of({ id: 'pma-created', ...request })),
+    };
+    const projectsApi = {
+      listActive: vi.fn(() => of(ACTIVE_PROJECTS)),
     };
 
     TestBed.configureTestingModule({
@@ -42,6 +54,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
       providers: [
         provideRouter([]),
         { provide: PreMissionApi, useValue: api },
+        { provide: ProjectsApi, useValue: projectsApi },
         {
           provide: MissionTargetSelection,
           useValue: { selected: signal([]), clear: vi.fn() },
@@ -60,6 +73,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     return {
       fixture,
       api,
+      projectsApi,
       instance: fixture.componentInstance as unknown as Record<string, unknown>,
     };
   };
@@ -119,7 +133,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     errorSpy.mockRestore();
   });
 
-  it('switches to local schematic mode automatically when synthetic towers fall outside PMTiles coverage', () => {
+  it('keeps PMTiles when synthetic towers fall outside PMTiles coverage', () => {
     const { instance } = createComponent();
     const towersSignal = instance['towers'] as { set: (v: readonly AssessmentTowerOption[]) => void };
     const setMapType = (instance['setMapType'] as (mode: LocalMapMode) => void).bind(instance);
@@ -130,7 +144,8 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     towersSignal.set([makeTower({ id: 'syn-north', towerCode: 'SYN-N1', latitude: 21.0, longitude: 105.5 })]);
     renderMap(false);
 
-    expect(currentMapType()).toBe('schematic');
+    // FE-REQ-206 FR-001 supersede FE-REQ-004: điểm ngoài vùng phủ không làm tụt cả bản đồ (Human Owner duyệt 2026-12-07, Q6).
+    expect(currentMapType()).toBe('pmtiles');
   });
 
   it('builds marker DOM elements with textContent and aria-label without HTML injection', () => {
@@ -139,7 +154,7 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
       instance['createTowerMarkerElement'] as (tower: AssessmentTowerOption, seq: number | null) => HTMLButtonElement
     ).bind(instance);
 
-    const el = createMarkerEl(makeTower({ towerCode: '<img src=x>', poleType: 'Thép' }), 2);
+    const el = createMarkerEl(makeTower({ towerCode: '<img src=x>', towerType: 'Thép' }), 2);
     expect(el.tagName).toBe('BUTTON');
     expect(el.getAttribute('aria-label')).toContain('Thứ tự #2: <img src=x>');
     expect(el.querySelector('img')).toBeNull();
@@ -272,6 +287,75 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     startInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(endInput.value).toBe('15/12/2099');
+  });
+
+  it('FE-REQ-202: requires an Active project and sends projectId on create', () => {
+    const { fixture, api, projectsApi } = createComponent();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(projectsApi.listActive).toHaveBeenCalledTimes(1);
+
+    const regionSelect = root.querySelector<HTMLSelectElement>('#regionId')!;
+    regionSelect.value = 'r1';
+    regionSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    root.querySelector<HTMLInputElement>('.tower-pick-list input[type="checkbox"]')!.click();
+    fixture.detectChanges();
+
+    // Picker chỉ hiện dự án cùng khu vực đã chọn.
+    const projectOptions = [...root.querySelectorAll<HTMLOptionElement>('#projectId option')].map((o) => o.value);
+    expect(projectOptions).toEqual(['', 'p1']);
+
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Vui lòng chọn dự án kiểm tra.');
+
+    const projectSelect = root.querySelector<HTMLSelectElement>('#projectId')!;
+    projectSelect.value = 'p1';
+    projectSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+    const payload = (api.create.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(payload['projectId']).toBe('p1');
+    expect(payload['regionId']).toBe('r1');
+  });
+
+  it('FE-REQ-202: surfaces a project load failure instead of an empty picker', () => {
+    TestBed.overrideProvider(ProjectsApi, {
+      useValue: {
+        listActive: vi.fn(() =>
+          throwError(() => new HttpErrorResponse({ status: 403, error: { errorCode: 'FORBIDDEN' } })),
+        ),
+      },
+    });
+    const { fixture } = createComponent();
+    const alert = (fixture.nativeElement as HTMLElement).querySelector('#projectId ~ .error-msg[role="alert"]');
+    expect(alert?.textContent?.trim()).toBeTruthy();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Tải lại dự án');
+  });
+
+  it('FE-REQ-202: shows the mapped message for 409 PROJECT_NOT_ACTIVE', () => {
+    const { fixture, api } = createComponent();
+    api.create.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'PROJECT_NOT_ACTIVE', message: 'PROJECT_NOT_ACTIVE: raw' } })),
+    );
+    const root = fixture.nativeElement as HTMLElement;
+    const projectSelect = root.querySelector<HTMLSelectElement>('#projectId')!;
+    projectSelect.value = 'p1';
+    projectSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    root.querySelector<HTMLInputElement>('.tower-pick-list input[type="checkbox"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+
+    const toast = TestBed.inject(ToastService).toasts().find((item) => item.type === 'error');
+    expect(toast?.message).toContain(businessErrorMessage('PROJECT_NOT_ACTIVE')!);
+    expect(toast?.message).not.toContain('raw');
   });
 });
 

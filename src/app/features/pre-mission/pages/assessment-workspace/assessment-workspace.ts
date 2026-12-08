@@ -830,7 +830,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
       this.markers.push(marker);
     });
 
-    setLocalGisRouteLine(this.map, coords, { color: '#1d4f91', width: 3 });
+    setLocalGisRouteLine(this.map, coords, { color: '#1d4f91' });
 
     if (coords.length) {
       fitLocalGisBounds(this.map, coords, 52, 16);
@@ -874,14 +874,14 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     this.appliedMapMode = mode;
     this.map.setStyle(buildLocalGisStyle(mode));
     // setStyle xóa nguồn GeoJSON tuyến bay nên cần gắn lại sau khi style mới nạp xong.
-    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91', width: 3 });
+    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91' });
   }
 
   private handleSchematicFallback(): void {
     this.appliedMapMode = 'schematic';
     this.currentMapType.set('schematic');
     if (this.map && this.routeCoords.length > 1) {
-      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91', width: 3 });
+      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91' });
     }
   }
 

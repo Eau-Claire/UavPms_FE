@@ -36,8 +36,8 @@
       <span class="filter-label">Mức ưu tiên</span>
       <select id="maintenance-priority" [value]="priorityFilter()" (change)="onPriorityEvent($event)">
         <option value="">Tất cả mức</option>
-        @for (priority of priorities; track priority) {
-          <option [value]="priority">{{ priorityLabel(priority) }}</option>
+        @for (option of priorityOptions; track option.value) {
+          <option [value]="option.value">{{ option.label }}</option>
         }
       </select>
     </label>
@@ -69,7 +69,10 @@
 
   @if (loadError()) {
     <ng-container [appFeedbackToast]="loadError()" />
-    <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
+    <div class="app-inline-error" role="alert" style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px">
+      <span style="color: #b91c1c">{{ loadError() }}</span>
+      <button type="button" class="app-btn-action" (click)="refresh()">Thử lại</button>
+    </div>
   }
 
   <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
@@ -78,11 +81,11 @@
         <colgroup>
           <col style="width: 11%" />
           <col style="width: 24%" />
-          <col style="width: 9%" />
+          <col style="width: 11%" />
           <col style="width: 12%" />
           <col style="width: 14%" />
-          <col style="width: 11%" />
-          <col style="width: 11%" />
+          <col style="width: 10%" />
+          <col style="width: 10%" />
           <col style="width: 8%" />
         </colgroup>
         <thead>
@@ -169,16 +172,16 @@
                   @if (ticket.dueDate) {
                     <span
                       [class]="isOverdue(ticket) ? 'text-rose-600 font-medium' : 'cell-secondary'"
-                      [title]="(ticket.dueDate | date: 'dd/MM/yyyy') + (isOverdue(ticket) ? ' (Quá hạn)' : '')"
+                      [title]="formatDate(ticket.dueDate, '—') + (isOverdue(ticket) ? ' (Quá hạn)' : '')"
                     >
-                      {{ ticket.dueDate | date: 'dd/MM/yyyy' }}
+                      {{ formatDate(ticket.dueDate, '—') }}
                     </span>
                   } @else {
                     <span class="cell-muted">—</span>
                   }
                 </td>
                 <td class="tabular-nums cell-secondary">
-                  <span>{{ ticket.createdAt | date: 'dd/MM/yyyy' }}</span>
+                  <span>{{ formatDate(ticket.createdAt, '—') }}</span>
                 </td>
                 <td class="col-center col-sticky-right">
                   <a
@@ -198,11 +201,11 @@
     @if (totalRecords() > 0) {
       <footer class="app-pagination-footer">
         <app-pagination
-          [page]="pageIndex() + 1"
+          [page]="currentPage()"
           [totalPages]="totalPages()"
           [totalCount]="totalRecords()"
           [pageSize]="pageSize()"
-          (pageChanged)="goToPage($event - 1)"
+          (pageChanged)="goToPage($event)"
         />
       </footer>
     }

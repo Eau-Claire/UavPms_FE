@@ -72,8 +72,20 @@
           <span class="meta-val">{{ data.tower.regionName || '—' }}</span>
         </div>
         <div class="meta-item">
+          <span class="meta-label">Tuyến dây</span>
+          @if (data.tower.transmissionLineId && canManage()) {
+            <a class="meta-val" [routerLink]="['/lines', data.tower.transmissionLineId]">{{ data.tower.transmissionLineCode || '—' }}</a>
+          } @else {
+            <span class="meta-val">{{ data.tower.transmissionLineCode || '—' }}</span>
+          }
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Thứ tự trên tuyến</span>
+          <span class="meta-val tabular-nums">{{ data.tower.sequenceOrder ?? '—' }}</span>
+        </div>
+        <div class="meta-item">
           <span class="meta-label">Loại cột</span>
-          <span class="meta-val">{{ data.tower.poleType || '—' }}</span>
+          <span class="meta-val">{{ data.tower.towerType || '—' }}</span>
         </div>
         <div class="meta-item">
           <span class="meta-label">Tọa độ</span>
@@ -388,6 +400,8 @@
     <app-tower-form-dialog
       [tower]="t"
       [regions]="regions()"
+      [lines]="lines()"
+      [linesError]="linesError()"
       [busy]="saving()"
       [errorMessage]="formError()"
       (submitted)="save($event)"

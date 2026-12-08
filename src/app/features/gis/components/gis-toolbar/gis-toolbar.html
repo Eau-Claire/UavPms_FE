@@ -1,0 +1,62 @@
+<div class="gis-toolbar gis-filter-bar" role="toolbar" aria-label="Lọc bản đồ">
+  <div class="gis-search">
+    <input
+      id="gis-search"
+      type="search"
+      class="gis-search-input"
+      placeholder="Tìm mã cột, tuyến, phường…"
+      aria-label="Tìm mã cột, tuyến, phường"
+      autocomplete="off"
+      [value]="searchQuery()"
+      (input)="onSearch($event)"
+      (keydown.enter)="onSearchEnter()"
+      (keydown.escape)="searchClose.emit()"
+    />
+    @if (searchOpen() && searchResults().length > 0) {
+      <ul class="gis-search-results" aria-label="Kết quả tìm kiếm">
+        @for (result of searchResults(); track result.kind + result.id) {
+          <li>
+            <button type="button" (click)="searchSelect.emit(result)">{{ result.label }}</button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <div class="gis-field">
+    <label for="gis-filter-ward">Phường:</label>
+    <select id="gis-filter-ward" aria-label="Phường/Xã" (change)="onWard($event)">
+      <option value="" [selected]="wardFilter() === ''">Tất cả</option>
+      @for (option of wardOptions(); track option.id) {
+        <option [value]="option.id" [selected]="wardFilter() === option.id">
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </div>
+
+  <div class="gis-chips app-segmented" role="group" aria-label="Lọc mức lỗi">
+    @for (item of chips; track item.value) {
+      <button
+        type="button"
+        class="app-segmented-item"
+        [class.is-active]="chip() === item.value"
+        [disabled]="item.value !== 'all' && !categoryReady()"
+        [attr.aria-pressed]="chip() === item.value"
+        (click)="chipChange.emit(item.value)"
+      >
+        {{ item.label }}
+      </button>
+    }
+  </div>
+
+  @if (regionsError()) {
+    <span class="gis-toolbar-error" role="alert">{{ regionsError() }}</span>
+  }
+
+  @if (categoryError()) {
+    <span class="gis-toolbar-error gis-category-error" role="alert">{{ categoryError() }}</span>
+  }
+
+  <button type="button" class="gis-full-extent" (click)="fullExtent.emit()">Toàn bộ</button>
+</div>

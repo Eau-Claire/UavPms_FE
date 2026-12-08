@@ -1,5 +1,5 @@
 <div class="mt-form" role="group" aria-labelledby="proof-upload-title">
-  <h3 id="proof-upload-title" class="mt-form-title">Tải ảnh minh chứng sau sửa chữa</h3>
+  <h3 id="proof-upload-title" class="mt-form-title">Tải ảnh minh chứng Trước / Sau sửa chữa</h3>
 
   @if (error()) {
     <p class="mt-form-error" role="alert">{{ error() }}</p>
@@ -7,6 +7,19 @@
   @if (status()) {
     <p class="mt-form-status" role="status">{{ status() }}</p>
   }
+
+  <div class="mt-field">
+    <label for="proof-type">Loại ảnh minh chứng <span aria-hidden="true">*</span></label>
+    <select
+      id="proof-type"
+      [formControl]="proofType"
+      [attr.aria-invalid]="!proofType.value && error() ? 'true' : null"
+    >
+      <option value="">-- Chọn loại ảnh --</option>
+      <option value="Before">Trước sửa</option>
+      <option value="After">Sau sửa</option>
+    </select>
+  </div>
 
   <label class="button secondary proof-picker" [class.is-busy]="busy()">
     <span>Chọn ảnh...</span>
@@ -20,7 +33,7 @@
       (change)="onFilesSelected($event)"
     />
   </label>
-  <span id="proof-file-hint" class="mt-field-hint">JPG, PNG, WEBP hoặc TIFF, tối đa 50MB mỗi ảnh. Có thể chọn nhiều ảnh.</span>
+  <span id="proof-file-hint" class="mt-field-hint">JPG, PNG, WEBP hoặc TIFF, tối đa 50MB mỗi ảnh. Cần ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa.</span>
 
   @if (pending().length) {
     <ul class="proof-previews" aria-label="Ảnh chờ tải lên">
@@ -41,7 +54,7 @@
 
   <div class="mt-field">
     <label for="proof-notes">Ghi chú kỹ thuật viên</label>
-    <textarea id="proof-notes" [formControl]="notes" maxlength="1000" rows="3" placeholder="Mô tả công việc đã thực hiện, tình trạng sau sửa chữa..."></textarea>
+    <textarea id="proof-notes" [formControl]="notes" maxlength="1000" rows="3" placeholder="Mô tả hiện trạng hoặc công việc đã thực hiện..."></textarea>
   </div>
 
   <div class="mt-form-actions">

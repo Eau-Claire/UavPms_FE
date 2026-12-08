@@ -25,11 +25,15 @@ describe('TowersApi', () => {
     expect(request.request.params.get('regionId')).toBe('r1');
     expect(request.request.params.get('search')).toBe('T-0');
     request.flush({ success: true, data: {
-      items: [{ id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', poleType: null, address: 'Số 1', latitude: 20.8, longitude: 106.6 }],
+      items: [{ id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', towerType: null, address: 'Số 1', latitude: 20.8, longitude: 106.6 }],
       pagination: { page: 2, pageSize: 20, totalItems: 21, totalPages: 2 },
     } });
     expect(result).toEqual({
-      items: [{ id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', poleType: undefined, address: 'Số 1', latitude: 20.8, longitude: 106.6 }],
+      items: [{
+        id: 't1', regionId: 'r1', regionName: 'Hải Phòng', towerCode: 'T-01', towerType: undefined,
+        transmissionLineId: null, transmissionLineCode: null, sequenceOrder: null,
+        address: 'Số 1', latitude: 20.8, longitude: 106.6,
+      }],
       pagination: { page: 2, pageSize: 20, totalItems: 21, totalPages: 2 },
     });
   });
@@ -43,17 +47,63 @@ describe('TowersApi', () => {
   });
 
   it('creates and updates with the TowerController body', () => {
-    const body = { regionId: 'r1', towerCode: ' T-01 ', poleType: '', address: 'Hà Nội', latitude: 21, longitude: 105.8 };
+    const body = {
+      regionId: 'r1', transmissionLineId: 'l1', towerCode: ' T-01 ', towerType: '', address: 'Hà Nội',
+      latitude: 21, longitude: 105.8, sequenceOrder: 3, isActive: true,
+    };
     api.create(body).subscribe();
     const create = http.expectOne(url);
     expect(create.request.method).toBe('POST');
-    expect(create.request.body).toEqual({ regionId: 'r1', towerCode: 'T-01', poleType: undefined, address: 'Hà Nội', latitude: 21, longitude: 105.8 });
+    expect(create.request.body).toEqual({
+      regionId: 'r1', transmissionLineId: 'l1', towerCode: 'T-01', towerType: undefined, address: 'Hà Nội',
+      latitude: 21, longitude: 105.8, sequenceOrder: 3, isActive: true,
+    });
     create.flush({ data: { id: 't1', regionId: 'r1', towerCode: 'T-01', latitude: 21, longitude: 105.8 } });
 
     api.update('t1', body).subscribe();
     const update = http.expectOne(`${url}/t1`);
     expect(update.request.method).toBe('PUT');
     update.flush({ data: { id: 't1', regionId: 'r1', towerCode: 'T-01', latitude: 21, longitude: 105.8 } });
+  });
+
+  it('FE-REQ-201: normalizes towerType, transmissionLineId, transmissionLineCode and sequenceOrder (no poleType)', () => {
+    let result: unknown;
+    api.get('t1').subscribe((value) => (result = value));
+    http.expectOne(`${url}/t1`).flush({ success: true, data: {
+      id: 't1', regionId: 'r1', towerCode: 'T-01', towerType: 'Thép néo', poleType: 'legacy',
+      transmissionLineId: 'l1', transmissionLineCode: 'L110-01', sequenceOrder: 4, isActive: true,
+      latitude: 10.1, longitude: 106.2,
+    } });
+    expect(result).toEqual(expect.objectContaining({
+      towerType: 'Thép néo', transmissionLineId: 'l1', transmissionLineCode: 'L110-01', sequenceOrder: 4, isActive: true,
+    }));
+    expect(result).not.toHaveProperty('poleType');
+  });
+
+  it('FE-REQ-201: keeps a legacy tower without line as null (no invented line)', () => {
+    let result: { transmissionLineId?: string | null; sequenceOrder?: number | null } | undefined;
+    api.get('t2').subscribe((value) => (result = value));
+    http.expectOne(`${url}/t2`).flush({ data: { id: 't2', regionId: 'r1', towerCode: 'OLD', transmissionLineId: null, latitude: 1, longitude: 2 } });
+    expect(result?.transmissionLineId).toBeNull();
+    expect(result?.sequenceOrder).toBeNull();
+  });
+
+  it('FE-REQ-201: filters by transmissionLineId and supports sortBy=sequenceOrder', () => {
+    api.list({ page: 1, pageSize: 10, transmissionLineId: 'l1', sortBy: 'sequenceOrder', sortOrder: 'asc' }).subscribe();
+    const request = http.expectOne((req) => req.url === url);
+    expect(request.request.params.get('transmissionLineId')).toBe('l1');
+    expect(request.request.params.get('sortBy')).toBe('sequenceOrder');
+    expect(request.request.params.get('sortOrder')).toBe('asc');
+    request.flush({ data: { items: [], pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 1 } } });
+  });
+
+  it.each([401, 403, 404, 500])('FE-REQ-201: propagates HTTP %i from GET /towers/{id} as an error', (status) => {
+    let failed: { status: number } | undefined;
+    let value: unknown;
+    api.get('t1').subscribe({ next: (v) => (value = v), error: (e: { status: number }) => (failed = e) });
+    http.expectOne(`${url}/t1`).flush({ success: false }, { status, statusText: 'err' });
+    expect(failed?.status).toBe(status);
+    expect(value).toBeUndefined();
   });
 
   it('deletes a tower', () => {

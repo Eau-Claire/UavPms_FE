@@ -235,4 +235,24 @@ describe('DroneManagementApi (FE-REQ-101)', () => {
     });
     expect(suitability).toBe('SUITABLE');
   });
+
+  it('FR-005: getRegions() requests type=Ward and excludes City/Province items', () => {
+    let regions: readonly { id: string; name: string }[] = [];
+    service.getRegions().subscribe((result) => (regions = result));
+
+    const req = httpMock.expectOne((request) => request.url === `${environment.apiBaseUrl}/regions`);
+    expect(req.request.params.get('type')).toBe('Ward');
+    req.flush({
+      data: {
+        items: [
+          { id: 'c1', name: 'TP. Hồ Chí Minh', type: 'City' },
+          { id: 'p1', name: 'Tỉnh Bình Dương', type: 'Province' },
+          { id: 'w1', name: 'Phường Linh Trung', type: 'Ward' },
+        ],
+        pagination: { totalPages: 1 },
+      },
+    });
+
+    expect(regions).toEqual([{ id: 'w1', name: 'Phường Linh Trung' }]);
+  });
 });

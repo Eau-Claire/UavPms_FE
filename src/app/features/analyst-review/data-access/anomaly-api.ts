@@ -740,7 +740,7 @@ const normalizeTower = (value: unknown): TowerLookupItem => {
     regionId: stringValue(source['regionId']),
     regionName: optionalString(source['regionName']) ?? undefined,
     towerCode: stringValue(source['towerCode']),
-    poleType: optionalString(source['poleType']) ?? undefined,
+    towerType: optionalString(source['towerType']) ?? undefined,
     address: optionalString(source['address']) ?? undefined,
     latitude: numberValue(source['latitude']),
     longitude: numberValue(source['longitude']),

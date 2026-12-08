@@ -1,773 +1,420 @@
-import { DatePipe } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   OnDestroy,
+  OnInit,
   signal,
   viewChild,
-  ViewEncapsulation,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
+import { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, PointLike } from 'maplibre-gl';
+import { CloseOutline, MinusOutline, PlusOutline } from '@ant-design/icons-angular/icons';
+import { NzIconModule, provideNzIconsPatch } from 'ng-zorro-antd/icon';
+import { finalize, type Subscription } from 'rxjs';
+import { ToastService } from '../../../../core/toast/toast.service';
+import type { RegionLookup } from '../../../../models/assets.models';
 import {
-  GeoJSONSource,
-  Map as MapLibreMap,
-  MapMouseEvent,
-  Marker,
-  Popup,
-} from 'maplibre-gl';
-import { finalize } from 'rxjs';
+  buildGisMapLayers,
+  buildGisSymbolImages,
+  GIS_FOCUS_ZOOM,
+  GIS_SOURCE_IDS,
+  GisZoomBand,
+  zoomBandFor,
+} from '../../../../shared/gis/gis-style';
 import {
-  LocalMapMode,
-  buildLocalGisStyle,
+  countOutsideCoverage,
   createLocalGisMap,
+  DEFAULT_LOCAL_MAP_ZOOM,
   filterValidCoordinates,
   fitLocalGisBounds,
-  isValidCoordinate,
-  resolveLocalMapMode,
+  localCoverageMaxBounds,
+  LocalMapMode,
 } from '../../../../shared/gis/local-gis';
-import { ToastService } from '../../../../core/toast/toast.service';
-import { GeoJsonPolygon, RegionLookup, SelectableAsset } from '../../../../models/assets.models';
-import { Auth } from '../../../../core/auth/auth';
-import { isManagerRole } from '../../../../core/auth/roles';
-import { canAccess, ROUTE_ROLES } from '../../../../core/auth/route-access';
-import { MissionTargetSelection, MissionTargetTower } from '../../../missions/data-access/mission-target-selection';
-import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
-import { anomalyStatusLabel } from '../../../towers/data-access/tower-labels';
-import { AnomalyItem, AnomalyValidationStatus } from '../../../analyst-review/data-access/anomaly-api';
 import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
+import { GisLegendBar } from '../../components/gis-legend-bar/gis-legend-bar';
+import { GisPopover } from '../../components/gis-popover/gis-popover';
+import { GisToolbar } from '../../components/gis-toolbar/gis-toolbar';
 import {
   GisAlert,
   GisAnomalyFeature,
   GisApi,
+  GisDataSnapshot,
+  GisLine,
+  GisSpan,
   GisTower,
 } from '../../data-access/gis-api';
+import {
+  anomalyAssetType,
+  buildGisHierarchy,
+  GisHierarchy,
+  GisHierarchyInput,
+  GisRegionNode,
+  GisSearchResult,
+  isOpenAnomalyStatus,
+  normalizeCategoryName,
+  searchGisAssets,
+  wardOptions,
+} from '../../data-access/gis-hierarchy';
+import {
+  buildLineLabelFeatures,
+  buildPopoverView,
+  buildRegionNodeFeatures,
+  buildSpanFeatures,
+  buildTowerFeatures,
+  chipAssets,
+  GisChip,
+  GisCoordinate,
+  GisMapKind,
+  GisMapTarget,
+  GisTooltipLookup,
+  mapTooltip,
+  targetCoordinate,
+} from '../../data-access/gis-map-view';
 
-export type MapType = LocalMapMode;
-export type GisFloatingPanel = 'towers' | 'legend' | null;
-export type SelectionDrawMode = 'none' | 'rectangle' | 'polygon';
-export type SelectionUxState = 'idle' | 'choosing' | 'drawing-rectangle' | 'drawing-polygon' | 'editing' | 'querying' | 'success' | 'empty' | 'error';
+/**
+ * FE-REQ-207-gis-anchor — trang /gis toàn màn hình: thanh công cụ → (bảng trái + bản đồ).
+ * Dữ liệu = đúng `GET /gis/infrastructure` + `GET /regions` theo phạm vi user (HC-05); không log tọa độ (HC-02).
+ * Bản đồ chỉ dùng nền local qua `shared/gis/local-gis` (C-01).
+ */
 
-interface GisLatLng {
-  lat: number;
-  lng: number;
-}
+const FIT_PADDING_PX = 48;
+const FIT_MAX_ZOOM = 15;
+const GIS_CAMERA_DURATION_MS = 700;
+const GIS_CAMERA_SAVE_DELAY_MS = 200;
+const GIS_ZOOM_STEP = 1;
+const HTTP_FORBIDDEN = 403;
+const REGIONS_LOAD_ERROR = 'Không tải được khu vực';
+const DATA_FORBIDDEN = '403 — Bạn không có quyền xem dữ liệu GIS.';
+const DATA_LOAD_ERROR = 'Không thể tải dữ liệu GIS. Vui lòng thử lại.';
+/** Khoảng cách popover với điểm neo và mép khung bản đồ. */
+const POPOVER_OFFSET_PX = 14;
+const POPOVER_WIDTH_PX = 300;
+const FRAME_MARGIN_PX = 8;
 
-const SELECTION_SOURCE_ID = 'gis-selection-overlay';
-const SELECTION_FILL_LAYER_ID = 'gis-selection-fill';
-const SELECTION_LINE_LAYER_ID = 'gis-selection-line';
-const SVG_NS = 'http://www.w3.org/2000/svg';
+const LAYER_IDS = {
+  ward: `${GIS_SOURCE_IDS.nodes}-ward`,
+  badge: `${GIS_SOURCE_IDS.badges}-badges`,
+  tower: `${GIS_SOURCE_IDS.towers}-points`,
+  span: `${GIS_SOURCE_IDS.spans}-hit`,
+} as const;
+/** Thứ tự ưu tiên khi trùng điểm bấm: nút vùng → thẻ số lộ → cột → dây. */
+const INTERACTIVE_LAYERS: readonly { readonly id: string; readonly kind: GisMapKind }[] = [
+  { id: LAYER_IDS.ward, kind: 'ward' },
+  { id: LAYER_IDS.badge, kind: 'line' },
+  { id: LAYER_IDS.tower, kind: 'tower' },
+  { id: LAYER_IDS.span, kind: 'span' },
+];
 
-export const rectangleToPolygon = (first: { lat: number; lng: number }, second: { lat: number; lng: number }): GeoJsonPolygon => {
-  const west = Math.min(first.lng, second.lng); const east = Math.max(first.lng, second.lng);
-  const south = Math.min(first.lat, second.lat); const north = Math.max(first.lat, second.lat);
-  return { type: 'Polygon', coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] };
+const ZOOM_HINTS: Readonly<Record<GisZoomBand, string>> = {
+  ward: 'Đang xem theo phường — bấm nút phường để xem tuyến',
+  line: 'Đang xem tuyến — bấm thẻ số lộ để xem thông tin',
+  tower: 'Đang xem cột — bấm cột hoặc dây để xem lỗi',
+};
+const BAND_LABELS: Readonly<Record<GisZoomBand, string>> = {
+  ward: 'Phường/Xã',
+  line: 'Tuyến',
+  tower: 'Cột',
 };
 
-type SelectedGisEntity =
-  | { type: 'tower'; data: GisTower }
-  | { type: 'anomaly'; data: GisAnomalyFeature }
-  | { type: 'alert'; data: GisAlert };
+type DeepLinkKey = 'tower' | 'line' | 'span' | 'anomaly' | 'region';
+const DEEP_LINK_KEYS: readonly DeepLinkKey[] = ['tower', 'line', 'span', 'anomaly', 'region'];
+const DEEP_LINK_NOUNS: Readonly<Record<DeepLinkKey, string>> = {
+  tower: 'cột',
+  line: 'tuyến',
+  span: 'khoảng cột',
+  anomaly: 'lỗi',
+  region: 'khu vực',
+};
+
+interface GisHistoryView {
+  readonly center: [number, number];
+  readonly zoom: number;
+  readonly ward: string;
+}
+
+function readHistoryView(state: unknown): GisHistoryView | null {
+  if (!state || typeof state !== 'object' || !('gisView' in state)) return null;
+  const view = state.gisView;
+  if (!view || typeof view !== 'object' || !('center' in view) || !('zoom' in view)) return null;
+  const { center, zoom } = view;
+  if (!Array.isArray(center) || center.length !== 2 || !center.every(Number.isFinite)) return null;
+  if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return null;
+  const ward = 'ward' in view && typeof view.ward === 'string' ? view.ward : '';
+  return { center: [center[0], center[1]], zoom, ward };
+}
+
+/** Sau khi tải xong: view ban đầu (FR-011), căn theo cột đang hiện, hoặc giữ nguyên camera. */
+type AfterLoad = 'initial' | 'visible' | 'none';
+
+interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+const EMPTY_POINTS: FeatureCollection<Point> = { type: 'FeatureCollection', features: [] };
+
+function httpStatus(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return null;
+  const status = (error as { status: unknown }).status;
+  return typeof status === 'number' ? status : null;
+}
 
 @Component({
   selector: 'app-gis-monitoring',
-  imports: [DatePipe, RouterLink, FormsModule],
+  imports: [GisToolbar, GisPopover, GisLegendBar, NzIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gis-monitoring.html',
   styleUrl: './gis-monitoring.scss',
-  encapsulation: ViewEncapsulation.None,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'onKeydown($event)' },
+  host: { class: 'gis-monitoring-page' },
+  // HC-07: chỉ 5 icon chức năng (đóng, thu gọn/mở bảng, phóng to/thu nhỏ) — đăng ký tại trang để dùng được độc lập.
+  providers: [provideNzIconsPatch([CloseOutline, PlusOutline, MinusOutline])],
 })
-export class GisMonitoring implements AfterViewInit, OnDestroy {
+export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
   private readonly gisApi = inject(GisApi);
-  private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly auth = inject(Auth);
   private readonly toast = inject(ToastService);
-  protected readonly targetSelection = inject(MissionTargetSelection);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly anomalyHistory = inject(AnomalyHistoryService);
-  private readonly notificationsStore = inject(NotificationsStore, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
-
-  /** Area selection / target towers is a manager planning tool (it feeds `/pre-mission/new`). */
-  protected readonly canCreateMission = computed(() => isManagerRole(this.auth.user()?.role));
-  /** The anomaly drawer links to `/ai-review/:id` only for roles that route allows. */
-  protected readonly canReviewAnomalies = computed(() => canAccess(this.auth.user()?.role, ROUTE_ROLES.aiReview));
-
   private map: MapLibreMap | null = null;
-  private towerMarkers: Marker[] = [];
-  private selectionResultMarkers: Marker[] = [];
-  private confirmedTargetMarkers: Marker[] = [];
-  private tempVertexMarkers: Marker[] = [];
-  private activeTooltipPopup: Popup | null = null;
-  private rafId: number | null = null;
-  private layoutTimers: ReturnType<typeof setTimeout>[] = [];
-  private currentGeometry: GeoJsonPolygon | null = null;
+  /** Camera yêu cầu trước khi bản đồ sẵn sàng (dữ liệu về trước `load`). */
+  private pendingCamera: ((map: MapLibreMap) => void) | null = null;
+  private gisRequest?: Subscription;
+  private historySelection: string | null = null;
+  private restoringView = false;
+  private viewportTimer: ReturnType<typeof setTimeout> | null = null;
+  private dataLoaded = false;
+  private regionsSettled = false;
+  private initialViewDone = false;
 
-  // Custom Live Drawing State
-  private tempRectGeometry: GeoJsonPolygon | null = null;
-  private tempRubberbandEnd: GisLatLng | null = null;
-  private rectStartLatLng: GisLatLng | null = null;
-  private isRectDragging = false;
-  protected readonly polygonVertices = signal<GisLatLng[]>([]);
-
-  // Local-only map mode state (PMTiles / Schematic)
-  protected readonly mapMode = signal<LocalMapMode>('pmtiles');
-
-  // GIS remains empty until authorized API data arrives.
-  protected readonly towers = signal<readonly GisTower[]>([]);
-  protected readonly anomalies = signal<readonly GisAnomalyFeature[]>([]);
-  protected readonly alerts = signal<readonly GisAlert[]>([]);
-  protected readonly regions = signal<readonly RegionLookup[]>([]);
-  protected readonly regionFilter = signal('');
-  private readonly regionNames = computed(() => new Map(this.regions().map((region) => [region.id, region.name])));
-
-  // State signals
+  // ── Dữ liệu BE ──────────────────────────────────────────────
   protected readonly loading = signal(false);
   protected readonly error = signal('');
-  protected readonly activePanel = signal<GisFloatingPanel>(null);
-  protected readonly selectedEntity = signal<SelectedGisEntity | null>(null);
-  protected readonly selectedMarkerId = signal<string>('');
-  protected readonly drawMode = signal<SelectionDrawMode>('none');
-  protected readonly uxState = signal<SelectionUxState>('idle');
-  protected readonly showSelectionPopup = signal(false);
-  protected readonly hasBoundary = signal(false);
-  protected readonly spatialLoading = signal(false);
-  protected readonly spatialMessage = signal('');
-  protected readonly spatialAssets = signal<readonly SelectableAsset[]>([]);
-  protected readonly drawingInstruction = computed(() => this.drawMode() === 'rectangle'
-    ? 'Nhấn và kéo trên bản đồ để tạo vùng.'
-    : this.drawMode() === 'polygon' ? 'Nhấp để đặt từng điểm.\nNhấp điểm đầu để hoàn tất.' : '');
-  protected readonly missionCtaLabel = computed(() => this.targetSelection.count() ? `Lập đánh giá tiền bay (${this.targetSelection.count()})` : 'Lập đánh giá tiền bay');
+  protected readonly towers = signal<readonly GisTower[]>([]);
+  protected readonly lines = signal<readonly GisLine[]>([]);
+  protected readonly spans = signal<readonly GisSpan[]>([]);
+  private readonly rawAnomalies = signal<readonly GisAnomalyFeature[]>([]);
+  protected readonly alerts = signal<readonly GisAlert[]>([]);
+  protected readonly regions = signal<readonly RegionLookup[]>([]);
+  protected readonly regionsError = signal('');
+  protected readonly categoryError = signal('');
+  private readonly emergencyCategories = signal<ReadonlySet<string> | null>(null);
+  protected readonly categoryReady = computed(() => this.emergencyCategories() !== null);
+  /** Cột của lần tải toàn phạm vi: giữ danh sách Tỉnh/Phường không co lại sau khi lọc 1 vùng. */
+  private readonly fullScopeTowers = signal<readonly GisTower[]>([]);
+  private readonly fullScopeLines = signal<readonly GisLine[]>([]);
+  private fullScopeSpans: readonly GisSpan[] = [];
 
-  // Popup title computed
-  protected readonly popupTitle = computed(() => {
-    const state = this.uxState();
-    if (state === 'editing') return 'Chỉnh sửa vùng';
-    if (state === 'querying') return 'Cột điện trong vùng';
-    if (state === 'success') {
-      const count = this.spatialAssets().length;
-      return `Cột điện trong vùng (${count})`;
+  // ── Lọc ─────────────────────────────────────────────────────
+  /** Phường gửi lên BE bằng `administrativeAreaId`. */
+  protected readonly regionFilter = signal('');
+  protected readonly wardFilter = signal('');
+  /** Lọc 1 tuyến trên dữ liệu đã tải (FE-REQ-206; ô chọn Tuyến đã bỏ theo Q-D). */
+  protected readonly selectedLineId = signal('');
+  protected readonly chip = signal<GisChip>('all');
+
+  // ── Trạng thái bản đồ / giao diện ───────────────────────────
+  protected readonly mapMode = signal<LocalMapMode>('pmtiles');
+  protected readonly mapZoom = signal(DEFAULT_LOCAL_MAP_ZOOM);
+  protected readonly popover = signal<GisMapTarget | null>(null);
+  protected readonly popoverPoint = signal<ScreenPoint | null>(null);
+  private readonly hoverTarget = signal<GisMapTarget | null>(null);
+  protected readonly tooltipPoint = signal<ScreenPoint | null>(null);
+  protected readonly searchQuery = signal('');
+  protected readonly searchOpen = signal(false);
+
+  // ── Dẫn xuất ────────────────────────────────────────────────
+  /** FR-001: trạng thái sau ghi đè thẩm định cục bộ (AnomalyHistoryService). */
+  private readonly anomalies = computed<readonly GisAnomalyFeature[]>(() =>
+    this.rawAnomalies().map((anomaly) => {
+      const review =
+        this.anomalyHistory.getReview(anomaly.anomalyId) ??
+        this.anomalyHistory.getReview(anomaly.id);
+      return review ? { ...anomaly, status: review.validationStatus } : anomaly;
+    }),
+  );
+  private readonly hierarchyInput = computed<GisHierarchyInput>(() => ({
+    towers: this.towers(),
+    lines: this.lines(),
+    spans: this.spans(),
+    anomalies: this.anomalies(),
+    regions: this.regions(),
+    emergencyCategories: this.emergencyCategories() ?? undefined,
+    isOpen: (anomaly) => this.categoryReady() && isOpenAnomalyStatus(anomaly.status),
+  }));
+  private readonly hierarchy = computed<GisHierarchy>(() =>
+    buildGisHierarchy(this.hierarchyInput()),
+  );
+  private readonly optionsHierarchy = computed<GisHierarchy>(() =>
+    buildGisHierarchy({
+      towers: this.fullScopeTowers(),
+      lines: this.fullScopeLines(),
+      spans: [],
+      anomalies: [],
+      regions: this.regions(),
+      isOpen: () => false,
+    }),
+  );
+  private readonly lookup = computed<GisTooltipLookup>(() => ({
+    input: this.hierarchyInput(),
+    hierarchy: this.hierarchy(),
+    towers: new Map(this.towers().map((tower) => [tower.id, tower])),
+    spans: new Map(this.spans().map((span) => [span.id, span])),
+    lineCodes: new Map(this.lines().map((line) => [line.id, line.lineCode])),
+  }));
+  private readonly chipAssets = computed(() => chipAssets(this.hierarchy(), this.chip()));
+
+  protected readonly wardOptions = computed(() => {
+    const options = new Map(wardOptions(this.optionsHierarchy()).map((item) => [item.id, item]));
+    const regions = new Map(this.regions().map((region) => [region.id, region.name]));
+    for (const line of this.fullScopeLines()) {
+      if (!line.regionId || options.has(line.regionId)) continue;
+      options.set(line.regionId, { id: line.regionId, name: regions.get(line.regionId) || '—' });
     }
-    if (state === 'empty') return 'Cột điện trong vùng (0)';
-    if (state === 'error') return 'Cột điện trong vùng';
-    return 'Chọn cột điện theo vùng';
+    return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  });
+  protected readonly lineOptions = computed(() => {
+    const regionId = this.regionFilter();
+    const node = regionId ? this.regionNode(regionId) : undefined;
+    const list = this.lines().filter((line) => {
+      if (!regionId) return true;
+      return node ? node.lineIds.includes(line.id) : line.regionId === regionId;
+    });
+    return [...list].sort((a, b) => a.lineCode.localeCompare(b.lineCode, 'vi'));
   });
 
-  // Check if all spatial candidates are selected
-  protected readonly isAllSpatialSelected = computed(() => {
-    const list = this.spatialAssets();
-    if (!list.length) return false;
-    return list.every((a) => this.targetSelection.has(a.towerId));
-  });
-
-  // Toggle select all / deselect all spatial candidates
-  protected toggleSelectAllSpatial(): void {
-    if (this.isAllSpatialSelected()) {
-      this.spatialAssets().forEach((a) => this.targetSelection.remove(a.towerId));
-    } else {
-      this.targetSelection.addMany(this.spatialAssets().map((a) => this.toTargetTower(a)));
-    }
-    this.renderSpatialAssets();
-  }
-
-  private toTargetTower(asset: SelectableAsset): MissionTargetTower {
-    return {
-      towerId: asset.towerId,
-      towerCode: asset.code,
-      latitude: asset.latitude,
-      longitude: asset.longitude,
-    };
-  }
-
-  // Layer Visibility
-  protected readonly showTowersLayer = signal(true);
-  protected readonly showDefectsLayer = signal(true);
-  protected readonly showAlertsLayer = signal(true);
-
-  // Assets panel state & synchronized region filtering
-  protected readonly assetSearchQuery = signal('');
   protected readonly visibleTowers = computed(() => {
     const regionId = this.regionFilter();
-    const all = this.towers();
-    return regionId ? all.filter((tower) => tower.regionId === regionId) : all;
+    const lineId = this.selectedLineId();
+    let list = this.towers();
+    if (regionId) list = list.filter((tower) => this.towerInRegion(tower, regionId));
+    if (lineId) list = list.filter((tower) => tower.transmissionLineId === lineId);
+    return list;
   });
-  protected readonly filteredAssets = computed(() => {
-    const q = this.assetSearchQuery().trim().toLowerCase();
-    const list = this.visibleTowers();
-    if (!q) return list;
-    return list.filter((t) =>
-      t.towerCode.toLowerCase().includes(q) ||
-      (t.poleType || '').toLowerCase().includes(q) ||
-      (t.address || '').toLowerCase().includes(q) ||
-      this.regionName(t.regionId).toLowerCase().includes(q),
-    );
-  });
-
-  protected togglePanel(panel: 'towers' | 'legend'): void {
-    if (this.activePanel() === panel) {
-      this.activePanel.set(null);
-      return;
-    }
-    if (this.showSelectionPopup()) {
-      this.closeSelectionPopup();
-    }
-    this.activePanel.set(panel);
-  }
-
-  protected focusTowerAsset(tower: GisTower): void {
-    if (this.map && isValidCoordinate(tower.latitude, tower.longitude)) {
-      this.map.flyTo({ center: [tower.longitude, tower.latitude], zoom: 17, duration: 800 });
-      this.selectedEntity.set({ type: 'tower', data: tower });
-    }
-  }
-
-  // Filters
-  protected readonly searchCode = signal('');
-  protected readonly severityFilter = signal<string>('');
-  protected readonly statusFilter = signal<string>('');
-
-  // Computed metrics
-  protected readonly totalTowersCount = computed(() => this.visibleTowers().length);
-  /** Chỉ đếm các sự cố đang mở (loại trừ Resolved và Rejected / Báo động giả) */
-  protected readonly activeDefectsCount = computed(() =>
-    this.anomalies().filter((a) => !this.isAnomalyClosed(a)).length,
+  private readonly drawableTowers = computed(() =>
+    filterValidCoordinates(this.visibleTowers(), (tower) => ({
+      latitude: tower.latitude,
+      longitude: tower.longitude,
+    })),
   );
-  /** GET /gis/infrastructure only returns alerts that are still Active. */
-  protected readonly activeAlertsCount = computed(() => this.alerts().length);
-
-  protected readonly filteredAnomalies = computed(() => {
-    const list = this.anomalies();
-    const query = this.searchCode().trim().toLowerCase();
-    const minSeverity = Number(this.severityFilter() || 0);
-    const status = (this.statusFilter() || '').trim().toLowerCase();
-
-    return list.filter((item) => {
-      const effectiveStatus = this.effectiveAnomalyStatus(item).toLowerCase();
-      const isClosed = this.isAnomalyClosed(item);
-
-      if (query && !item.towerCode.toLowerCase().includes(query) && !item.category.toLowerCase().includes(query)) {
-        return false;
-      }
-      if (minSeverity && item.severity < minSeverity - 0.5) {
-        return false;
-      }
-      if (!status || status === 'open') {
-        // Mặc định: Chỉ hiển thị các bất thường đang mở (Pending, InReview, Confirmed), loại bỏ Resolved & Rejected (báo động giả)
-        if (isClosed) return false;
-      } else if (status !== 'all') {
-        if (status === 'pending') {
-          if (effectiveStatus !== 'pending' && effectiveStatus !== 'inreview') return false;
-        } else if (effectiveStatus !== status) {
-          return false;
-        }
-      }
-      return true;
-    });
+  private readonly visibleSpans = computed(() => {
+    const lineId = this.selectedLineId();
+    if (!lineId) return this.spans();
+    return this.spans().filter((span) => span.transmissionLineId === lineId);
   });
+  /** Khung căn theo đúng các cột đang hiện (toàn phạm vi, vùng hoặc tuyến đã chọn). */
+  protected readonly fitCoordinates = computed<readonly GisCoordinate[]>(() =>
+    this.drawableTowers().map((tower) => [tower.longitude, tower.latitude] as const),
+  );
+  /** FE-REQ-206 FR-002: điểm ngoài vùng phủ PMTiles vẫn vẽ; chỉ báo số lượng. */
+  protected readonly outsideCoverageCount = computed(() =>
+    countOutsideCoverage(this.visibleTowers()),
+  );
+
+  protected readonly towerFeatures = computed(() =>
+    buildTowerFeatures(this.drawableTowers(), this.hierarchy().towerLevels, this.chipAssets()),
+  );
+  protected readonly spanFeatures = computed(() =>
+    buildSpanFeatures(this.visibleSpans(), this.hierarchy().spanLevels, this.chipAssets()),
+  );
+  protected readonly regionNodeFeatures = computed(() =>
+    buildRegionNodeFeatures(this.hierarchy(), this.chipAssets()),
+  );
+  protected readonly lineLabelFeatures = computed(() => {
+    const lineId = this.selectedLineId();
+    const lines = this.hierarchy().lines.filter((line) => !lineId || line.id === lineId);
+    return buildLineLabelFeatures(lines, this.chipAssets());
+  });
+  /** Quầng sáng (FR-012): đối tượng đang rê chuột, không thì đối tượng đang mở popover. */
+  private readonly haloFeatures = computed<FeatureCollection<Point | LineString>>(() =>
+    this.haloFor(this.hoverTarget() ?? this.popover()),
+  );
+
+  protected readonly zoomBand = computed(() => zoomBandFor(this.mapZoom()));
+  protected readonly zoomHint = computed(() => ZOOM_HINTS[this.zoomBand()]);
+  protected readonly bandLabel = computed(() => BAND_LABELS[this.zoomBand()]);
+  protected readonly tooltip = computed(() => {
+    const target = this.hoverTarget();
+    return target ? mapTooltip(target, this.lookup()) : null;
+  });
+  protected readonly popoverView = computed(() => {
+    const target = this.popover();
+    return target ? buildPopoverView(target, this.lookup()) : null;
+  });
+
+  protected readonly searchResults = computed<readonly GisSearchResult[]>(() =>
+    searchGisAssets(this.searchQuery(), this.hierarchyInput(), this.hierarchy()),
+  );
+
+  /** FR-007: thẻ thống kê giữ chỉ số cũ. */
+  protected readonly towerCount = computed(() => this.visibleTowers().length);
+  protected readonly openAnomalyCount = computed(
+    () => this.anomalies().filter((anomaly) => isOpenAnomalyStatus(anomaly.status)).length,
+  );
+  /** `GET /gis/infrastructure` chỉ trả cảnh báo còn Active. */
+  protected readonly activeAlertCount = computed(() => this.alerts().length);
+
+  constructor() {
+    // Đồng bộ GeoJSON lên MapLibre mỗi khi dữ liệu / lọc / quầng sáng đổi.
+    effect(() => {
+      const data = {
+        halo: this.haloFeatures(),
+        spans: this.spanFeatures(),
+        towers: this.towerFeatures(),
+        badges: this.lineLabelFeatures(),
+        nodes: this.regionNodeFeatures(),
+      };
+      this.mapMode();
+      this.renderMapData(data);
+    });
+  }
+
+  ngOnInit(): void {
+    const entryNavigationId = this.router.currentNavigation?.()?.id;
+    this.router.events?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (!(event instanceof NavigationEnd) || event.id === entryNavigationId) return;
+      if (this.router.currentNavigation()?.trigger !== 'popstate') return;
+      this.restoreHistoryView();
+    });
+    this.loadCategories();
+    this.loadRegions();
+    this.loadGisData('initial');
+  }
 
   ngAfterViewInit(): void {
-    this.initLocalGisMap();
-
-    // 1. Initialize empty map layers
-    this.renderAllLayers();
-    this.fitMapBounds();
-
-    // 2. Multi-stage layout synchronization across browser paint lifecycle
-    this.rafId = requestAnimationFrame(() => {
-      this.rafId = null;
-      if (!this.map) return;
-      this.map.resize();
-      this.renderAllLayers();
-      this.fitMapBounds();
-    });
-
-    this.layoutTimers.push(
-      setTimeout(() => {
-        if (!this.map) return;
-        this.map.resize();
-        this.renderAllLayers();
-        this.fitMapBounds();
-      }, 200),
-      setTimeout(() => {
-        if (!this.map) return;
-        this.map.resize();
-        this.renderAllLayers();
-        this.fitMapBounds();
-      }, 500),
-    );
-
-    // 3. Refresh live data from server asynchronously
-    this.loadRegions();
-    this.loadGisData();
-
-    // 4. Responsive map resize synchronization
-    const onResize = () => {
-      this.map?.resize();
-    };
-    window.addEventListener('resize', onResize);
-    this.destroyRef.onDestroy(() => {
-      window.removeEventListener('resize', onResize);
-    });
+    this.initMap();
   }
 
   ngOnDestroy(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-    for (const timer of this.layoutTimers) {
-      clearTimeout(timer);
-    }
-    this.layoutTimers = [];
-    this.clearMarkers(this.towerMarkers);
-    this.clearMarkers(this.selectionResultMarkers);
-    this.clearMarkers(this.confirmedTargetMarkers);
-    this.clearMarkers(this.tempVertexMarkers);
-    this.activeTooltipPopup?.remove();
-    this.activeTooltipPopup = null;
-    if (this.map) {
-      this.map.remove();
-      this.map = null;
-    }
-  }
-
-  private initLocalGisMap(): void {
-    const container = this.mapContainer()?.nativeElement;
-    if (!container) return;
-
-    const map = createLocalGisMap(container, {
-      mode: this.mapMode(),
-      zoom: 12,
-      onFallbackToSchematic: () => {
-        this.mapMode.set('schematic');
-        this.syncSelectionOverlay();
-      },
-    });
-    this.map = map;
-    if (!map) return;
-
-    map.on('load', () => {
-      this.map?.resize();
-      this.renderAllLayers();
-      this.syncSelectionOverlay();
-      this.fitMapBounds();
-    });
-
-    // Register Map Event Listeners for Live Custom Drawing
-    map.on('mousedown', (e: MapMouseEvent) => this.onMapMouseDown(e));
-    map.on('mousemove', (e: MapMouseEvent) => this.onMapMouseMove(e));
-    map.on('mouseup', (e: MapMouseEvent) => this.onMapMouseUp(e));
-    map.on('click', (e: MapMouseEvent) => this.onMapClick(e));
-    map.on('dblclick', (e: MapMouseEvent) => this.onMapDblClick(e));
-  }
-
-  /** Toggle the selection tool: open/close the popup, closing any floating panel. */
-  protected toggleSelectionTool(): void {
-    if (this.showSelectionPopup()) {
-      this.closeSelectionPopup();
-    } else {
-      this.activePanel.set(null);
-      this.showSelectionPopup.set(true);
-      if (!this.hasBoundary()) {
-        this.uxState.set('choosing');
-      }
-    }
-  }
-
-  /** Close the selection popup. Handles different states per spec. */
-  protected closeSelectionPopup(): void {
-    const state = this.uxState();
-    if (state === 'drawing-rectangle' || state === 'drawing-polygon' || state === 'editing') {
-      this.cancelActiveTool();
-    }
-    this.showSelectionPopup.set(false);
-  }
-
-  /** Redraw: clear candidates + geometry, return to shape chooser, preserve confirmed targets. */
-  protected redraw(): void {
-    this.cancelActiveTool();
-    this.currentGeometry = null;
-    this.hasBoundary.set(false);
-    this.spatialAssets.set([]);
-    this.clearMarkers(this.selectionResultMarkers);
-    this.syncSelectionOverlay();
-    this.renderConfirmedTargetMarkers();
-    this.spatialMessage.set('');
-    this.uxState.set('choosing');
-  }
-
-  protected startDrawing(mode: Exclude<SelectionDrawMode, 'none'>): void {
-    this.cancelActiveTool();
-    this.drawMode.set(mode);
-    this.uxState.set(mode === 'rectangle' ? 'drawing-rectangle' : 'drawing-polygon');
-
-    if (this.map) {
-      if (mode === 'rectangle') {
-        this.map.dragPan.disable();
-      } else if (mode === 'polygon') {
-        this.map.doubleClickZoom.disable();
-        this.polygonVertices.set([]);
-      }
-    }
+    if (this.viewportTimer) clearTimeout(this.viewportTimer);
+    this.viewportTimer = null;
+    this.map?.remove();
+    this.map = null;
   }
 
   // ─────────────────────────────────────────────────────────────
-  // Custom Live Rectangle & Polygon Drawing Handlers
+  // Tải dữ liệu
   // ─────────────────────────────────────────────────────────────
 
-  private onMapMouseDown(e: MapMouseEvent): void {
-    if (this.drawMode() !== 'rectangle' || !this.map) return;
-    e.preventDefault();
-    this.isRectDragging = true;
-    this.rectStartLatLng = { lat: e.lngLat.lat, lng: e.lngLat.lng };
-    this.tempRectGeometry = rectangleToPolygon(this.rectStartLatLng, this.rectStartLatLng);
-    this.syncSelectionOverlay();
-  }
-
-  private onMapMouseMove(e: MapMouseEvent): void {
-    if (!this.map) return;
-    const current = { lat: e.lngLat.lat, lng: e.lngLat.lng };
-
-    if (this.drawMode() === 'rectangle' && this.isRectDragging && this.rectStartLatLng) {
-      e.preventDefault();
-      this.tempRectGeometry = rectangleToPolygon(this.rectStartLatLng, current);
-      this.syncSelectionOverlay();
-      return;
-    }
-
-    if (this.drawMode() === 'polygon' && this.polygonVertices().length > 0) {
-      this.tempRubberbandEnd = current;
-      this.syncSelectionOverlay();
-    }
-  }
-
-  private onMapMouseUp(e: MapMouseEvent): void {
-    if (this.drawMode() !== 'rectangle' || !this.isRectDragging || !this.rectStartLatLng || !this.map) return;
-    e.preventDefault();
-    this.isRectDragging = false;
-
-    const startPoint = this.map.project([this.rectStartLatLng.lng, this.rectStartLatLng.lat]);
-    const distance = Math.hypot(startPoint.x - e.point.x, startPoint.y - e.point.y);
-    const start = this.rectStartLatLng;
-    this.tempRectGeometry = null;
-    this.rectStartLatLng = null;
-    this.syncSelectionOverlay();
-
-    if (distance >= 8) {
-      this.resolveGeometry(rectangleToPolygon(start, { lat: e.lngLat.lat, lng: e.lngLat.lng }));
-    }
-  }
-
-  private onMapClick(e: MapMouseEvent): void {
-    if (this.drawMode() !== 'polygon' || !this.map) return;
-
-    const currentPoints = this.polygonVertices();
-    if (currentPoints.length >= 3) {
-      const firstPx = this.map.project([currentPoints[0].lng, currentPoints[0].lat]);
-      if (Math.hypot(firstPx.x - e.point.x, firstPx.y - e.point.y) <= 18) {
-        this.completePolygon();
-        return;
-      }
-    }
-
-    const point: GisLatLng = { lat: e.lngLat.lat, lng: e.lngLat.lng };
-    const newPoints = [...currentPoints, point];
-    this.polygonVertices.set(newPoints);
-
-    const isFirst = newPoints.length === 1;
-    const vertexEl = document.createElement('div');
-    vertexEl.className = isFirst ? 'leaflet-editing-icon first-vertex-marker' : 'leaflet-editing-icon';
-    vertexEl.style.width = isFirst ? '14px' : '10px';
-    vertexEl.style.height = isFirst ? '14px' : '10px';
-
-    if (isFirst) {
-      vertexEl.title = 'Nhấp vào đây để hoàn tất vùng';
-      vertexEl.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        if (this.polygonVertices().length >= 3) this.completePolygon();
-      });
-    }
-
-    this.tempVertexMarkers.push(new Marker({ element: vertexEl }).setLngLat([point.lng, point.lat]).addTo(this.map));
-    this.syncSelectionOverlay();
-  }
-
-  private onMapDblClick(e: MapMouseEvent): void {
-    if (this.drawMode() === 'polygon' && this.polygonVertices().length >= 3) {
-      e.preventDefault();
-      this.completePolygon();
-    }
-  }
-
-  /** Complete the custom polygon drawing and submit to spatial query. */
-  protected completePolygon(): void {
-    const points = this.polygonVertices();
-    if (points.length < 3) return;
-
-    const ringCoords = points.map((p) => [p.lng, p.lat] as [number, number]);
-    ringCoords.push([points[0].lng, points[0].lat]); // Close the ring
-
-    const geojson: GeoJsonPolygon = {
-      type: 'Polygon',
-      coordinates: [ringCoords],
-    };
-
-    this.resolveGeometry(geojson);
-  }
-
-  protected resolveGeometry(geometry: GeoJsonPolygon): void {
-    if (!geometry.coordinates[0] || geometry.coordinates[0].length < 4) {
-      this.spatialMessage.set('Hình học vùng chọn không hợp lệ.');
-      return;
-    }
-    this.cancelActiveTool();
-    this.drawMode.set('none');
-    this.uxState.set('querying');
-    this.currentGeometry = geometry;
-    this.hasBoundary.set(true);
-    this.drawSelectionBoundary(geometry);
-    this.spatialLoading.set(true);
-    this.spatialMessage.set('');
-    const regionId = this.regionFilter();
-    this.gisApi.spatialQuery(regionId ? { geometry, filters: { regionId } } : { geometry }).pipe(
-      takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.spatialLoading.set(false)),
-    ).subscribe({
-      next: (assets) => {
-        const uniqueAssets = assets.filter((asset, index, list) => list.findIndex((item) => item.towerId === asset.towerId) === index);
-        this.spatialAssets.set(uniqueAssets);
-        this.uxState.set(uniqueAssets.length ? 'success' : 'empty');
-        this.spatialMessage.set(uniqueAssets.length ? '' : 'Không có cột điện trong vùng này.');
-        this.renderSpatialAssets();
-      },
-      error: (error: unknown) => {
-        const status = error instanceof Object && 'status' in error ? Number(error.status) : 0;
-        this.uxState.set('error');
-        this.spatialMessage.set(status === 401 || status === 403 ? 'Bạn không có quyền truy vấn cột điện trong vùng này.' : 'Không thể truy vấn cột điện trong vùng.');
-      },
-    });
-  }
-
-  /** Open the tower drawer for a spatial-query candidate. */
-  protected inspectAsset(asset: SelectableAsset): void {
-    const tower = this.towers().find((t) => t.id === asset.towerId || t.towerCode === asset.code) ?? {
-      id: asset.towerId,
-      regionId: '',
-      towerCode: asset.code,
-      latitude: asset.latitude,
-      longitude: asset.longitude,
-
-    };
-    this.selectedEntity.set({ type: 'tower', data: tower });
-  }
-
-  private drawSelectionBoundary(geometry: GeoJsonPolygon): void {
-    this.currentGeometry = geometry;
-    this.hasBoundary.set(true);
-    this.syncSelectionOverlay();
-  }
-
-  private syncSelectionOverlay(): void {
-    if (!this.map) return;
-    const features: Feature<Polygon | LineString>[] = [];
-    const activePolygon = this.tempRectGeometry ?? this.currentGeometry;
-    if (activePolygon) {
-      features.push({
-        type: 'Feature',
-        properties: {},
-        geometry: {
-          type: 'Polygon',
-          coordinates: activePolygon.coordinates.map((ring) => ring.map(([lng, lat]) => [lng, lat])),
-        },
-      });
-    }
-    const vertices = this.polygonVertices();
-    if (vertices.length > 0) {
-      const lineCoords = vertices.map((p) => [p.lng, p.lat]);
-      if (this.tempRubberbandEnd) lineCoords.push([this.tempRubberbandEnd.lng, this.tempRubberbandEnd.lat]);
-      if (lineCoords.length > 1) {
-        features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: lineCoords } });
-      }
-    }
-
-    const data: FeatureCollection<Polygon | LineString> = { type: 'FeatureCollection', features };
-    const map = this.map;
-    const apply = () => {
-      const existing = map.getSource<GeoJSONSource>(SELECTION_SOURCE_ID);
-      if (existing) {
-        existing.setData(data);
-        return;
-      }
-      map.addSource(SELECTION_SOURCE_ID, { type: 'geojson', data });
-      map.addLayer({
-        id: SELECTION_FILL_LAYER_ID,
-        type: 'fill',
-        source: SELECTION_SOURCE_ID,
-        filter: ['==', '$type', 'Polygon'],
-        paint: { 'fill-color': '#6366f1', 'fill-opacity': 0.14 },
-      });
-      map.addLayer({
-        id: SELECTION_LINE_LAYER_ID,
-        type: 'line',
-        source: SELECTION_SOURCE_ID,
-        paint: { 'line-color': '#4f46e5', 'line-width': 2.5, 'line-dasharray': [6, 4] },
-      });
-    };
-
-    if (map.isStyleLoaded()) apply();
-    else map.once('style.load', apply);
-  }
-
-  protected startEditing(): void {
-    if (!this.hasBoundary()) return;
-    this.cancelActiveTool();
-    this.uxState.set('editing');
-  }
-
-  protected finishEditing(): void {
-    if (this.currentGeometry) this.resolveGeometry(this.currentGeometry);
-  }
-
-  protected completeEditedGeometry(geometry: GeoJsonPolygon): void {
-    this.resolveGeometry(geometry);
-  }
-
-  protected retrySpatialQuery(): void {
-    if (this.currentGeometry) this.resolveGeometry(this.currentGeometry);
-  }
-
-  protected createMission(): void {
-    // POST /missions is gone: towers go into a pre-mission assessment, which reads MissionTargetSelection.
-    if (this.canCreateMission() && this.targetSelection.count()) void this.router.navigate(['/pre-mission/new']);
-  }
-
-  protected onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && (this.drawMode() !== 'none' || this.uxState() === 'editing')) this.cancelActiveTool();
-  }
-
-  protected cancelActiveTool(): void {
-    this.isRectDragging = false;
-    this.rectStartLatLng = null;
-    this.tempRectGeometry = null;
-    this.tempRubberbandEnd = null;
-    this.clearMarkers(this.tempVertexMarkers);
-    this.polygonVertices.set([]);
-    this.syncSelectionOverlay();
-
-    if (this.map) {
-      this.map.dragPan.enable();
-      this.map.doubleClickZoom.enable();
-    }
-
-    this.drawMode.set('none');
-
-    if (this.spatialAssets().length) {
-      this.uxState.set('success');
-    } else if (this.hasBoundary()) {
-      this.uxState.set('empty');
-    } else if (this.showSelectionPopup()) {
-      this.uxState.set('choosing');
-    } else {
-      this.uxState.set('idle');
-    }
-  }
-
-  protected clearBoundary(): void {
-    this.cancelActiveTool();
-    this.currentGeometry = null;
-    this.hasBoundary.set(false);
-    this.spatialAssets.set([]);
-    this.clearMarkers(this.selectionResultMarkers);
-    this.syncSelectionOverlay();
-    this.renderConfirmedTargetMarkers();
-    this.spatialMessage.set('');
-    this.uxState.set(this.showSelectionPopup() ? 'choosing' : 'idle');
-  }
-
-  protected renderSpatialAssets(): void {
-    this.clearMarkers(this.selectionResultMarkers);
-    if (!this.map) {
-      this.renderConfirmedTargetMarkers();
-      return;
-    }
-
-    const validAssets = filterValidCoordinates(this.spatialAssets(), (asset) => ({
-      latitude: asset.latitude,
-      longitude: asset.longitude,
-    }));
-    validAssets.forEach((asset) => {
-      const selected = this.targetSelection.has(asset.towerId);
-      const dot = document.createElement('div');
-      dot.style.cssText = `width:16px;height:16px;border-radius:50%;cursor:pointer;border:2px solid ${selected ? '#15803d' : '#7c3aed'};background:${selected ? '#22c55e' : '#a78bfa'};opacity:0.9;`;
-      dot.title = `${asset.code} — ${asset.name}`;
-      dot.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.toggleAsset(asset);
-      });
-      this.selectionResultMarkers.push(new Marker({ element: dot }).setLngLat([asset.longitude, asset.latitude]).addTo(this.map!));
-    });
-    this.renderConfirmedTargetMarkers();
-  }
-
-  private renderConfirmedTargetMarkers(): void {
-    this.clearMarkers(this.confirmedTargetMarkers);
-    if (!this.map) return;
-
-    const validSelected = filterValidCoordinates(this.targetSelection.selected(), (asset) => ({
-      latitude: asset.latitude,
-      longitude: asset.longitude,
-    }));
-    validSelected.forEach((asset) => {
-      const el = document.createElement('div');
-      el.className = 'confirmed-target-marker';
-      el.style.zIndex = '900';
-      el.title = `Đã chọn: ${asset.towerCode}`;
-      const ring = document.createElement('span');
-      ring.className = 'target-select-ring';
-      el.append(ring);
-      this.confirmedTargetMarkers.push(new Marker({ element: el }).setLngLat([asset.longitude, asset.latitude]).addTo(this.map!));
-    });
-  }
-
-  protected toggleAsset(asset: SelectableAsset): void {
-    if (this.targetSelection.has(asset.towerId)) this.targetSelection.remove(asset.towerId);
-    else this.targetSelection.add(this.toTargetTower(asset));
-    this.renderSpatialAssets();
-  }
-
-  protected addAllSpatialAssets(): void {
-    this.targetSelection.addMany(this.spatialAssets().map((a) => this.toTargetTower(a)));
-    this.renderSpatialAssets();
-  }
-
-  protected setMapMode(mode: LocalMapMode): void {
-    this.mapMode.set(mode);
-    if (!this.map) return;
-    this.map.setStyle(buildLocalGisStyle(mode));
-    this.syncSelectionOverlay();
-  }
-
-  protected loadGisData(): void {
+  protected loadGisData(after: AfterLoad = 'visible', restore?: () => void): void {
+    this.gisRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
-
-    this.towers.set([]);
-    this.anomalies.set([]);
-    this.alerts.set([]);
-    this.selectedEntity.set(null);
-    this.targetSelection.clear();
-    this.clearBoundary();
-    this.renderAllLayers();
     const regionId = this.regionFilter();
-    this.gisApi.getAllGisData(regionId ? { administrativeAreaId: regionId } : {})
+    this.gisRequest = this.gisApi
+      .getAllGisData(regionId ? { administrativeAreaId: regionId } : {})
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.loading.set(false)),
@@ -775,287 +422,663 @@ export class GisMonitoring implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (data) => {
           this.towers.set(data.towers);
-          this.anomalies.set(data.anomalies);
+          this.lines.set(data.lines);
+          this.spans.set(data.spans);
+          this.rawAnomalies.set(data.anomalies);
           this.alerts.set(data.alerts);
-          const validTowers = filterValidCoordinates(data.towers, (t) => ({ latitude: t.latitude, longitude: t.longitude }));
-          const resolvedMode = resolveLocalMapMode(validTowers, this.mapMode());
-          if (resolvedMode !== this.mapMode()) {
-            this.setMapMode(resolvedMode);
-          }
-          this.renderAllLayers();
-          this.fitMapBounds();
+          if (!regionId) this.storeFullGeometry(data);
+          this.dataLoaded = true;
+          this.afterLoad(after);
+          restore?.();
         },
+        // Không nuốt lỗi (HC-05): báo lỗi thật, bản đồ trống.
         error: (error: unknown) => {
-          const status = error instanceof Object && 'status' in error ? Number(error.status) : 0;
-          const msg = status === 403 ? '403 — Bạn không có quyền xem dữ liệu GIS.' : 'Không thể tải dữ liệu GIS. Vui lòng thử lại.';
-          this.error.set(msg);
-          this.toast.error(msg);
+          const message = httpStatus(error) === HTTP_FORBIDDEN ? DATA_FORBIDDEN : DATA_LOAD_ERROR;
+          this.error.set(message);
+          this.toast.error(message);
           this.towers.set([]);
-          this.anomalies.set([]);
+          this.lines.set([]);
+          this.spans.set([]);
+          this.rawAnomalies.set([]);
+          restore?.();
           this.alerts.set([]);
-          this.renderAllLayers();
+        },
+      });
+  }
+
+  private afterLoad(after: AfterLoad): void {
+    if (after === 'initial') {
+      this.applyInitialView();
+      return;
+    }
+    if (after === 'visible') this.fitVisibleTowers();
+  }
+
+  private fitVisibleTowers(): void {
+    const points = this.fitCoordinates();
+    if (points.length > 0) this.fitToCoordinates(points);
+  }
+
+  private storeFullGeometry(data: GisDataSnapshot): void {
+    this.fullScopeTowers.set(data.towers);
+    this.fullScopeLines.set(data.lines);
+    this.fullScopeSpans = data.spans;
+  }
+
+  private loadCategories(): void {
+    this.gisApi
+      .getDefectCategories()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (categories) =>
+          this.emergencyCategories.set(
+            new Set(
+              categories
+                .filter((item) => item.isEmergencyClass)
+                .map((item) => normalizeCategoryName(item.categoryName)),
+            ),
+          ),
+        error: (error: unknown) => {
+          const message =
+            httpStatus(error) === HTTP_FORBIDDEN
+              ? 'Bạn không có quyền xem danh mục lỗi.'
+              : 'Không tải được danh mục lỗi.';
+          this.categoryError.set(message);
         },
       });
   }
 
   private loadRegions(): void {
-    this.gisApi.getRegions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (regions) => {
-        this.regions.set(regions);
-        this.renderTowers();
-      },
-      error: () => this.regions.set([]),
+    this.gisApi
+      .getRegions()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (regions) => {
+          this.regions.set(regions);
+          this.regionsError.set('');
+          this.regionsSettled = true;
+          this.applyInitialView();
+        },
+        // FE-REQ-206 FR-011: thanh lọc hiện lỗi, bản đồ vẫn dùng được với dữ liệu GIS.
+        error: () => {
+          this.regions.set([]);
+          this.regionsError.set(REGIONS_LOAD_ERROR);
+          this.regionsSettled = true;
+          this.applyInitialView();
+        },
+      });
+  }
+
+  /** FR-011 / FR-019: chạy 1 lần khi cả dữ liệu GIS lẫn danh sách vùng đã về. */
+  private applyInitialView(): void {
+    if (this.initialViewDone || !this.dataLoaded || !this.regionsSettled) return;
+    this.initialViewDone = true;
+    this.restoreHistoryView();
+  }
+
+  private restoreHistoryView(): void {
+    if (this.viewportTimer) clearTimeout(this.viewportTimer);
+    const query = this.route.snapshot?.queryParams ?? {};
+    const saved = readHistoryView(this.location.getState());
+    const ward = saved?.ward ?? '';
+    const region = ward;
+    this.wardFilter.set(ward);
+    this.selectedLineId.set('');
+    this.restoringView = true;
+    this.closePopover(false);
+    const restore = () => {
+      this.applyHistorySelection(query, saved);
+      this.restoringView = false;
+    };
+    if (region !== this.regionFilter()) {
+      this.regionFilter.set(region);
+      this.loadGisData('none', restore);
+      return;
+    }
+    restore();
+  }
+
+  private applyHistorySelection(
+    query: Record<string, unknown>,
+    saved: GisHistoryView | null,
+  ): void {
+    const selection = typeof query['sel'] === 'string' ? query['sel'] : '';
+    const [kind, id] = selection.split(':');
+    const key = DEEP_LINK_KEYS.find((value) => value === kind && value !== 'anomaly');
+    const target = key && id ? this.resolveDeepLink(key, id) : null;
+    this.historySelection = target ? selection : null;
+    if (saved) {
+      if (target) this.openPopover(target);
+      this.withCamera((map) =>
+        map.easeTo({
+          center: saved.center,
+          zoom: saved.zoom,
+          ...this.cameraAnimation(),
+        }),
+      );
+      return;
+    }
+    if (target) {
+      this.focusRestoredTarget(target);
+      return;
+    }
+    if (this.applyDeepLink(query)) return;
+    this.fitVisibleTowers();
+  }
+
+  private applyDeepLink(query: Record<string, unknown>): boolean {
+    const key = DEEP_LINK_KEYS.find((item) => typeof query[item] === 'string' && query[item]);
+    if (!key) return false;
+    const target = this.resolveDeepLink(key, String(query[key]));
+    if (!target) {
+      this.toast.info(`Không tìm thấy ${DEEP_LINK_NOUNS[key]} trong phạm vi bản đồ của bạn`);
+      return false;
+    }
+    this.historySelection = this.selectionKey(target);
+    this.focusRestoredTarget(target);
+    return true;
+  }
+
+  private resolveDeepLink(key: DeepLinkKey, id: string): GisMapTarget | null {
+    const lookup = this.lookup();
+    if (key === 'region') {
+      const node = this.regionNode(id);
+      return node ? { kind: node.level, id } : null;
+    }
+    if (key === 'tower') return lookup.towers.has(id) ? { kind: 'tower', id } : null;
+    if (key === 'span') return lookup.spans.has(id) ? { kind: 'span', id } : null;
+    if (key === 'line') {
+      return lookup.hierarchy.lines.some((line) => line.id === id) ? { kind: 'line', id } : null;
+    }
+    const anomaly = this.anomalies().find((item) => item.anomalyId === id || item.id === id);
+    if (!anomaly) return null;
+    if (anomalyAssetType(anomaly) === 'Span') {
+      return anomaly.spanId && lookup.spans.has(anomaly.spanId)
+        ? { kind: 'span', id: anomaly.spanId }
+        : null;
+    }
+    return anomaly.towerId && lookup.towers.has(anomaly.towerId)
+      ? { kind: 'tower', id: anomaly.towerId }
+      : null;
+  }
+
+  private focusRestoredTarget(target: GisMapTarget): void {
+    if (target.kind === 'ward') {
+      this.onMapFeatureClick(target.kind, target.id);
+      return;
+    }
+    this.focusTarget(target);
+  }
+
+  private selectionKey(target: GisMapTarget): string {
+    const kind = target.kind === 'ward' ? 'region' : target.kind;
+    return `${kind}:${target.id}`;
+  }
+
+  private rememberSelection(target: GisMapTarget): void {
+    const selection = this.selectionKey(target);
+    if (this.historySelection === selection) return;
+    this.historySelection = selection;
+    this.writeHistory(false);
+  }
+
+  private writeHistory(replaceUrl: boolean): void {
+    const map = this.map;
+    if (!map || this.restoringView) return;
+    const gisView = this.captureView(map);
+    const queryParams = this.viewQuery(gisView.zoom);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams,
+      replaceUrl,
+      state: { gisView },
+      onSameUrlNavigation: 'reload',
     });
   }
 
-  private renderAllLayers(): void {
-    this.renderTowers();
-    this.renderDefects();
-    this.renderAlerts();
-  }
-
-  private clearMarkers(list: Marker[]): void {
-    list.forEach((marker) => marker.remove());
-    list.length = 0;
-  }
-
-  private renderTowers(): void {
-    this.clearMarkers(this.towerMarkers);
-    this.activeTooltipPopup?.remove();
-    this.activeTooltipPopup = null;
-    if (!this.map || !this.showTowersLayer()) return;
-
-    const validTowers = filterValidCoordinates(this.visibleTowers(), (tower) => ({
-      latitude: tower.latitude,
-      longitude: tower.longitude,
-    }));
-
-    validTowers.forEach((tower) => {
-      const isSelected = this.selectedMarkerId() === tower.id;
-      const towerAlerts = this.alertsForTower(tower.id, tower.towerCode);
-      const allTowerAnomalies = this.anomaliesForTower(tower.id, tower.towerCode);
-      const openAnomalies = allTowerAnomalies.filter((a) => !this.isAnomalyClosed(a));
-
-      const hasAlert =
-        (this.showAlertsLayer() && towerAlerts.length > 0) ||
-        (this.showDefectsLayer() && openAnomalies.some((a) => a.severity >= 4.5));
-      const hasAnomaly = this.showDefectsLayer() && !hasAlert && openAnomalies.length > 0;
-
-      let markerClass = 'custom-tower-marker';
-      if (hasAlert) markerClass += ' has-alert';
-      else if (hasAnomaly) markerClass += ' has-anomaly';
-      if (isSelected) markerClass += ' is-selected';
-
-      const markerEl = document.createElement('div');
-      markerEl.className = markerClass;
-      markerEl.style.zIndex = String(isSelected ? 1200 : hasAlert ? 800 : hasAnomaly ? 400 : 100);
-      markerEl.append(createTowerSvgIcon());
-
-      const subtitle = [this.regionName(tower.regionId), tower.poleType].filter(Boolean).join(' · ');
-      const tooltipEl = document.createElement('div');
-      const codeEl = document.createElement('div');
-      codeEl.style.cssText = 'font-weight:700;font-size:13px;';
-      codeEl.textContent = tower.towerCode;
-      tooltipEl.append(codeEl);
-
-      if (hasAlert || hasAnomaly) {
-        const badgeEl = document.createElement('div');
-        badgeEl.style.cssText = hasAlert ? 'color:#dc2626;font-weight:600;' : 'color:#b45309;font-weight:600;';
-        badgeEl.textContent = hasAlert ? 'Cảnh báo khẩn cấp' : `Có ${openAnomalies.length} sự cố phát hiện`;
-        tooltipEl.append(badgeEl);
-      }
-
-      if (subtitle) {
-        const subEl = document.createElement('div');
-        subEl.style.cssText = 'font-size:11px;color:#64748b;';
-        subEl.textContent = subtitle;
-        tooltipEl.append(subEl);
-      }
-
-      markerEl.addEventListener('mouseenter', () => {
-        if (!this.map) return;
-        this.activeTooltipPopup?.remove();
-        this.activeTooltipPopup = new Popup({ offset: 14, closeButton: false, closeOnClick: false })
-          .setLngLat([tower.longitude, tower.latitude])
-          .setDOMContent(tooltipEl)
-          .addTo(this.map);
-      });
-      markerEl.addEventListener('mouseleave', () => {
-        this.activeTooltipPopup?.remove();
-        this.activeTooltipPopup = null;
-      });
-      markerEl.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.selectedMarkerId.set(tower.id);
-        this.selectedEntity.set({ type: 'tower', data: tower });
-        this.renderAllLayers();
-      });
-
-      this.towerMarkers.push(new Marker({ element: markerEl }).setLngLat([tower.longitude, tower.latitude]).addTo(this.map!));
-    });
-  }
-
-  private renderDefects(): void {
-    // Toàn bộ bất thường gắn với cột điện được thể hiện trực quan bằng cột điện màu vàng (hoặc đỏ nếu khẩn cấp).
-  }
-
-  private renderAlerts(): void {
-    // Toàn bộ cảnh báo khẩn cấp gắn với cột điện được thể hiện trực quan bằng cột điện màu đỏ (renderTowers).
-  }
-
-  protected applyFilters(): void {
-    this.renderTowers();
-  }
-
-  protected resetFilters(): void {
-    this.searchCode.set('');
-    this.severityFilter.set('');
-    this.statusFilter.set('');
-    this.renderTowers();
-  }
-
-  /** Region filter is applied server-side by GET /gis/infrastructure?administrativeAreaId=. */
-  protected changeRegion(regionId: string): void {
-    if (this.regionFilter() === regionId) return;
-    this.regionFilter.set(regionId);
-    this.loadGisData();
-  }
-
-  protected toggleLayer(type: 'towers' | 'defects' | 'alerts'): void {
-    if (type === 'towers') {
-      this.showTowersLayer.update((v) => !v);
-      this.renderTowers();
-    } else if (type === 'defects') {
-      this.showDefectsLayer.update((v) => !v);
-      this.renderDefects();
-    } else if (type === 'alerts') {
-      this.showAlertsLayer.update((v) => !v);
-      this.renderTowers();
-      this.renderAlerts();
-    }
-  }
-
-  protected fitMapBounds(): void {
-    if (!this.map) return;
-    const validTowers = filterValidCoordinates(this.visibleTowers(), (tower) => ({
-      latitude: tower.latitude,
-      longitude: tower.longitude,
-    }));
-    const coords: [number, number][] = validTowers.map((tower) => [tower.longitude, tower.latitude]);
-    fitLocalGisBounds(this.map, coords, 48, 15);
-  }
-
-  protected closeDrawer(): void {
-    this.selectedEntity.set(null);
-    this.selectedMarkerId.set('');
-    this.renderAllLayers();
-  }
-
-  protected effectiveAnomalyStatus(anomaly: GisAnomalyFeature): string {
-    const fromHistory =
-      this.anomalyHistory.getReview(anomaly.anomalyId) ||
-      this.anomalyHistory.getReview(anomaly.id);
-    if (fromHistory) {
-      return fromHistory.validationStatus;
-    }
-    return anomaly.status;
-  }
-
-  protected isAnomalyClosed(anomaly: GisAnomalyFeature): boolean {
-    const status = this.effectiveAnomalyStatus(anomaly).toLowerCase();
-    return status === 'resolved' || status === 'rejected' || status === 'dismissed';
-  }
-
-  protected toAnomalyItem(feature: GisAnomalyFeature): AnomalyItem {
-    const effectiveStatus = this.effectiveAnomalyStatus(feature);
+  private captureView(map: MapLibreMap): GisHistoryView {
+    const center = map.getCenter();
     return {
-      id: feature.anomalyId || feature.id,
-      mediaUrl: feature.imageUrl || '/images/defect-preview-frame.png',
-      towerId: feature.towerId ?? null,
-      towerCode: feature.towerCode || null,
-      missionCode: null,
-      missionName: feature.towerCode ? `Khảo sát vị trí ${feature.towerCode}` : 'Kiểm tra lưới điện',
-      categoryName: feature.category,
-      categoryCode: null,
-      validationStatus: (effectiveStatus as AnomalyValidationStatus) || 'Pending',
-      analystNotes: '',
-      aiSource: 'Cloud (Server)',
-      analysisRunId: null,
-      executionLocation: 'Cloud',
-      supersededById: null,
-      createdAt: feature.detectedAt || new Date().toISOString(),
-      severity: Math.round(feature.severity),
-      isEmergency: feature.severity >= 4,
+      center: [center.lng, center.lat],
+      zoom: map.getZoom(),
+      ward: this.wardFilter(),
     };
   }
 
-  protected navigateToReview(anomalyId: string, anomalyFeature?: GisAnomalyFeature): void {
-    this.notificationsStore?.markReadByReference('detectedanomaly', anomalyId);
-    const feature = anomalyFeature ?? this.anomalies().find((a) => a.anomalyId === anomalyId || a.id === anomalyId);
-    let anomalyItem: AnomalyItem | undefined;
-    if (feature) {
-      anomalyItem = this.toAnomalyItem(feature);
-      const aliasIds = [anomalyId, feature.id, feature.anomalyId].filter((id): id is string => Boolean(id));
-      this.anomalyHistory.cacheItem(anomalyItem, aliasIds);
+  private viewQuery(zoom: number): Record<string, string | number | null> {
+    const queryParams: Record<string, string | number | null> = {
+      z: zoom,
+      sel: this.historySelection,
+    };
+    // Tâm chính xác ở state của trình duyệt theo HC-09.
+    const source = this.route.snapshot?.queryParams ?? {};
+    for (const key of DEEP_LINK_KEYS) {
+      if (typeof source[key] === 'string') queryParams[key] = source[key];
     }
-    void this.router.navigate(['/ai-review', anomalyId], {
-      state: anomalyItem ? { anomaly: anomalyItem } : undefined,
+    return queryParams;
+  }
+
+  protected saveDetailView(): void {
+    const map = this.map;
+    if (!map) return;
+    const gisView = this.captureView(map);
+    const url = this.router.createUrlTree([], {
+      relativeTo: this.route,
+      queryParams: this.viewQuery(gisView.zoom),
+    });
+    const currentState = this.location.getState();
+    // Lưu ngay trước khi rời trang, kể cả khi debounce moveend chưa chạy.
+    this.location.replaceState(this.router.serializeUrl(url), '', {
+      ...(typeof currentState === 'object' ? currentState : {}),
+      gisView,
     });
   }
 
-  protected regionName(regionId: string | undefined): string {
-    return regionId ? this.regionNames().get(regionId) ?? '' : '';
+  // ─────────────────────────────────────────────────────────────
+  // Lọc (thanh công cụ)
+  // ─────────────────────────────────────────────────────────────
+
+  protected changeWard(wardId: string, after: AfterLoad = 'visible'): void {
+    this.wardFilter.set(wardId);
+    this.changeRegion(wardId, after);
+    if (after !== 'visible') return;
+    if (wardId) this.rememberSelection({ kind: 'ward', id: wardId });
+    else {
+      this.historySelection = null;
+      this.writeHistory(true);
+    }
   }
 
-  protected openAnomaliesForTower(towerId: string, towerCode?: string): number {
-    return this.anomalies().filter(
-      (anomaly) =>
-        (anomaly.towerId === towerId || Boolean(towerCode && anomaly.towerCode === towerCode)) &&
-        !this.isAnomalyClosed(anomaly),
-    ).length;
+  /** Lọc vùng phía BE: `GET /gis/infrastructure?administrativeAreaId=` (BE gồm cả vùng con). */
+  protected changeRegion(regionId: string, after: AfterLoad = 'visible'): void {
+    if (this.regionFilter() === regionId) return;
+    this.regionFilter.set(regionId);
+    this.selectedLineId.set('');
+    this.closePopover(false);
+    this.loadGisData(after);
   }
 
-  protected alertsForTower(towerId: string, towerCode?: string): readonly GisAlert[] {
-    return this.alerts().filter((alert) => alert.towerId === towerId || Boolean(towerCode && alert.towerCode === towerCode));
+  /** Lọc 1 tuyến trên dữ liệu đã tải và căn khung theo các cột của tuyến. */
+  protected selectLine(lineId: string): void {
+    this.selectedLineId.set(lineId);
+    this.fitToCoordinates(this.fitCoordinates());
   }
 
-  protected anomaliesForTower(towerId: string, towerCode?: string): readonly GisAnomalyFeature[] {
-    return this.anomalies().filter(
-      (anomaly) => anomaly.towerId === towerId || Boolean(towerCode && anomaly.towerCode === towerCode),
+  protected setChip(chip: GisChip): void {
+    if (chip === 'all' || this.categoryReady()) this.chip.set(chip);
+  }
+
+  /** "Toàn bộ": bỏ mọi lọc và căn theo toàn bộ dữ liệu trong phạm vi được phân quyền. */
+  protected showFullExtent(): void {
+    this.selectedLineId.set('');
+    this.wardFilter.set('');
+    this.chip.set('all');
+    this.closePopover();
+    this.historySelection = null;
+    this.writeHistory(true);
+    if (this.regionFilter()) {
+      this.changeRegion('', 'visible');
+      return;
+    }
+    this.fitVisibleTowers();
+  }
+
+  protected setSearchQuery(query: string): void {
+    this.searchQuery.set(query);
+    this.searchOpen.set(query.trim().length > 0);
+  }
+
+  protected closeSearch(): void {
+    this.searchOpen.set(false);
+  }
+
+  /** FR-021: vùng → như bấm nút; cột / khoảng cột / tuyến → flyTo + popover. */
+  protected selectSearchResult(result: GisSearchResult): void {
+    this.searchOpen.set(false);
+    this.searchQuery.set(result.label);
+    if (result.kind !== 'region') {
+      const target = { kind: result.kind, id: result.id };
+      this.focusTarget(target);
+      this.rememberSelection(target);
+      return;
+    }
+    const node = this.regionNode(result.id);
+    if (node) this.onMapFeatureClick(node.level, node.id);
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Tương tác bản đồ (FR-013)
+  // ─────────────────────────────────────────────────────────────
+
+  protected onZoomChanged(zoom: number): void {
+    this.mapZoom.set(zoom);
+  }
+
+  protected onViewportChanged(): void {
+    if (this.viewportTimer) clearTimeout(this.viewportTimer);
+    this.viewportTimer = setTimeout(() => {
+      this.viewportTimer = null;
+      if (!this.map?.isMoving?.()) this.writeHistory(true);
+    }, GIS_CAMERA_SAVE_DELAY_MS);
+  }
+
+  protected onMapFeatureHover(kind: GisMapKind, id: string): void {
+    this.hoverTarget.set({ kind, id });
+  }
+
+  protected onMapFeatureLeave(): void {
+    this.hoverTarget.set(null);
+    this.tooltipPoint.set(null);
+  }
+
+  protected onMapFeatureClick(kind: GisMapKind, id: string): void {
+    if (kind === 'ward') {
+      this.focusRegion(id, () => this.changeWard(id, 'none'));
+      this.rememberSelection({ kind, id });
+      return;
+    }
+    this.openPopover({ kind, id });
+    this.rememberSelection({ kind, id });
+  }
+
+  protected onMapFeatureDoubleClick(kind: GisMapKind, id: string): void {
+    if (kind === 'line') {
+      this.fitLine(id);
+      return;
+    }
+    if (kind !== 'span') return;
+    const lineId = this.lookup().spans.get(id)?.transmissionLineId;
+    if (lineId) this.fitLine(lineId);
+  }
+
+  protected fitLine(lineId: string): void {
+    const allTowers = this.fullScopeTowers();
+    const coordinates: GisCoordinate[] = allTowers
+      .filter((tower) => tower.transmissionLineId === lineId)
+      .map((tower) => [tower.longitude, tower.latitude]);
+    // Khung tuyến phải giữ cả các đoạn nằm ngoài phường đang lọc.
+    const seen = new Set(coordinates.map((point) => point.join(',')));
+    const spans = this.fullScopeSpans.filter((span) => span.transmissionLineId === lineId);
+    for (const point of spans.flatMap((span) => span.coordinates)) {
+      const key = point.join(',');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      coordinates.push(point);
+    }
+    if (coordinates.length > 0) this.fitToCoordinates(coordinates);
+  }
+
+  protected openPopover(target: GisMapTarget): void {
+    this.popover.set(target);
+    this.updatePopoverPoint();
+  }
+
+  protected closePopover(save = true): void {
+    const wasOpen = this.popover() !== null;
+    this.popover.set(null);
+    this.popoverPoint.set(null);
+    if (!save || !wasOpen) return;
+    this.historySelection = null;
+    this.writeHistory(true);
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Camera
+  // ─────────────────────────────────────────────────────────────
+
+  protected fitToCoordinates(coordinates: readonly GisCoordinate[]): void {
+    const points = coordinates.map(([lng, lat]): [number, number] => [lng, lat]);
+    this.withCamera((map) =>
+      fitLocalGisBounds(map, points, FIT_PADDING_PX, FIT_MAX_ZOOM, this.cameraAnimation()),
     );
   }
 
-  protected needsAiReview(anomaly: GisAnomalyFeature): boolean {
-    const status = this.effectiveAnomalyStatus(anomaly).toLowerCase();
-    return status === 'pending' || status === 'inreview';
+  protected flyToCoordinate(coordinate: GisCoordinate, zoom: number): void {
+    const center: [number, number] = [coordinate[0], coordinate[1]];
+    this.withCamera((map) =>
+      map.flyTo({ center, zoom: Math.max(zoom, map.getZoom()), ...this.cameraAnimation() }),
+    );
   }
 
-  /** GIS severity = category severity weight × 5 (0–5). */
-  protected severityLabel(severity: number): string {
-    return (Math.round(severity * 10) / 10).toString();
+  private withCamera(action: (map: MapLibreMap) => void): void {
+    if (this.map) action(this.map);
+    else this.pendingCamera = action;
   }
 
-  protected anomalyStatusLabel(status: string): string {
-    return anomalyStatusLabel(status);
+  private cameraAnimation(): { duration: number; essential: boolean } {
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    return { duration: reduced ? 0 : GIS_CAMERA_DURATION_MS, essential: true };
+  }
+
+  protected zoomIn(): void {
+    this.zoomBy(GIS_ZOOM_STEP);
+  }
+
+  protected zoomOut(): void {
+    this.zoomBy(-GIS_ZOOM_STEP);
+  }
+
+  private zoomBy(step: number): void {
+    const map = this.map;
+    if (map) map.easeTo({ zoom: map.getZoom() + step, ...this.cameraAnimation() });
+  }
+
+  private focusTarget(target: GisMapTarget): void {
+    if (target.kind === 'line') {
+      this.fitLine(target.id);
+      this.openPopover(target);
+      return;
+    }
+    const coordinate = targetCoordinate(target, this.lookup());
+    if (coordinate) this.flyToCoordinate(coordinate, GIS_FOCUS_ZOOM);
+    this.openPopover(target);
+  }
+
+  /** Bấm nút vùng: fit cột của vùng rồi cập nhật ô lọc (tải lại theo vùng, giữ camera vừa fit). */
+  private focusRegion(regionId: string, applyFilter: () => void): void {
+    const node = this.regionNode(regionId);
+    if (!node) return;
+    this.closePopover(false);
+    this.fitToCoordinates(this.towerCoordinates(node.towerIds));
+    applyFilter();
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Tra cứu
+  // ─────────────────────────────────────────────────────────────
+
+  private regionNode(regionId: string): GisRegionNode | undefined {
+    const hierarchy = this.hierarchy();
+    return hierarchy.wards.find((node) => node.id === regionId);
+  }
+
+  private towerInRegion(tower: GisTower, regionId: string): boolean {
+    return tower.regionId === regionId;
+  }
+
+  private towerCoordinates(towerIds: readonly string[]): GisCoordinate[] {
+    const towers = this.lookup().towers;
+    const coordinates: GisCoordinate[] = [];
+    for (const id of towerIds) {
+      const tower = towers.get(id);
+      if (tower) coordinates.push([tower.longitude, tower.latitude]);
+    }
+    return coordinates;
+  }
+
+  private haloFor(target: GisMapTarget | null): FeatureCollection<Point | LineString> {
+    if (!target) return EMPTY_POINTS;
+    const lookup = this.lookup();
+    if (target.kind === 'tower') {
+      const coordinate = targetCoordinate(target, lookup);
+      return coordinate ? collection([pointFeature(coordinate)]) : EMPTY_POINTS;
+    }
+    if (target.kind === 'span') {
+      const span = lookup.spans.get(target.id);
+      return span ? collection([lineFeature(span)]) : EMPTY_POINTS;
+    }
+    if (target.kind !== 'line') return EMPTY_POINTS;
+    const spans = this.spans().filter((span) => span.transmissionLineId === target.id);
+    return collection(spans.map(lineFeature));
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // MapLibre
+  // ─────────────────────────────────────────────────────────────
+
+  private initMap(): void {
+    const container = this.mapContainer()?.nativeElement;
+    if (!container) return;
+    const map = createLocalGisMap(container, {
+      mode: this.mapMode(),
+      basemapVariant: 'light',
+      maxBounds: localCoverageMaxBounds(),
+      showZoomControl: false,
+      onFallbackToSchematic: () => this.mapMode.set('schematic'),
+    });
+    this.map = map;
+    if (!map) return;
+
+    // FR-013: bấm đúp trên đối tượng có hành vi riêng → tắt zoom bấm đúp mặc định.
+    map.doubleClickZoom.disable();
+    map.on('load', () => {
+      map.resize();
+      this.onZoomChanged(map.getZoom());
+    });
+    // setStyle (PMTiles lỗi → schematic) xóa ảnh + source/layer: đăng ký và vẽ lại.
+    map.on('style.load', () => this.renderMapData());
+    map.on('zoomend', () => this.onZoomChanged(map.getZoom()));
+    map.on('moveend', () => this.onViewportChanged());
+    map.on('move', () => this.updatePopoverPoint());
+    map.on('mousemove', (event: MapMouseEvent) => this.onPointerMove(event));
+    map.on('mouseout', () => this.onMapFeatureLeave());
+    map.on('click', (event: MapMouseEvent) => this.onPointerClick(event));
+    map.on('dblclick', (event: MapMouseEvent) => this.onPointerDoubleClick(event));
+
+    this.pendingCamera?.(map);
+    this.pendingCamera = null;
+    this.onZoomChanged(map.getZoom());
+  }
+
+  private targetAt(point: PointLike): GisMapTarget | null {
+    const map = this.map;
+    if (!map) return null;
+    const layers = INTERACTIVE_LAYERS.filter((layer) => map.getLayer(layer.id));
+    if (layers.length === 0) return null;
+    const [feature] = map.queryRenderedFeatures(point, { layers: layers.map((item) => item.id) });
+    const id = feature?.properties?.['id'];
+    if (typeof id !== 'string') return null;
+    const kind = layers.find((layer) => layer.id === feature.layer.id)?.kind;
+    return kind ? { kind, id } : null;
+  }
+
+  private onPointerMove(event: MapMouseEvent): void {
+    const target = this.targetAt(event.point);
+    if (this.map) this.map.getCanvas().style.cursor = target ? 'pointer' : '';
+    if (!target) {
+      if (this.hoverTarget()) this.onMapFeatureLeave();
+      return;
+    }
+    this.tooltipPoint.set({ x: event.point.x, y: event.point.y });
+    const current = this.hoverTarget();
+    if (current?.kind === target.kind && current.id === target.id) return;
+    this.onMapFeatureHover(target.kind, target.id);
+  }
+
+  private onPointerClick(event: MapMouseEvent): void {
+    const target = this.targetAt(event.point);
+    if (!target) {
+      this.closePopover();
+      return;
+    }
+    this.onMapFeatureClick(target.kind, target.id);
+  }
+
+  private onPointerDoubleClick(event: MapMouseEvent): void {
+    const target = this.targetAt(event.point);
+    if (target) this.onMapFeatureDoubleClick(target.kind, target.id);
+  }
+
+  /** Neo popover cạnh đối tượng, kẹp trong khung bản đồ. */
+  private updatePopoverPoint(): void {
+    const map = this.map;
+    const target = this.popover();
+    if (!map || !target) return;
+    const coordinate = targetCoordinate(target, this.lookup());
+    if (!coordinate) return;
+    const projected = map.project([coordinate[0], coordinate[1]]);
+    const frame = map.getContainer();
+    const maxX = frame.clientWidth - POPOVER_WIDTH_PX - FRAME_MARGIN_PX;
+    const x = Math.min(Math.max(projected.x + POPOVER_OFFSET_PX, FRAME_MARGIN_PX), maxX);
+    const y = Math.max(projected.y - POPOVER_OFFSET_PX, FRAME_MARGIN_PX);
+    this.popoverPoint.set({ x, y });
+  }
+
+  private registerSymbolImages(map: MapLibreMap): void {
+    for (const image of buildGisSymbolImages()) {
+      if (map.hasImage(image.id)) continue;
+      map.addImage(image.id, { width: image.width, height: image.height, data: image.data });
+    }
+  }
+
+  private renderMapData(
+    data: Record<keyof typeof GIS_SOURCE_IDS, FeatureCollection<Point | LineString>> = {
+      halo: this.haloFeatures(),
+      spans: this.spanFeatures(),
+      towers: this.towerFeatures(),
+      badges: this.lineLabelFeatures(),
+      nodes: this.regionNodeFeatures(),
+    },
+  ): void {
+    const map = this.map;
+    if (!map) return;
+    try {
+      this.registerSymbolImages(map);
+      const keys = Object.keys(GIS_SOURCE_IDS) as (keyof typeof GIS_SOURCE_IDS)[];
+      const missing = !map.getSource(GIS_SOURCE_IDS.towers);
+      for (const key of keys) this.upsertSource(map, GIS_SOURCE_IDS[key], data[key]);
+      if (!missing) return;
+      // Nền schematic không có glyph nên bỏ layer chữ.
+      for (const layer of buildGisMapLayers({ withText: this.mapMode() === 'pmtiles' })) {
+        map.addLayer(layer);
+      }
+    } catch {
+      // Stylesheet đang nạp (setStyle) nên chưa thêm được ảnh/source/layer; `style.load` sẽ vẽ lại.
+    }
+  }
+
+  private upsertSource(
+    map: MapLibreMap,
+    sourceId: string,
+    data: FeatureCollection<Point | LineString>,
+  ): void {
+    const existing = map.getSource<GeoJSONSource>(sourceId);
+    if (existing) {
+      existing.setData(data);
+      return;
+    }
+    map.addSource(sourceId, { type: 'geojson', data });
   }
 }
 
-function createTowerSvgIcon(): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'tower-node-icon');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '13');
-  svg.setAttribute('height', '13');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const d of ['M12 2l6.5 19H5.5L12 2z', 'M7.5 14h9', 'M9.5 9h5']) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
+function pointFeature(coordinate: GisCoordinate): Feature<Point> {
+  return {
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'Point', coordinates: [coordinate[0], coordinate[1]] },
+  };
+}
+
+function lineFeature(span: GisSpan): Feature<LineString> {
+  return {
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'LineString', coordinates: span.coordinates.map(([lng, lat]) => [lng, lat]) },
+  };
+}
+
+function collection(
+  features: Feature<Point | LineString>[],
+): FeatureCollection<Point | LineString> {
+  return { type: 'FeatureCollection', features };
 }

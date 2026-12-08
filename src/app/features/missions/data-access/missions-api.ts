@@ -3,6 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
+import { MissionSpan } from '../../../models/projects.models';
+import { normalizeSpanGeometry } from '../../../core/services/lines-api';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import {
   asRecord,
@@ -581,6 +583,18 @@ export const normalizeAssignmentsOverview = (
   };
 };
 
+/** `MissionSpanDto`: snapshot khoảng cột lúc Dispatch (BE-REQ-202 FR-006). */
+export const normalizeMissionSpan = (source: unknown): MissionSpan => {
+  const r = asRecord(source);
+  return {
+    id: readString(r, 'id'),
+    spanId: readString(r, 'spanId'),
+    spanCode: readString(r, 'spanCode'),
+    sequenceOrder: readOptionalNumber(r, 'sequenceOrder'),
+    geometry: normalizeSpanGeometry(r?.['geometry']),
+  };
+};
+
 export const normalizeMission = (source: unknown): Mission => {
   const r = asRecord(source);
   const id = readString(r, 'id');
@@ -658,6 +672,10 @@ export const normalizeMission = (source: unknown): Mission => {
     actualCompleted: readOptionalString(r, 'actualCompleted'),
     regionId: optionalText(r, 'regionId'),
     regionName: regionName || undefined,
+    projectId: readOptionalString(r, 'projectId'),
+    projectCode: readOptionalString(r, 'projectCode'),
+    projectName: readOptionalString(r, 'projectName'),
+    spans: readArray(r?.['spans']).map(normalizeMissionSpan),
     missionType: optionalText(r, 'missionType'),
     triggerReason: readOptionalString(r, 'triggerReason'),
     boundaryWkt: readOptionalString(r, 'boundaryWkt'),

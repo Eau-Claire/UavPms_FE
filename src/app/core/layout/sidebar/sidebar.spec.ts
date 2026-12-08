@@ -76,4 +76,30 @@ describe('Sidebar', () => {
     const icons = (fixture.nativeElement as HTMLElement).querySelectorAll('a.app-nav-item .app-nav-icon');
     expect(icons.length).toBe(0);
   });
+
+  it('FE-REQ-201: shows the transmission line menu only to SystemAdmin and Manager', () => {
+    for (const role of ['SystemAdmin', 'Manager']) {
+      TestBed.resetTestingModule();
+      const { links } = setup(role);
+      expect(links().map((l) => l.href)).toContain('/lines');
+    }
+    for (const role of ['Inspector', 'Analyst', 'Technician']) {
+      TestBed.resetTestingModule();
+      const { links } = setup(role);
+      expect(links().map((l) => l.href)).not.toContain('/lines');
+    }
+  });
+
+  it('FE-REQ-202: shows the inspection project menu only to SystemAdmin and Manager', () => {
+    for (const role of ['SystemAdmin', 'Manager']) {
+      TestBed.resetTestingModule();
+      const { links } = setup(role);
+      expect(links().map((l) => l.href)).toContain('/projects');
+    }
+    for (const role of ['Inspector', 'Analyst', 'Technician']) {
+      TestBed.resetTestingModule();
+      const { links } = setup(role);
+      expect(links().map((l) => l.href)).not.toContain('/projects');
+    }
+  });
 });

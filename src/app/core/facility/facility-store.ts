@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { RegionsApi } from '../../features/towers/data-access/regions-api';
 import { UsersApi } from '../../features/users/data-access/users-api';
+import { isLevel1RegionType } from '../../models/assets.models';
 import { describeHttpError } from '../../shared/errors/business-error-messages';
 import { Auth } from '../auth/auth';
 import { isAdminRole } from '../auth/roles';
@@ -68,11 +69,13 @@ export class FacilityStore {
 
     this.regionsApi.getAll().subscribe({
       next: (regions) => {
-        const items = regions.map((region): FacilityItem => ({
-          id: region.id,
-          name: region.name.toUpperCase(),
-          code: (region as { id: string; name: string; code?: string }).code,
-        }));
+        const items = regions
+          .filter((region) => !isLevel1RegionType(region.type))
+          .map((region): FacilityItem => ({
+            id: region.id,
+            name: region.name.toUpperCase(),
+            code: region.code,
+          }));
         const user = this.auth?.user();
 
         if (!user || isAdminRole(user.role) || !this.usersApi) {
@@ -97,12 +100,16 @@ export class FacilityStore {
                 this.facilities.set([ALL_REGIONS, ...filtered]);
                 this.ensureValidSelection();
               } else {
-                const scopeItems: FacilityItem[] = scopes.regions.map((r: { regionId?: string; id?: string; name?: string; code?: string }) => ({
-                  id: String(r.regionId || r.id),
-                  name: String(r.name || 'KHU VỰC').toUpperCase(),
-                  code: r.code,
-                }));
-                this.facilities.set(scopeItems.length === 1 ? scopeItems : [ALL_REGIONS, ...scopeItems]);
+                const scopeItems: FacilityItem[] = scopes.regions
+                  .filter((r: { type?: string }) => !isLevel1RegionType(r.type))
+                  .map((r: { regionId?: string; id?: string; name?: string; code?: string }) => ({
+                    id: String(r.regionId || r.id),
+                    name: String(r.name || 'KHU VỰC').toUpperCase(),
+                    code: r.code,
+                  }));
+                const nextFacilities =
+                  scopeItems.length === 1 ? scopeItems : [ALL_REGIONS, ...scopeItems];
+                this.facilities.set(nextFacilities);
                 this.ensureValidSelection();
               }
             } else {

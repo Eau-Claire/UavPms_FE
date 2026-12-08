@@ -7,6 +7,7 @@ import { PreMissionApi } from './pre-mission-api';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const URL = `${environment.apiBaseUrl}/pre-mission-assessments`;
+const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
 
 const assessmentDto = (droneCandidates: unknown[] = [], overrides: Record<string, unknown> = {}) => ({
   id: ID,
@@ -38,6 +39,7 @@ describe('PreMissionApi (FE-REQ-101)', () => {
   it('sends inspectorCount, analystCount, technicianCount and droneIds on POST /pre-mission-assessments', () => {
     api
       .create({
+        projectId: PROJECT_ID,
         regionId: 'r1',
         plannedStart: '2099-01-01T08:00',
         plannedEnd: '2099-01-01T10:00',
@@ -64,6 +66,7 @@ describe('PreMissionApi (FE-REQ-101)', () => {
   it('omits droneIds when not provided and sends maxDronesLimit on POST /pre-mission-assessments', () => {
     api
       .create({
+        projectId: PROJECT_ID,
         regionId: 'r1',
         plannedStart: '2099-01-01T08:00',
         plannedEnd: '2099-01-01T10:00',
@@ -85,6 +88,7 @@ describe('PreMissionApi (FE-REQ-101)', () => {
   it('normalizes date-only plannedStart and plannedEnd in UTC+7 boundaries on POST /pre-mission-assessments', () => {
     api
       .create({
+        projectId: PROJECT_ID,
         regionId: 'r1',
         plannedStart: '2099-02-15',
         plannedEnd: '2099-02-16',
@@ -155,10 +159,52 @@ describe('PreMissionApi (FE-REQ-101)', () => {
     req.flush(assessmentDto());
   });
 
+  it('FE-REQ-202: sends the required projectId on POST /pre-mission-assessments and reads project fields back', () => {
+    let projectCode: string | null | undefined = '';
+    api
+      .create({
+        projectId: PROJECT_ID,
+        regionId: 'r1',
+        plannedStart: '2099-02-15',
+        plannedEnd: '2099-02-16',
+        towerIds: ['t1'],
+        inspectorCount: 1,
+        analystCount: 1,
+        technicianCount: 1,
+        maxDronesLimit: 1,
+      })
+      .subscribe((created) => (projectCode = created.projectCode));
+
+    const req = http.expectOne(URL);
+    expect(req.request.body.projectId).toBe(PROJECT_ID);
+    req.flush(assessmentDto([], { projectId: PROJECT_ID, projectCode: 'DA-2026-01', projectName: 'Dự án thử nghiệm' }));
+    expect(projectCode).toBe('DA-2026-01');
+  });
+
+  it('FE-REQ-202: propagates 400 PROJECT_REQUIRED and 409 PROJECT_NOT_ACTIVE as real errors', () => {
+    const codes: string[] = [];
+    const request = {
+      projectId: PROJECT_ID,
+      regionId: 'r1',
+      plannedStart: '2099-02-15',
+      plannedEnd: '2099-02-16',
+      towerIds: ['t1'],
+      inspectorCount: 1,
+      analystCount: 1,
+      technicianCount: 1,
+    };
+    api.create(request).subscribe({ error: (err: HttpErrorResponse) => codes.push(err.error?.errorCode ?? '') });
+    http.expectOne(URL).flush({ errorCode: 'PROJECT_REQUIRED' }, { status: 400, statusText: 'Bad Request' });
+    api.create(request).subscribe({ error: (err: HttpErrorResponse) => codes.push(err.error?.errorCode ?? '') });
+    http.expectOne(URL).flush({ errorCode: 'PROJECT_NOT_ACTIVE' }, { status: 409, statusText: 'Conflict' });
+    expect(codes).toEqual(['PROJECT_REQUIRED', 'PROJECT_NOT_ACTIVE']);
+  });
+
   it('propagates 400 INVALID_ROLE_HEADCOUNT, 403, and both 409 drone errors cleanly', () => {
     let code400 = '';
     api
       .create({
+        projectId: PROJECT_ID,
         regionId: 'r1',
         plannedStart: '2099-01-01T08:00',
         plannedEnd: '2099-01-01T10:00',
@@ -180,6 +226,7 @@ describe('PreMissionApi (FE-REQ-101)', () => {
     let code409 = '';
     api
       .create({
+        projectId: PROJECT_ID,
         regionId: 'r1',
         plannedStart: '2099-01-01T08:00',
         plannedEnd: '2099-01-01T10:00',
@@ -343,5 +390,23 @@ describe('PreMissionApi (FE-REQ-101)', () => {
       headers: { 'X-Total-Count': '42' },
     });
     expect(result).toMatchObject({ totalCount: 42, totalPages: 5, totalKnown: true });
+  });
+
+  it('FR-005: getRegions() requests type=Ward and excludes City/Province items', () => {
+    let regions: readonly { id: string; name: string }[] = [];
+    api.getRegions().subscribe((res) => (regions = res));
+
+    const req = http.expectOne((r) => r.url === `${environment.apiBaseUrl}/regions`);
+    expect(req.request.params.get('type')).toBe('Ward');
+    req.flush({
+      data: {
+        items: [
+          { id: 'c1', name: 'TP. Hồ Chí Minh', type: 'City' },
+          { id: 'p1', name: 'Tỉnh Đồng Nai', type: 'Province' },
+          { id: 'w1', name: 'Phường Bến Nghé', type: 'Ward' },
+        ],
+      },
+    });
+    expect(regions).toEqual([{ id: 'w1', name: 'Phường Bến Nghé' }]);
   });
 });
