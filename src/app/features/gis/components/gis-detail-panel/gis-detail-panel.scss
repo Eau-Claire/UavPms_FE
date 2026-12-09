@@ -317,9 +317,13 @@
 }
 
 .gis-detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 16px;
 }
 
+.gis-detail-report-btn,
 .gis-detail-primary-btn {
   width: 100%;
 }

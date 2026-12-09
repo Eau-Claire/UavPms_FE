@@ -448,11 +448,22 @@
         </div>
       }
 
-      @if (canOpenDetail()) {
+      @if (canOpenDetail() || canCreateFieldReport()) {
         <div class="gis-detail-actions">
-          <button type="button" class="app-btn-primary gis-detail-primary-btn" (click)="openDetail()">
-            {{ detailButtonLabel() }}
-          </button>
+          @if (canCreateFieldReport()) {
+            <button
+              type="button"
+              class="app-btn-secondary gis-detail-report-btn"
+              (click)="openFieldReport()"
+            >
+              Báo lỗi hiện trường
+            </button>
+          }
+          @if (canOpenDetail()) {
+            <button type="button" class="app-btn-primary gis-detail-primary-btn" (click)="openDetail()">
+              {{ detailButtonLabel() }}
+            </button>
+          }
         </div>
       }
     </section>

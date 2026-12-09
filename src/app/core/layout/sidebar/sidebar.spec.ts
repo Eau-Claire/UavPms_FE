@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { Auth } from '../../auth/auth';
 import { Sidebar } from './sidebar';
 
-describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
+describe('Sidebar (FE-REQ-203 Option A 7-item navbar)', () => {
   const setup = (role: string, open = false) => {
     const user = signal<{ id: string; role: string } | null>({ id: 'u1', role });
     TestBed.configureTestingModule({
@@ -28,9 +28,11 @@ describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
     const root = fixture.nativeElement as HTMLElement;
     const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
     const topLabels = () =>
-      Array.from(root.querySelectorAll<HTMLElement>('.app-sidebar-nav-primary > .app-nav-item, .app-sidebar-nav-primary > .app-nav-dropdown > .app-nav-dropdown-trigger')).map(
-        (el) => text(el),
-      );
+      Array.from(
+        root.querySelectorAll<HTMLElement>(
+          '.app-sidebar-nav-primary > .app-nav-item, .app-sidebar-nav-primary > .app-nav-dropdown > .app-nav-dropdown-trigger',
+        ),
+      ).map((el) => text(el));
     const dropdownTrigger = (label: string) =>
       Array.from(root.querySelectorAll<HTMLButtonElement>('button.app-nav-dropdown-trigger')).find(
         (btn) => text(btn) === label,
@@ -44,14 +46,14 @@ describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
     return { fixture, root, text, topLabels, dropdownTrigger, menuItems };
   };
 
-  it('SystemAdmin sees exact 7 top-level items with EVN dropdown labels and no audit/settings inside Quản trị', () => {
+  it('SystemAdmin sees exact 7 Option A top-level items with flight items in Kiểm tra and post-flight items in Khiếm khuyết & Bảo trì', () => {
     const { fixture, topLabels, dropdownTrigger, menuItems } = setup('SystemAdmin');
     expect(topLabels()).toEqual([
       'Trang chủ',
       'Bản đồ GIS',
       'Tài sản',
       'Kiểm tra',
-      'Bảo trì',
+      'Khiếm khuyết & Bảo trì',
       'Báo cáo',
       'Quản trị',
     ]);
@@ -71,7 +73,14 @@ describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
       { href: '/projects', label: 'Đợt kiểm tra' },
       { href: '/pre-mission', label: 'Kiểm tra tiền bay' },
       { href: '/missions', label: 'Nhiệm vụ bay' },
+    ]);
+
+    dropdownTrigger('Khiếm khuyết & Bảo trì')!.click();
+    fixture.detectChanges();
+    expect(menuItems()).toEqual([
       { href: '/ai-review', label: 'Thẩm định khiếm khuyết' },
+      { href: '/field-reports', label: 'Báo lỗi hiện trường' },
+      { href: '/maintenance', label: 'Phiếu bảo trì' },
     ]);
 
     dropdownTrigger('Quản trị')!.click();
@@ -86,7 +95,7 @@ describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
       'Bản đồ GIS',
       'Tài sản',
       'Kiểm tra',
-      'Bảo trì',
+      'Khiếm khuyết & Bảo trì',
       'Báo cáo',
     ]);
     expect(dropdownTrigger('Quản trị')).toBeUndefined();
@@ -94,11 +103,21 @@ describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
     dropdownTrigger('Tài sản')!.click();
     fixture.detectChanges();
     expect(menuItems().map((item) => item.href)).toEqual(['/lines', '/towers', '/drones']);
+
+    dropdownTrigger('Khiếm khuyết & Bảo trì')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/ai-review', '/field-reports', '/maintenance']);
   });
 
-  it('Inspector hides Quản trị, Báo cáo, Khu vực quản lý, Đường dây, and Đợt kiểm tra', () => {
+  it('Inspector hides Quản trị, Báo cáo, Khu vực quản lý, Đường dây, and Đợt kiểm tra while keeping Khiếm khuyết & Bảo trì', () => {
     const { fixture, topLabels, dropdownTrigger, menuItems } = setup('Inspector');
-    expect(topLabels()).toEqual(['Trang chủ', 'Bản đồ GIS', 'Tài sản', 'Kiểm tra', 'Bảo trì']);
+    expect(topLabels()).toEqual([
+      'Trang chủ',
+      'Bản đồ GIS',
+      'Tài sản',
+      'Kiểm tra',
+      'Khiếm khuyết & Bảo trì',
+    ]);
 
     dropdownTrigger('Tài sản')!.click();
     fixture.detectChanges();
@@ -106,34 +125,64 @@ describe('Sidebar (FE-REQ-210 7-item dropdown navbar)', () => {
 
     dropdownTrigger('Kiểm tra')!.click();
     fixture.detectChanges();
-    expect(menuItems().map((item) => item.href)).toEqual(['/pre-mission', '/missions', '/ai-review']);
+    expect(menuItems().map((item) => item.href)).toEqual(['/pre-mission', '/missions']);
+
+    dropdownTrigger('Khiếm khuyết & Bảo trì')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/ai-review', '/field-reports', '/maintenance']);
   });
 
   it('Analyst hides Quản trị, Báo cáo, Kiểm tra tiền bay, Đường dây, and Đợt kiểm tra', () => {
     const { fixture, topLabels, dropdownTrigger, menuItems } = setup('Analyst');
-    expect(topLabels()).toEqual(['Trang chủ', 'Bản đồ GIS', 'Tài sản', 'Kiểm tra', 'Bảo trì']);
+    expect(topLabels()).toEqual([
+      'Trang chủ',
+      'Bản đồ GIS',
+      'Tài sản',
+      'Kiểm tra',
+      'Khiếm khuyết & Bảo trì',
+    ]);
 
     dropdownTrigger('Kiểm tra')!.click();
     fixture.detectChanges();
-    expect(menuItems().map((item) => item.href)).toEqual(['/missions', '/ai-review']);
+    expect(menuItems().map((item) => item.href)).toEqual(['/missions']);
+
+    dropdownTrigger('Khiếm khuyết & Bảo trì')!.click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.href)).toEqual(['/ai-review', '/field-reports', '/maintenance']);
   });
 
-  it('Technician hides Quản trị and Báo cáo while retaining Bảo trì and field links', () => {
+  it('Technician hides Quản trị and Báo cáo while retaining Khiếm khuyết & Bảo trì and field links', () => {
     for (const role of ['Technician', 'MaintenanceTechnician']) {
       TestBed.resetTestingModule();
-      const { fixture, root, topLabels, dropdownTrigger, menuItems } = setup(role);
-      expect(topLabels()).toEqual(['Trang chủ', 'Bản đồ GIS', 'Tài sản', 'Kiểm tra', 'Bảo trì']);
-      expect(root.querySelector('a[href="/maintenance"]')).not.toBeNull();
+      const { fixture, topLabels, dropdownTrigger, menuItems } = setup(role);
+      expect(topLabels()).toEqual([
+        'Trang chủ',
+        'Bản đồ GIS',
+        'Tài sản',
+        'Kiểm tra',
+        'Khiếm khuyết & Bảo trì',
+      ]);
 
       dropdownTrigger('Kiểm tra')!.click();
       fixture.detectChanges();
-      expect(menuItems().map((item) => item.href)).toEqual(['/pre-mission', '/missions', '/ai-review']);
+      expect(menuItems().map((item) => item.href)).toEqual(['/pre-mission', '/missions']);
+
+      dropdownTrigger('Khiếm khuyết & Bảo trì')!.click();
+      fixture.detectChanges();
+      expect(menuItems().map((item) => item.href)).toEqual(['/ai-review', '/field-reports', '/maintenance']);
     }
+  });
+
+  it('hides parent dropdown groups whose child items are all inaccessible to the current role', () => {
+    const { dropdownTrigger, topLabels } = setup('Guest');
+    expect(dropdownTrigger('Khiếm khuyết & Bảo trì')).toBeUndefined();
+    expect(dropdownTrigger('Quản trị')).toBeUndefined();
+    expect(topLabels()).toEqual(['Trang chủ', 'Tài sản', 'Kiểm tra']);
   });
 
   it('supports keyboard and ARIA attributes on dropdown triggers and menus', () => {
     const { fixture, root, dropdownTrigger } = setup('SystemAdmin');
-    const trigger = dropdownTrigger('Tài sản')!;
+    const trigger = dropdownTrigger('Khiếm khuyết & Bảo trì')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
 

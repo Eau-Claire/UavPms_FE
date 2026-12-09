@@ -4,12 +4,24 @@ import { forkJoin, map, Observable, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { TowerSummary } from '../../../models/assets.models';
+import { SpanSummary } from '../../../models/lines.models';
 import { MissionTarget } from '../../../models/missions.models';
+import { MissionSpan } from '../../../models/projects.models';
+import { normalizeSpanGeometry } from '../../../core/services/lines-api';
 import { parseGpsCoordinates } from '../../../shared/utils';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
 export type AnomalyValidationStatus = 'Pending' | 'InReview' | 'Confirmed' | 'Rejected' | 'Resolved' | 'Unknown' | '';
+
+export type AnomalyAssetType = 'Tower' | 'Span';
+
+export interface AnomalyMediaItem {
+  readonly id: string | null;
+  readonly url: string;
+  readonly mediaType: 'image' | 'video' | string | null;
+  readonly thumbnailUrl?: string | null;
+}
 
 /** Where the AI run that produced the anomaly executed (ERD v2.2 `ai_analysis_runs.execution_location`). */
 export type AnomalyExecutionLocation = 'Edge' | 'Cloud' | 'Manual';
@@ -26,8 +38,11 @@ export interface AnomalyBoundingBox {
 export interface AnomalyItem {
   readonly id: string;
   readonly mediaUrl: string;
+  readonly targetAssetType?: AnomalyAssetType | null;
   readonly towerId: string | null;
   readonly towerCode: string | null;
+  readonly spanId?: string | null;
+  readonly spanCode?: string | null;
   readonly missionId?: string | null;
   /** `missionCode` from the backend: currently the mission GUID of the media, or empty. */
   readonly missionCode: string | null;
@@ -48,7 +63,11 @@ export interface AnomalyItem {
   readonly supersededById: string | null;
   readonly createdAt: string;
   readonly severity: number | null;
+  readonly severityLevel?: string | null;
   readonly isEmergency: boolean;
+  readonly description?: string | null;
+  readonly mediaUrls?: readonly AnomalyMediaItem[];
+  readonly isFieldReport?: boolean;
   /** Optional metadata for Active Learning (whole-image & video-frame labeling). */
   readonly mediaId?: string | null;
   readonly frameIndex?: number | null;
@@ -105,11 +124,20 @@ export interface TowerSuggestions {
   readonly towers: readonly TowerSuggestion[];
 }
 
-/** `PUT /anomalies/{id}/tower` response (api_spec 7.9). */
+export interface AssignAnomalyAssetRequest {
+  readonly targetAssetType: AnomalyAssetType;
+  readonly towerId?: string | null;
+  readonly spanId?: string | null;
+}
+
+/** `PUT /anomalies/{id}/tower` response (api_spec 7.9 + BE-REQ-203 Span). */
 export interface AnomalyTowerAssignment {
   readonly anomalyId: string;
-  readonly towerId: string;
+  readonly targetAssetType?: AnomalyAssetType | null;
+  readonly towerId: string | null;
   readonly towerCode: string;
+  readonly spanId?: string | null;
+  readonly spanCode?: string | null;
   readonly validationStatus: string;
   readonly latitude?: number | null;
   readonly longitude?: number | null;
@@ -402,10 +430,57 @@ export class AnomalyApi {
       );
   }
 
-  assignTower(id: string, towerId: string): Observable<AnomalyTowerAssignment> {
+  assignTower(id: string, target: string | AssignAnomalyAssetRequest): Observable<AnomalyTowerAssignment> {
+    const body =
+      typeof target === 'string'
+        ? { towerId: target }
+        : {
+            targetAssetType: target.targetAssetType,
+            towerId: target.towerId ?? null,
+            spanId: target.spanId ?? null,
+          };
     return this.http
-      .put<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(id)}/tower`, { towerId })
-      .pipe(map((response) => normalizeTowerAssignment(unwrapApiData(response), id, towerId)));
+      .put<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(id)}/tower`, body)
+      .pipe(map((response) => normalizeTowerAssignment(unwrapApiData(response), id, target)));
+  }
+
+  getMissionSpans(missionIdOrCode: string): Observable<readonly MissionSpan[]> {
+    const clean = missionIdOrCode.trim();
+    if (!clean) return of([]);
+    if (GUID_RE.test(clean)) {
+      return this.http
+        .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(clean)}`)
+        .pipe(map((response) => normalizeMissionSpans(unwrapApiData(response))));
+    }
+    return this.http
+      .get<unknown>(`${this.baseUrl}/missions`, { params: { search: clean, page: 1, pageSize: 10 } })
+      .pipe(
+        switchMap((response) => {
+          const items = itemsOf(unwrapApiData(response));
+          const matched = items.find((item) => {
+            const rec = record(item);
+            const code = stringValue(rec['missionCode']).trim().toLowerCase();
+            const id = stringValue(rec['id']).trim().toLowerCase();
+            return code === clean.toLowerCase() || id === clean.toLowerCase();
+          });
+          if (!matched) return of([] as readonly MissionSpan[]);
+          const directSpans = normalizeMissionSpans(matched);
+          if (directSpans.length > 0) return of(directSpans);
+          const matchedId = stringValue(record(matched)['id']).trim();
+          if (!matchedId) return of([] as readonly MissionSpan[]);
+          return this.http
+            .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(matchedId)}`)
+            .pipe(map((detail) => normalizeMissionSpans(unwrapApiData(detail))));
+        }),
+      );
+  }
+
+  searchSpans(search: string, pageSize = 10): Observable<readonly SpanSummary[]> {
+    const params: Record<string, string | number> = { page: 1, pageSize };
+    if (search.trim()) params['search'] = search.trim();
+    return this.http
+      .get<unknown>(`${this.baseUrl}/spans`, { params })
+      .pipe(map((response) => itemsOf(unwrapApiData(response)).map(normalizeSpanLookup)));
   }
 
   getTowerSuggestions(id: string, radiusMeters = 300, limit = 5): Observable<TowerSuggestions> {
@@ -657,24 +732,133 @@ const normalizeMissionTargets = (value: unknown): readonly MissionTarget[] => {
     .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
 };
 
+const toAssetType = (value: unknown): AnomalyAssetType | null => {
+  const raw = stringValue(value).trim().toLowerCase();
+  if (raw === 'tower') return 'Tower';
+  if (raw === 'span') return 'Span';
+  return null;
+};
+
+const normalizeAnomalyMediaUrl = (raw: string): string =>
+  !raw || /^(https?:|blob:|data:|\/)/.test(raw) ? raw : `/${raw}`;
+
+const normalizeAnomalyMediaList = (value: unknown): readonly AnomalyMediaItem[] => {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry): AnomalyMediaItem | null => {
+      if (typeof entry === 'string') {
+        const url = normalizeAnomalyMediaUrl(entry.trim());
+        if (!url) return null;
+        return { id: null, url, mediaType: VIDEO_EXT_RE.test(url) ? 'video' : 'image', thumbnailUrl: null };
+      }
+      const source = record(entry);
+      const rawUrl = stringValue(pick(source, 'url', 'fileUrl', 'mediaUrl', 'imageUrl')).trim();
+      const url = normalizeAnomalyMediaUrl(rawUrl);
+      if (!url) return null;
+      const rawType = stringValue(pick(source, 'mediaType', 'type')).trim().toLowerCase();
+      const mediaType =
+        rawType === 'video' || rawType === 'image'
+          ? rawType
+          : VIDEO_EXT_RE.test(url)
+            ? 'video'
+            : 'image';
+      const rawThumb = optionalString(pick(source, 'thumbnailUrl', 'frameImageUrl'));
+      return {
+        id: optionalString(source['id']),
+        url,
+        mediaType,
+        thumbnailUrl: rawThumb ? normalizeAnomalyMediaUrl(rawThumb) : null,
+      };
+    })
+    .filter((item): item is AnomalyMediaItem => item !== null);
+};
+
+const normalizeMissionSpans = (value: unknown): readonly MissionSpan[] => {
+  const root = record(value);
+  const rawSpans = Array.isArray(root['spans']) ? (root['spans'] as unknown[]) : [];
+  return rawSpans
+    .map((entry): MissionSpan | null => {
+      const s = record(entry);
+      const spanId = stringValue(pick(s, 'spanId', 'id')).trim();
+      if (!spanId) return null;
+      const seqRaw = s['sequenceOrder'];
+      return {
+        id: stringValue(pick(s, 'id', 'spanId'), spanId),
+        spanId,
+        spanCode: stringValue(pick(s, 'spanCode', 'code'), spanId),
+        sequenceOrder: typeof seqRaw === 'number' && Number.isFinite(seqRaw) ? seqRaw : null,
+        geometry: normalizeSpanGeometry(s['geometry']),
+      };
+    })
+    .filter((item): item is MissionSpan => item !== null)
+    .sort((a, b) => (a.sequenceOrder ?? 0) - (b.sequenceOrder ?? 0));
+};
+
+const normalizeSpanLookup = (value: unknown): SpanSummary => {
+  const source = record(value);
+  const seqRaw = source['sequenceOrder'];
+  const lenRaw = source['lengthMeters'];
+  return {
+    id: stringValue(source['id']),
+    transmissionLineId: stringValue(source['transmissionLineId']),
+    transmissionLineCode: optionalString(source['transmissionLineCode']),
+    regionId: optionalString(source['regionId']),
+    fromTowerId: stringValue(source['fromTowerId']),
+    fromTowerCode: optionalString(source['fromTowerCode']),
+    toTowerId: stringValue(source['toTowerId']),
+    toTowerCode: optionalString(source['toTowerCode']),
+    spanCode: stringValue(pick(source, 'spanCode', 'code')),
+    sequenceOrder: typeof seqRaw === 'number' && Number.isFinite(seqRaw) ? seqRaw : null,
+    geometry: normalizeSpanGeometry(source['geometry']),
+    lengthMeters: typeof lenRaw === 'number' && Number.isFinite(lenRaw) ? lenRaw : null,
+    isActive: typeof source['isActive'] === 'boolean' ? source['isActive'] : null,
+    createdAt: optionalString(source['createdAt']),
+  };
+};
+
 export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
   const source = record(item);
-  const rawUrl = stringValue(pick(source, 'mediaUrl', 'imageUrl', 'fileUrl'));
-  const normalizedRawUrl = !rawUrl || /^(https?:|blob:|data:|\/)/.test(rawUrl) ? rawUrl : `/${rawUrl}`;
+  const mediaUrls = normalizeAnomalyMediaList(source['mediaUrls'] ?? source['media']);
+  const firstImage = mediaUrls.find((m) => m.mediaType !== 'video')?.url ?? '';
+  const rawUrl = stringValue(pick(source, 'mediaUrl', 'imageUrl', 'fileUrl')) || firstImage;
+  const normalizedRawUrl = normalizeAnomalyMediaUrl(rawUrl);
   const rawFrameUrl = optionalString(pick(source, 'frameImageUrl', 'frameUrl', 'thumbnailUrl'));
-  const frameImageUrl = rawFrameUrl && !/^(https?:|blob:|data:|\/)/.test(rawFrameUrl) ? `/${rawFrameUrl}` : rawFrameUrl;
+  const frameImageUrl = rawFrameUrl ? normalizeAnomalyMediaUrl(rawFrameUrl) : null;
   const mediaUrl = frameImageUrl && VIDEO_EXT_RE.test(normalizedRawUrl) ? frameImageUrl : normalizedRawUrl;
 
   const aiSource = stringValue(pick(source, 'aiSource', 'aiModelName'));
   const analysisRunId = optionalString(source['analysisRunId']);
+  const targetAssetType = toAssetType(source['targetAssetType']);
   const towerId = optionalString(source['towerId']);
   // The backend falls back to the tower GUID when the code is unknown; do not show a GUID as a code.
   const rawTowerCode = optionalString(source['towerCode']);
   const towerCode = rawTowerCode && rawTowerCode !== towerId ? rawTowerCode : null;
+  const spanId = optionalString(source['spanId']);
+  const rawSpanCode = optionalString(source['spanCode']);
+  const spanCode = rawSpanCode && rawSpanCode !== spanId ? rawSpanCode : null;
   const missionCode = optionalString(source['missionCode']);
   const explicitMissionId = optionalString(source['missionId']);
   const missionId = explicitMissionId ?? (missionCode && GUID_RE.test(missionCode) ? missionCode : null);
-  const severity = Number(pick(source, 'severity', 'severityWeight'));
+
+  const rawSeverity = source['severity'];
+  const rawSeverityText =
+    typeof rawSeverity === 'string' && rawSeverity.trim()
+      ? rawSeverity.trim()
+      : optionalString(source['severityLevel']);
+  const severityLevel = rawSeverityText && Number.isNaN(Number(rawSeverityText)) ? rawSeverityText : null;
+  const numericSeverity = Number(
+    typeof rawSeverity === 'number' ? rawSeverity : pick(source, 'severityWeight', 'severity'),
+  );
+  const description = optionalString(pick(source, 'description', 'fieldDescription'));
+  const sourceTypeText = stringValue(pick(source, 'sourceType', 'source', 'aiSource')).trim().toLowerCase();
+  const isFieldReport =
+    source['isFieldReport'] === true ||
+    sourceTypeText === 'fieldreport' ||
+    sourceTypeText === 'field_report' ||
+    Boolean(source['reportCode']) ||
+    mediaUrls.length > 0 ||
+    Boolean(description);
+
   const coords = parseGpsCoordinates(
     pick(source, 'gps', 'coordinates', 'location'),
     pick(source, 'latitude', 'captureLatitude', 'lat'),
@@ -684,8 +868,11 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
   return {
     id: stringValue(pick(source, 'id', 'anomalyId')),
     mediaUrl,
+    targetAssetType,
     towerId,
     towerCode,
+    spanId,
+    spanCode,
     missionId,
     missionCode,
     missionName: optionalString(source['missionName']),
@@ -701,8 +888,15 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
     executionLocation: toExecutionLocation(source['executionLocation']) ?? toExecutionLocation(aiSource),
     supersededById: optionalString(source['supersededById']),
     createdAt: stringValue(source['createdAt']),
-    severity: Number.isFinite(severity) && severity > 0 ? severity : null,
-    isEmergency: Boolean(pick(source, 'isEmergency', 'isEmergencyClass')),
+    severity: Number.isFinite(numericSeverity) && numericSeverity > 0 ? numericSeverity : null,
+    severityLevel,
+    isEmergency:
+      Boolean(pick(source, 'isEmergency', 'isEmergencyClass')) ||
+      severityLevel?.toLowerCase() === 'emergency' ||
+      severityLevel?.toLowerCase() === 'critical',
+    description,
+    mediaUrls,
+    isFieldReport,
     mediaId: optionalString(pick(source, 'mediaId', 'imageId', 'fileId')),
     frameIndex: source['frameIndex'] !== undefined && source['frameIndex'] !== null ? numberValue(source['frameIndex']) : null,
     timestampSeconds:
@@ -773,17 +967,34 @@ const normalizeTowerSuggestions = (value: unknown, anomalyId: string): TowerSugg
   };
 };
 
-const normalizeTowerAssignment = (value: unknown, anomalyId: string, towerId: string): AnomalyTowerAssignment => {
+const normalizeTowerAssignment = (
+  value: unknown,
+  anomalyId: string,
+  target: string | AssignAnomalyAssetRequest,
+): AnomalyTowerAssignment => {
   const source = record(value);
   const coords = parseGpsCoordinates(
     pick(source, 'gps', 'coordinates', 'location'),
     pick(source, 'latitude', 'lat'),
     pick(source, 'longitude', 'lng'),
   );
+  const fallbackAssetType = typeof target === 'string' ? null : target.targetAssetType;
+  const fallbackTowerId = typeof target === 'string' ? target : (target.towerId ?? null);
+  const fallbackSpanId = typeof target === 'string' ? null : (target.spanId ?? null);
+  const resolvedType = toAssetType(source['targetAssetType']) ?? fallbackAssetType;
+  const resolvedSpanId = optionalString(source['spanId']) ?? fallbackSpanId;
+  const resolvedTowerId =
+    resolvedType === 'Span'
+      ? optionalString(source['towerId'])
+      : (optionalString(source['towerId']) ?? fallbackTowerId);
+
   return {
     anomalyId: stringValue(source['anomalyId'], anomalyId),
-    towerId: stringValue(source['towerId'], towerId),
+    targetAssetType: resolvedType,
+    towerId: resolvedTowerId,
     towerCode: stringValue(source['towerCode']),
+    spanId: resolvedSpanId,
+    spanCode: optionalString(source['spanCode']),
     validationStatus: stringValue(source['validationStatus']),
     latitude: coords?.lat ?? null,
     longitude: coords?.lng ?? null,

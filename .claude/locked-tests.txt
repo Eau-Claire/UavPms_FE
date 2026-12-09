@@ -128,3 +128,15 @@ src/app/features/pre-mission/pages/assessment-create/assessment-span-route.spec.
 # project-detail-ux.spec.ts V2-02: the Draft detail header no longer renders Activate; retain all other UX checks.
 # project-form-ux.spec.ts FR-008: retain Cancel on the left; right side orders secondary Save Draft before primary Create.
 # Both paths remain locked above. No other FE-REQ-215 assertions are superseded.
+
+# FE-REQ-203-field-report-and-asset-anchor (RED 2026-12-09, Human Owner FROZEN): 21/24 fail đúng lý do (0 lỗi compile).
+# sidebar.spec.ts supersede (Human Owner đã CHỐT Phương án A cho Navbar 7 mục và đồng ý supersede 2026-12-09):
+#   - Giữ đúng 7 mục cấp 1; Kiểm tra ⌄ chỉ còn 3 mục luồng bay (/projects, /pre-mission, /missions);
+#   - Thay mục đơn Bảo trì bằng dropdown Khiếm khuyết & Bảo trì ⌄ gồm 3 mục hậu kiểm (/ai-review, /field-reports, /maintenance);
+#   - Bổ sung kiểm tra ẩn nhóm cha khi role không có quyền mục con nào; giữ nguyên keyboard/ARIA và mobile secondary links.
+#   - (sidebar.spec.ts đã khóa ở dòng 96 phía trên.)
+src/app/features/field-reports/data-access/field-reports-api.spec.ts
+src/app/features/field-reports/pages/field-report-list/field-report-list.spec.ts
+src/app/features/field-reports/pages/field-report-create/field-report-create.spec.ts
+src/app/features/gis/components/gis-detail-panel/gis-detail-panel-field-report.spec.ts
+src/app/features/analyst-review/pages/detection-review/detection-review-203.spec.ts

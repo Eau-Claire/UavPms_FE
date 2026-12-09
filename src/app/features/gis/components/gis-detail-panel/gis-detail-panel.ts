@@ -122,6 +122,12 @@ export class GisDetailPanel {
       canAccess(this.auth.user()?.role, ROUTE_ROLES.lineManagement),
   );
 
+  protected readonly canCreateFieldReport = computed(() => {
+    const kind = this.view().kind;
+    if (kind !== 'tower' && kind !== 'span') return false;
+    return canAccess(this.auth.user()?.role, ROUTE_ROLES.fieldReportCreate);
+  });
+
   protected readonly detailButtonLabel = computed(() => {
     const kind = this.view().kind;
     if (kind === 'tower') return 'Chi tiết cột';
@@ -134,6 +140,26 @@ export class GisDetailPanel {
     if (kind === 'tower' || kind === 'ward') return true;
     return this.canOpenLines();
   });
+
+  protected openFieldReport(): void {
+    const view = this.view();
+    if (!this.canCreateFieldReport()) return;
+    if (view.kind === 'tower') {
+      const queryParams: Record<string, string> = { assetType: 'Tower', towerId: view.id };
+      if (view.placeId) queryParams['regionId'] = view.placeId;
+      if (view.lineId) queryParams['lineId'] = view.lineId;
+      this.openingDetail.emit();
+      void this.router.navigate(['/field-reports/new'], { queryParams });
+      return;
+    }
+    if (view.kind === 'span') {
+      const queryParams: Record<string, string> = { assetType: 'Span', spanId: view.id };
+      if (view.regionId) queryParams['regionId'] = view.regionId;
+      if (view.lineId) queryParams['lineId'] = view.lineId;
+      this.openingDetail.emit();
+      void this.router.navigate(['/field-reports/new'], { queryParams });
+    }
+  }
 
   protected openDetail(): void {
     const view = this.view();

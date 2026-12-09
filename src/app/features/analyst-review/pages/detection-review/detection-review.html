@@ -65,42 +65,99 @@
         </div>
 
         <div class="viewport-stage" (wheel)="onWheelZoom($event)">
-          <div class="image-canvas-wrapper" [style.transform]="'scale(' + zoomLevel() + ')'">
-            @if (previewImageUrl(); as previewUrl) {
-              <img
-                [src]="previewUrl"
-                loading="lazy"
-                decoding="async"
-                [alt]="item.categoryName"
-                (load)="onImageLoaded($event)"
-                (error)="onImageError($event)"
-              />
+          @if (activeMediaItem(); as activeMedia) {
+            @if (activeMedia.mediaType === 'video') {
+              <video
+                class="review-video-player"
+                [src]="activeMedia.url"
+                controls
+              ></video>
             } @else {
-              <img
-                src="/images/defect-preview-frame.png"
-                [alt]="item.categoryName || 'Khung hình phát hiện'"
-                (load)="onImageLoaded($event)"
-              />
-            }
-
-            @if (showBoundingBox() && boundingBoxStyle(); as boxStyle) {
-              <div
-                class="ai-bounding-box"
-                [style.left]="boxStyle.left"
-                [style.top]="boxStyle.top"
-                [style.width]="boxStyle.width"
-                [style.height]="boxStyle.height"
-                tabindex="0"
-                role="region"
-                [attr.aria-label]="item.categoryName + ' bounding box'"
-              >
-                <div class="bbox-tag">
-                  <span>{{ item.categoryName || 'Thiếu dữ liệu' }}</span>
-                </div>
+              <div class="image-canvas-wrapper" [style.transform]="'scale(' + zoomLevel() + ')'">
+                <img
+                  [src]="activeMedia.url"
+                  loading="lazy"
+                  decoding="async"
+                  [alt]="item.categoryName"
+                  (load)="onImageLoaded($event)"
+                  (error)="onImageError($event)"
+                />
+                @if (showBoundingBox() && boundingBoxStyle(); as boxStyle) {
+                  <div
+                    class="ai-bounding-box"
+                    [style.left]="boxStyle.left"
+                    [style.top]="boxStyle.top"
+                    [style.width]="boxStyle.width"
+                    [style.height]="boxStyle.height"
+                    tabindex="0"
+                    role="region"
+                    [attr.aria-label]="item.categoryName + ' bounding box'"
+                  >
+                    <div class="bbox-tag">
+                      <span>{{ item.categoryName || 'Thiếu dữ liệu' }}</span>
+                    </div>
+                  </div>
+                }
               </div>
             }
-          </div>
+          } @else {
+            <div class="image-canvas-wrapper" [style.transform]="'scale(' + zoomLevel() + ')'">
+              @if (previewImageUrl(); as previewUrl) {
+                <img
+                  [src]="previewUrl"
+                  loading="lazy"
+                  decoding="async"
+                  [alt]="item.categoryName"
+                  (load)="onImageLoaded($event)"
+                  (error)="onImageError($event)"
+                />
+              } @else {
+                <img
+                  src="/images/defect-preview-frame.png"
+                  [alt]="item.categoryName || 'Khung hình phát hiện'"
+                  (load)="onImageLoaded($event)"
+                />
+              }
+
+              @if (showBoundingBox() && boundingBoxStyle(); as boxStyle) {
+                <div
+                  class="ai-bounding-box"
+                  [style.left]="boxStyle.left"
+                  [style.top]="boxStyle.top"
+                  [style.width]="boxStyle.width"
+                  [style.height]="boxStyle.height"
+                  tabindex="0"
+                  role="region"
+                  [attr.aria-label]="item.categoryName + ' bounding box'"
+                >
+                  <div class="bbox-tag">
+                    <span>{{ item.categoryName || 'Thiếu dữ liệu' }}</span>
+                  </div>
+                </div>
+              }
+            </div>
+          }
         </div>
+
+        @if (mediaGallery().length > 0) {
+          <div class="media-gallery-strip" aria-label="Danh sách ảnh và video minh chứng">
+            @for (media of mediaGallery(); track media.id ?? media.url; let i = $index) {
+              <button
+                type="button"
+                class="media-gallery-thumb"
+                [class.is-active]="i === activeMediaIndex()"
+                [attr.aria-label]="'Tệp minh chứng ' + (i + 1)"
+                (click)="selectMedia(i)"
+              >
+                @if (media.mediaType === 'video') {
+                  <span class="media-thumb-video">Video {{ i + 1 }}</span>
+                } @else {
+                  <img [src]="media.thumbnailUrl || media.url" [alt]="'Ảnh minh chứng ' + (i + 1)" />
+                }
+              </button>
+            }
+          </div>
+        }
 
         <div class="viewport-footer">
           <span>Khung đánh dấu được đồng bộ tỉ lệ theo ảnh gốc</span>
@@ -137,14 +194,25 @@
               <span class="prop-label">Mã sự cố:</span>
               <span class="prop-value tabular-nums">#{{ item.id }}</span>
             </div>
-            <div class="prop-item">
-              <span class="prop-label">Cột:</span>
-              @if (item.towerId) {
-                <span class="prop-value">{{ item.towerCode || 'Đã gắn cột' }}</span>
-              } @else {
-                <span class="prop-value text-unassigned">Chưa gắn cột</span>
-              }
-            </div>
+            @if (item.targetAssetType === 'Span' || (!item.towerId && item.spanId)) {
+              <div class="prop-item">
+                <span class="prop-label">Khoảng cột:</span>
+                @if (item.spanId) {
+                  <span class="prop-value">{{ item.spanCode || 'Đã gắn khoảng cột' }}</span>
+                } @else {
+                  <span class="prop-value text-unassigned">Chưa gắn khoảng cột</span>
+                }
+              </div>
+            } @else {
+              <div class="prop-item">
+                <span class="prop-label">Cột:</span>
+                @if (item.towerId) {
+                  <span class="prop-value">{{ item.towerCode || 'Đã gắn cột' }}</span>
+                } @else {
+                  <span class="prop-value text-unassigned">Chưa gắn cột</span>
+                }
+              </div>
+            }
             <div class="prop-item">
               <span class="prop-label">Nhiệm vụ bay:</span>
               <span class="prop-value">{{ item.missionName || item.missionCode || 'Không gắn nhiệm vụ' }}</span>
@@ -199,6 +267,13 @@
             </div>
           }
 
+          @if (item.description) {
+            <div class="existing-notes-box">
+              <div class="notes-header-label">Mô tả hiện trường:</div>
+              <div class="notes-body-text">{{ item.description }}</div>
+            </div>
+          }
+
           @if (item.analystNotes) {
             <div class="existing-notes-box">
               <div class="notes-header-label">Ghi chú thẩm định:</div>
@@ -211,10 +286,15 @@
         @if (canReview() && isReviewable()) {
           <app-anomaly-tower-assignment
             [anomalyId]="item.id"
+            [targetAssetType]="item.targetAssetType ?? null"
             [towerId]="item.towerId ?? null"
             [towerCode]="item.towerCode ?? null"
+            [spanId]="item.spanId ?? null"
+            [spanCode]="item.spanCode ?? null"
             [missionTowers]="missionTowers()"
+            [missionSpans]="missionSpans()"
             [loadingTowers]="loadingTowers()"
+            [loadingSpans]="loadingSpans()"
             [disabled]="actionBusy()"
             [highlight]="towerRequired()"
             (assigned)="onTowerAssigned($event)"
@@ -299,7 +379,11 @@
           <p>Bạn có chắc chắn muốn xác nhận kết quả phát hiện này?</p>
           <ul>
             <li>Khuyết tật: <strong>{{ detection()?.categoryName || 'Bất thường kỹ thuật' }}</strong></li>
-            <li>Cột điện: <strong>{{ detection()?.towerCode || 'Chưa gán cột' }}</strong></li>
+            @if (detection()?.targetAssetType === 'Span' || (!detection()?.towerId && detection()?.spanId)) {
+              <li>Khoảng cột: <strong>{{ detection()?.spanCode || 'Chưa gắn khoảng cột' }}</strong></li>
+            } @else {
+              <li>Cột điện: <strong>{{ detection()?.towerCode || 'Chưa gán cột' }}</strong></li>
+            }
             <li>Nhiệm vụ bay: <strong>{{ detection()?.missionName || detection()?.missionCode || 'Chưa xác định' }}</strong></li>
           </ul>
           <p class="confirm-sub">

@@ -19,6 +19,7 @@ import { isMaintenanceManager } from '../../../maintenance/data-access/maintenan
 import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
 import { MissionTarget } from '../../../../models/missions.models';
+import { MissionSpan } from '../../../../models/projects.models';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
 import { parseGpsCoordinates } from '../../../../shared/utils';
 import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
@@ -31,6 +32,7 @@ import {
   AnomalyBoundingBox,
   anomalyErrorMessage,
   AnomalyItem,
+  AnomalyMediaItem,
   AnomalyTowerAssignment,
   apiErrorCode,
   EXECUTION_LOCATION_LABELS,
@@ -94,7 +96,10 @@ export class DetectionReview {
   protected readonly coordsFromTower = signal(false);
   private readonly missionQueueIds = signal<readonly string[] | null>(null);
   protected readonly missionTowers = signal<readonly MissionTarget[]>([]);
+  protected readonly missionSpans = signal<readonly MissionSpan[]>([]);
   protected readonly loadingTowers = signal(false);
+  protected readonly loadingSpans = signal(false);
+  protected readonly activeMediaIndex = signal(0);
   private readonly navMissionId = signal('');
   private loadedTargetsMissionKey = '';
 
@@ -148,9 +153,20 @@ export class DetectionReview {
 
   protected readonly isReviewable = computed(() => {
     const item = this.detection();
-    if (!item || item.supersededById || !(item.missionCode || item.missionName)) return false;
+    if (!item || item.supersededById) return false;
+    if (!item.isFieldReport && !(item.missionCode || item.missionName)) return false;
     const status = item.validationStatus;
     return status === 'Pending' || status === 'InReview';
+  });
+
+  protected readonly mediaGallery = computed<readonly AnomalyMediaItem[]>(
+    () => this.detection()?.mediaUrls ?? [],
+  );
+
+  protected readonly activeMediaItem = computed<AnomalyMediaItem | null>(() => {
+    const list = this.mediaGallery();
+    if (!list.length) return null;
+    return list[this.activeMediaIndex()] ?? list[0] ?? null;
   });
 
   protected readonly executionLocation = computed(
@@ -207,6 +223,7 @@ export class DetectionReview {
       }
       this.detectionId.set(id);
       this.detection.set(null);
+      this.activeMediaIndex.set(0);
       this.coordsFromTower.set(false);
       this.supersededItems.set([]);
       this.analysisRun.set(null);
@@ -354,6 +371,28 @@ export class DetectionReview {
         error: (err: unknown) =>
           this.toast.error(anomalyErrorMessage(err, 'Không thể tải danh sách cột điện thuộc nhiệm vụ.')),
       });
+
+    if (typeof this.api.getMissionSpans === 'function') {
+      this.loadingSpans.set(true);
+      this.api
+        .getMissionSpans(cleanKey)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => this.loadingSpans.set(false)),
+        )
+        .subscribe({
+          next: (spans) => this.missionSpans.set(spans),
+          error: (err: unknown) =>
+            this.toast.error(anomalyErrorMessage(err, 'Không thể tải danh sách khoảng cột thuộc nhiệm vụ.')),
+        });
+    }
+  }
+
+  protected selectMedia(index: number): void {
+    this.activeMediaIndex.set(index);
+    this.zoomLevel.set(1);
+    this.imgNaturalWidth.set(0);
+    this.imgNaturalHeight.set(0);
   }
 
   private extractMissionIdFromReturnUrl(url: string): string {
@@ -408,6 +447,29 @@ export class DetectionReview {
   }
 
   protected onTowerAssigned(result: AnomalyTowerAssignment): void {
+    const isSpan = result.targetAssetType === 'Span' || (!result.towerId && Boolean(result.spanId));
+    if (isSpan) {
+      this.detection.update((current) =>
+        current
+          ? {
+              ...current,
+              targetAssetType: 'Span',
+              towerId: null,
+              towerCode: null,
+              spanId: result.spanId ?? null,
+              spanCode: result.spanCode || current.spanCode || null,
+            }
+          : null,
+      );
+      this.towerRequired.set(false);
+      this.feedbackType.set('success');
+      const at = formatVietnamDateTime(new Date().toISOString());
+      this.feedbackMessage.set(
+        `Đã gán khoảng cột ${result.spanCode || ''} thành công lúc ${at}. Bạn có thể xác nhận ngay bây giờ.`,
+      );
+      return;
+    }
+
     const selectedTower = this.missionTowers().find(
       (tower) => tower.towerId === result.towerId || (Boolean(result.towerCode) && tower.towerCode === result.towerCode),
     );
@@ -440,8 +502,11 @@ export class DetectionReview {
       }
       return {
         ...current,
+        targetAssetType: 'Tower',
         towerId: result.towerId,
         towerCode: result.towerCode || current.towerCode,
+        spanId: null,
+        spanCode: null,
         latitude: hasExistingCoords ? current.latitude : (resolvedLat ?? current.latitude),
         longitude: hasExistingCoords ? current.longitude : (resolvedLng ?? current.longitude),
       };
@@ -725,6 +790,8 @@ export class DetectionReview {
 
   protected isEmergencyItem(item: AnomalyItem): boolean {
     if (item.isEmergency) return true;
+    const level = item.severityLevel?.trim().toLowerCase();
+    if (level === 'emergency' || level === 'critical') return true;
     const sev = item.severity;
     if (sev === null || sev === undefined) return false;
     return sev > 1 ? sev >= 4 : sev >= 0.85;
