@@ -18,13 +18,13 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
-import { finalize, of, Subscription, switchMap } from 'rxjs';
+import { finalize, map, of, Subscription, switchMap, tap } from 'rxjs';
 import { LinesApi } from '../../../../core/services/lines-api';
 import { RegionsApi } from '../../../../core/services/regions-api';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { RegionLookup } from '../../../../models/assets.models';
 import { TransmissionLineSummary } from '../../../../models/lines.models';
-import { InspectionProjectDetail } from '../../../../models/projects.models';
+import { InspectionProjectDetail, ProjectUpsertRequest } from '../../../../models/projects.models';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { DateInput, parseDisplayDateToIso } from '../../../../shared/components/date-input/date-input';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
@@ -169,7 +169,10 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
 
   private readonly regionId = toSignal(this.form.controls.regionId.valueChanges, { initialValue: '' });
 
+  private readonly savedDraftId = signal<string | null>(null);
   protected readonly isEdit = computed(() => Boolean(this.id()));
+  protected readonly draftMode = computed(() => !this.isEdit() || this.editDetail()?.project.status === 'Draft');
+  protected readonly showDraftStatus = computed(() => this.draftMode() && Boolean(this.id() || this.savedDraftId()));
   protected readonly canEdit = computed(() => {
     const detail = this.editDetail();
     return !this.isEdit() || Boolean(detail && canEditProject(detail.project.status));
@@ -305,7 +308,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     if (tag === 'INPUT' || tag === 'SELECT') event.preventDefault();
   }
 
-  protected submit(): void {
+  protected submit(activate = true): void {
     if (this.busy() || !this.canEdit()) return;
     this.dateRangeInvalid.set(false);
     this.endBeforeSaved.set(false);
@@ -343,75 +346,59 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
       endDate,
     };
 
-    const projectId = this.id();
-    if (!projectId) {
-      this.submitCreate(basePayload);
-      return;
-    }
-    this.submitEdit(projectId, basePayload);
-  }
-
-  private submitCreate(basePayload: {
-    projectCode: string;
-    name: string;
-    description?: string;
-    regionId: string;
-    startDate: string;
-    endDate: string;
-  }): void {
+    const projectId = this.id() || this.savedDraftId();
+    const activateDraft = activate && this.draftMode();
+    const draftOnly = !activate && this.draftMode();
+    const selectedLines = this.selectedLineIds();
     this.busy.set(true);
-    this.api
-      .create({
-        ...basePayload,
-        transmissionLineIds: this.selectedLineIds(),
-      })
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.busy.set(false)),
-      )
-      .subscribe({
-        next: (created) => {
-          this.toast.success('Đã tạo đợt kiểm tra mới.');
-          void this.router.navigate(['/projects', created.id]);
-        },
-        error: (error: unknown) => this.showSubmitError(error, 'Không thể tạo đợt kiểm tra.'),
-      });
+
+    const saved = projectId
+      ? this.saveExisting(projectId, basePayload)
+      : this.api.create({ ...basePayload, transmissionLineIds: selectedLines }).pipe(
+          tap((created) => {
+            this.savedDraftId.set(created.id);
+            this.initialLineIds = new Set(selectedLines);
+            if ((created.totalScopeTowerCount ?? 0) > 0) {
+              this.form.controls.regionId.disable({ emitEvent: false });
+            }
+          }),
+          map((created) => created.id),
+        );
+
+    saved.pipe(
+      switchMap((id) => {
+        if (!activateDraft) return of(id);
+        return this.api.activate(id).pipe(map(() => id));
+      }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.busy.set(false)),
+    ).subscribe({
+      next: (id) => {
+        if (draftOnly) {
+          this.toast.success('Đã lưu bản nháp đợt kiểm tra.');
+          return;
+        }
+        const message = activateDraft ? 'Đã tạo đợt kiểm tra mới.' : 'Đã cập nhật đợt kiểm tra.';
+        this.toast.success(message);
+        void this.router.navigate(['/projects', id]);
+      },
+      error: (error: unknown) => this.showSubmitError(error, 'Không thể lưu đợt kiểm tra.'),
+    });
   }
 
-  private submitEdit(
-    projectId: string,
-    basePayload: {
-      projectCode: string;
-      name: string;
-      description?: string;
-      regionId: string;
-      startDate: string;
-      endDate: string;
-    },
-  ): void {
+  private saveExisting(projectId: string, basePayload: ProjectUpsertRequest) {
     const activeDetail = this.activeProject() ? this.editDetail() : null;
     const transmissionLineIds = this.selectedLineIds().filter((id) => !this.lineLocked(id));
     const scope = activeDetail
       ? { transmissionLineIds, towerIds: activeDetail.towers.map((tower) => tower.towerId) }
       : { transmissionLineIds };
-    const scopeChanged = !setsEqual(this.initialLineIds, this.selectedLineSet());
-    this.busy.set(true);
-    this.api
-      .update(projectId, basePayload)
-      .pipe(
-        switchMap(() =>
-          scopeChanged ? this.api.updateTowers(projectId, scope) : of(null),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.busy.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          this.toast.success('Đã cập nhật đợt kiểm tra.');
-          void this.router.navigate(['/projects', projectId]);
-        },
-        error: (error: unknown) => this.showSubmitError(error, 'Không thể cập nhật đợt kiểm tra.'),
-      });
+    const lineIds = this.selectedLineSet();
+    const scopeChanged = !setsEqual(this.initialLineIds, lineIds);
+    return this.api.update(projectId, basePayload).pipe(
+      switchMap(() => scopeChanged ? this.api.updateTowers(projectId, scope) : of(null)),
+      tap(() => { this.initialLineIds = new Set(lineIds); }),
+      map(() => projectId),
+    );
   }
 
   private showSubmitError(error: unknown, fallback: string): void {
@@ -424,6 +411,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     this.detailSub?.unsubscribe();
     this.scopeSub?.unsubscribe();
     this.editDetail.set(null);
+    this.savedDraftId.set(null);
     this.detailError.set('');
     this.submitError.set('');
     this.scopeError.set('');

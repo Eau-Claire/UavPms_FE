@@ -8,13 +8,17 @@ import {
   computed,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
-import { Subscription } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
+import { LinesApi } from '../../../../core/services/lines-api';
+import { SpanSummary } from '../../../../models/lines.models';
+import { renderSpanRoute, selectedSpans } from '../../../../shared/gis/span-route';
 import { Auth } from '../../../../core/auth/auth';
 import { roleLabel } from '../../../../core/auth/roles';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
@@ -54,10 +58,7 @@ import {
   fitLocalGisBounds,
   LocalMapMode,
   resolveLocalMapMode,
-  setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export type WorkspaceTab = 'overview' | 'site' | 'personnel' | 'uav';
 
@@ -81,6 +82,7 @@ export interface ParsedPersonnelFindings {
 })
 export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   private readonly api = inject(PreMissionApi);
+  private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(Auth);
@@ -194,7 +196,9 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   // Bản đồ nội bộ (MapLibre + PMTiles / schematic fallback)
   private map: MapLibreMap | null = null;
   private markers: Marker[] = [];
-  private routeCoords: [number, number][] = [];
+  private spanLineKey = '';
+  private spanSub?: Subscription;
+  private scopeSpans: readonly SpanSummary[] = [];
   private appliedMapMode: LocalMapMode = 'pmtiles';
   private resizeObserver: ResizeObserver | null = null;
   private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -563,6 +567,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.spanSub?.unsubscribe();
     const a = this.item();
     if (a?.id) this.realtime.leaveAssessment(a.id);
     this.realtimeSub?.unsubscribe();
@@ -814,7 +819,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     }
 
     const coords: [number, number][] = orderedTowers.map((t) => [t.longitude!, t.latitude!]);
-    this.routeCoords = coords;
     if (!this.map) return;
 
     this.applyMapMode(resolvedMode);
@@ -825,31 +829,46 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
       const isStart = idx === 0;
       const isEnd = orderedTowers.length > 1 && idx === orderedTowers.length - 1;
       const element = this.createScopePinElement(stepNumber, tower.towerCode, isStart, isEnd);
-      // Dịch trái 12px (nửa vòng tròn 24px) để tâm pin nằm đúng trên đỉnh đường nối nét đứt.
+      // Dịch trái 12px (nửa vòng tròn 24px) để tâm pin nằm đúng trên đỉnh đường dây hiển thị.
       const marker = new Marker({ element, anchor: 'left', offset: [-12, 0] }).setLngLat(coords[idx]).addTo(this.map!);
       this.markers.push(marker);
     });
 
-    setLocalGisRouteLine(this.map, coords, { color: '#1d4f91' });
+    this.drawScopeSpans();
 
     if (coords.length) {
       fitLocalGisBounds(this.map, coords, 52, 16);
     }
 
-    if (coords.length > 1) {
-      // Mũi tên chỉ hướng bay tại trung điểm mỗi chặng từ cột i -> cột i+1 (tính sau khi đã fit khung nhìn).
-      for (let i = 0; i < coords.length - 1; i++) {
-        const [lng1, lat1] = coords[i];
-        const [lng2, lat2] = coords[i + 1];
-        const midCoord: [number, number] = [(lng1 + lng2) / 2, (lat1 + lat2) / 2];
-        const p1 = this.map.project([lng1, lat1]);
-        const p2 = this.map.project([lng2, lat2]);
-        const angleDeg = (Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI;
-        const arrowEl = this.createDirectionArrowElement(angleDeg);
-        const arrowMarker = new Marker({ element: arrowEl }).setLngLat(midCoord).addTo(this.map);
-        this.markers.push(arrowMarker);
-      }
+  }
+
+  private drawScopeSpans(): void {
+    if (!this.map) return;
+    const selectedIds = this.scopeTowers().map((tower) => tower.towerId);
+    const ids = new Set(selectedIds);
+    const lineIds = [...new Set(this.regionTowers().flatMap((tower) =>
+      ids.has(tower.id) && tower.transmissionLineId ? [tower.transmissionLineId] : []))].sort();
+    const key = lineIds.join(',');
+    if (key !== this.spanLineKey) {
+      this.spanLineKey = key;
+      this.spanSub?.unsubscribe();
+      this.scopeSpans = [];
+      if (lineIds.length) this.loadScopeSpans(lineIds);
     }
+    const positions = new Map(this.regionTowers().map((tower) => [tower.id, [tower.longitude, tower.latitude] as const]));
+    renderSpanRoute(this.map, this.scopeSpans, selectedSpans(this.scopeSpans, selectedIds), positions);
+  }
+
+  private loadScopeSpans(lineIds: readonly string[]): void {
+    const api = this.injector.get(LinesApi);
+    this.spanSub = forkJoin(lineIds.map((id) => api.listAllSpans(id))).subscribe({
+      next: (pages) => {
+        this.scopeSpans = pages.flat();
+        this.drawScopeSpans();
+      },
+      error: (err: unknown) =>
+        this.toast.warning(describeHttpError(err, 'Không thể tải các khoảng cột của phạm vi.')),
+    });
   }
 
   protected refreshMap(): void {
@@ -873,16 +892,11 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
     if (!this.map || this.appliedMapMode === mode) return;
     this.appliedMapMode = mode;
     this.map.setStyle(buildLocalGisStyle(mode));
-    // setStyle xóa nguồn GeoJSON tuyến bay nên cần gắn lại sau khi style mới nạp xong.
-    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91' });
   }
 
   private handleSchematicFallback(): void {
     this.appliedMapMode = 'schematic';
     this.currentMapType.set('schematic');
-    if (this.map && this.routeCoords.length > 1) {
-      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#1d4f91' });
-    }
   }
 
   private createScopePinElement(stepNumber: number, towerCode: string, isStart: boolean, isEnd: boolean): HTMLDivElement {
@@ -907,34 +921,6 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
     wrapper.appendChild(pin);
     wrapper.appendChild(label);
-    return wrapper;
-  }
-
-  private createDirectionArrowElement(angleDeg: number): HTMLDivElement {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'ws-map-dir-wrapper';
-    wrapper.style.pointerEvents = 'none';
-
-    const arrow = document.createElement('div');
-    arrow.className = 'ws-map-dir-arrow';
-    arrow.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`;
-
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('width', '16');
-    svg.setAttribute('height', '16');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('fill', 'none');
-
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', 'M2 3.5L13.5 8L2 12.5L4.8 8L2 3.5Z');
-    path.setAttribute('fill', '#1d4f91');
-    path.setAttribute('stroke', '#ffffff');
-    path.setAttribute('stroke-width', '1.2');
-    path.setAttribute('stroke-linejoin', 'round');
-
-    svg.appendChild(path);
-    arrow.appendChild(svg);
-    wrapper.appendChild(arrow);
     return wrapper;
   }
 

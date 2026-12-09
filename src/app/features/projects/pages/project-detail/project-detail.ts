@@ -12,7 +12,6 @@ import {
   ProjectMissionSummary,
   ProjectTower,
 } from '../../../../models/projects.models';
-import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
@@ -20,7 +19,6 @@ import { statusColorClass, statusLabel } from '../../../../shared/status/status'
 import { formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
 import { ProjectReasonDialog } from '../../components/project-reason-dialog/project-reason-dialog';
 import {
-  canActivateProject,
   canCancelProject,
   canCompleteProject,
   canEditProject,
@@ -35,7 +33,7 @@ const HTTP_NOT_FOUND = 404;
 const FULL_PROGRESS_PERCENT = 100;
 const EMPTY_MAKEUP: ProjectMakeupPage = { items: [], pagination: { page: 1, pageSize: MAKEUP_PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 
-type PendingAction = 'activate' | 'complete' | 'cancel' | null;
+type PendingAction = 'complete' | 'cancel' | null;
 type DetailTab = 'towers' | 'missions' | 'makeup';
 type TowerStatusFilter = 'all' | 'uninspected' | 'inspected';
 type TowerSortKey = 'line-asc' | 'line-desc' | 'seq-asc' | 'seq-desc';
@@ -87,7 +85,7 @@ const compareLineAndSequence = (a: LineSortable, b: LineSortable, sort: TowerSor
 /** `/projects/:id`: thông tin, tiến độ, phạm vi cột, nhiệm vụ và danh sách bay bù của dự án (BE-REQ-202). */
 @Component({
   selector: 'app-project-detail',
-  imports: [DecimalPipe, RouterLink, DataState, Pagination, ProjectReasonDialog, ConfirmDialog],
+  imports: [DecimalPipe, RouterLink, DataState, Pagination, ProjectReasonDialog],
   templateUrl: './project-detail.html',
   styleUrl: './project-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -146,7 +144,6 @@ export class ProjectDetail {
 
   protected readonly status = computed(() => this.detail()?.project.status ?? '');
   protected readonly canEdit = computed(() => canEditProject(this.status()));
-  protected readonly canActivate = computed(() => canActivateProject(this.status()));
   protected readonly canComplete = computed(() => canCompleteProject(this.status()));
   protected readonly canCancel = computed(() => canCancelProject(this.status()));
   /** Chưa đủ 100% (hoặc BE chưa trả tiến độ) → bắt buộc lý do đóng sớm. */
@@ -294,10 +291,6 @@ export class ProjectDetail {
 
   protected closeAction(): void {
     this.pendingAction.set(null);
-  }
-
-  protected confirmActivate(): void {
-    this.runAction(this.api.activate(this.id()), 'Đã kích hoạt đợt kiểm tra.', 'Không thể kích hoạt đợt kiểm tra.');
   }
 
   protected confirmComplete(reason: string): void {

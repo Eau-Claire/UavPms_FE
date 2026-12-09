@@ -356,7 +356,7 @@
                   } @else {
                     @for (project of pagedProjects(); track project.id) {
                       <tr>
-                        <td><a class="detail-code-link cell-truncate" [routerLink]="['/projects', project.id]" [title]="project.projectCode">{{ project.projectCode }}</a></td>
+                        <td><a class="detail-code-link cell-truncate" [routerLink]="project.status === 'Draft' ? ['/projects', project.id, 'edit'] : ['/projects', project.id]" [title]="project.projectCode">{{ project.projectCode }}</a></td>
                         <td><span class="cell-secondary cell-truncate" [title]="project.name">{{ project.name }}</span></td>
                         <td class="tabular-nums cell-secondary">{{ formatDate(project.startDate) }} – {{ formatDate(project.endDate) }}</td>
                         <td class="col-center tabular-nums">
@@ -369,7 +369,7 @@
                         </td>
                         <td class="col-center"><span [class]="projectStatusClass(project.status)">{{ projectStatusLabel(project.status) }}</span></td>
                         <td class="col-center col-sticky-right">
-                          <a class="app-btn-action" [routerLink]="['/projects', project.id]" [attr.aria-label]="'Chi tiết dự án ' + project.projectCode">Chi tiết</a>
+                          <a class="app-btn-action" [routerLink]="project.status === 'Draft' ? ['/projects', project.id, 'edit'] : ['/projects', project.id]" [attr.aria-label]="'Chi tiết dự án ' + project.projectCode">Chi tiết</a>
                         </td>
                       </tr>
                     }

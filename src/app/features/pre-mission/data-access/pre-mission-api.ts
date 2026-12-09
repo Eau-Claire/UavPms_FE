@@ -729,6 +729,7 @@ const normalizeTowerOption = (value: unknown): AssessmentTowerOption => {
   const t = objectOf(value);
   return {
     id: stringOf(t['id']),
+    transmissionLineId: optionalStringOf(t['transmissionLineId']),
     regionId: stringOf(t['regionId']),
     regionName: optionalStringOf(t['regionName']),
     towerCode: stringOf(t['towerCode']),

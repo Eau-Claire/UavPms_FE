@@ -1,3 +1,6 @@
+import { LinesApi } from '../../../../core/services/lines-api';
+import { SpanSummary } from '../../../../models/lines.models';
+import { renderMissionSpanRoute } from '../../../../shared/gis/span-route';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import {
@@ -8,6 +11,7 @@ import {
   computed,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -28,7 +32,6 @@ import {
   isValidCoordinate,
   isWithinEvnspcCoverage,
   resolveLocalMapMode,
-  setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
 import { Observable, Subscription, concatMap, finalize, from, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
@@ -501,7 +504,10 @@ export class MissionDetail {
   private targetMarkers: Marker[] = [];
   private droneMarker: Marker | null = null;
   private hasFocusedDroneOnce = false;
-  private routeCoords: [number, number][] = [];
+  private readonly spanInjector = inject(Injector);
+  private spanContext = [] as readonly SpanSummary[];
+  private spanContextKey = '';
+  private spanContextSub?: Subscription;
   private mapResizeObserver: ResizeObserver | null = null;
   private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
   private mapResizeTimers: ReturnType<typeof setTimeout>[] = [];
@@ -1400,9 +1406,6 @@ export class MissionDetail {
         scrollZoom: false,
         onFallbackToSchematic: () => {
           this.mapMode.set('schematic');
-          if (this.map && this.routeCoords.length > 1) {
-            setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0284c7' });
-          }
         },
       });
       this.map = map;
@@ -1418,6 +1421,34 @@ export class MissionDetail {
     this.updateDroneMarker(untracked(() => this.telemetryService.telemetry()));
   }
 
+  private drawMissionSpans(): void {
+    if (!this.map) return;
+    const mission = this.mission();
+    const snapshots = mission?.spans ?? [];
+    const spanId = snapshots.find((span) => span.spanId)?.spanId;
+    const key = spanId && mission ? mission.id + ':' + spanId : '';
+    if (key !== this.spanContextKey) {
+      this.spanContextKey = key;
+      this.spanContextSub?.unsubscribe();
+      this.spanContext = [];
+      if (spanId) this.loadMissionSpanContext(spanId);
+    }
+    const positions = new Map(this.targetsWithCoordinates().map((tower) =>
+      [tower.towerId, [tower.longitude!, tower.latitude!] as const]));
+    renderMissionSpanRoute(this.map, snapshots, this.spanContext, positions);
+  }
+
+  private loadMissionSpanContext(spanId: string): void {
+    this.spanContextSub = this.spanInjector.get(LinesApi).getMissionSpanContext(spanId).subscribe({
+      next: (spans) => {
+        this.spanContext = spans;
+        this.drawMissionSpans();
+      },
+      error: (err: unknown) =>
+        this.toast.error(describeHttpError(err, 'Không thể tải các khoảng cột của đường dây.')),
+    });
+  }
+
   private renderTargetsOnMap(targets: readonly Mission['targets'][number][]): void {
     if (!this.map) return;
 
@@ -1429,10 +1460,10 @@ export class MissionDetail {
       target.longitude!,
       target.latitude!,
     ]);
-    this.routeCoords = coords;
+
 
     if (!coords.length) {
-      setLocalGisRouteLine(this.map, []);
+      this.drawMissionSpans();
       fitLocalGisBounds(this.map, []);
       return;
     }
@@ -1461,7 +1492,7 @@ export class MissionDetail {
       this.targetMarkers.push(marker);
     });
 
-    setLocalGisRouteLine(this.map, coords, { color: '#0284c7' });
+    this.drawMissionSpans();
     fitLocalGisBounds(this.map, coords, 50, 17);
     this.mapResizeTimers.push(
       setTimeout(() => this.map?.resize(), 100),
@@ -1730,7 +1761,7 @@ export class MissionDetail {
     this.droneMarker?.remove();
     this.droneMarker = null;
     this.hasFocusedDroneOnce = false;
-    this.routeCoords = [];
+
     if (this.map) {
       this.map.remove();
       this.map = null;

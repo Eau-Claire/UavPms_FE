@@ -9,6 +9,7 @@ import {
   OnDestroy,
   computed,
   inject,
+  Injector,
   signal,
   viewChild,
 } from '@angular/core';
@@ -19,6 +20,9 @@ import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { finalize, map, Observable, of, Subscription, switchMap } from 'rxjs';
 import { InspectionProjectSummary, ProjectTower } from '../../../../models/projects.models';
 import { AssessmentTowerOption, PreMissionAssessment } from '../../../../models/pre-mission.models';
+import { LinesApi } from '../../../../core/services/lines-api';
+import { SpanSummary } from '../../../../models/lines.models';
+import { renderSpanRoute, selectedSpans } from '../../../../shared/gis/span-route';
 import { ProjectsApi } from '../../../../core/services/projects-api';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
 import { isValidGuid, PreMissionApi } from '../../data-access/pre-mission-api';
@@ -33,12 +37,12 @@ import {
   fitLocalGisBounds,
   LocalMapMode,
   resolveLocalMapMode,
-  setLocalGisRouteLine,
-  setLocalGisLines,
 } from '../../../../shared/gis/local-gis';
 import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotency-key';
 import { formatVietnamDate, formatVietnamDateTimeLocalInput, parseVietnamDateTimeToIso } from '../../../../shared/utils/date-format.util';
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
+
+const CONTIGUOUS_ROUTE_ERROR = 'Chỉ được chọn các vị trí cột liên tiếp nhau trên đường dây.';
 
 const QUOTA_FIELDS = ['inspectorCount', 'analystCount', 'technicianCount', 'maxDronesLimit'] as const;
 type QuotaField = typeof QUOTA_FIELDS[number];
@@ -175,6 +179,7 @@ function startDateWithin7DaysValidator(
 })
 export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly api = inject(PreMissionApi);
+  private readonly injector = inject(Injector);
   private readonly projectsApi = inject(ProjectsApi);
   private readonly targetSelection = inject(MissionTargetSelection);
   private readonly fb = inject(FormBuilder);
@@ -186,7 +191,9 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('createMapContainer');
   private map: MapLibreMap | null = null;
   private markers: Marker[] = [];
-  private routeCoords: [number, number][] = [];
+  private spanLineId = '';
+  private lineSpans: readonly SpanSummary[] = [];
+  private spansSub?: Subscription;
   private appliedMapMode: LocalMapMode = 'pmtiles';
   private resizeObserver: ResizeObserver | null = null;
   private mapTimers: ReturnType<typeof setTimeout>[] = [];
@@ -195,7 +202,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private readonly projectTowers = signal<readonly ProjectTower[]>([]);
 
   protected readonly currentMapType = signal<LocalMapMode>('pmtiles');
-  protected readonly draggedIndex = signal<number | null>(null);
+  protected readonly spanLoadError = signal('');
+  protected readonly routeSelectionError = signal('');
 
   protected readonly busy = signal(false);
   protected readonly loadingTowers = signal(false);
@@ -211,8 +219,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly towers = signal<readonly AssessmentTowerOption[]>([]);
   protected readonly selectedLineId = signal('');
   protected readonly lineTowers = computed(() => {
-    const ids = new Set(this.scopeLines().find((line) => line.id === this.selectedLineId())?.towerIds);
-    return this.towers().filter((tower) => ids.has(tower.id));
+    const ids = this.scopeLines().find((line) => line.id === this.selectedLineId())?.towerIds ?? [];
+    const byId = new Map(this.towers().map((tower) => [tower.id, tower]));
+    return ids.flatMap((id) => {
+      const tower = byId.get(id);
+      return tower ? [tower] : [];
+    });
   });
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
   protected readonly towerSearch = signal('');
@@ -276,7 +288,9 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly scopeLines = computed(() => {
     const available = new Set(this.towers().map((tower) => tower.id));
     const lines = new Map<string, { code: string | null; towerIds: string[] }>();
-    for (const tower of this.projectTowers()) {
+    const ordered = [...this.projectTowers()].sort((a, b) =>
+      (a.sequenceOrder ?? Infinity) - (b.sequenceOrder ?? Infinity));
+    for (const tower of ordered) {
       const id = tower.transmissionLineId;
       if (!id || !available.has(tower.towerId)) continue;
       const line = lines.get(id) ?? { code: tower.transmissionLineCode, towerIds: [] };
@@ -354,6 +368,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.towersSub?.unsubscribe();
+    this.spansSub?.unsubscribe();
     this.cleanupMap();
   }
 
@@ -365,6 +380,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const project = this.projects().find((item) => item.id === projectId);
     this.form.controls.regionId.setValue(project?.regionId ?? '');
     this.towerSearch.set('');
+    this.routeSelectionError.set('');
     this.selectedTowerIds.set([]);
     this.error.set('');
     this.loadTowers(project?.regionId ?? '', this.copiedTowerIds, project?.id);
@@ -409,10 +425,31 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     return idx >= 0 ? idx + 1 : null;
   }
 
+  protected onTowerCheckbox(id: string, event: Event): void {
+    this.toggleTower(id);
+    (event.target as HTMLInputElement).checked = this.isTowerSelected(id);
+  }
+
   protected toggleTower(id: string): void {
     if (this.editId) return;
-    if (!this.lineTowers().some((tower) => tower.id === id)) return;
-    this.selectedTowerIds.update((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+    const order = this.lineTowers().map((tower) => tower.id);
+    const index = order.indexOf(id);
+    if (index < 0) return;
+    const ids = this.selectedTowerIds();
+    this.routeSelectionError.set('');
+    const first = order.indexOf(ids[0] ?? '');
+    const last = order.indexOf(ids.at(-1) ?? '');
+    if (ids.includes(id)) {
+      if (index > first && index < last) {
+        this.routeSelectionError.set(CONTIGUOUS_ROUTE_ERROR);
+        return;
+      }
+      this.selectedTowerIds.set(ids.filter((selected) => selected !== id));
+    } else {
+      const from = first < 0 ? index : Math.min(index, first);
+      const to = Math.max(index, last);
+      this.selectedTowerIds.set(order.slice(from, to + 1));
+    }
     this.renderMap(false);
   }
 
@@ -421,79 +458,33 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const id = (event.target as HTMLSelectElement).value;
     this.selectedLineId.set(this.scopeLines().some((line) => line.id === id) ? id : '');
     this.towerSearch.set('');
+    this.routeSelectionError.set('');
     this.selectedTowerIds.set([]);
     this.renderMap(true);
   }
 
   protected selectAllFiltered(): void {
     if (this.editId) return;
-    const current = new Set(this.selectedTowerIds());
-    const added = this.lineTowers()
-      .map((t) => t.id)
-      .filter((id) => !current.has(id));
-    this.selectedTowerIds.set([...this.selectedTowerIds(), ...added]);
+    this.routeSelectionError.set('');
+    this.selectedTowerIds.set(this.lineTowers().map((tower) => tower.id));
     this.renderMap(true);
   }
 
   protected clearSelection(): void {
     if (this.editId) return;
+    this.routeSelectionError.set('');
     this.selectedTowerIds.set([]);
     this.renderMap(false);
   }
 
-  protected moveTower(index: number, direction: 'up' | 'down'): void {
-    if (this.editId) return;
-    const current = [...this.selectedTowerIds()];
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= current.length) return;
-    const temp = current[index];
-    current[index] = current[targetIndex];
-    current[targetIndex] = temp;
-    this.selectedTowerIds.set(current);
-    this.renderMap(false);
-  }
-
   protected removeSelectedTower(id: string): void {
-    if (this.editId) return;
-    this.selectedTowerIds.update((ids) => ids.filter((x) => x !== id));
-    this.renderMap(false);
+    this.toggleTower(id);
   }
 
-  protected reverseSequence(): void {
-    if (this.editId) return;
-    const current = [...this.selectedTowerIds()];
-    current.reverse();
-    this.selectedTowerIds.set(current);
-    this.renderMap(false);
-  }
-
-  protected onDragStart(index: number, event: DragEvent): void {
-    if (this.editId) return;
-    this.draggedIndex.set(index);
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', String(index));
-    }
-  }
-
-  protected onDragOver(event: DragEvent): void {
-    event.preventDefault();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = 'move';
-    }
-  }
-
-  protected onDrop(targetIndex: number, event: DragEvent): void {
-    if (this.editId) return;
-    event.preventDefault();
-    const sourceIndex = this.draggedIndex();
-    this.draggedIndex.set(null);
-    if (sourceIndex === null || sourceIndex === targetIndex) return;
-    const current = [...this.selectedTowerIds()];
-    const [removed] = current.splice(sourceIndex, 1);
-    current.splice(targetIndex, 0, removed);
-    this.selectedTowerIds.set(current);
-    this.renderMap(false);
+  private hasContiguousRoute(towerIds: readonly string[]): boolean {
+    const order = this.lineTowers().map((tower) => tower.id);
+    const first = order.indexOf(towerIds[0]);
+    return first >= 0 && towerIds.every((id, offset) => order[first + offset] === id);
   }
 
   protected normalizeQuota(name: QuotaField): void {
@@ -538,6 +529,10 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const towerIds = this.selectedTowers().map((tower) => tower.id);
     if (!towerIds.length) {
       this.showSubmitError('Vui lòng chọn ít nhất một cột điện trong phạm vi đánh giá.');
+      return;
+    }
+    if (!this.editId && !this.hasContiguousRoute(towerIds)) {
+      this.routeSelectionError.set(CONTIGUOUS_ROUTE_ERROR);
       return;
     }
     const raw = this.form.getRawValue();
@@ -726,7 +721,13 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const line = matched ?? (lines.length === 1 ? lines[0] : undefined);
     if (!line) return;
     this.selectedLineId.set(line.id);
-    this.selectedTowerIds.set(wanted.filter((id) => line.towerIds.includes(id)));
+    if (this.editId) {
+      this.selectedTowerIds.set(line.towerIds.filter((id) => wanted.includes(id)));
+      return;
+    }
+    const indexes = wanted.map((id) => line.towerIds.indexOf(id)).filter((index) => index >= 0);
+    this.selectedTowerIds.set(indexes.length
+      ? line.towerIds.slice(Math.min(...indexes), Math.max(...indexes) + 1) : []);
   }
 
   private savedTowerIds(assessment: PreMissionAssessment): readonly string[] {
@@ -844,23 +845,11 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const towerCoords = new Map<string, [number, number]>(
       validTowers.map((t) => [t.id, [t.longitude, t.latitude]]),
     );
-    const orderedCoords: [number, number][] = [];
-    for (const id of selectedIds) {
-      const coords = towerCoords.get(id);
-      if (coords) orderedCoords.push(coords);
-    }
-    this.routeCoords = orderedCoords;
-
     if (!this.map) return;
 
     this.applyMapMode(resolvedMode);
     this.clearMarkers();
-    const sequence = new Map(this.projectTowers().map((tower) => [tower.towerId, tower.sequenceOrder]));
-    const lineCoords = [...validTowers]
-      .sort((a, b) => (sequence.get(a.id) ?? Infinity) - (sequence.get(b.id) ?? Infinity))
-      .map((tower) => [tower.longitude, tower.latitude] as const);
-    setLocalGisLines(this.map, [lineCoords], { sourceId: 'assessment-line-scope' });
-    setLocalGisRouteLine(this.map, orderedCoords, { color: '#0052cc' });
+    this.drawSpans();
 
     const selectedSet = new Set(selectedIds);
     for (const tower of validTowers) {
@@ -879,6 +868,32 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     }
   }
 
+  private drawSpans(): void {
+    if (!this.map) return;
+    const lineId = this.selectedLineId();
+    if (lineId !== this.spanLineId) {
+      this.spanLineId = lineId;
+      this.spansSub?.unsubscribe();
+      this.lineSpans = [];
+      this.spanLoadError.set('');
+      if (lineId) this.loadLineSpans(lineId);
+    }
+    const positions = new Map(this.getValidTowers().map((tower) =>
+      [tower.id, [tower.longitude, tower.latitude] as const]));
+    renderSpanRoute(this.map, this.lineSpans, selectedSpans(this.lineSpans, this.selectedTowerIds()), positions);
+  }
+
+  private loadLineSpans(lineId: string): void {
+    this.spansSub = this.injector.get(LinesApi).listAllSpans(lineId).subscribe({
+      next: (spans) => {
+        this.lineSpans = spans;
+        this.drawSpans();
+      },
+      error: (err: unknown) =>
+        this.spanLoadError.set(describeHttpError(err, 'Không thể tải các khoảng cột của đường dây.')),
+    });
+  }
+
   /** Lọc bỏ an toàn bản ghi tọa độ hỏng (NaN, null, ngoài biên WGS84) để không làm mất các cột hợp lệ. */
   private getValidTowers(): AssessmentTowerOption[] {
     return filterValidCoordinates(this.lineTowers(), (t) => ({
@@ -891,16 +906,11 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     if (!this.map || this.appliedMapMode === mode) return;
     this.appliedMapMode = mode;
     this.map.setStyle(buildLocalGisStyle(mode));
-    // setStyle xóa các layer GeoJSON cũ nên cần gắn lại tuyến bay sau khi style mới nạp xong.
-    setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc' });
   }
 
   private handleSchematicFallback(): void {
     this.appliedMapMode = 'schematic';
     this.currentMapType.set('schematic');
-    if (this.map && this.routeCoords.length > 1) {
-      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0052cc' });
-    }
   }
 
   private createTowerMarkerElement(

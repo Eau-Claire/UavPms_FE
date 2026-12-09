@@ -311,6 +311,7 @@ export interface RegionOption {
  */
 export interface AssessmentTowerOption {
   readonly id: string;
+  readonly transmissionLineId?: string | null;
   readonly regionId: string;
   readonly regionName?: string | null;
   readonly towerCode: string;
