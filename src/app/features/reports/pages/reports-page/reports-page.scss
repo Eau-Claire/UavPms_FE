@@ -86,39 +86,39 @@
 
 .badge-type {
   display: inline-flex;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  background: #f1f5f9;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
   color: #475569;
 
   &.Periodic,
   &.PeriodicInspection,
   &.periodic {
-    background: #e0f2fe;
-    color: #0369a1;
+    background: transparent;
+    color: #164397;
   }
 
   &.Incident,
   &.DefectReport,
   &.defect {
-    background: #fee2e2;
-    color: #dc2626;
+    background: transparent;
+    color: #b91c1c;
   }
 
   &.PostRepair,
   &.ThermalInspection,
   &.thermal {
-    background: #fef3c7;
+    background: transparent;
     color: #b45309;
   }
 
   &.CorridorOverview,
   &.corridor {
-    background: #f3e8ff;
-    color: #7e22ce;
+    background: transparent;
+    color: #6d28d9;
   }
 }
 
@@ -203,14 +203,12 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.45);
   z-index: 1050;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  animation: modalFadeIn 0.15s ease-out;
 }
 
 @keyframes modalFadeIn {
@@ -220,8 +218,9 @@
 
 .modal-dialog {
   background: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.28);
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   display: flex;
@@ -376,11 +375,9 @@
     }
 
     .tpl-sections-label {
-      font-size: 10.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
       margin-top: 4px;
     }
 

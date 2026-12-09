@@ -609,7 +609,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(text(panel)).toContain('LN-110-HCM-171');
       expect(text(panel)).toContain('P. Tân Sơn Nhất Mới');
       expect(text(panel)).toContain('Cột thép');
-      expect(panel.querySelector('app-entity-link a')?.getAttribute('href')).toBe('/towers?regionId=w2');
+      expect(panel.querySelector('app-entity-link a')?.getAttribute('href')).toBe('/admin/regions/w2');
       expect(text(panel.querySelector('.gis-status-text'))).toBe('Thông thường');
       expect(text(panel)).not.toMatch(/Lỗi a1|Xử lý:|và \d+ lỗi khác/);
       expect(panel.querySelector('a[href^="/ai-review/"]')).toBeNull();

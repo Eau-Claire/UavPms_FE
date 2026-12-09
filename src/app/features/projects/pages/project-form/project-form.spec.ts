@@ -378,6 +378,32 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     expect(root.textContent).toContain(businessErrorMessage('TOWER_LOCKED_IN_PROJECT')!);
   });
 
+  it('FR-012 locks persisted Active fields and lines while allowing new lines', async () => {
+    projectsApi.get.mockReturnValue(of(projectDetail('Active', { towerIds: ['t1'] })));
+    const root = await setup('p1');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    for (const selector of ['#project-code', '#project-region', '#project-start', '[data-line-id="l1"]']) {
+      expect(root.querySelector<HTMLInputElement>(selector)?.disabled).toBe(true);
+    }
+    root.querySelector<HTMLInputElement>('[data-line-id="l2"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    expect(projectsApi.updateTowers).toHaveBeenCalledWith('p1', {
+      transmissionLineIds: ['l2'], towerIds: ['t1'],
+    });
+  });
+
+  it('FR-013 rejects a shorter Active window entered manually', async () => {
+    projectsApi.get.mockReturnValue(of(projectDetail('Active', { towerIds: ['t1'] })));
+    const root = await setup('p1');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    setInput(root, '#project-end', '19/12/2026');
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+    expect(projectsApi.update).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Ngày kết thúc không được sớm hơn ngày đã lưu');
+  });
+
   it('FR-003: hides save button and shows non-editable state when project is Completed', async () => {
     projectsApi.get.mockReturnValue(of(projectDetail('Completed')));
     const root = await setup('p1');

@@ -144,7 +144,7 @@ export class GisDetailPanel {
     }
     if (view.kind === 'ward') {
       this.openingDetail.emit();
-      void this.router.navigate(['/towers'], { queryParams: { regionId: view.id } });
+      void this.router.navigate(['/admin/regions', view.id]);
       return;
     }
     if (!this.canOpenLines()) return;

@@ -1,0 +1,76 @@
+---
+trigger: always_on
+---
+
+# Quy chuẩn UX/UI Hệ thống UAV-PMS (Chuẩn Kỹ thuật EVN / PMIS)
+
+> Quy chuẩn bắt buộc áp dụng cho **mọi màn hình hiện tại và mọi tính năng/sửa đổi FE trong tương lai** tại `D:\UavPms_FEE` (trừ khi Human Owner có yêu cầu trực tiếp khác với rule này). Tài liệu tham chiếu token chi tiết: `docs/UI_DESIGN_TOKENS.md`. Mẫu chuẩn thực tế: `/projects/:id` và `/projects/new` (`/projects/:id/edit`).
+
+## 1. Triết lý thiết kế & Bề mặt (Utility-First EVN)
+
+- Phong cách công nghiệp doanh nghiệp nhà nước: **phẳng, rõ, mật độ hợp lý**, ưu tiên tốc độ quét thông tin và chống mỏi mắt ca dài.
+- **Cấm tuyệt đối** hiệu ứng AI/startup hào nhoáng: không gradient rực, không glassmorphism, không đổ bóng nặng trên Card tĩnh, không bo góc lớn, không transition/animation thừa.
+- Bề mặt phẳng: Card/Bảng dùng `background: #ffffff`, `border: 1px solid #cbd5e1`, `border-radius: 4px`, `box-shadow: none`. Nền trang dùng `#f4f6f9` (trừ màn `/gis` toàn màn hình).
+
+## 2. Typography tiếng Việt & Số liệu
+
+- Phông chính: `'Be Vietnam Pro'` (Sentence case cho 100% nhãn, tiêu đề cột `th`, nút bấm, trạng thái, đường dẫn).
+- **Cấm `text-transform: uppercase`** trên nhãn và tiêu đề cột tiếng Việt có dấu (chỉ in hoa mã định danh ASCII như `DKT-...`, `LN-...`, `HCM-...` và từ viết tắt chuyên ngành UAV, GPS, 110kV, AI, GIS).
+- **Mã kỹ thuật, ngày giờ, tọa độ GPS, số liệu**: bắt buộc dùng `--font-mono` (`ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace`) kèm `font-variant-numeric: tabular-nums` để thẳng hàng cột; không tải CDN font ngoài và giữ initial bundle `< 900 kB`.
+- `line-height`: tối thiểu `1.3–1.4` cho tiêu đề/nhãn, `1.5` cho văn bản mô tả nhiều dòng.
+
+## 3. Hệ màu chuẩn EVN / ISA-101 (WCAG 2.1 AA)
+
+| Vai trò | Mã Hex | CSS Variable (`src/styles.scss`) |
+|---|---|---|
+| Nền trang | `#F4F6F9` | `--color-surface-app` |
+| Nền Card / Bảng lẻ / Input | `#FFFFFF` | `--color-surface-panel` |
+| Nền Zebra dòng chẵn | `#F8FAFC` | `--color-surface-zebra` |
+| Nền Header bảng / Ô khóa | `#F1F5F9` | `--color-surface-table-header` |
+| Nền Hover dòng bảng | `#EDF2FA` | `--color-surface-row-hover` |
+| Viền Card / Khung bảng | `#CBD5E1` | `--color-border-default` |
+| Viền ngang dòng bảng | `#D5DCE6` | `--color-border-table` |
+| Viền Input / Select / Date | `#788699` | `--color-border-input` |
+| Chữ chính (H1–H3, giá trị) | `#0F172A` | `--color-text-primary` |
+| Chữ nội dung bảng / Ô khóa | `#1E293B` | `--color-text-body` |
+| Chữ nhãn Metadata / `th` | `#475569` | `--color-text-secondary` |
+| Chữ phụ / `—` / Placeholder | `#59677A` | `--color-text-muted` |
+| EVN Primary / Link | `#164397` (hover `#0F3173`) | `--color-brand-primary` / `--color-brand-primary-strong` |
+| Nguy hiểm (Danger) | `#B91C1C` (viền `#DC2626`) | `--color-status-danger` |
+
+## 4. Trạng thái (Status — Không dùng Pill / Viền / Nền hộp)
+
+- Hiển thị **CHỈ bằng chữ màu ngữ nghĩa đậm** (`font-weight: 600`, `background: transparent`, `border: none`, `padding: 0`, `cursor: default`). **Cấm** bọc pill, chip, chấm màu viền hộp hay khung viền quanh nhãn trạng thái (tránh cảm giác AI và tránh nhầm với Button).
+- Bảng màu chữ: Thành công `#15803D`, Cảnh báo `#B45309`, Nguy hiểm `#B91C1C`, Thông tin `#164397` / `#1D4ED8`, Trung tính `#475569`.
+- Giá trị thiếu luôn hiển thị `—`, không dùng `N/A`.
+
+## 5. Page Header & Thứ tự Nút
+
+- Vùng nội dung `.ops-page`: `max-width: 1600px`, căn giữa.
+- **Tiêu đề H1** (`20px` Bold `#0F172A`): ưu tiên hiển thị **Tên đối tượng** (không lặp mã ngắn nếu Breadcrumb và Summary Card đã hiển thị mã đó).
+- Trạng thái (dạng chữ màu) đặt ngay cạnh H1 trên cùng hàng `.page-title-row`.
+- **Thứ tự nút bên phải Header**: từ trái sang phải `Quay lại danh sách` (Secondary) → `Hủy ...` (**Danger Outline**: nền `#FFFFFF`, chữ `#B91C1C`, viền `#DC2626`) → `Chỉnh sửa` (Secondary) → **duy nhất 1 nút Primary** (`#164397`) ngoài cùng bên phải. **Không** chèn vạch dọc divider giữa các nút.
+- Nút Danger Solid (`#B91C1C`, chữ `#FFFFFF`) chỉ dùng bên trong Modal xác nhận phá hủy.
+
+## 6. Metadata / Summary Card (Trang chi tiết)
+
+- Dùng lưới **4 cột** cân đối trên Desktop (`repeat(4, minmax(0, 1fr))` ở `1024px+`, 2 cột ở màn hẹp hơn). Sắp xếp đủ bộ 4 hoặc 8 ô trường ngắn tránh hàng lẻ lệch gap.
+- Tách bạch rõ các mốc ngày khi có dữ liệu: `Ngày bắt đầu` (`dd/MM/yyyy`), `Ngày kết thúc dự kiến` (`dd/MM/yyyy`), `Ngày kết thúc thực tế` (`dd/MM/yyyy` hoặc `dd/MM/yyyy HH:mm`, hiện `—` khi chưa kết thúc).
+- **Mô tả / Ghi chú dài** (`.meta-item--full` / `.meta-full-section`): đặt full `100%` chiều rộng Card (`grid-column: 1 / -1`), **không giới hạn `max-width: 75ch`**, **không vẽ đường gạch ngang** `border-top` phân cách phía trên; dùng nhịp `gap` đồng đều với lưới bên trên.
+
+## 7. Bảng dữ liệu, Tab & Chống nhảy bố cục (Zero Layout Shift)
+
+- Toàn cục: `html { scrollbar-gutter: stable; }`.
+- Cấu trúc bảng chuẩn: `table-layout: fixed` (dùng `<colgroup>` khóa cột cố định, cột tên để `auto`), `th` cao `40px` nền `#F1F5F9` Sentence case, dòng `td` cao `44px`, viền ngang `1px solid #D5DCE6`, zebra `#F8FAFC` dòng chẵn, hover `#EDF2FA`, **không kẻ dọc**.
+- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải (hạn chế `text-center` trừ trường hợp đặc thù đã khóa layout). `th` căn lề khớp `td`.
+- Mã đối tượng ở cột 1 dùng `<app-entity-link>` hoặc `<a [routerLink]>` màu `#164397`, `hover:underline` (`--font-mono`).
+- **Trang chi tiết có nhiều bảng con** (ví dụ Phạm vi cột, Nhiệm vụ, Bay bù): gom thành **1 khối Tab ngang** (`role="tablist"`), mặc định mở Tab 1 và chỉ render bảng của tab đang chọn để trang không bị kéo dài khi danh sách lên ~100 dòng.
+- **Phân trang chống nhảy div**: mặc định **`pageSize = 10`**, khóa vùng bảng bằng `.app-table-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), vòng `@for` dùng `track` theo ID duy nhất. Thanh lọc/tìm kiếm đặt gọn trên **1 hàng** (`height: 36px`).
+
+## 8. Form nhập liệu & Phân tách RBAC / Trạng thái
+
+- Bố cục Form có bản đồ tham chiếu chia **7 : 5** trên `1024px+`, bản đồ sticky `top: 20px` bật `cooperativeGestures` tiếng Việt.
+- Input / Select / DateInput trong Form cao `40px` (trong Toolbar lọc cao `36px`), `border: 1px solid #788699`, `border-radius: 4px`, focus `outline: 2px solid #164397`, lỗi viền `#DC2626` + chữ `#B91C1C`. Danh sách checkbox giới hạn `max-height: 240px; overflow-y: auto; scrollbar-gutter: stable;`.
+- **RBAC**: ẩn hoàn toàn nút/chức năng nếu role không có quyền.
+- **Trạng thái khóa nghiệp vụ** (ví dụ Đợt kiểm tra đang `Đang triển khai`): có 1 banner giải thích ngắn ở đầu Form; các ô/checkbox bị khóa hiển thị **nền `#F1F5F9`, viền `#CBD5E1`, chữ `#1E293B` đọc rõ nét** (`opacity: 1`). **Không** gắn thêm badge/nhãn `🔒 Đã khóa` hay `Đã chốt` lên từng ô.
+- Form Footer đặt dưới cùng Form: `Hủy bỏ` (Secondary) bên trái, nút hành động chính (Primary `#164397`) bên phải.

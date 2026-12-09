@@ -1,0 +1,119 @@
+<div class="ops-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a><span aria-hidden="true">/</span>
+        <a [routerLink]="backRoute()">Khu vực</a><span aria-hidden="true">/</span>
+        <strong aria-current="page">{{ region()?.name || 'Chi tiết khu vực' }}</strong>
+      </nav>
+      <h1>{{ region()?.name || 'Chi tiết khu vực' }}</h1>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" [routerLink]="backRoute()">Quay lại</a>
+      @if (region(); as data) {
+        @if (canEdit()) {
+          <button type="button" class="app-btn-primary" [disabled]="busy() || editing()" (click)="startEdit()">Chỉnh sửa</button>
+        }
+        @if (canChangeStatus() && data.isActive !== undefined) {
+          <button type="button" class="app-btn-secondary" [disabled]="busy() || editing()"
+            (click)="actionError.set(''); confirming.set(true)">
+            {{ data.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại' }}
+          </button>
+        }
+      }
+    </div>
+  </header>
+
+  @if (error()) {
+    <section class="app-table-card region-section" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="app-btn-secondary" (click)="reload()">Thử lại</button>
+    </section>
+  } @else if (region(); as data) {
+    <div class="region-overview">
+      <section class="app-table-card region-section" aria-labelledby="region-info">
+        <h2 id="region-info">Thông tin khu vực</h2>
+        @if (editing()) {
+          <form [formGroup]="form" (ngSubmit)="save()">
+            <label for="area-code">Mã khu vực</label>
+            <input id="area-code" class="app-input" name="code" formControlName="code" maxlength="50" autocomplete="off" />
+            <label for="area-name">Tên khu vực</label>
+            <input id="area-name" class="app-input" name="name" formControlName="name" maxlength="200" autocomplete="off" />
+            <label for="area-description">Mô tả phạm vi quản lý</label>
+            <textarea id="area-description" class="app-input" name="description" formControlName="description" rows="3" maxlength="500"></textarea>
+            @if (actionError()) {
+              <p role="alert">{{ actionError() }}</p>
+            }
+            <div class="head-actions">
+              <button type="button" class="app-btn-secondary" [disabled]="busy()" (click)="editing.set(false)">Hủy</button>
+              <button type="submit" class="app-btn-primary" [disabled]="busy()">{{ busy() ? 'Đang lưu…' : 'Lưu thay đổi' }}</button>
+            </div>
+          </form>
+        } @else {
+          <dl>
+            <div><dt>Mã khu vực</dt><dd>{{ data.code || '—' }}</dd></div>
+            <div><dt>Tên khu vực</dt><dd>{{ data.name || '—' }}</dd></div>
+            <div><dt>Cấp quản lý</dt><dd>{{ level() }}</dd></div>
+            <div><dt>Trạng thái</dt><dd>
+              @switch (data.isActive) {
+                @case (true) { <span class="active">Hoạt động</span> }
+                @case (false) { <span class="inactive">Ngừng hoạt động</span> }
+                @default { — }
+              }
+            </dd></div>
+            <div><dt>Tâm tài sản (Lat, Lng)</dt><dd class="tabular-nums">
+              @if (center(); as point) { {{ point[1] | number:'1.5-6' }}, {{ point[0] | number:'1.5-6' }} }
+              @else { — }
+            </dd></div>
+            <div><dt>Mô tả phạm vi quản lý</dt><dd>{{ data.description || '—' }}</dd></div>
+          </dl>
+        }
+      </section>
+      <section class="app-table-card region-section" aria-labelledby="region-map">
+        <h2 id="region-map">Bản đồ khu vực</h2>
+        @if (center()) {
+          <div #regionMap class="region-map" aria-label="Bản đồ tâm tài sản, đường dây và vị trí cột"></div>
+          @if (mapUnavailable()) { <p role="status">Bản đồ không khả dụng trên thiết bị này.</p> }
+        } @else {
+          <p>Chưa có tọa độ Vị trí cột để hiển thị bản đồ.</p>
+        }
+      </section>
+    </div>
+
+    <section aria-labelledby="region-assets">
+      <h2 id="region-assets">Tài sản thuộc khu vực</h2>
+      <div class="region-groups">
+        @for (group of groups(); track group.type) {
+          <section class="app-table-card region-section">
+            <h3>{{ group.title }} @if (group.items; as items) { ({{ items.length }}) }</h3>
+            @if (group.error) {
+              <p role="alert">{{ group.error }}</p>
+              <button type="button" class="app-btn-secondary" (click)="reload()">Thử lại</button>
+            } @else if (group.items; as items) {
+              <ul>
+                @for (item of items; track item.id) {
+                  <li><app-entity-link [type]="group.type" [id]="item.id" [label]="item.label" /></li>
+                } @empty {
+                  <li>Không có dữ liệu thuộc khu vực.</li>
+                }
+              </ul>
+            } @else {
+              <p role="status">Đang tải…</p>
+            }
+          </section>
+        }
+      </div>
+    </section>
+    @if (confirming()) {
+      <app-tower-confirm-dialog
+        [title]="data.isActive ? 'Ngừng hoạt động khu vực' : 'Kích hoạt lại khu vực'"
+        [message]="'Xác nhận đổi trạng thái khu vực ' + data.name + '?'"
+        [confirmLabel]="data.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại'"
+        [tone]="data.isActive ? 'danger' : 'primary'"
+        [busy]="busy()" [errorMessage]="actionError()"
+        (confirmed)="changeStatus()" (closed)="confirming.set(false)" />
+    }
+  } @else {
+    <p role="status">Đang tải thông tin khu vực…</p>
+  }
+</div>

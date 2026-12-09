@@ -47,7 +47,8 @@
               "node_modules/ng-zorro-antd/select/style/index.min.css",
               "src/tailwind.css",
               "src/styles/reference/globals.css",
-              "src/styles.scss"
+              "src/styles.scss",
+              { "input": "src/styles/app-fonts.scss", "bundleName": "app-fonts", "inject": false }
             ]
           },
           "configurations": {

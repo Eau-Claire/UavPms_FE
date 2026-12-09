@@ -18,7 +18,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { finalize, map, Observable, of, Subscription, switchMap } from 'rxjs';
 import { InspectionProjectSummary, ProjectTower } from '../../../../models/projects.models';
-import { AssessmentTowerOption, PreMissionAssessment, RegionOption } from '../../../../models/pre-mission.models';
+import { AssessmentTowerOption, PreMissionAssessment } from '../../../../models/pre-mission.models';
 import { ProjectsApi } from '../../../../core/services/projects-api';
 import { MissionTargetSelection } from '../../../missions/data-access/mission-target-selection';
 import { isValidGuid, PreMissionApi } from '../../data-access/pre-mission-api';
@@ -34,6 +34,7 @@ import {
   LocalMapMode,
   resolveLocalMapMode,
   setLocalGisRouteLine,
+  setLocalGisLines,
 } from '../../../../shared/gis/local-gis';
 import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotency-key';
 import { formatVietnamDate, formatVietnamDateTimeLocalInput, parseVietnamDateTimeToIso } from '../../../../shared/utils/date-format.util';
@@ -203,12 +204,16 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected readonly editId = this.route.snapshot.queryParamMap.get('editId');
   protected readonly editAssessment = signal<PreMissionAssessment | null>(null);
 
-  protected readonly regions = signal<readonly RegionOption[]>([]);
   /** Dự án `Active` cho picker MF01 (BE-REQ-202: `projectId` bắt buộc khi tạo hồ sơ). */
   protected readonly projects = signal<readonly InspectionProjectSummary[]>([]);
   protected readonly projectsError = signal('');
   protected readonly loadingProjects = signal(false);
   protected readonly towers = signal<readonly AssessmentTowerOption[]>([]);
+  protected readonly selectedLineId = signal('');
+  protected readonly lineTowers = computed(() => {
+    const ids = new Set(this.scopeLines().find((line) => line.id === this.selectedLineId())?.towerIds);
+    return this.towers().filter((tower) => ids.has(tower.id));
+  });
   protected readonly selectedTowerIds = signal<readonly string[]>([]);
   protected readonly towerSearch = signal('');
   protected readonly minDate = toVietnamIsoDate(new Date());
@@ -266,6 +271,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     return this.projects().find((project) => project.id === id);
   });
   protected readonly formatProjectDate = formatVietnamDate;
+  protected readonly editRegionName = computed(() => this.editProject()?.regionName ?? '—');
 
   protected readonly scopeLines = computed(() => {
     const available = new Set(this.towers().map((tower) => tower.id));
@@ -300,13 +306,13 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   protected readonly filteredTowers = computed(() => {
     const q = this.towerSearch().trim().toLowerCase();
-    const list = this.towers();
+    const list = this.lineTowers();
     if (!q) return list;
     return list.filter((t) => t.towerCode.toLowerCase().includes(q) || (t.address ?? '').toLowerCase().includes(q));
   });
 
   protected readonly selectedTowers = computed(() => {
-    const byId = new Map(this.towers().map((t) => [t.id, t]));
+    const byId = new Map(this.lineTowers().map((t) => [t.id, t]));
     return this.selectedTowerIds()
       .map((id) => byId.get(id))
       .filter((t): t is AssessmentTowerOption => !!t);
@@ -331,11 +337,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       });
 
     if (this.editId) {
-      this.api.getRegions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (list) => this.regions.set(list),
-        error: (err: unknown) =>
-          this.error.set(describeHttpError(err, 'Không thể tải danh sách khu vực.')),
-      });
       if (isValidGuid(this.editId)) this.prefillFromAssessment(this.editId);
       else this.error.set('Mã hồ sơ đánh giá không hợp lệ.');
       return;
@@ -356,15 +357,6 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.cleanupMap();
   }
 
-  protected onRegionSelect(event: Event): void {
-    const regionId = (event.target as HTMLSelectElement).value;
-    this.form.controls.regionId.setValue(regionId);
-    this.form.controls.regionId.markAsTouched();
-    this.towerSearch.set('');
-    this.selectedTowerIds.set([]);
-    this.loadTowers(regionId);
-  }
-
   /** Chọn dự án: khu vực của hồ sơ phải trùng khu vực dự án (BE trả `ASSESSMENT_PROJECT_REGION_MISMATCH`). */
   protected onProjectSelect(event: Event): void {
     const projectId = (event.target as HTMLSelectElement).value;
@@ -379,6 +371,11 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected retryProjectScope(): void {
+    const edit = this.editAssessment();
+    if (edit?.projectId) {
+      this.loadTowers(edit.regionId, this.savedTowerIds(edit), edit.projectId);
+      return;
+    }
     const project = this.selectedProject();
     if (project) this.loadTowers(project.regionId, this.copiedTowerIds, project.id);
   }
@@ -413,26 +410,25 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected toggleTower(id: string): void {
+    if (this.editId) return;
+    if (!this.lineTowers().some((tower) => tower.id === id)) return;
     this.selectedTowerIds.update((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     this.renderMap(false);
   }
 
-  protected isLineSelected(towerIds: readonly string[]): boolean {
-    return towerIds.every((id) => this.isTowerSelected(id));
-  }
-
-  protected toggleScopeLine(towerIds: readonly string[], event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
-    const lineIds = new Set(towerIds);
-    this.selectedTowerIds.update((ids) =>
-      checked ? [...new Set([...ids, ...lineIds])] : ids.filter((id) => !lineIds.has(id)),
-    );
+  protected onLineSelect(event: Event): void {
+    if (this.editId) return;
+    const id = (event.target as HTMLSelectElement).value;
+    this.selectedLineId.set(this.scopeLines().some((line) => line.id === id) ? id : '');
+    this.towerSearch.set('');
+    this.selectedTowerIds.set([]);
     this.renderMap(true);
   }
 
   protected selectAllFiltered(): void {
+    if (this.editId) return;
     const current = new Set(this.selectedTowerIds());
-    const added = this.filteredTowers()
+    const added = this.lineTowers()
       .map((t) => t.id)
       .filter((id) => !current.has(id));
     this.selectedTowerIds.set([...this.selectedTowerIds(), ...added]);
@@ -440,11 +436,13 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected clearSelection(): void {
+    if (this.editId) return;
     this.selectedTowerIds.set([]);
     this.renderMap(false);
   }
 
   protected moveTower(index: number, direction: 'up' | 'down'): void {
+    if (this.editId) return;
     const current = [...this.selectedTowerIds()];
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= current.length) return;
@@ -456,11 +454,13 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected removeSelectedTower(id: string): void {
+    if (this.editId) return;
     this.selectedTowerIds.update((ids) => ids.filter((x) => x !== id));
     this.renderMap(false);
   }
 
   protected reverseSequence(): void {
+    if (this.editId) return;
     const current = [...this.selectedTowerIds()];
     current.reverse();
     this.selectedTowerIds.set(current);
@@ -468,6 +468,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected onDragStart(index: number, event: DragEvent): void {
+    if (this.editId) return;
     this.draggedIndex.set(index);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
@@ -483,6 +484,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   protected onDrop(targetIndex: number, event: DragEvent): void {
+    if (this.editId) return;
     event.preventDefault();
     const sourceIndex = this.draggedIndex();
     this.draggedIndex.set(null);
@@ -541,11 +543,9 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const raw = this.form.getRawValue();
     const { plannedStart, plannedEnd } = this.scheduleInstants(this.form);
     if (!plannedStart || !plannedEnd) return;
-    const scope = {
-      regionId: raw.regionId,
+    const schedule = {
       plannedStart,
       plannedEnd,
-      towerIds,
       inspectorCount: raw.inspectorCount,
       analystCount: raw.analystCount,
       technicianCount: raw.technicianCount,
@@ -554,12 +554,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.busy.set(true);
     const toastAction = this.editId ? 'assessment-reeval' : 'assessment-create';
     this.toast.suppressTag(toastActionKey(toastAction, this.editId), 30_000);
+    const createPayload = { ...schedule, projectId: raw.projectId, regionId: raw.regionId, towerIds };
     const request = this.editId
-      ? this.api.reEvaluate(this.editId, scope)
+      ? this.api.reEvaluate(this.editId, schedule)
       : this.api.create({
-          ...scope,
-          projectId: raw.projectId,
-          idempotencyKey: this.idempotency.keyFor({ ...scope, projectId: raw.projectId }),
+          ...createPayload,
+          idempotencyKey: this.idempotency.keyFor(createPayload),
         });
     request
       .pipe(
@@ -680,6 +680,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.towersSub = null;
     this.towers.set([]);
     this.projectTowers.set([]);
+    this.selectedLineId.set('');
+    this.selectedTowerIds.set([]);
     this.towerScopeError.set('');
     this.renderMap(false);
     if (!regionId) {
@@ -687,9 +689,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       return;
     }
     this.loadingTowers.set(true);
-    const source = projectId
-      ? this.loadProjectTowers(projectId, regionId)
-      : this.api.getRegionTowers(regionId);
+    if (!projectId) {
+      this.loadingTowers.set(false);
+      this.towerScopeError.set('Thiếu Đợt kiểm tra của hồ sơ.');
+      return;
+    }
+    const source = this.loadProjectTowers(projectId);
     this.towersSub = source
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -698,11 +703,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       .subscribe({
         next: (list) => {
           this.towers.set(list);
-          const available = new Set(list.map((t) => t.id));
-          // Cột đã chọn trên bản đồ GIS (nếu có) được chọn sẵn.
-          const fromGis = this.editId ? [] : this.targetSelection.selected().map((t) => t.towerId);
-          const wanted = [...preselect, ...fromGis].filter((id, i, all) => available.has(id) && all.indexOf(id) === i);
-          this.selectedTowerIds.set(wanted);
+          this.applyScopePrefill(preselect);
           this.scheduleMapTask(() => {
             this.map?.resize();
             this.renderMap(true);
@@ -713,14 +714,35 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       });
   }
 
-  private loadProjectTowers(projectId: string, regionId: string): Observable<readonly AssessmentTowerOption[]> {
+  private applyScopePrefill(preselect: readonly string[]): void {
+    const lines = this.scopeLines();
+    const gisIds = this.editId ? [] : this.targetSelection.selected().map((tower) => tower.towerId);
+    const wanted = [...new Set([...preselect, ...gisIds])];
+    const matched = lines.find((line) => wanted.length && wanted.every((id) => line.towerIds.includes(id)));
+    if (this.editId && !matched) {
+      this.towerScopeError.set('Không xác định được một Đường dây cho các Vị trí cột đã lưu.');
+      return;
+    }
+    const line = matched ?? (lines.length === 1 ? lines[0] : undefined);
+    if (!line) return;
+    this.selectedLineId.set(line.id);
+    this.selectedTowerIds.set(wanted.filter((id) => line.towerIds.includes(id)));
+  }
+
+  private savedTowerIds(assessment: PreMissionAssessment): readonly string[] {
+    return [...assessment.towers].sort((a, b) => a.sequence - b.sequence).map((tower) => tower.towerId);
+  }
+
+  private loadProjectTowers(projectId: string): Observable<readonly AssessmentTowerOption[]> {
     return this.projectsApi.get(projectId).pipe(
-      switchMap(({ towers }) => {
+      switchMap(({ project, towers }) => {
+        this.form.controls.regionId.setValue(project.regionId);
+        if (this.editId) this.editProject.set(project);
         this.projectTowers.set(towers);
         if (!towers.length) return of([]);
         // Chỉ dùng cột được BE gán vào đợt, kể cả khi nhiều đợt dùng chung Khu vực.
         const allowed = new Set(towers.map((tower) => tower.towerId));
-        return this.api.getRegionTowers(regionId).pipe(
+        return this.api.getRegionTowers(project.regionId).pipe(
           map((rows) => rows.filter((tower) => allowed.has(tower.id))),
         );
       }),
@@ -759,12 +781,10 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
           if (typeof a.technicianCount === 'number' && a.technicianCount >= 1) {
             this.form.controls.technicianCount.setValue(a.technicianCount);
           }
-          const orderedTowerIds = [...a.towers]
-            .sort((left, right) => left.sequence - right.sequence)
-            .map((t) => t.towerId);
+          const orderedTowerIds = this.savedTowerIds(a);
           if (this.editId) {
             this.form.controls.regionId.setValue(a.regionId);
-            this.loadTowers(a.regionId, orderedTowerIds);
+            this.loadTowers(a.regionId, orderedTowerIds, a.projectId ?? undefined);
           } else {
             this.copiedTowerIds = orderedTowerIds;
           }
@@ -835,6 +855,11 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
     this.applyMapMode(resolvedMode);
     this.clearMarkers();
+    const sequence = new Map(this.projectTowers().map((tower) => [tower.towerId, tower.sequenceOrder]));
+    const lineCoords = [...validTowers]
+      .sort((a, b) => (sequence.get(a.id) ?? Infinity) - (sequence.get(b.id) ?? Infinity))
+      .map((tower) => [tower.longitude, tower.latitude] as const);
+    setLocalGisLines(this.map, [lineCoords], { sourceId: 'assessment-line-scope' });
     setLocalGisRouteLine(this.map, orderedCoords, { color: '#0052cc' });
 
     const selectedSet = new Set(selectedIds);
@@ -856,7 +881,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   /** Lọc bỏ an toàn bản ghi tọa độ hỏng (NaN, null, ngoài biên WGS84) để không làm mất các cột hợp lệ. */
   private getValidTowers(): AssessmentTowerOption[] {
-    return filterValidCoordinates(this.towers(), (t) => ({
+    return filterValidCoordinates(this.lineTowers(), (t) => ({
       latitude: t.latitude,
       longitude: t.longitude,
     }));
@@ -890,7 +915,8 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     const label = seq !== null ? `Thứ tự #${seq}: ${tower.towerCode}${meta}` : `${tower.towerCode}${meta}`;
     btn.title = label;
     btn.setAttribute('aria-label', label);
-    btn.addEventListener('click', () => this.toggleTower(tower.id));
+    btn.disabled = Boolean(this.editId);
+    if (!this.editId) btn.addEventListener('click', () => this.toggleTower(tower.id));
 
     if (seq !== null) {
       btn.className = 'tower-pin-wrapper';

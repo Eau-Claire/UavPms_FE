@@ -311,8 +311,7 @@ body {
 }
 
 .ant-modal-root .ant-modal-mask {
-  background: rgba(11, 28, 48, 0.6);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.45);
 }
 
 @media (min-width: 769px) {

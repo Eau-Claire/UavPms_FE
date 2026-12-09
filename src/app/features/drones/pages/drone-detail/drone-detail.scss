@@ -6,8 +6,8 @@
 
 .detail-card {
   background: var(--surface-card, #ffffff);
-  border: 1px solid var(--border-subtle, #e2e8f0);
-  border-radius: 12px;
+  border: 1px solid var(--border-subtle, #cbd5e1);
+  border-radius: 4px;
   padding: 1.25rem;
 }
 
@@ -173,8 +173,8 @@
 .form-row input,
 .form-row select,
 .form-row textarea {
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border: 1px solid #788699;
+  border-radius: 4px;
   padding: 0.5rem 0.65rem;
   font-size: 0.875rem;
 }
@@ -183,8 +183,8 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 0.5rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
   padding: 0.75rem;
 }
 
@@ -206,7 +206,7 @@
   background: #dcfce7;
   color: #166534;
   border: 1px solid #86efac;
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 0.6rem 0.85rem;
   margin-bottom: 0.75rem;
   font-size: 0.875rem;

@@ -136,7 +136,8 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     projectSelect.value = 'p1';
     projectSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    root.querySelector<HTMLInputElement>('input[data-line-id="l1"]')!.click();
+    expect(root.querySelector<HTMLSelectElement>('#assessment-line')?.value).toBe('l1');
+    root.querySelector<HTMLInputElement>('.tower-pick-list input')!.click();
 
     enter(root, 'plannedStart', '01/12/2099');
     enter(root, 'plannedStartTime', '00:30');
@@ -238,13 +239,23 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     const towersSignal = instance['towers'] as { set: (v: readonly AssessmentTowerOption[]) => void };
     const getValidTowers = (instance['getValidTowers'] as () => AssessmentTowerOption[]).bind(instance);
 
-    towersSignal.set([
+    const towers = [
       makeTower({ id: 'syn-1', towerCode: 'SYN-01', latitude: 10.25, longitude: 106.25 }),
       makeTower({ id: 'bad-nan', towerCode: 'BAD-NAN', latitude: Number.NaN, longitude: 106.25 }),
       makeTower({ id: 'bad-null', towerCode: 'BAD-NULL', latitude: null as unknown as number, longitude: 106.25 }),
       makeTower({ id: 'bad-range', towerCode: 'BAD-RANGE', latitude: 999, longitude: 106.25 }),
       makeTower({ id: 'syn-2', towerCode: 'SYN-02', latitude: 11.25, longitude: 107.25 }),
-    ]);
+      makeTower({ id: 'other-line', towerCode: 'OTHER', latitude: 12.25, longitude: 108.25 }),
+    ];
+    towersSignal.set(towers);
+    const projectTowers = instance['projectTowers'] as {
+      set: (rows: readonly { towerId: string; transmissionLineId: string }[]) => void;
+    };
+    projectTowers.set(towers.map((tower) => ({
+      towerId: tower.id,
+      transmissionLineId: tower.id === 'other-line' ? 'l2' : 'l1',
+    })));
+    (instance['selectedLineId'] as { set: (id: string) => void }).set('l1');
 
     const valid = getValidTowers();
     expect(valid.map((t) => t.id)).toEqual(['syn-1', 'syn-2']);
@@ -333,23 +344,23 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     expect(root.textContent).toContain('Ngày bắt đầu không hợp lệ (dd/mm/yyyy).');
   });
 
-  it('requires at least one selected tower in edit mode before calling reEvaluate', () => {
+  it('FR-005 blocks re-evaluation when the saved assessment has no tower scope', () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const { fixture, api, instance } = createComponent({
       id,
       regionId: 'r1',
       status: 'Ready',
       assessmentCode: 'PMA-09',
+      projectId: 'p1',
       plannedStart: '2099-11-28T00:00:00Z',
       plannedEnd: '2099-11-28T16:59:59Z',
-      towers: [{ id: 'row-1', towerId: 'syn-t1', towerCode: 'SYN-01', sequence: 1 }],
+      towers: [],
       site: { status: 'PASS' },
     });
 
     const root = fixture.nativeElement as HTMLElement;
-    const clearBtn = Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Bỏ chọn')!;
-    clearBtn.click();
-    fixture.detectChanges();
+    const alerts = [...root.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent).join(' ');
+    expect(alerts).toContain('Không xác định được một Đường dây');
 
     const submitBtn = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(submitBtn.disabled).toBe(true);
@@ -441,7 +452,8 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     expect(root.textContent).toContain('30/12/2099');
     expect(root.querySelector('.tower-pick-list')?.textContent).not.toContain('OUTSIDE');
     expect(root.querySelectorAll('.tower-pick-list input')).toHaveLength(1);
-    root.querySelector<HTMLInputElement>('input[data-line-id="l1"]')!.click();
+    expect(root.querySelector<HTMLSelectElement>('#assessment-line')?.value).toBe('l1');
+    root.querySelector<HTMLInputElement>('.tower-pick-list input')!.click();
     fixture.detectChanges();
 
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();

@@ -59,8 +59,7 @@ export function entityLinkTarget(
     case 'drone':
       return { commands: ['/drones', id], queryParams: null, access: null };
     case 'region':
-      // Link tạm tới danh sách cột lọc theo vùng; FE-REQ-209 đổi sang /regions/:id.
-      return { commands: ['/towers'], queryParams: { regionId: id }, access: null };
+      return { commands: ['/admin/regions', id], queryParams: null, access: ROUTE_ROLES.regionDetail };
   }
 }
 

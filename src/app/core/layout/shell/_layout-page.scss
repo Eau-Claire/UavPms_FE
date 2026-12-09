@@ -317,12 +317,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #64748b;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  margin-bottom: 2px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+  margin-bottom: 4px;
 
   span {
     color: #64748b;
@@ -379,9 +377,9 @@
   flex-wrap: wrap;
   gap: 10px;
   min-height: 44px;
-  padding: 8px 14px;
-  background: linear-gradient(180deg, #f0f6fc 0%, #e2effa 100%);
-  border: 1px solid #b8d5f2;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
   border-radius: 4px;
   margin-bottom: 12px;
   color: #1e293b;
@@ -493,11 +491,11 @@
 .ops-page .table-scroll,
 .data-table-container {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  box-shadow: none;
   overflow: hidden;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .mission-table-scroll,
@@ -516,14 +514,14 @@ table {
 
   thead {
     th {
-      background: #f8fafc;
+      background: #f1f5f9;
       color: #475569;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 12px 18px;
-      border-bottom: 1px solid #e2e8f0;
+      text-transform: none;
+      letter-spacing: normal;
+      padding: 10px 16px;
+      border-bottom: 1px solid #cbd5e1;
       border-right: none;
       white-space: nowrap;
 
@@ -596,11 +594,9 @@ table {
     h2,
     h3 {
       margin: 0;
-      color: #1e293b;
+      color: #0f172a;
       font-size: 14px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
     }
 
     .kicker {

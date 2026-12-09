@@ -7,6 +7,7 @@ import {
   effect,
   ElementRef,
   inject,
+  InjectionToken,
   input,
   OnDestroy,
   signal,
@@ -40,6 +41,7 @@ import {
 } from '../../../../shared/gis/local-gis';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { formatVietnamDate, parseDateInputToIso } from '../../../../shared/utils';
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { canEditProject, projectStatusLabel } from '../../data-access/project-labels';
 import { ProjectsApi } from '../../data-access/projects-api';
 import {
@@ -64,6 +66,7 @@ const SELECTED_LINE_COLOR = '#7c3aed';
 const UNSELECTED_LINE_COLOR = '#cbd5e1';
 const FIT_PADDING_PX = 40;
 const FIT_MAX_ZOOM = 16;
+const GESTURE_HINT_DURATION_MS = 1800;
 
 const toDateInput = (iso: string | null): string => parseDisplayDateToIso(formatVietnamDate(iso));
 
@@ -83,6 +86,11 @@ function suggestProjectCode(): string {
   }).join('');
   return `DKT-${today.getFullYear()}${month}${day}-${suffix}`;
 }
+
+export const PROJECT_SCOPE_MAP_FACTORY = new InjectionToken<typeof createLocalGisMap>(
+  'PROJECT_SCOPE_MAP_FACTORY',
+  { providedIn: 'root', factory: () => createLocalGisMap },
+);
 
 /**
  * Trang chuyên dụng Tạo mới (`/projects/new`) & Chỉnh sửa (`/projects/:id/edit`) Đợt kiểm tra.
@@ -104,6 +112,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly mapFactory = inject(PROJECT_SCOPE_MAP_FACTORY);
 
   readonly id = input<string | undefined>(undefined);
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('scopeMapContainer');
@@ -112,6 +121,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   private markers: Marker[] = [];
   private resizeObserver: ResizeObserver | null = null;
   private mapTimers: ReturnType<typeof setTimeout>[] = [];
+  private gestureHintTimer: ReturnType<typeof setTimeout> | null = null;
   private appliedMapMode: LocalMapMode = 'pmtiles';
   private scopeSub?: Subscription;
   private detailSub?: Subscription;
@@ -121,6 +131,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   protected readonly maxName = MAX_PROJECT_NAME_LENGTH;
   protected readonly maxDescription = MAX_PROJECT_DESCRIPTION_LENGTH;
   protected readonly statusLabel = projectStatusLabel;
+  protected readonly gestureHintVisible = signal(false);
 
   protected readonly regions = signal<readonly RegionLookup[]>([]);
   protected readonly lines = signal<readonly TransmissionLineSummary[]>([]);
@@ -172,6 +183,17 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
       detail.missions.length > 0
     );
   });
+
+  protected readonly activeProject = computed(() => {
+    const project = this.editDetail()?.project;
+    return project?.status === 'Active' ? project : null;
+  });
+  protected readonly minEndDate = computed(() => toDateInput(this.activeProject()?.endDate ?? null));
+  protected readonly endBeforeSaved = signal(false);
+
+  protected lineLocked(id: string): boolean {
+    return !!this.activeProject() && this.initialLineIds.has(id);
+  }
 
   protected readonly selectedLineSet = computed(() => new Set(this.selectedLineIds()));
 
@@ -242,6 +264,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   }
 
   protected toggleLine(lineId: string, event: Event): void {
+    if (this.lineLocked(lineId)) return;
     const checked = (event.target as HTMLInputElement | null)?.checked ?? false;
     const next = new Set(this.selectedLineIds());
     if (checked) next.add(lineId);
@@ -251,12 +274,13 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   }
 
   protected selectAllLines(): void {
-    this.selectedLineIds.set(this.regionLines().map((line) => line.id));
+    const locked = [...this.initialLineIds].filter((id) => this.lineLocked(id));
+    this.selectedLineIds.set([...new Set([...locked, ...this.regionLines().map((line) => line.id)])]);
     this.renderMap();
   }
 
   protected clearSelection(): void {
-    this.selectedLineIds.set([]);
+    this.selectedLineIds.set([...this.initialLineIds].filter((id) => this.lineLocked(id)));
     this.renderMap();
   }
 
@@ -284,6 +308,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   protected submit(): void {
     if (this.busy() || !this.canEdit()) return;
     this.dateRangeInvalid.set(false);
+    this.endBeforeSaved.set(false);
     this.submitError.set('');
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -291,18 +316,29 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     }
 
     const raw = this.form.getRawValue();
-    const startDate = parseDateInputToIso(raw.startDate, 'start');
-    const endDate = parseDateInputToIso(raw.endDate, 'end');
+    const active = this.activeProject();
+    const endDay = parseVietnameseDateToIso(raw.endDate);
+    const minEndDate = this.minEndDate();
+    this.endBeforeSaved.set(!!active && !!endDay && endDay < minEndDate);
+    if (this.endBeforeSaved()) return;
+
+    const startDate = active ? active.startDate : parseDateInputToIso(raw.startDate, 'start');
+    let endDate = parseDateInputToIso(raw.endDate, 'end');
+    if (active && endDay) {
+      endDate = endDay === minEndDate
+        ? active.endDate
+        : new Date(`${endDay}T23:59:59.999+07:00`).toISOString();
+    }
     if (!startDate || !endDate || startDate >= endDate) {
       this.dateRangeInvalid.set(true);
       return;
     }
 
     const basePayload = {
-      projectCode: raw.projectCode.trim(),
+      projectCode: active?.projectCode ?? raw.projectCode.trim(),
       name: raw.name.trim(),
       description: raw.description.trim() || undefined,
-      regionId: raw.regionId,
+      regionId: active?.regionId ?? raw.regionId,
       startDate,
       endDate,
     };
@@ -353,14 +389,18 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
       endDate: string;
     },
   ): void {
-    const transmissionLineIds = this.selectedLineIds();
+    const activeDetail = this.activeProject() ? this.editDetail() : null;
+    const transmissionLineIds = this.selectedLineIds().filter((id) => !this.lineLocked(id));
+    const scope = activeDetail
+      ? { transmissionLineIds, towerIds: activeDetail.towers.map((tower) => tower.towerId) }
+      : { transmissionLineIds };
     const scopeChanged = !setsEqual(this.initialLineIds, this.selectedLineSet());
     this.busy.set(true);
     this.api
       .update(projectId, basePayload)
       .pipe(
         switchMap(() =>
-          scopeChanged ? this.api.updateTowers(projectId, { transmissionLineIds }) : of(null),
+          scopeChanged ? this.api.updateTowers(projectId, scope) : of(null),
         ),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.busy.set(false)),
@@ -393,6 +433,9 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     this.scopeTowers.set([]);
     this.scopeSpans.set([]);
     this.form.controls.regionId.enable({ emitEvent: false });
+    this.form.controls.projectCode.enable({ emitEvent: false });
+    this.form.controls.startDate.enable({ emitEvent: false });
+    this.endBeforeSaved.set(false);
 
     if (!projectId) {
       this.detailLoading.set(false);
@@ -432,6 +475,10 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
             endDate: toDateInput(detail.project.endDate),
             description: detail.project.description ?? '',
           });
+          if (this.activeProject()) {
+            this.form.controls.projectCode.disable({ emitEvent: false });
+            this.form.controls.startDate.disable({ emitEvent: false });
+          }
           if (this.regionLocked()) {
             this.form.controls.regionId.disable({ emitEvent: false });
           } else {
@@ -497,7 +544,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     this.mapMode.set(initialMode);
     this.appliedMapMode = initialMode;
 
-    const map = createLocalGisMap(container, {
+    const map = this.mapFactory(container, {
       mode: initialMode,
       basemapVariant: 'light',
       center: DEFAULT_LOCAL_MAP_CENTER,
@@ -507,6 +554,8 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     if (!map) return;
 
     this.map = map;
+    map.cooperativeGestures?.enable();
+    map.on('cooperativegestureprevented', () => this.showGestureHint());
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.map?.resize());
       this.resizeObserver.observe(container);
@@ -623,9 +672,23 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     this.mapTimers.push(timer);
   }
 
+  private showGestureHint(): void {
+    this.gestureHintVisible.set(true);
+    if (this.gestureHintTimer !== null) clearTimeout(this.gestureHintTimer);
+    this.gestureHintTimer = setTimeout(() => {
+      this.gestureHintTimer = null;
+      this.gestureHintVisible.set(false);
+    }, GESTURE_HINT_DURATION_MS);
+  }
+
   private cleanupMap(): void {
     for (const timer of this.mapTimers) clearTimeout(timer);
     this.mapTimers = [];
+    if (this.gestureHintTimer !== null) {
+      clearTimeout(this.gestureHintTimer);
+      this.gestureHintTimer = null;
+    }
+    this.gestureHintVisible.set(false);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.clearMarkers();
