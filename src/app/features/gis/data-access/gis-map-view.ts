@@ -305,6 +305,7 @@ export interface GisSpanPopover extends AssetPopoverBase {
   readonly codes: string;
   readonly lineId: string | null;
   readonly lineCode: string | null;
+  readonly regionId?: string | null;
   readonly fromTowerId: string | null;
   readonly fromTowerCode: string | null;
   readonly toTowerId: string | null;

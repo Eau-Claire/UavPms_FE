@@ -1,15 +1,26 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { forkJoin, map, Observable, of, switchMap, tap } from 'rxjs';
+import { forkJoin, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { TowerSummary } from '../../../models/assets.models';
+import { SpanSummary } from '../../../models/lines.models';
 import { MissionTarget } from '../../../models/missions.models';
+import { MissionSpan } from '../../../models/projects.models';
 import { parseGpsCoordinates } from '../../../shared/utils';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
 export type AnomalyValidationStatus = 'Pending' | 'InReview' | 'Confirmed' | 'Rejected' | 'Resolved' | 'Unknown' | '';
+
+export type AnomalyAssetType = 'Tower' | 'Span';
+
+export interface AnomalyMediaItem {
+  readonly id: string | null;
+  readonly url: string;
+  readonly mediaType: 'image' | 'video' | string | null;
+  readonly thumbnailUrl?: string | null;
+}
 
 /** Where the AI run that produced the anomaly executed (ERD v2.2 `ai_analysis_runs.execution_location`). */
 export type AnomalyExecutionLocation = 'Edge' | 'Cloud' | 'Manual';
@@ -26,8 +37,11 @@ export interface AnomalyBoundingBox {
 export interface AnomalyItem {
   readonly id: string;
   readonly mediaUrl: string;
+  readonly targetAssetType?: AnomalyAssetType | null;
   readonly towerId: string | null;
   readonly towerCode: string | null;
+  readonly spanId?: string | null;
+  readonly spanCode?: string | null;
   readonly missionId?: string | null;
   /** `missionCode` from the backend: currently the mission GUID of the media, or empty. */
   readonly missionCode: string | null;
@@ -48,7 +62,11 @@ export interface AnomalyItem {
   readonly supersededById: string | null;
   readonly createdAt: string;
   readonly severity: number | null;
+  readonly severityLevel?: string | null;
   readonly isEmergency: boolean;
+  readonly description?: string | null;
+  readonly mediaUrls?: readonly AnomalyMediaItem[];
+  readonly isFieldReport?: boolean;
   /** Optional metadata for Active Learning (whole-image & video-frame labeling). */
   readonly mediaId?: string | null;
   readonly frameIndex?: number | null;
@@ -105,11 +123,20 @@ export interface TowerSuggestions {
   readonly towers: readonly TowerSuggestion[];
 }
 
-/** `PUT /anomalies/{id}/tower` response (api_spec 7.9). */
+export interface AssignAnomalyAssetRequest {
+  readonly targetAssetType: AnomalyAssetType;
+  readonly towerId?: string | null;
+  readonly spanId?: string | null;
+}
+
+/** `PUT /anomalies/{id}/tower` response (api_spec 7.9 + BE-REQ-203 Span). */
 export interface AnomalyTowerAssignment {
   readonly anomalyId: string;
-  readonly towerId: string;
+  readonly targetAssetType?: AnomalyAssetType | null;
+  readonly towerId: string | null;
   readonly towerCode: string;
+  readonly spanId?: string | null;
+  readonly spanCode?: string | null;
   readonly validationStatus: string;
   readonly latitude?: number | null;
   readonly longitude?: number | null;
@@ -402,10 +429,21 @@ export class AnomalyApi {
       );
   }
 
-  assignTower(id: string, towerId: string): Observable<AnomalyTowerAssignment> {
+  assignTower(id: string, target: string | AssignAnomalyAssetRequest): Observable<AnomalyTowerAssignment> {
+    if (typeof target !== 'string') {
+      return throwError(() => new Error('Span assignment not implemented'));
+    }
     return this.http
-      .put<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(id)}/tower`, { towerId })
-      .pipe(map((response) => normalizeTowerAssignment(unwrapApiData(response), id, towerId)));
+      .put<unknown>(`${this.baseUrl}/anomalies/${encodeURIComponent(id)}/tower`, { towerId: target })
+      .pipe(map((response) => normalizeTowerAssignment(unwrapApiData(response), id, target)));
+  }
+
+  getMissionSpans(_missionIdOrCode: string): Observable<readonly MissionSpan[]> {
+    return throwError(() => new Error('AnomalyApi.getMissionSpans not implemented'));
+  }
+
+  searchSpans(_search: string, _pageSize = 10): Observable<readonly SpanSummary[]> {
+    return throwError(() => new Error('AnomalyApi.searchSpans not implemented'));
   }
 
   getTowerSuggestions(id: string, radiusMeters = 300, limit = 5): Observable<TowerSuggestions> {
