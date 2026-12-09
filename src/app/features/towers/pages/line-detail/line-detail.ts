@@ -16,9 +16,17 @@ import { LineFormDialog } from '../../components/line-form-dialog/line-form-dial
 import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
 
+const TOWER_PAGE_SIZE = 10;
 const SPAN_PAGE_SIZE = 20;
 const HTTP_NOT_FOUND = 404;
 const EMPTY_SPANS: SpanPage = { items: [], pagination: { page: 1, pageSize: SPAN_PAGE_SIZE, totalItems: 0, totalPages: 1 } };
+
+type LineDetailTab = 'towers' | 'spans';
+
+interface IndexedTower {
+  readonly tower: TowerSummary;
+  readonly index: number;
+}
 
 /**
  * `/lines/:id`: thông tin tuyến, thứ tự cột (reorder) và khoảng cột (`GET /spans`).
@@ -41,7 +49,11 @@ export class LineDetail {
   /** Route parameter (withComponentInputBinding). */
   readonly id = input.required<string>();
 
+  protected readonly towerPageSize = TOWER_PAGE_SIZE;
   protected readonly spanPageSize = SPAN_PAGE_SIZE;
+  protected readonly activeTab = signal<LineDetailTab>('towers');
+  protected readonly towerSearch = signal('');
+  protected readonly towerPage = signal(1);
   protected readonly detail = signal<TransmissionLineDetail | null>(null);
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
@@ -66,6 +78,25 @@ export class LineDetail {
   protected readonly deleteError = signal('');
 
   protected readonly inactiveTowers = computed(() => (this.detail()?.towers ?? []).filter((tower) => tower.isActive === false));
+
+  protected readonly filteredTowers = computed<readonly IndexedTower[]>(() => {
+    const query = this.towerSearch().trim().toLowerCase();
+    const list = this.orderedTowers().map((tower, index): IndexedTower => ({ tower, index }));
+    if (!query) return list;
+    return list.filter(({ tower }) =>
+      [tower.towerCode, tower.towerType, tower.address].some((field) => (field ?? '').toLowerCase().includes(query)),
+    );
+  });
+
+  protected readonly towerTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredTowers().length / TOWER_PAGE_SIZE)),
+  );
+
+  protected readonly pagedTowers = computed<readonly IndexedTower[]>(() => {
+    const currentPage = Math.min(Math.max(1, this.towerPage()), this.towerTotalPages());
+    const start = (currentPage - 1) * TOWER_PAGE_SIZE;
+    return this.filteredTowers().slice(start, start + TOWER_PAGE_SIZE);
+  });
 
   protected readonly orderChanged = computed(() => {
     const original = this.activeTowers(this.detail()?.towers ?? []).map((tower) => tower.id);
@@ -119,6 +150,30 @@ export class LineDetail {
         next: (result) => this.spans.set(result),
         error: (error: unknown) => this.spansError.set(describeHttpError(error, 'Không thể tải danh sách khoảng cột.')),
       });
+  }
+
+  protected selectTab(tab: LineDetailTab): void {
+    this.activeTab.set(tab);
+  }
+
+  protected onTabKeydown(event: KeyboardEvent, towersBtn: HTMLButtonElement, spansBtn: HTMLButtonElement): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const next: LineDetailTab =
+      event.key === 'Home' ? 'towers'
+      : event.key === 'End' ? 'spans'
+      : this.activeTab() === 'towers' ? 'spans' : 'towers';
+    this.activeTab.set(next);
+    (next === 'towers' ? towersBtn : spansBtn).focus();
+  }
+
+  protected onTowerSearch(event: Event): void {
+    this.towerSearch.set((event.target as HTMLInputElement | null)?.value ?? '');
+    this.towerPage.set(1);
+  }
+
+  protected goToTowerPage(page: number): void {
+    this.towerPage.set(Math.min(Math.max(1, page), this.towerTotalPages()));
   }
 
   protected toggleInactiveSpans(event: Event): void {

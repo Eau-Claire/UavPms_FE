@@ -107,4 +107,19 @@ describe('LineDetail (FE-REQ-201)', () => {
     expect(harness().notFound()).toBe(true);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Không tìm thấy đường dây');
   });
+
+  it('switches horizontal tabs between Vị trí cột and Khoảng cột and links Chi tiết cột with .app-btn-action', async () => {
+    await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const towersPanel = el.querySelector<HTMLElement>('#line-panel-towers');
+    const spansPanel = el.querySelector<HTMLElement>('#line-panel-spans');
+    expect(towersPanel?.hidden).toBe(false);
+    expect(spansPanel?.hidden).toBe(true);
+    expect(towersPanel?.querySelector('a.app-btn-action[href="/towers/t1"]')?.textContent?.trim()).toBe('Chi tiết');
+
+    el.querySelector<HTMLButtonElement>('#line-tab-spans')?.click();
+    fixture.detectChanges();
+    expect(towersPanel?.hidden).toBe(true);
+    expect(spansPanel?.hidden).toBe(false);
+  });
 });

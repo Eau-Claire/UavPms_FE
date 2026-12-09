@@ -48,7 +48,7 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 - **Form & Khóa nghiệp vụ**:
   - Form có bản đồ chia **7 : 5** (`1024px+`), bản đồ sticky `top: 20px` bật `cooperativeGestures` tiếng Việt. Input/Select/Date cao `40px` (toolbar `36px`), viền `#788699`, focus `outline: 2px solid #164397`.
   - Ẩn chức năng ngoài quyền RBAC. Khi khóa trường theo trạng thái nghiệp vụ: nền `#f1f5f9`, viền `#cbd5e1`, chữ `#1e293b` rõ nét (`opacity: 1`); **không** gắn nhãn/badge `🔒 Đã khóa` hay `Đã chốt`.
-- Bảng danh sách tài sản/nhiệm vụ chỉ giữ 1 thao tác **`Chi tiết`** ở cột *Thao tác*. Sửa, xóa mềm, ngừng hoạt động đặt trong màn Chi tiết (`tower-detail`, `drone-detail`).
+- Bảng danh sách tài sản/nhiệm vụ chỉ giữ 1 thao tác **`Chi tiết`** ở cột *Thao tác*, hiển thị bằng **link chữ `.app-btn-action`** (không dùng nút viền `.app-btn-secondary`). Sửa, xóa mềm, ngừng hoạt động đặt trong màn Chi tiết (`region-detail`, `line-detail`, `tower-detail`, `drone-detail`).
 - Bản đồ luồng Mission (trừ `/gis`): pin cột **Đầu `#1d4f91` / Giữa `#0284c7` / Cuối `#0f766e`**.
 - Bản đồ `/gis` (FE-REQ-207 bản chốt, thay FE-REQ-206): toàn màn hình, không footer; mọi tuyến **1 màu** `--color-gis-line` `#7c3aed`. **2 mức lỗi** theo severity BE: `Cần theo dõi` ký hiệu `--color-gis-watch` `#ea580c` (dây ×1.6), `Khẩn cấp` `--color-gis-emergency` `#b91c1c` dạng bia vòng trắng (dây ×2); viền ký hiệu `--color-gis-symbol-outline` `#1e293b`. Cột thường nền trắng viền tím; nút Tỉnh nền `--color-brand-primary` chữ trắng; nút Phường và thẻ số lộ nền trắng, có lỗi → viền màu mức; hover/chọn = quầng `--color-brand-primary` ~35% (không vàng). Chữ mức lỗi ngoài bản đồ theo §7 (`Cần theo dõi` `#b45309`, `Khẩn cấp` `#b91c1c`). Không icon lỗi, không cluster, không nhấp nháy, không emoji. MapLibre không đọc biến CSS nên giá trị lặp trong `src/app/shared/gis/gis-style.ts` — đổi màu phải sửa cả hai.
 - Chip lọc (segmented): dùng kiểu nút nhóm chung, đang chọn = brand + `aria-pressed`; không nền đỏ/cam.
@@ -57,10 +57,10 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 
 ## 5. Data Table, Tab & Zero Layout Shift
 
-- Khóa hình học: `html { scrollbar-gutter: stable; }`, `table-layout: fixed` (`<colgroup>` khóa cột cố định), header `40px` nền `#f1f5f9` Sentence case, dòng `44px`, viền ngang `1px solid #d5dce6`, zebra `#f8fafc`, hover `#edf2fa`, **không kẻ dọc**.
-- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải; `th` căn lề trùng `td`.
-- Trang chi tiết có nhiều bảng con: gom thành **1 khối Tab ngang** (`role="tablist"`), chỉ render bảng của tab đang chọn để trang gọn nhẹ khi có ~100 dòng.
-- Phân trang: mặc định **`pageSize = 10`**, bọc vùng bảng bằng `.app-table-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), `@for` dùng `track` theo ID duy nhất.
+- Khóa hình học: `html { scrollbar-gutter: stable; }` (**không** đặt `scrollbar-gutter: stable` lên container cuộn ngang của bảng như `.app-table-scroll` / `.detail-tab-stage` để tránh hụt mép phải ~15px), `table-layout: fixed` (`<colgroup>` khóa cột cố định), header `40px` nền `#f1f5f9` Sentence case, dòng `44px`, viền ngang `1px solid #d5dce6`, zebra `#f8fafc`, hover `#edf2fa`, **không kẻ dọc**.
+- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải hoặc giữa đồng nhất; `th` căn lề trùng `td`.
+- Trang chi tiết có ≥ 2 danh sách con (Đợt kiểm tra, Khu vực, Đường dây, Vị trí cột): đặt phần Thông tin ở trên, phía dưới gom thành **1 Card Tab ngang liền khối** (`.app-table-card.detail-tabs-card`: `.detail-tab-bar` + `.detail-tab-toolbar` + bảng đầy đủ cột đồng nhất với trang list chính).
+- Phân trang: mặc định **`pageSize = 10`**, bọc vùng bảng bằng `.app-table-stage` / `.detail-tab-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), `@for` dùng `track` theo ID duy nhất.
 - Mặc định mới nhất / gần nhất lên đầu (`DESC`, `C-05`).
 - Chọn nhiều dòng chỉ khi có thao tác hàng loạt.
 - Luôn có trạng thái loading, empty, error, 403; cuộn ngang trên màn hẹp.

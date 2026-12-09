@@ -15,8 +15,8 @@
       <a class="app-btn-secondary" routerLink="/lines">Danh sách đường dây</a>
       <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
       @if (detail()) {
-        <button type="button" class="app-btn-primary" (click)="openEdit()">Chỉnh sửa</button>
         <button type="button" class="app-btn-danger" (click)="askDelete()">Xóa đường dây</button>
+        <button type="button" class="app-btn-primary" (click)="openEdit()">Chỉnh sửa</button>
       }
     </div>
   </header>
@@ -64,115 +64,222 @@
       </div>
     </section>
 
-    <section class="app-table-card line-section" aria-labelledby="line-towers-title">
-      <div class="line-section-head">
-        <div>
-          <h2 id="line-towers-title">Thứ tự cột đang hoạt động</h2>
-          <p>Đổi thứ tự sẽ tắt khoảng cột cũ bị ngắt và tạo khoảng cột mới cho cặp cột kề mới.</p>
-        </div>
-        <div class="line-section-actions">
-          <button type="button" class="app-btn-secondary" [disabled]="!orderChanged() || reordering()" (click)="resetOrder()">Hoàn tác</button>
-          <button type="button" class="app-btn-primary" [disabled]="!orderChanged() || reordering()" (click)="saveOrder()">
-            {{ reordering() ? 'Đang lưu...' : 'Lưu thứ tự' }}
-          </button>
-        </div>
-      </div>
-      @if (reorderError()) {
-        <p class="line-inline-error" role="alert">{{ reorderError() }}</p>
-      }
-      <div class="app-table-scroll">
-        <table class="app-data-table">
-          <thead>
-            <tr>
-              <th class="col-center">Vị trí</th>
-              <th>Mã cột</th>
-              <th>Loại cột</th>
-              <th>Tọa độ</th>
-              <th class="col-center">Thứ tự hiện lưu</th>
-              <th class="col-center">Sắp xếp</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (tower of orderedTowers(); track tower.id; let i = $index; let first = $first; let last = $last) {
-              <tr>
-                <td class="col-center tabular-nums">{{ i + 1 }}</td>
-                <td><a class="cell-primary" [routerLink]="['/towers', tower.id]">{{ tower.towerCode }}</a></td>
-                <td class="cell-secondary">{{ tower.towerType || '—' }}</td>
-                <td class="tabular-nums cell-secondary">{{ tower.latitude | number: '1.5-6' }}, {{ tower.longitude | number: '1.5-6' }}</td>
-                <td class="col-center tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
-                <td class="col-center">
-                  <button type="button" class="app-btn-action" [disabled]="first || reordering()" [attr.aria-label]="'Đưa cột ' + tower.towerCode + ' lên trước'" (click)="moveTower(i, -1)">Lên</button>
-                  <button type="button" class="app-btn-action" [disabled]="last || reordering()" [attr.aria-label]="'Đưa cột ' + tower.towerCode + ' xuống sau'" (click)="moveTower(i, 1)">Xuống</button>
-                </td>
-              </tr>
-            } @empty {
-              <tr><td colspan="6" class="app-empty-cell">Đường dây chưa có cột đang hoạt động.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      @if (inactiveTowers().length) {
-        <p class="line-inactive-note">
-          Cột ngừng hoạt động (không tự nối lại):
-          @for (tower of inactiveTowers(); track tower.id; let last = $last) {
-            <a [routerLink]="['/towers', tower.id]">{{ tower.towerCode }}</a>{{ last ? '' : ', ' }}
-          }
-        </p>
-      }
-    </section>
+    <section class="app-table-card detail-tabs-card">
+      <nav class="detail-tab-bar" role="tablist" aria-label="Thành phần đường dây">
+        <button
+          #towersTab
+          id="line-tab-towers"
+          type="button"
+          role="tab"
+          class="detail-tab-btn"
+          aria-controls="line-panel-towers"
+          [attr.aria-selected]="activeTab() === 'towers'"
+          [attr.tabindex]="activeTab() === 'towers' ? 0 : -1"
+          [class.is-active]="activeTab() === 'towers'"
+          (click)="selectTab('towers')"
+          (keydown)="onTabKeydown($event, towersTab, spansTab)"
+        >
+          <span>Vị trí cột</span>
+          <span class="tab-count tabular-nums">({{ orderedTowers().length }})</span>
+        </button>
+        <button
+          #spansTab
+          id="line-tab-spans"
+          type="button"
+          role="tab"
+          class="detail-tab-btn"
+          aria-controls="line-panel-spans"
+          [attr.aria-selected]="activeTab() === 'spans'"
+          [attr.tabindex]="activeTab() === 'spans' ? 0 : -1"
+          [class.is-active]="activeTab() === 'spans'"
+          (click)="selectTab('spans')"
+          (keydown)="onTabKeydown($event, towersTab, spansTab)"
+        >
+          <span>Khoảng cột</span>
+          <span class="tab-count tabular-nums">({{ spans().pagination.totalItems }})</span>
+        </button>
+      </nav>
 
-    <section class="app-table-card line-section" aria-labelledby="line-spans-title" [attr.aria-busy]="spansLoading()">
-      <div class="line-section-head">
-        <h2 id="line-spans-title">Khoảng cột</h2>
-        <label class="line-section-actions" for="line-spans-inactive">
-          <input id="line-spans-inactive" type="checkbox" [checked]="includeInactiveSpans()" (change)="toggleInactiveSpans($event)" />
-          Hiện cả khoảng cột đã ngừng (lịch sử)
-        </label>
-      </div>
-      @if (spansError()) {
-        <ng-container [appFeedbackToast]="spansError()" />
-        <p class="line-inline-error" role="alert">{{ spansError() }}</p>
-        <button type="button" class="app-btn-action" (click)="loadSpans()">Thử lại</button>
-      }
-      <div class="app-table-scroll">
-        <table class="app-data-table">
-          <thead>
-            <tr>
-              <th class="col-center">Thứ tự</th>
-              <th>Mã khoảng cột</th>
-              <th>Từ cột</th>
-              <th>Đến cột</th>
-              <th class="col-center">Chiều dài (m)</th>
-              <th class="col-center">Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (span of spans().items; track span.id) {
+      <div
+        id="line-panel-towers"
+        class="detail-tabpanel"
+        role="tabpanel"
+        aria-labelledby="line-tab-towers"
+        [hidden]="activeTab() !== 'towers'"
+      >
+        <div class="detail-tab-toolbar">
+          <div class="toolbar-filters">
+            <div class="toolbar-search">
+              <input
+                id="line-tower-search"
+                type="search"
+                aria-label="Tìm theo mã cột, loại cột"
+                placeholder="Tìm theo mã cột, loại cột"
+                autocomplete="off"
+                [value]="towerSearch()"
+                (input)="onTowerSearch($event)"
+              />
+            </div>
+            <span class="toolbar-label">Đổi thứ tự sẽ tạo lại khoảng cột cho các cặp cột kề mới</span>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="app-btn-secondary" [disabled]="!orderChanged() || reordering()" (click)="resetOrder()">Hoàn tác</button>
+            <button type="button" class="app-btn-primary" [disabled]="!orderChanged() || reordering()" (click)="saveOrder()">
+              {{ reordering() ? 'Đang lưu...' : 'Lưu thứ tự' }}
+            </button>
+          </div>
+        </div>
+        @if (reorderError()) {
+          <p class="detail-inline-alert" role="alert">{{ reorderError() }}</p>
+        }
+        <div class="app-table-scroll detail-tab-stage">
+          <table class="app-data-table">
+            <colgroup>
+              <col style="width: 76px" />
+              <col style="width: 175px" />
+              <col style="width: auto" />
+              <col style="width: 210px" />
+              <col style="width: 130px" />
+              <col style="width: 120px" />
+              <col style="width: 96px" />
+            </colgroup>
+            <thead>
               <tr>
-                <td class="col-center tabular-nums">{{ span.sequenceOrder ?? '—' }}</td>
-                <td class="cell-primary">{{ span.spanCode || '—' }}</td>
-                <td class="cell-secondary">{{ span.fromTowerCode || '—' }}</td>
-                <td class="cell-secondary">{{ span.toTowerCode || '—' }}</td>
-                <td class="col-center tabular-nums">{{ span.lengthMeters !== null ? (span.lengthMeters | number: '1.0-1') : '—' }}</td>
-                <td class="col-center"><span [class]="statusClass(span.isActive)">{{ statusLabel(span.isActive) }}</span></td>
+                <th scope="col" class="col-center">Vị trí</th>
+                <th scope="col">Mã cột</th>
+                <th scope="col">Loại cột</th>
+                <th scope="col">Tọa độ</th>
+                <th scope="col" class="col-center">Thứ tự hiện lưu</th>
+                <th scope="col" class="col-center">Sắp xếp</th>
+                <th scope="col" class="col-center col-sticky-right">Thao tác</th>
               </tr>
-            } @empty {
-              <tr><td colspan="6" class="app-empty-cell">{{ spansLoading() ? 'Đang tải khoảng cột...' : 'Chưa có khoảng cột.' }}</td></tr>
+            </thead>
+            <tbody>
+              @for (item of pagedTowers(); track item.tower.id) {
+                <tr>
+                  <td class="col-center tabular-nums">{{ item.index + 1 }}</td>
+                  <td><a class="detail-code-link cell-truncate" [routerLink]="['/towers', item.tower.id]">{{ item.tower.towerCode }}</a></td>
+                  <td class="cell-secondary">{{ item.tower.towerType || '—' }}</td>
+                  <td class="tabular-nums cell-secondary">{{ item.tower.latitude | number: '1.5-6' }}, {{ item.tower.longitude | number: '1.5-6' }}</td>
+                  <td class="col-center tabular-nums">{{ item.tower.sequenceOrder ?? '—' }}</td>
+                  <td class="col-center">
+                    <button
+                      type="button"
+                      class="app-btn-action"
+                      [disabled]="!!towerSearch().trim() || item.index === 0 || reordering()"
+                      [attr.aria-label]="'Đưa cột ' + item.tower.towerCode + ' lên trước'"
+                      (click)="moveTower(item.index, -1)"
+                    >Lên</button>
+                    <button
+                      type="button"
+                      class="app-btn-action"
+                      [disabled]="!!towerSearch().trim() || item.index === orderedTowers().length - 1 || reordering()"
+                      [attr.aria-label]="'Đưa cột ' + item.tower.towerCode + ' xuống sau'"
+                      (click)="moveTower(item.index, 1)"
+                    >Xuống</button>
+                  </td>
+                  <td class="col-center col-sticky-right">
+                    <a class="app-btn-action" [routerLink]="['/towers', item.tower.id]" [attr.aria-label]="'Chi tiết cột ' + item.tower.towerCode">Chi tiết</a>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7" class="app-empty-cell">{{ towerSearch().trim() ? 'Không có cột phù hợp từ khóa tìm kiếm.' : 'Đường dây chưa có cột đang hoạt động.' }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (filteredTowers().length > 0) {
+          <footer class="app-pagination-footer">
+            <app-pagination
+              [page]="towerPage()"
+              [totalPages]="towerTotalPages()"
+              [totalCount]="filteredTowers().length"
+              [pageSize]="towerPageSize"
+              (pageChanged)="goToTowerPage($event)"
+            />
+          </footer>
+        }
+        @if (inactiveTowers().length) {
+          <p class="line-inactive-note">
+            Cột ngừng hoạt động (không tự nối lại):
+            @for (tower of inactiveTowers(); track tower.id; let last = $last) {
+              <a [routerLink]="['/towers', tower.id]">{{ tower.towerCode }}</a>{{ last ? '' : ', ' }}
             }
-          </tbody>
-        </table>
+          </p>
+        }
       </div>
-      @if (spans().pagination.totalItems > 0) {
-        <footer class="app-pagination-footer">
-          <app-pagination
-            [page]="spans().pagination.page"
-            [totalPages]="spans().pagination.totalPages"
-            [totalCount]="spans().pagination.totalItems"
-            [pageSize]="spanPageSize"
-            (pageChanged)="loadSpans($event)"
-          />
-        </footer>
-      }
+
+      <div
+        id="line-panel-spans"
+        class="detail-tabpanel"
+        role="tabpanel"
+        aria-labelledby="line-tab-spans"
+        [hidden]="activeTab() !== 'spans'"
+        [attr.aria-busy]="spansLoading()"
+      >
+        <div class="detail-tab-toolbar">
+          <div class="toolbar-filters">
+            <label class="toolbar-field" for="line-spans-inactive">
+              <input id="line-spans-inactive" type="checkbox" [checked]="includeInactiveSpans()" (change)="toggleInactiveSpans($event)" />
+              <span class="toolbar-label">Hiện cả khoảng cột đã ngừng (lịch sử)</span>
+            </label>
+          </div>
+        </div>
+        @if (spansError()) {
+          <ng-container [appFeedbackToast]="spansError()" />
+          <div class="detail-inline-alert" role="alert">
+            <span>{{ spansError() }}</span>
+            <button type="button" class="app-btn-action" (click)="loadSpans()">Thử lại</button>
+          </div>
+        }
+        <div class="app-table-scroll detail-tab-stage">
+          <table class="app-data-table">
+            <colgroup>
+              <col style="width: 84px" />
+              <col style="width: auto" />
+              <col style="width: 170px" />
+              <col style="width: 170px" />
+              <col style="width: 130px" />
+              <col style="width: 140px" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col" class="col-center">Thứ tự</th>
+                <th scope="col">Mã khoảng cột</th>
+                <th scope="col">Từ cột</th>
+                <th scope="col">Đến cột</th>
+                <th scope="col" class="col-center">Chiều dài (m)</th>
+                <th scope="col" class="col-center">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (span of spans().items; track span.id) {
+                <tr>
+                  <td class="col-center tabular-nums">{{ span.sequenceOrder ?? '—' }}</td>
+                  <td class="cell-primary">{{ span.spanCode || '—' }}</td>
+                  <td class="cell-secondary">{{ span.fromTowerCode || '—' }}</td>
+                  <td class="cell-secondary">{{ span.toTowerCode || '—' }}</td>
+                  <td class="col-center tabular-nums">{{ span.lengthMeters !== null ? (span.lengthMeters | number: '1.0-1') : '—' }}</td>
+                  <td class="col-center"><span [class]="statusClass(span.isActive)">{{ statusLabel(span.isActive) }}</span></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="6" class="app-empty-cell">{{ spansLoading() ? 'Đang tải khoảng cột...' : 'Chưa có khoảng cột.' }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (spans().pagination.totalItems > 0) {
+          <footer class="app-pagination-footer">
+            <app-pagination
+              [page]="spans().pagination.page"
+              [totalPages]="spans().pagination.totalPages"
+              [totalCount]="spans().pagination.totalItems"
+              [pageSize]="spanPageSize"
+              (pageChanged)="loadSpans($event)"
+            />
+          </footer>
+        }
+      </div>
     </section>
   }
 

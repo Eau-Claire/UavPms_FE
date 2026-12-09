@@ -11,14 +11,14 @@
     <div class="head-actions">
       <a class="app-btn-secondary" [routerLink]="backRoute()">Quay lại</a>
       @if (region(); as data) {
-        @if (canEdit()) {
-          <button type="button" class="app-btn-primary" [disabled]="busy() || editing()" (click)="startEdit()">Chỉnh sửa</button>
-        }
         @if (canChangeStatus() && data.isActive !== undefined) {
-          <button type="button" class="app-btn-secondary" [disabled]="busy() || editing()"
+          <button type="button" class="app-btn-danger-outline" [disabled]="busy() || editing()"
             (click)="actionError.set(''); confirming.set(true)">
             {{ data.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại' }}
           </button>
+        }
+        @if (canEdit()) {
+          <button type="button" class="app-btn-primary" [disabled]="busy() || editing()" (click)="startEdit()">Chỉnh sửa</button>
         }
       }
     </div>
@@ -50,22 +50,22 @@
             </div>
           </form>
         } @else {
-          <dl>
-            <div><dt>Mã khu vực</dt><dd>{{ data.code || '—' }}</dd></div>
-            <div><dt>Tên khu vực</dt><dd>{{ data.name || '—' }}</dd></div>
-            <div><dt>Cấp quản lý</dt><dd>{{ level() }}</dd></div>
-            <div><dt>Trạng thái</dt><dd>
+          <dl class="region-meta-grid">
+            <div class="meta-item"><dt class="meta-label">Mã khu vực</dt><dd class="meta-val uav-code">{{ data.code || '—' }}</dd></div>
+            <div class="meta-item"><dt class="meta-label">Tên khu vực</dt><dd class="meta-val">{{ data.name || '—' }}</dd></div>
+            <div class="meta-item"><dt class="meta-label">Cấp quản lý</dt><dd class="meta-val">{{ level() }}</dd></div>
+            <div class="meta-item"><dt class="meta-label">Trạng thái</dt><dd class="meta-val">
               @switch (data.isActive) {
                 @case (true) { <span class="active">Hoạt động</span> }
                 @case (false) { <span class="inactive">Ngừng hoạt động</span> }
                 @default { — }
               }
             </dd></div>
-            <div><dt>Tâm tài sản (Lat, Lng)</dt><dd class="tabular-nums">
+            <div class="meta-item meta-item--full"><dt class="meta-label">Tâm tài sản (Lat, Lng)</dt><dd class="meta-val tabular-nums">
               @if (center(); as point) { {{ point[1] | number:'1.5-6' }}, {{ point[0] | number:'1.5-6' }} }
               @else { — }
             </dd></div>
-            <div><dt>Mô tả phạm vi quản lý</dt><dd>{{ data.description || '—' }}</dd></div>
+            <div class="meta-item meta-item--full"><dt class="meta-label">Mô tả phạm vi quản lý</dt><dd class="meta-val">{{ data.description || '—' }}</dd></div>
           </dl>
         }
       </section>
@@ -80,29 +80,311 @@
       </section>
     </div>
 
-    <section aria-labelledby="region-assets">
-      <h2 id="region-assets">Tài sản thuộc khu vực</h2>
-      <div class="region-groups">
-        @for (group of groups(); track group.type) {
-          <section class="app-table-card region-section">
-            <h3>{{ group.title }} @if (group.items; as items) { ({{ items.length }}) }</h3>
-            @if (group.error) {
-              <p role="alert">{{ group.error }}</p>
-              <button type="button" class="app-btn-secondary" (click)="reload()">Thử lại</button>
-            } @else if (group.items; as items) {
-              <ul>
-                @for (item of items; track item.id) {
-                  <li><app-entity-link [type]="group.type" [id]="item.id" [label]="item.label" /></li>
-                } @empty {
-                  <li>Không có dữ liệu thuộc khu vực.</li>
-                }
-              </ul>
-            } @else {
-              <p role="status">Đang tải…</p>
-            }
-          </section>
+    <section class="app-table-card detail-tabs-card" aria-label="Tài sản thuộc khu vực">
+      <nav class="detail-tab-bar" role="tablist" aria-label="Danh sách thuộc khu vực">
+        @for (tab of availableTabs(); track tab.key) {
+          <button
+            [id]="'region-tab-' + tab.key"
+            type="button"
+            role="tab"
+            class="detail-tab-btn"
+            [attr.aria-controls]="'region-panel-' + tab.key"
+            [attr.aria-selected]="activeTab() === tab.key"
+            [attr.tabindex]="activeTab() === tab.key ? 0 : -1"
+            [class.is-active]="activeTab() === tab.key"
+            (click)="selectTab(tab.key)"
+            (keydown)="onTabKeydown($event)"
+          >
+            {{ tab.label }} (<span class="tab-count tabular-nums">{{ tab.count }}</span>)
+          </button>
         }
+      </nav>
+
+      <div class="detail-tab-toolbar">
+        <div class="toolbar-filters">
+          <div class="toolbar-search">
+            <input
+              id="region-asset-search"
+              type="search"
+              [attr.aria-label]="searchPlaceholder()"
+              [placeholder]="searchPlaceholder()"
+              autocomplete="off"
+              [value]="search()"
+              (input)="onSearch($event)"
+            />
+          </div>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="app-btn-secondary" (click)="reload()">Làm mới</button>
+        </div>
       </div>
+
+      @switch (activeTab()) {
+        @case ('lines') {
+          <div id="region-panel-lines" class="detail-tabpanel" role="tabpanel" aria-labelledby="region-tab-lines" [attr.aria-busy]="linesLoading()">
+            @if (linesError()) {
+              <div class="detail-inline-alert" role="alert">
+                <span>{{ linesError() }}</span>
+                <button type="button" class="app-btn-action" (click)="reload()">Thử lại</button>
+              </div>
+            }
+            <div class="app-table-scroll detail-tab-stage">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 175px" />
+                  <col style="width: auto" />
+                  <col style="width: 105px" />
+                  <col style="width: 90px" />
+                  <col style="width: 110px" />
+                  <col style="width: 145px" />
+                  <col style="width: 96px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã đường dây</th>
+                    <th scope="col">Tên đường dây</th>
+                    <th scope="col" class="col-center">Điện áp</th>
+                    <th scope="col" class="col-center">Số cột</th>
+                    <th scope="col" class="col-center">Khoảng cột</th>
+                    <th scope="col" class="col-center">Trạng thái</th>
+                    <th scope="col" class="col-center col-sticky-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @if (linesLoading()) {
+                    <tr><td colspan="7" class="app-empty-cell">Đang tải danh sách đường dây...</td></tr>
+                  } @else if (!filteredLines().length) {
+                    <tr><td colspan="7" class="app-empty-cell">{{ search().trim() ? 'Không có đường dây nào phù hợp từ khóa tìm kiếm.' : 'Khu vực chưa có đường dây.' }}</td></tr>
+                  } @else {
+                    @for (line of pagedLines(); track line.id) {
+                      <tr>
+                        <td class="detail-code-link">
+                          <app-entity-link type="line" [id]="line.id" [label]="line.lineCode" />
+                        </td>
+                        <td><span class="cell-secondary cell-truncate" [title]="line.name">{{ line.name || '—' }}</span></td>
+                        <td class="col-center tabular-nums">{{ line.voltageKv !== null ? line.voltageKv + ' kV' : '—' }}</td>
+                        <td class="col-center tabular-nums">{{ line.towerCount !== null ? (line.towerCount | number) : '—' }}</td>
+                        <td class="col-center tabular-nums">{{ line.activeSpanCount !== null ? (line.activeSpanCount | number) : '—' }}</td>
+                        <td class="col-center"><span [class]="activeStatusClass(line.isActive)">{{ activeStatusLabel(line.isActive) }}</span></td>
+                        <td class="col-center col-sticky-right">
+                          @if (canOpenLines()) {
+                            <a class="app-btn-action" [routerLink]="['/lines', line.id]" [attr.aria-label]="'Chi tiết tuyến ' + line.lineCode">Chi tiết</a>
+                          } @else {
+                            <span class="cell-muted">—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (filteredLines().length > 0) {
+              <footer class="app-pagination-footer">
+                <app-pagination [page]="page()" [totalPages]="linesTotalPages()" [totalCount]="filteredLines().length" [pageSize]="assetPageSize" (pageChanged)="goToPage($event)" />
+              </footer>
+            }
+          </div>
+        }
+
+        @case ('towers') {
+          <div id="region-panel-towers" class="detail-tabpanel" role="tabpanel" aria-labelledby="region-tab-towers" [attr.aria-busy]="towersLoading()">
+            @if (towersError()) {
+              <div class="detail-inline-alert" role="alert">
+                <span>{{ towersError() }}</span>
+                <button type="button" class="app-btn-action" (click)="reload()">Thử lại</button>
+              </div>
+            }
+            <div class="app-table-scroll detail-tab-stage">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 155px" />
+                  <col style="width: 155px" />
+                  <col style="width: 72px" />
+                  <col style="width: 145px" />
+                  <col style="width: auto" />
+                  <col style="width: 195px" />
+                  <col style="width: 135px" />
+                  <col style="width: 90px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã cột</th>
+                    <th scope="col">Đường dây</th>
+                    <th scope="col" class="col-center">Thứ tự</th>
+                    <th scope="col">Loại cột</th>
+                    <th scope="col">Địa chỉ</th>
+                    <th scope="col">Tọa độ</th>
+                    <th scope="col" class="col-center">Trạng thái</th>
+                    <th scope="col" class="col-center col-sticky-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @if (towersLoading()) {
+                    <tr><td colspan="8" class="app-empty-cell">Đang tải danh sách vị trí cột...</td></tr>
+                  } @else if (!filteredTowers().length) {
+                    <tr><td colspan="8" class="app-empty-cell">{{ search().trim() ? 'Không có vị trí cột nào phù hợp từ khóa tìm kiếm.' : 'Khu vực chưa có vị trí cột.' }}</td></tr>
+                  } @else {
+                    @for (tower of pagedTowers(); track tower.id) {
+                      <tr>
+                        <td><a class="detail-code-link cell-truncate" [routerLink]="['/towers', tower.id]" [title]="tower.code">{{ tower.code }}</a></td>
+                        <td><span class="cell-secondary cell-truncate" [title]="tower.lineCode || ''">{{ tower.lineCode || '—' }}</span></td>
+                        <td class="col-center tabular-nums cell-secondary">{{ tower.order ?? '—' }}</td>
+                        <td><span class="cell-secondary cell-truncate" [title]="tower.towerType || ''">{{ tower.towerType || '—' }}</span></td>
+                        <td><span class="cell-secondary cell-truncate" [title]="tower.address || ''">{{ tower.address || '—' }}</span></td>
+                        <td class="tabular-nums cell-secondary">
+                          @if (tower.latitude !== null && tower.longitude !== null) {
+                            {{ tower.latitude | number: '1.5-6' }}, {{ tower.longitude | number: '1.5-6' }}
+                          } @else {
+                            —
+                          }
+                        </td>
+                        <td class="col-center"><span [class]="activeStatusClass(tower.isActive)">{{ activeStatusLabel(tower.isActive) }}</span></td>
+                        <td class="col-center col-sticky-right">
+                          <a class="app-btn-action" [routerLink]="['/towers', tower.id]" [attr.aria-label]="'Chi tiết cột ' + tower.code">Chi tiết</a>
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (filteredTowers().length > 0) {
+              <footer class="app-pagination-footer">
+                <app-pagination [page]="page()" [totalPages]="towersTotalPages()" [totalCount]="filteredTowers().length" [pageSize]="assetPageSize" (pageChanged)="goToPage($event)" />
+              </footer>
+            }
+          </div>
+        }
+
+        @case ('drones') {
+          <div id="region-panel-drones" class="detail-tabpanel" role="tabpanel" aria-labelledby="region-tab-drones" [attr.aria-busy]="dronesLoading()">
+            @if (dronesError()) {
+              <div class="detail-inline-alert" role="alert">
+                <span>{{ dronesError() }}</span>
+                <button type="button" class="app-btn-action" (click)="reload()">Thử lại</button>
+              </div>
+            }
+            <div class="app-table-scroll detail-tab-stage">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 150px" />
+                  <col style="width: auto" />
+                  <col style="width: 170px" />
+                  <col style="width: 150px" />
+                  <col style="width: 150px" />
+                  <col style="width: 96px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã UAV</th>
+                    <th scope="col">Tên &amp; Model</th>
+                    <th scope="col">Serial</th>
+                    <th scope="col" class="col-center">Vận hành</th>
+                    <th scope="col" class="col-center">Sức khỏe</th>
+                    <th scope="col" class="col-center col-sticky-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @if (dronesLoading()) {
+                    <tr><td colspan="6" class="app-empty-cell">Đang tải danh sách thiết bị UAV...</td></tr>
+                  } @else if (!filteredDrones().length) {
+                    <tr><td colspan="6" class="app-empty-cell">{{ search().trim() ? 'Không có thiết bị UAV nào phù hợp từ khóa tìm kiếm.' : 'Khu vực chưa có thiết bị UAV.' }}</td></tr>
+                  } @else {
+                    @for (drone of pagedDrones(); track drone.id) {
+                      <tr>
+                        <td><a class="detail-code-link cell-truncate" [routerLink]="['/drones', drone.id]">{{ drone.code }}</a></td>
+                        <td>
+                          <span class="cell-primary cell-truncate" [title]="(drone.name || '') + (drone.model ? ' · ' + drone.model : '')">
+                            {{ drone.name || '—' }}
+                            @if (drone.model) { <span class="cell-muted"> · {{ drone.model }}</span> }
+                          </span>
+                        </td>
+                        <td class="cell-secondary tabular-nums">{{ drone.serialNumber || '—' }}</td>
+                        <td class="col-center"><span [class]="droneOperationalClass(drone)">{{ droneOperationalLabel(drone) }}</span></td>
+                        <td class="col-center"><span [class]="droneReadinessClass(drone)">{{ droneReadinessLabel(drone) }}</span></td>
+                        <td class="col-center col-sticky-right">
+                          <a class="app-btn-action" [routerLink]="['/drones', drone.id]" [attr.aria-label]="'Chi tiết ' + drone.code">Chi tiết</a>
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (filteredDrones().length > 0) {
+              <footer class="app-pagination-footer">
+                <app-pagination [page]="page()" [totalPages]="dronesTotalPages()" [totalCount]="filteredDrones().length" [pageSize]="assetPageSize" (pageChanged)="goToPage($event)" />
+              </footer>
+            }
+          </div>
+        }
+
+        @case ('projects') {
+          <div id="region-panel-projects" class="detail-tabpanel" role="tabpanel" aria-labelledby="region-tab-projects" [attr.aria-busy]="projectsLoading()">
+            @if (projectsError()) {
+              <div class="detail-inline-alert" role="alert">
+                <span>{{ projectsError() }}</span>
+                <button type="button" class="app-btn-action" (click)="reload()">Thử lại</button>
+              </div>
+            }
+            <div class="app-table-scroll detail-tab-stage">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 175px" />
+                  <col style="width: auto" />
+                  <col style="width: 190px" />
+                  <col style="width: 145px" />
+                  <col style="width: 145px" />
+                  <col style="width: 96px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã đợt kiểm tra</th>
+                    <th scope="col">Tên đợt kiểm tra</th>
+                    <th scope="col">Thời gian</th>
+                    <th scope="col" class="col-center">Tiến độ</th>
+                    <th scope="col" class="col-center">Trạng thái</th>
+                    <th scope="col" class="col-center col-sticky-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @if (projectsLoading()) {
+                    <tr><td colspan="6" class="app-empty-cell">Đang tải danh sách đợt kiểm tra...</td></tr>
+                  } @else if (!filteredProjects().length) {
+                    <tr><td colspan="6" class="app-empty-cell">{{ search().trim() ? 'Không có đợt kiểm tra nào phù hợp từ khóa tìm kiếm.' : 'Khu vực chưa có đợt kiểm tra.' }}</td></tr>
+                  } @else {
+                    @for (project of pagedProjects(); track project.id) {
+                      <tr>
+                        <td><a class="detail-code-link cell-truncate" [routerLink]="['/projects', project.id]" [title]="project.projectCode">{{ project.projectCode }}</a></td>
+                        <td><span class="cell-secondary cell-truncate" [title]="project.name">{{ project.name }}</span></td>
+                        <td class="tabular-nums cell-secondary">{{ formatDate(project.startDate) }} – {{ formatDate(project.endDate) }}</td>
+                        <td class="col-center tabular-nums">
+                          @if (project.progressPercent !== null) {
+                            {{ project.progressPercent | number: '1.0-1' }}%
+                            <span class="cell-secondary">({{ project.inspectedTowerCount ?? '—' }}/{{ project.totalScopeTowerCount ?? '—' }})</span>
+                          } @else {
+                            —
+                          }
+                        </td>
+                        <td class="col-center"><span [class]="projectStatusClass(project.status)">{{ projectStatusLabel(project.status) }}</span></td>
+                        <td class="col-center col-sticky-right">
+                          <a class="app-btn-action" [routerLink]="['/projects', project.id]" [attr.aria-label]="'Chi tiết dự án ' + project.projectCode">Chi tiết</a>
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (filteredProjects().length > 0) {
+              <footer class="app-pagination-footer">
+                <app-pagination [page]="page()" [totalPages]="projectsTotalPages()" [totalCount]="filteredProjects().length" [pageSize]="assetPageSize" (pageChanged)="goToPage($event)" />
+              </footer>
+            }
+          </div>
+        }
+      }
     </section>
     @if (confirming()) {
       <app-tower-confirm-dialog

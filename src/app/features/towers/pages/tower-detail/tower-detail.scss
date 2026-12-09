@@ -85,45 +85,6 @@
   }
 }
 
-.tower-detail-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid #e2e8f0;
-  margin-bottom: 14px;
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 38px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    background: transparent;
-    color: #64748b;
-    padding: 0 14px;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-
-    &:hover {
-      color: #0f172a;
-    }
-
-    &.active {
-      border-bottom-color: #1d4f91;
-      color: #1d4f91;
-      font-weight: 600;
-    }
-  }
-
-  .tab-count {
-    font-size: 12px;
-    opacity: 0.85;
-  }
-}
-
 .tower-date-input {
   width: 142px;
   font-variant-numeric: tabular-nums;
