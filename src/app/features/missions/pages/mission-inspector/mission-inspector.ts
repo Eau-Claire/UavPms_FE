@@ -1,3 +1,6 @@
+import { LinesApi } from '../../../../core/services/lines-api';
+import { SpanSummary } from '../../../../models/lines.models';
+import { renderMissionSpanRoute } from '../../../../shared/gis/span-route';
 import { DatePipe } from '@angular/common';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { MISSION_CONFIRMATIONS, MissionConfirmKey } from '../../data-access/mission-confirmations';
@@ -10,10 +13,12 @@ import {
   computed,
   effect,
   inject,
+  Injector,
   signal,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import type { Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
@@ -25,7 +30,6 @@ import {
   fitLocalGisBounds,
   isValidCoordinate,
   resolveLocalMapMode,
-  setLocalGisRouteLine,
 } from '../../../../shared/gis/local-gis';
 import {
   Mission,
@@ -94,7 +98,10 @@ export class MissionInspector {
 
   private map: MapLibreMap | null = null;
   private markers: Marker[] = [];
-  private routeCoords: [number, number][] = [];
+  private readonly spanInjector = inject(Injector);
+  private spanContext = [] as readonly SpanSummary[];
+  private spanContextKey = '';
+  private spanContextSub?: Subscription;
   private resizeObserver: ResizeObserver | null = null;
   private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
   private mapResizeTimers: ReturnType<typeof setTimeout>[] = [];
@@ -568,9 +575,6 @@ export class MissionInspector {
     this.mapMode.set(mode);
     if (!this.map) return;
     this.map.setStyle(buildLocalGisStyle(mode));
-    if (this.routeCoords.length > 1) {
-      setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0284c7', width: 3 });
-    }
   }
 
   private initOrUpdateMap(): void {
@@ -598,9 +602,6 @@ export class MissionInspector {
         mode: effectiveMode,
         onFallbackToSchematic: () => {
           this.mapMode.set('schematic');
-          if (this.map && this.routeCoords.length > 1) {
-            setLocalGisRouteLine(this.map, this.routeCoords, { color: '#0284c7', width: 3 });
-          }
         },
       });
       this.map = map;
@@ -615,6 +616,34 @@ export class MissionInspector {
     this.renderTargetsOnMap(targets);
   }
 
+  private drawMissionSpans(): void {
+    if (!this.map) return;
+    const mission = this.mission();
+    const snapshots = mission?.spans ?? [];
+    const spanId = snapshots.find((span) => span.spanId)?.spanId;
+    const key = spanId && mission ? mission.id + ':' + spanId : '';
+    if (key !== this.spanContextKey) {
+      this.spanContextKey = key;
+      this.spanContextSub?.unsubscribe();
+      this.spanContext = [];
+      if (spanId) this.loadMissionSpanContext(spanId);
+    }
+    const positions = new Map(this.targetsWithCoordinates().map((tower) =>
+      [tower.towerId, [tower.longitude!, tower.latitude!] as const]));
+    renderMissionSpanRoute(this.map, snapshots, this.spanContext, positions);
+  }
+
+  private loadMissionSpanContext(spanId: string): void {
+    this.spanContextSub = this.spanInjector.get(LinesApi).getMissionSpanContext(spanId).subscribe({
+      next: (spans) => {
+        this.spanContext = spans;
+        this.drawMissionSpans();
+      },
+      error: (err: unknown) =>
+        this.toast.error(describeHttpError(err, 'Không thể tải các khoảng cột của đường dây.')),
+    });
+  }
+
   private renderTargetsOnMap(targets: readonly Mission['targets'][number][]): void {
     if (!this.map) return;
 
@@ -627,10 +656,10 @@ export class MissionInspector {
       target.longitude!,
       target.latitude!,
     ]);
-    this.routeCoords = coords;
+
 
     if (!coords.length) {
-      setLocalGisRouteLine(this.map, []);
+      this.drawMissionSpans();
       fitLocalGisBounds(this.map, []);
       return;
     }
@@ -676,7 +705,7 @@ export class MissionInspector {
       this.markers.push(marker);
     });
 
-    setLocalGisRouteLine(this.map, coords, { color: '#0284c7', width: 3 });
+    this.drawMissionSpans();
     fitLocalGisBounds(this.map, coords, 50, 17);
     this.mapResizeTimers.push(
       setTimeout(() => this.map?.resize(), 100),
@@ -695,7 +724,7 @@ export class MissionInspector {
     this.resizeObserver = null;
     this.markers.forEach((m) => m.remove());
     this.markers = [];
-    this.routeCoords = [];
+
     if (this.map) {
       this.map.remove();
       this.map = null;

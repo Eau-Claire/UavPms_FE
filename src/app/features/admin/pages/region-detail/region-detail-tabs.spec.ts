@@ -91,7 +91,7 @@ describe('RegionDetail horizontal tabs', () => {
             projectCode: 'DKT-2026-BT',
             name: 'Kiểm tra định kỳ Bình Thạnh',
             regionId: 'reg-1',
-            status: 'Active',
+            status: 'Draft',
             startDate: '2026-12-01T00:00:00Z',
             endDate: '2026-12-30T00:00:00Z',
             totalScopeTowerCount: 12,
@@ -140,7 +140,7 @@ describe('RegionDetail horizontal tabs', () => {
     root.querySelector<HTMLButtonElement>('#region-tab-projects')?.click();
     fixture.detectChanges();
     expect(root.querySelector('#region-panel-projects')?.textContent).toContain('DKT-2026-BT');
-    expect(root.querySelector('#region-panel-projects a.app-btn-action')?.getAttribute('href')).toBe('/projects/p1');
+    expect(root.querySelector('#region-panel-projects a.app-btn-action')?.getAttribute('href')).toBe('/projects/p1/edit');
   });
 
   it('hides Chi tiết link on Đường dây tab and omits Đợt kiểm tra tab for Inspector', () => {

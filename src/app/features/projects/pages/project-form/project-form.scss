@@ -545,3 +545,6 @@ $font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace
     background: #e2e8f0;
   }
 }
+
+.project-save-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.project-draft-status { color: var(--color-text-secondary); font-weight: 600; }

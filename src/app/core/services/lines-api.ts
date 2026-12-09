@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { EMPTY, expand, map, Observable, reduce } from 'rxjs';
+import { EMPTY, expand, map, Observable, of, reduce, switchMap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { unwrapApiData } from '../../models/api.models';
 import { TowerSummary } from '../../models/assets.models';
@@ -109,6 +109,28 @@ export class LinesApi {
     return this.http
       .put<unknown>(`${this.linesUrl}/${id}/towers/reorder`, { orderedTowerIds })
       .pipe(map((response) => normalizeReorderResult(unwrapApiData(response), id)));
+  }
+
+  listAllSpans(transmissionLineId: string, includeInactive = false): Observable<readonly SpanSummary[]> {
+    const fetch = (page: number) => this.listSpans({ page, pageSize: 100, transmissionLineId, includeInactive });
+    return fetch(1).pipe(
+      expand(({ pagination }) => pagination.page < pagination.totalPages ? fetch(pagination.page + 1) : EMPTY),
+      reduce((rows, response) => [...rows, ...response.items], [] as SpanSummary[]),
+    );
+  }
+
+  /** V3 plans one line; use an actual snapshot span to discover its line without guessing from coordinates. */
+  getMissionSpanContext(spanId: string): Observable<readonly SpanSummary[]> {
+    return this.getSpan(spanId).pipe(switchMap((span) => {
+      if (!span.transmissionLineId) return of([span]);
+      return this.listAllSpans(span.transmissionLineId, true);
+    }));
+  }
+
+  getSpan(id: string): Observable<SpanSummary> {
+    return this.http.get<unknown>(this.spansUrl + '/' + encodeURIComponent(id)).pipe(
+      map((response) => normalizeSpan(unwrapApiData(response))),
+    );
   }
 
   listSpans(filters: SpanFilters): Observable<SpanPage> {

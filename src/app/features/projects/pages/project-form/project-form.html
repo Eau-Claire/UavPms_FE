@@ -8,7 +8,12 @@
         <span class="separator" aria-hidden="true">/</span>
         <strong>{{ isEdit() ? 'Chỉnh sửa đợt kiểm tra' : 'Tạo đợt kiểm tra mới' }}</strong>
       </nav>
-      <h1>{{ isEdit() ? 'Chỉnh sửa đợt kiểm tra' : 'Tạo đợt kiểm tra' }}</h1>
+      <div class="page-title-row">
+        <h1>{{ isEdit() ? 'Chỉnh sửa đợt kiểm tra' : 'Tạo đợt kiểm tra' }}</h1>
+        @if (showDraftStatus()) {
+          <span class="project-draft-status">Bản nháp</span>
+        }
+      </div>
       @if (editDetail(); as detail) {
         <p>
           Đợt kiểm tra <span class="mono-code">{{ detail.project.projectCode }}</span> · Trạng thái:
@@ -263,9 +268,18 @@
           >
             Hủy bỏ
           </a>
-          <button type="submit" class="app-btn-primary" [disabled]="busy()">
-            {{ busy() ? 'Đang lưu...' : (isEdit() ? 'Lưu thay đổi' : 'Tạo đợt kiểm tra') }}
-          </button>
+          <div class="project-save-actions">
+            @if (draftMode()) {
+              <button type="button" class="app-btn-secondary" [disabled]="busy()" (click)="submit(false)">
+                Lưu bản nháp
+              </button>
+            }
+            <button type="submit" class="app-btn-primary" [disabled]="busy()">
+              @if (busy()) { Đang lưu... }
+              @else if (draftMode()) { Tạo đợt kiểm tra }
+              @else { Lưu thay đổi }
+            </button>
+          </div>
         </footer>
       </section>
 

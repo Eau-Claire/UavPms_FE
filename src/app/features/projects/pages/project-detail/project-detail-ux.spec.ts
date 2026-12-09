@@ -134,10 +134,8 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     expect(actions.querySelector('.head-actions-divider')).toBeNull();
     expect(actions.querySelector('button.btn-danger-outline')?.textContent?.trim()).toBe('Hủy đợt kiểm tra');
 
-    const primaryButtons = actions.querySelectorAll('.app-btn-primary');
-    expect(primaryButtons).toHaveLength(1);
-    const actionButtons = [...actions.querySelectorAll('button')];
-    expect(actionButtons[actionButtons.length - 1]).toBe(primaryButtons[0]);
+    expect(actions.querySelectorAll('.app-btn-primary')).toHaveLength(0);
+    expect(actions.textContent).not.toContain('Kích hoạt');
   });
 
   it('V2-03: displays exactly 8 metadata cells (2x4 grid, no project name field) and puts description/earlyCloseReason in full-width section', async () => {

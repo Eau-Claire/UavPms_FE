@@ -164,7 +164,7 @@ function projectDetail(
 
 describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
   let fixture: ComponentFixture<ProjectForm>;
-  let projectsApi: Record<'get' | 'create' | 'update' | 'updateTowers', ReturnType<typeof vi.fn>>;
+  let projectsApi: Record<'get' | 'create' | 'update' | 'updateTowers' | 'activate', ReturnType<typeof vi.fn>>;
   let scopeApi: Record<'getRegionScope', ReturnType<typeof vi.fn>>;
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
@@ -208,6 +208,7 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
       create: vi.fn().mockReturnValue(of(projectDetail('Draft').project)),
       update: vi.fn().mockReturnValue(of(projectDetail('Draft').project)),
       updateTowers: vi.fn().mockReturnValue(of(projectDetail('Draft'))),
+      activate: vi.fn().mockReturnValue(of(projectDetail('Active').project)),
     };
     scopeApi = {
       getRegionScope: vi.fn().mockReturnValue(of(SCOPE_R1)),
@@ -293,7 +294,29 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
       }),
     );
     expect(projectsApi.create.mock.calls[0][0]).not.toHaveProperty('towerIds');
+    expect(projectsApi.activate).toHaveBeenCalledExactlyOnceWith('p1');
     expect(navigate).toHaveBeenCalledWith(['/projects', 'p1']);
+  });
+
+  it('FE-REQ-216: saves and updates the same draft without leaving the form', async () => {
+    const root = await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    setInput(root, '#project-name', 'Đợt kiểm tra');
+    selectRegion(root, 'r1');
+    setInput(root, '#project-start', '10/12/2026');
+    setInput(root, '#project-end', '20/12/2026');
+    const draftButton = () => [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === 'Lưu bản nháp')!;
+    expect(draftButton()).toBeDefined();
+    draftButton().click();
+    fixture.detectChanges();
+    expect(root.querySelector('.page-title-row')?.textContent).toContain('Bản nháp');
+    expect(toast.success).toHaveBeenCalledWith('Đã lưu bản nháp đợt kiểm tra.');
+    draftButton().click();
+    expect(projectsApi.create).toHaveBeenCalledTimes(1);
+    expect(projectsApi.update).toHaveBeenCalledWith('p1', expect.any(Object));
+    expect(projectsApi.activate).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalledWith(['/projects', 'p1']);
   });
 
   it('FR-004: validates end date >= start date and surfaces 409 PROJECT_DATE_RANGE_CONFLICT on create', async () => {

@@ -102,7 +102,7 @@
                 </td>
                 <td class="col-center"><span [class]="statusClass(project.status)">{{ statusLabel(project.status) }}</span></td>
                 <td class="col-center col-sticky-right">
-                  <a class="app-btn-action" [routerLink]="['/projects', project.id]" [attr.aria-label]="'Chi tiết dự án ' + project.projectCode">Chi tiết</a>
+                  <a class="app-btn-action" [routerLink]="project.status === 'Draft' ? ['/projects', project.id, 'edit'] : ['/projects', project.id]" [attr.aria-label]="'Chi tiết dự án ' + project.projectCode">Chi tiết</a>
                 </td>
               </tr>
             }

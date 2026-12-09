@@ -25,9 +25,6 @@
         @if (canEdit()) {
           <button type="button" class="app-btn-secondary" (click)="openEdit()">Chỉnh sửa</button>
         }
-        @if (canActivate()) {
-          <button type="button" class="app-btn-primary" (click)="askAction('activate')">Kích hoạt</button>
-        }
         @if (canComplete()) {
           <button type="button" class="app-btn-primary" (click)="askAction('complete')">Đóng đợt kiểm tra</button>
         }
@@ -377,19 +374,6 @@
         }
       </div>
     </section>
-  }
-
-  @if (pendingAction() === 'activate') {
-    <app-tower-confirm-dialog
-      title="Kích hoạt đợt kiểm tra"
-      message="Sau khi kích hoạt, đợt kiểm tra có thể dùng để lập hồ sơ kiểm tra tiền bay (MF01) và nhiệm vụ bay."
-      confirmLabel="Kích hoạt"
-      tone="primary"
-      [busy]="actionBusy()"
-      [errorMessage]="actionError()"
-      (confirmed)="confirmActivate()"
-      (closed)="closeAction()"
-    />
   }
 
   @if (pendingAction() === 'complete') {

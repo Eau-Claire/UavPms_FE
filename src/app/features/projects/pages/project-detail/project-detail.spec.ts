@@ -91,7 +91,7 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     expect(text()).toContain('DA-2026-01');
     expect(text()).toContain('Bản nháp');
     const buttons = [...root.querySelectorAll('.head-actions button')].map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(['Hủy đợt kiểm tra', 'Chỉnh sửa', 'Kích hoạt']);
+    expect(buttons).toEqual(['Hủy đợt kiểm tra', 'Chỉnh sửa']);
     expect(text()).not.toContain('Lưu phạm vi');
     expect(text()).not.toContain('L110-B');
 

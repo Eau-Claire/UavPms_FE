@@ -400,7 +400,7 @@
 
   .legend-line-sample {
     width: 18px;
-    border-top: 2px dashed #1d4f91;
+    border-top: 2px solid #164397;
   }
 }
 
@@ -420,11 +420,6 @@
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   background: #ffffff;
-  cursor: grab;
-
-  &.is-dragging {
-    opacity: 0.5;
-  }
 
   .seq-badge {
     font-size: 12px;

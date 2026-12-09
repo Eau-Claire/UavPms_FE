@@ -219,7 +219,7 @@
             @for (t of filteredTowers(); track t.id) {
               <li>
                 <label class="tower-pick-item" [class.selected]="isTowerSelected(t.id)">
-                  <input type="checkbox" [disabled]="!!editId" [checked]="isTowerSelected(t.id)" (change)="toggleTower(t.id)" />
+                  <input type="checkbox" [disabled]="!!editId" [checked]="isTowerSelected(t.id)" (change)="onTowerCheckbox(t.id, $event)" />
                   @if (getTowerSequence(t.id); as seq) {
                     <span class="tower-seq-badge tabular-nums">#{{ seq }}</span>
                   }
@@ -239,6 +239,10 @@
           }
         }
       </div>
+
+      @if (routeSelectionError()) {
+        <p class="error-msg" role="alert">{{ routeSelectionError() }}</p>
+      }
 
       <!-- Phần 3: Định mức nhân sự và số lượng UAV cần dùng -->
       <div class="form-section">
@@ -373,12 +377,12 @@
         <span class="legend-item"><span class="legend-line-sample" aria-hidden="true"></span> Tuyến bay dự kiến</span>
       </div>
 
+      @if (spanLoadError()) {
+        <p class="error-msg" role="alert">{{ spanLoadError() }}</p>
+      }
       <div class="route-section">
         <div class="section-head">
           <h2 id="sequence-title">Thứ tự tuyến bay ({{ selectedTowerIds().length }})</h2>
-          @if (!editId && selectedTowerIds().length > 1) {
-            <button type="button" class="app-btn-secondary btn-sm" (click)="reverseSequence()">Đảo chiều</button>
-          }
         </div>
 
         @if (selectedTowers().length) {
@@ -387,11 +391,6 @@
               <div
                 class="sequence-item"
                 role="listitem"
-                [draggable]="!editId"
-                (dragstart)="onDragStart(i, $event)"
-                (dragover)="onDragOver($event)"
-                (drop)="onDrop(i, $event)"
-                [class.is-dragging]="draggedIndex() === i"
               >
                 <span class="seq-badge tabular-nums">#{{ i + 1 }}</span>
                 <div class="tower-info">
@@ -402,8 +401,6 @@
                 </div>
                 @if (!editId) {
                 <div class="sequence-actions">
-                  <button type="button" class="app-btn-action" (click)="moveTower(i, 'up')" [disabled]="i === 0">Lên</button>
-                  <button type="button" class="app-btn-action" (click)="moveTower(i, 'down')" [disabled]="i === selectedTowerIds().length - 1">Xuống</button>
                   <button type="button" class="app-btn-action text-rose-600" (click)="removeSelectedTower(t.id)">Bỏ</button>
                 </div>
                 }
