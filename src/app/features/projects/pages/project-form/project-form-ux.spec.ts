@@ -182,14 +182,18 @@ describe('ProjectForm UX Pilot (FE-REQ-215-ux-pilot-projects)', () => {
     expect(root.querySelector('.line-locked-badge')).toBeNull();
   });
 
-  it('FR-008: renders Hủy bỏ secondary button on the left and primary submit button on the right in form footer', async () => {
+  it('FR-008: keeps Hủy bỏ on the left and orders Lưu bản nháp before the primary Tạo đợt kiểm tra', async () => {
     const root = await setup();
     const footer = root.querySelector('.card-footer-actions')!;
     const children = [...footer.children];
     expect(children).toHaveLength(2);
     expect(children[0].classList.contains('app-btn-secondary')).toBe(true);
     expect(children[0].textContent?.trim()).toBe('Hủy bỏ');
-    expect(children[1].classList.contains('app-btn-primary')).toBe(true);
-    expect(children[1].textContent?.trim()).toBe('Tạo đợt kiểm tra');
+    const draftActions = [...children[1].querySelectorAll('button')];
+    expect(draftActions).toHaveLength(2);
+    expect(draftActions[0].classList.contains('app-btn-secondary')).toBe(true);
+    expect(draftActions[0].textContent?.trim()).toBe('Lưu bản nháp');
+    expect(draftActions[1].classList.contains('app-btn-primary')).toBe(true);
+    expect(draftActions[1].textContent?.trim()).toBe('Tạo đợt kiểm tra');
   });
 });

@@ -123,3 +123,8 @@ src/app/features/admin/pages/region-detail/region-detail.acceptance.spec.ts
 src/app/features/projects/pages/project-list/project-list.spec.ts
 src/app/features/admin/pages/region-detail/region-detail-tabs.spec.ts
 src/app/features/pre-mission/pages/assessment-create/assessment-span-route.spec.ts
+
+# FE-REQ-216 TEST follow-up (2026-12-09, Human Owner explicitly approved only these two supersessions):
+# project-detail-ux.spec.ts V2-02: the Draft detail header no longer renders Activate; retain all other UX checks.
+# project-form-ux.spec.ts FR-008: retain Cancel on the left; right side orders secondary Save Draft before primary Create.
+# Both paths remain locked above. No other FE-REQ-215 assertions are superseded.
