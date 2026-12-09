@@ -140,3 +140,8 @@ src/app/features/field-reports/pages/field-report-list/field-report-list.spec.ts
 src/app/features/field-reports/pages/field-report-create/field-report-create.spec.ts
 src/app/features/gis/components/gis-detail-panel/gis-detail-panel-field-report.spec.ts
 src/app/features/analyst-review/pages/detection-review/detection-review-203.spec.ts
+
+# FE-REQ-205 (2026-12-09): 18/18 RED; missing UI, requests and mission guards.
+src/app/features/analyst-review/data-access/mission-media-review-api.spec.ts
+src/app/features/analyst-review/pages/detection-review/mission-media-review.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-205.spec.ts
