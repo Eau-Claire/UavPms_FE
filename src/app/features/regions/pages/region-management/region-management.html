@@ -113,7 +113,7 @@
                   <span [class]="statusColorClass(region)">{{ statusLabel(region) }}</span>
                 </td>
                 <td class="col-center col-sticky-right">
-                  <a class="app-btn-secondary" [routerLink]="['/admin/regions', region.id]"
+                  <a class="app-btn-action" [routerLink]="['/admin/regions', region.id]"
                     [attr.aria-label]="'Chi tiết khu vực ' + region.name">Chi tiết</a>
                 </td>
               </tr>

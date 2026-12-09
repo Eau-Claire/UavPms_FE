@@ -60,12 +60,12 @@ trigger: always_on
 
 ## 7. Bảng dữ liệu, Tab & Chống nhảy bố cục (Zero Layout Shift)
 
-- Toàn cục: `html { scrollbar-gutter: stable; }`.
+- Toàn cục: `html { scrollbar-gutter: stable; }`. **Cấm** đặt `scrollbar-gutter: stable` lên vùng cuộn ngang của bảng (`.app-table-scroll`, `.detail-tab-stage`) để tránh tạo khoảng hụt mép phải ~15px trên header và đường kẻ dòng.
 - Cấu trúc bảng chuẩn: `table-layout: fixed` (dùng `<colgroup>` khóa cột cố định, cột tên để `auto`), `th` cao `40px` nền `#F1F5F9` Sentence case, dòng `td` cao `44px`, viền ngang `1px solid #D5DCE6`, zebra `#F8FAFC` dòng chẵn, hover `#EDF2FA`, **không kẻ dọc**.
-- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải (hạn chế `text-center` trừ trường hợp đặc thù đã khóa layout). `th` căn lề khớp `td`.
-- Mã đối tượng ở cột 1 dùng `<app-entity-link>` hoặc `<a [routerLink]>` màu `#164397`, `hover:underline` (`--font-mono`).
-- **Trang chi tiết có nhiều bảng con** (ví dụ Phạm vi cột, Nhiệm vụ, Bay bù): gom thành **1 khối Tab ngang** (`role="tablist"`), mặc định mở Tab 1 và chỉ render bảng của tab đang chọn để trang không bị kéo dài khi danh sách lên ~100 dòng.
-- **Phân trang chống nhảy div**: mặc định **`pageSize = 10`**, khóa vùng bảng bằng `.app-table-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), vòng `@for` dùng `track` theo ID duy nhất. Thanh lọc/tìm kiếm đặt gọn trên **1 hàng** (`height: 36px`).
+- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải hoặc giữa đồng nhất theo trang; `th` căn lề khớp `td`.
+- Mã đối tượng ở cột 1 dùng `<app-entity-link>` hoặc `<a class="detail-code-link" [routerLink]>` màu `#164397`, `hover:underline` (`--font-mono`). Cột **`Thao tác` (`Chi tiết`)** trong bảng bắt buộc dùng **link chữ `.app-btn-action`** (không dùng nút viền `.app-btn-secondary`).
+- **Trang chi tiết có từ 2 danh sách con trở lên** (Đợt kiểm tra, Khu vực, Đường dây, Vị trí cột): đặt thông tin tổng quan ở trên, phía dưới gom thành **1 Card Tab ngang liền khối** (`.app-table-card.detail-tabs-card`: thanh `.detail-tab-bar` + thanh tìm kiếm/lọc `.detail-tab-toolbar` + bảng có cấu trúc cột đầy đủ nhất quán với trang danh sách chính bên ngoài). Mặc định mở Tab 1 và chỉ hiển thị bảng của tab đang chọn để trang gọn nhẹ.
+- **Phân trang chống nhảy div**: mặc định **`pageSize = 10`**, khóa vùng bảng bằng `.app-table-stage` hoặc `.detail-tab-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), vòng `@for` dùng `track` theo ID duy nhất. Thanh lọc/tìm kiếm đặt gọn trên **1 hàng** (`height: 36px`).
 
 ## 8. Form nhập liệu & Phân tách RBAC / Trạng thái
 
