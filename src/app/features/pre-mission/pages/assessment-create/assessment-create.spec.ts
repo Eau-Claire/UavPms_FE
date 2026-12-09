@@ -467,6 +467,25 @@ describe('AssessmentCreate local-only GIS (FE-REQ-004 PR-1b2)', () => {
     }));
   });
 
+  it('FE-REQ-216: fills a contiguous selection in asset order and rejects removing a middle tower', () => {
+    const { instance } = createComponent();
+    const rows = [1, 2, 3].map((i) => makeTower({ id: String(i), towerCode: 'T' + i }));
+    (instance['towers'] as { set(v: readonly AssessmentTowerOption[]): void }).set([...rows].reverse());
+    (instance['projectTowers'] as { set(v: readonly Record<string, unknown>[]): void }).set(
+      [...rows].reverse().map((t) => ({ towerId: t.id, transmissionLineId: 'l1', sequenceOrder: Number(t.id) })),
+    );
+    (instance['selectedLineId'] as { set(v: string): void }).set('l1');
+    const toggle = (id: string) => (instance['toggleTower'] as (id: string) => void).call(instance, id);
+    const selected = instance['selectedTowerIds'] as () => readonly string[];
+    toggle('3');
+    toggle('1');
+    expect(selected()).toEqual(['1', '2', '3']);
+    toggle('2');
+    expect(selected()).toEqual(['1', '2', '3']);
+    toggle('1');
+    expect(selected()).toEqual(['2', '3']);
+  });
+
   it('FE-REQ-202: surfaces a project load failure instead of an empty picker', () => {
     TestBed.overrideProvider(ProjectsApi, {
       useValue: {

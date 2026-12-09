@@ -114,3 +114,12 @@ src/app/features/admin/pages/region-detail/region-detail.acceptance.spec.ts
 # thay thao tác checkbox Đường dây cũ bằng kiểm select tự chọn và tick cột.
 # assessment-create.acceptance.spec.ts: 3 ca RED do phạm vi vẫn sửa được hoặc body còn gửi regionId/towerIds.
 # Hai file assessment-create*.spec.ts được khóa theo các đường dẫn hiện có ở trên.
+
+# FE-REQ-216 (Human Owner FROZEN 2026-12-09): move Draft activation into project form; update Draft detail routes,
+# replace arbitrary route order with one contiguous assets segment, and draw only saved BE span geometry.
+# Supersedes project-form create-without-activate and project-detail activate-button assertions;
+# extends assessment-create tests for sequence order without loosening existing roles, saved scope, or validation.
+# assessment-create.acceptance.spec.ts unchanged: re-evaluation keeps the existing saved scope read-only.
+src/app/features/projects/pages/project-list/project-list.spec.ts
+src/app/features/admin/pages/region-detail/region-detail-tabs.spec.ts
+src/app/features/pre-mission/pages/assessment-create/assessment-span-route.spec.ts

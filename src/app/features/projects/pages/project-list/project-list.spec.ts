@@ -57,6 +57,13 @@ describe('ProjectList (FE-REQ-202)', () => {
     expect(actions).toEqual(['Chi tiết']);
   });
 
+  it('FE-REQ-216: opens a draft in the edit form', async () => {
+    api.list.mockReturnValue(of({ ...page, items: [{ ...project, status: 'Draft' }] }));
+    await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('tbody .app-btn-action')?.getAttribute('href')).toBe('/projects/p1/edit');
+  });
+
   it('shows the real 403 error instead of an empty table', async () => {
     api.list.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'Forbidden' } })));
     await setup();
