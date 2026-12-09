@@ -44,6 +44,7 @@ export const routes: Routes = [
       { path: 'admin/users', canActivate: [roleGuard(ROUTE_ROLES.administration)], loadComponent: () => import('./features/users/pages/user-management/user-management').then((m) => m.UserManagement), title: 'Quản lý người dùng | UAV-PMS' },
       { path: 'system/users', redirectTo: 'admin/users' },
       { path: 'admin/regions', canActivate: [roleGuard(ROUTE_ROLES.systemSettings)], loadComponent: () => import('./features/regions/pages/region-management/region-management').then((m) => m.RegionManagement), title: 'Quản lý khu vực | UAV-PMS' },
+      { path: 'admin/regions/:id', canActivate: [roleGuard(ROUTE_ROLES.regionDetail)], loadComponent: () => import('./features/admin/pages/region-detail/region-detail').then((m) => m.RegionDetail), title: 'Chi tiết khu vực | UAV-PMS' },
       { path: 'system/regions', redirectTo: 'admin/regions' },
       {
         path: 'system/audit-logs',

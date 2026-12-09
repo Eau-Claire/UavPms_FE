@@ -10,7 +10,7 @@
       </nav>
       <h1>{{ editId ? 'Chỉnh sửa kiểm tra tiền bay' : 'Khởi tạo kiểm tra tiền bay' }}</h1>
       @if (editAssessment(); as assessment) {
-        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể thay đổi khu vực, ngày bay dự kiến, danh sách vị trí cột, định mức nhân sự và số lượng UAV.</p>
+        <p>Hồ sơ {{ assessment.assessmentCode }}. Có thể thay đổi ngày bay dự kiến, vị trí cột trong Đợt kiểm tra và định mức nhân sự, UAV.</p>
       }
     </div>
     <div class="head-actions">
@@ -69,23 +69,7 @@
           }
 
           @if (editId) {
-          <div class="form-group full-width">
-            <label for="regionId">Khu vực quản lý <span class="required">*</span></label>
-            <select
-              id="regionId"
-              formControlName="regionId"
-              (change)="onRegionSelect($event)"
-              [class.has-error]="form.controls.regionId.touched && form.controls.regionId.invalid"
-            >
-              <option value="">-- Chọn khu vực --</option>
-              @for (reg of regions(); track reg.id) {
-                <option [value]="reg.id">{{ reg.name }}</option>
-              }
-            </select>
-            @if (form.controls.regionId.touched && form.controls.regionId.invalid) {
-              <span class="error-msg">Vui lòng chọn khu vực.</span>
-            }
-          </div>
+            <p class="muted full-width"><strong>Khu vực:</strong> {{ editRegionName() }}</p>
           }
 
           <div class="schedule-pair full-width">
@@ -175,15 +159,16 @@
       <!-- Phần 2: Chọn vị trí cột -->
       <div class="form-section">
         <div class="section-head">
-          <h2 id="towers-title">2. Vị trí cột cần kiểm tra ({{ selectedTowerIds().length }}/{{ towers().length }})</h2>
+          <h2 id="towers-title">2. Vị trí cột cần kiểm tra ({{ selectedTowerIds().length }}/{{ lineTowers().length }})</h2>
+          @if (selectedLineId() && !editId) {
           <div class="section-actions">
             <button
               type="button"
               class="app-btn-secondary btn-sm"
               (click)="selectAllFiltered()"
-              [disabled]="!filteredTowers().length"
+              [disabled]="!lineTowers().length"
             >
-              Chọn tất cả
+              Chọn tất cả cột của đường dây
             </button>
             <button
               type="button"
@@ -194,33 +179,31 @@
               Bỏ chọn
             </button>
           </div>
+          }
         </div>
 
-        @if (!form.controls.regionId.value) {
-          <p class="muted">{{ editId ? 'Chọn Khu vực' : 'Chọn Đợt kiểm tra' }} ở mục 1 để tải danh sách vị trí cột.</p>
+        @if (!form.controls.regionId.value && !towerScopeError()) {
+          <p class="muted">Chọn Đợt kiểm tra ở mục 1 để tải danh sách vị trí cột.</p>
         } @else if (loadingTowers()) {
           <p class="muted" role="status">Đang tải danh sách vị trí cột...</p>
         } @else if (towerScopeError()) {
           <p class="error-msg" role="alert">{{ towerScopeError() }}</p>
-          @if (!editId) {
-            <button type="button" class="app-btn-action" (click)="retryProjectScope()">Thử lại</button>
-          }
+          <button type="button" class="app-btn-secondary" (click)="retryProjectScope()">Thử lại</button>
         } @else {
           @if (scopeLines().length) {
-            <ul class="line-pick-list" aria-label="Chọn theo Đường dây">
-              @for (line of scopeLines(); track line.id) {
-                <li>
-                  <label class="tower-pick-item">
-                    <input type="checkbox" [attr.data-line-id]="line.id"
-                      [checked]="isLineSelected(line.towerIds)"
-                      (change)="toggleScopeLine(line.towerIds, $event)" />
-                    <span class="tower-code">{{ line.code || '—' }}</span>
-                    <span class="tower-meta">{{ line.towerIds.length }} cột</span>
-                  </label>
-                </li>
-              }
-            </ul>
+            <div class="form-group">
+              <label for="assessment-line">Đường dây <span class="required">*</span></label>
+              <select id="assessment-line" name="line" [disabled]="!!editId" [value]="selectedLineId()" (change)="onLineSelect($event)">
+                <option value="">Chọn Đường dây…</option>
+                @for (line of scopeLines(); track line.id) {
+                  <option [value]="line.id" [selected]="line.id === selectedLineId()">{{ line.code || '—' }}</option>
+                }
+              </select>
+            </div>
+          } @else {
+            <p class="muted">Đợt kiểm tra chưa có Vị trí cột thuộc Đường dây.</p>
           }
+          @if (selectedLineId()) {
           <div class="form-group">
             <input
               id="towerSearch"
@@ -236,7 +219,7 @@
             @for (t of filteredTowers(); track t.id) {
               <li>
                 <label class="tower-pick-item" [class.selected]="isTowerSelected(t.id)">
-                  <input type="checkbox" [checked]="isTowerSelected(t.id)" (change)="toggleTower(t.id)" />
+                  <input type="checkbox" [disabled]="!!editId" [checked]="isTowerSelected(t.id)" (change)="toggleTower(t.id)" />
                   @if (getTowerSequence(t.id); as seq) {
                     <span class="tower-seq-badge tabular-nums">#{{ seq }}</span>
                   }
@@ -253,6 +236,7 @@
               <li class="muted">Không có cột phù hợp.</li>
             }
           </ul>
+          }
         }
       </div>
 
@@ -371,13 +355,15 @@
           id="createScopeMapContainer"
           class="map-viewport"
           role="img"
-          [attr.aria-label]="editId ? 'Bản đồ Vị trí cột của Khu vực' : 'Bản đồ Vị trí cột trong Đợt kiểm tra'"
+          aria-label="Bản đồ Vị trí cột của Đường dây đang chọn"
         ></div>
 
         @if (!form.controls.regionId.value) {
-          <div class="map-floating-pill">{{ editId ? 'Chọn Khu vực' : 'Chọn Đợt kiểm tra' }} để hiển thị vị trí cột</div>
+          <div class="map-floating-pill">Chọn Đợt kiểm tra để hiển thị phạm vi</div>
         } @else if (loadingTowers()) {
-          <div class="map-floating-pill">Đang tải danh sách vị trí cột...</div>
+          <div class="map-floating-pill">Đang tải danh sách vị trí cột…</div>
+        } @else if (!selectedLineId()) {
+          <div class="map-floating-pill">Chọn Đường dây để hiển thị Vị trí cột</div>
         }
       </div>
 
@@ -390,7 +376,7 @@
       <div class="route-section">
         <div class="section-head">
           <h2 id="sequence-title">Thứ tự tuyến bay ({{ selectedTowerIds().length }})</h2>
-          @if (selectedTowerIds().length > 1) {
+          @if (!editId && selectedTowerIds().length > 1) {
             <button type="button" class="app-btn-secondary btn-sm" (click)="reverseSequence()">Đảo chiều</button>
           }
         </div>
@@ -401,7 +387,7 @@
               <div
                 class="sequence-item"
                 role="listitem"
-                [draggable]="true"
+                [draggable]="!editId"
                 (dragstart)="onDragStart(i, $event)"
                 (dragover)="onDragOver($event)"
                 (drop)="onDrop(i, $event)"
@@ -414,11 +400,13 @@
                     <span class="tower-details">{{ t.towerType || 'Cột' }}{{ t.address ? ' · ' + t.address : '' }}</span>
                   }
                 </div>
+                @if (!editId) {
                 <div class="sequence-actions">
                   <button type="button" class="app-btn-action" (click)="moveTower(i, 'up')" [disabled]="i === 0">Lên</button>
                   <button type="button" class="app-btn-action" (click)="moveTower(i, 'down')" [disabled]="i === selectedTowerIds().length - 1">Xuống</button>
                   <button type="button" class="app-btn-action text-rose-600" (click)="removeSelectedTower(t.id)">Bỏ</button>
                 </div>
+                }
               </div>
             }
           </div>

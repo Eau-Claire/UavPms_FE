@@ -54,7 +54,7 @@ function setupCreate(
         provide: ProjectsApi,
         useValue: {
           listActive: vi.fn(() => of([project])),
-          get: vi.fn(() => of({ project, towers: defaultTowers.map((tower) => ({ towerId: tower.id })) })),
+          get: vi.fn(() => of({ project, towers: (options?.towersByRegion?.['r1'] ?? defaultTowers).map((tower) => ({ towerId: tower.id, transmissionLineId: tower.id.startsWith('r2') ? 'l2' : 'l1' })) })),
         },
       },
       { provide: MissionTargetSelection, useValue: { selected: signal([]), clear: vi.fn() } },
@@ -86,7 +86,7 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     expect(toast.toasts()[0].message).toBe(first.message);
   });
 
-  it('FR-003 prefills the saved scope with Vietnamese date and time inputs and enables editing region, dates, towers, and quotas', () => {
+  it('FR-003 prefills the saved scope with Vietnamese date and time inputs and allows editing dates and quotas while keeping the saved line and towers read-only', () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const { fixture, api } = setupCreate(undefined, {
       id,
@@ -106,14 +106,14 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('input[type="datetime-local"]')).toBeNull();
 
-    const regionSelect = el.querySelector<HTMLSelectElement>('#regionId');
     const startInput = el.querySelector<HTMLInputElement>('#plannedStart');
     const endInput = el.querySelector<HTMLInputElement>('#plannedEnd');
     const towerCheckbox = el.querySelector<HTMLInputElement>('.tower-pick-item input[type="checkbox"]');
     const maxDronesInput = el.querySelector<HTMLInputElement>('#maxDronesLimit');
 
-    expect(regionSelect?.value).toBe('r1');
-    expect(regionSelect?.disabled).toBe(false);
+    expect(el.querySelector('#regionId')).toBeNull();
+    expect(el.querySelector<HTMLSelectElement>('#assessment-line')?.value).toBe('l1');
+    expect(el.querySelector<HTMLSelectElement>('#assessment-line')?.disabled).toBe(true);
     expect(startInput?.value).toBe('28/11/2099');
     expect(startInput?.disabled).toBe(false);
     expect(endInput?.value).toBe('28/11/2099');
@@ -121,17 +121,15 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     expect(el.querySelector<HTMLInputElement>('#plannedStartTime')?.value).toBe('08:00');
     expect(el.querySelector<HTMLInputElement>('#plannedEndTime')?.value).toBe('12:00');
     expect(towerCheckbox?.checked).toBe(true);
-    expect(towerCheckbox?.disabled).toBe(false);
+    expect(towerCheckbox?.disabled).toBe(true);
     expect(maxDronesInput?.value).toBe('2');
     expect(maxDronesInput?.disabled).toBe(false);
     expect(el.textContent).toContain('Điều kiện phù hợp.');
 
     el.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     expect(api.reEvaluate).toHaveBeenCalledWith(id, {
-      regionId: 'r1',
       plannedStart: '2099-11-28T01:00:42.000Z',
       plannedEnd: '2099-11-28T05:00:00.000Z',
-      towerIds: ['syn-t1'],
       inspectorCount: 2,
       analystCount: 3,
       technicianCount: 1,
@@ -146,6 +144,7 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
       id,
       regionId: 'r1',
       status: 'Ready',
+      projectId: 'p1',
       plannedStart: '2099-11-28T01:00:00Z',
       plannedEnd: '2099-11-28T05:00:00Z',
       maxDronesLimit: 1,
@@ -160,10 +159,8 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
 
     el.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     expect(api.reEvaluate).toHaveBeenCalledWith(id, {
-      regionId: 'r1',
       plannedStart: '2099-11-28T01:00:00.000Z',
       plannedEnd: '2099-11-28T05:00:00.000Z',
-      towerIds: ['syn-t1'],
       inspectorCount: 1,
       analystCount: 1,
       technicianCount: 1,
@@ -171,7 +168,7 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     });
   });
 
-  it('allows changing region, date-only window, tower list/order, and quotas during edit mode', () => {
+  it('FR-005/006 keeps the saved line and updates schedule and quotas', () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const { fixture, api } = setupCreate(
       undefined,
@@ -180,6 +177,7 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
         regionId: 'r1',
         status: 'NotReady',
         assessmentCode: 'PMA-02',
+        projectId: 'p1',
         plannedStart: '2099-11-28T01:00:00Z',
         plannedEnd: '2099-11-28T05:00:00Z',
         inspectorCount: 1,
@@ -195,20 +193,19 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
           { id: 'r2', name: 'Khu vực 2' },
         ],
         towersByRegion: {
-          r1: [makeTower({ id: 'r1-t1', regionId: 'r1', towerCode: 'R1-01' })],
-          r2: [
-            makeTower({ id: 'r2-t1', regionId: 'r2', towerCode: 'R2-01' }),
-            makeTower({ id: 'r2-t2', regionId: 'r2', towerCode: 'R2-02' }),
+          r1: [
+            makeTower({ id: 'r1-t1', regionId: 'r1', towerCode: 'R1-01' }),
+            makeTower({ id: 'r2-t1', regionId: 'r1', towerCode: 'R2-01' }),
+            makeTower({ id: 'r2-t2', regionId: 'r1', towerCode: 'R2-02' }),
           ],
         },
       },
     );
 
     const el = fixture.nativeElement as HTMLElement;
-    const regionSelect = el.querySelector<HTMLSelectElement>('#regionId')!;
-    regionSelect.value = 'r2';
-    regionSelect.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    const line = el.querySelector<HTMLSelectElement>('#assessment-line')!;
+    expect(line?.value).toBe('l1');
+    expect(line.disabled).toBe(true);
 
     const startInput = el.querySelector<HTMLInputElement>('#plannedStart')!;
     startInput.value = '02/12/2099';
@@ -220,11 +217,9 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
     fixture.detectChanges();
 
     const checkboxes = el.querySelectorAll<HTMLInputElement>('.tower-pick-item input[type="checkbox"]');
-    expect(checkboxes).toHaveLength(2);
-    expect(checkboxes[0]?.checked).toBe(false);
-    checkboxes[1]?.click();
-    checkboxes[0]?.click();
-    fixture.detectChanges();
+    expect(checkboxes).toHaveLength(1);
+    expect(checkboxes[0]?.checked).toBe(true);
+    expect(checkboxes[0]?.disabled).toBe(true);
 
     const inspectorInput = el.querySelector<HTMLInputElement>('#inspectorCount')!;
     inspectorInput.value = '2';
@@ -233,10 +228,8 @@ describe('AssessmentCreate Acceptance (MF01 Count-Only UAV)', () => {
 
     el.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     expect(api.reEvaluate).toHaveBeenCalledWith(id, {
-      regionId: 'r2',
       plannedStart: '2099-12-02T01:00:00.000Z',
       plannedEnd: '2099-12-05T05:00:00.000Z',
-      towerIds: ['r2-t2', 'r2-t1'],
       inspectorCount: 2,
       analystCount: 1,
       technicianCount: 1,

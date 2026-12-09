@@ -35,7 +35,7 @@ npm run test:e2e                                    # Playwright E2E suite
 | Open BE ↔ FE deltas and Human Owner decisions | `docs/contracts/HANDOFF.md` |
 | FE-First routes not yet in BE | `docs/contracts/openapi.draft.yaml` |
 | Layer structure, Angular conventions | `docs/ANGULAR_ARCHITECTURE.md` |
-| Tokens, density, Quiet Chrome, table/filter/status | `docs/UI_DESIGN_TOKENS.md` |
+| UX/UI Rulebook (always-on, EVN/PMIS v3) | `.agent/rules/20-ux-ui-standards.md` & `docs/UI_DESIGN_TOKENS.md` |
 | Security & data classification | `docs/AI_SECURITY_AND_GOVERNANCE.md` |
 | Feature specs & traceability | `specs/<REQ-ID>/{spec,acceptance}.md`, `specs/RTM.md` |
 

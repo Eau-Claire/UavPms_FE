@@ -54,7 +54,7 @@ describe('FE-REQ-207 FR-024 app-entity-link', () => {
     ['mission', '/missions/x1'],
     ['project', '/projects/x1'],
     ['drone', '/drones/x1'],
-    ['region', '/towers?regionId=x1'],
+    ['region', '/admin/regions/x1'],
   ] as const)('%s → %s (Manager có quyền)', (type, href) => {
     const link = render(type).querySelector('a');
     expect(link).not.toBeNull();
@@ -74,8 +74,8 @@ describe('FE-REQ-207 FR-024 app-entity-link', () => {
       queryParams: { span: 's1' },
     });
     expect(entityLinkTarget('region', 'r1')).toMatchObject({
-      commands: ['/towers'],
-      queryParams: { regionId: 'r1' },
+      commands: ['/admin/regions', 'r1'],
+      queryParams: null,
     });
   });
 

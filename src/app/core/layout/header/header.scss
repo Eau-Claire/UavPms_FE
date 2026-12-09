@@ -188,10 +188,9 @@
     padding: 4px 8px;
     background: #e6f2fb;
     border-bottom: 1px solid #9fc3e4;
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 700;
-    color: #174f83;
-    text-transform: uppercase;
+    color: #0f172a;
 
     .btn-close-filter {
       border: none;
@@ -218,11 +217,9 @@
       gap: 2px;
 
       span {
-        font-size: 9.5px;
+        font-size: 11px;
         font-weight: 600;
-        color: #174f83;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
+        color: #164397;
       }
 
       select {
@@ -280,11 +277,9 @@
 
 .notification-date-label {
   padding: 0;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: #475569;
   white-space: nowrap;
 }
 

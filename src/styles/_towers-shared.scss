@@ -13,12 +13,12 @@
     margin: 0 !important;
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
-    border: 1px solid #cbd8e5;
-    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
     padding: 0;
-    color: #17324d;
+    color: #0f172a;
     background: #ffffff;
-    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
     overflow: auto;
     z-index: 1050;
   }
@@ -26,8 +26,8 @@
   .tower-dialog::backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.5);
-    backdrop-filter: blur(2px);
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: none;
   }
 
   .tower-dialog-head {
@@ -139,10 +139,10 @@
   :host {
     display: block;
     width: 100%;
-    max-width: 1440px;
+    max-width: 1600px;
     margin-inline: auto;
     padding: 0;
-    color: #17324d;
+    color: #0f172a;
     box-sizing: border-box;
   }
 
@@ -152,7 +152,7 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 14px;
+    margin-bottom: 16px;
     flex-shrink: 0;
     padding: 0;
     border: none;
@@ -169,27 +169,27 @@
       align-items: center;
       gap: 6px;
       margin: 0 0 4px 0;
-      color: #64748b;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: normal;
+      text-transform: none;
 
       span {
-        color: #94a3b8;
+        color: #59677a;
       }
 
       strong {
-        color: #10387d;
-        font-weight: 700;
+        color: #164397;
+        font-weight: 600;
       }
 
       a {
-        color: #64748b;
+        color: #164397;
         text-decoration: none;
 
         &:hover {
-          color: #10387d;
+          color: #0f3173;
           text-decoration: underline;
         }
       }
@@ -198,10 +198,10 @@
     h1,
     .page-title {
       margin: 0 0 4px 0;
-      color: #0f2952;
+      color: #0f172a;
       font-size: 20px;
       font-weight: 700;
-      line-height: 1.25;
+      line-height: 1.3;
       letter-spacing: -0.01em;
       font-family: inherit;
     }
@@ -210,7 +210,7 @@
     .review-subtitle,
     .page-subtitle {
       margin: 0;
-      color: #64748b;
+      color: #475569;
       font-size: 13px;
       line-height: 1.4;
       font-weight: 400;
@@ -222,13 +222,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    margin-bottom: 12px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
+    margin-bottom: 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
     background: #ffffff;
-    padding: 8px 12px;
+    padding: 10px 16px;
     min-height: 48px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    box-shadow: none;
   }
 
   .search-input-wrap {
@@ -241,7 +241,7 @@
     .search-icon {
       position: absolute;
       left: 10px;
-      color: #64748b;
+      color: #59677a;
       font-size: 14px;
       pointer-events: none;
     }
@@ -249,10 +249,10 @@
     input[type='search'],
     input[type='text'] {
       width: 100%;
-      height: 32px;
-      min-height: 32px;
+      height: 36px;
+      min-height: 36px;
       padding: 0 10px 0 32px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #788699;
       border-radius: 4px;
       background: #ffffff;
       font-size: 13px;
@@ -260,13 +260,14 @@
       box-sizing: border-box;
 
       &::placeholder {
-        color: #94a3b8;
+        color: #59677a;
       }
 
       &:focus {
-        outline: none;
-        border-color: #10387d;
-        box-shadow: 0 0 0 2px rgba(16, 56, 125, 0.12);
+        outline: 2px solid #164397;
+        outline-offset: 0;
+        border-color: #164397;
+        box-shadow: none;
       }
     }
   }
@@ -279,17 +280,17 @@
 
     label {
       color: #475569;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 13px;
+      font-weight: 500;
       letter-spacing: normal;
       text-transform: none;
       white-space: nowrap;
     }
 
     select {
-      height: 32px;
-      min-height: 32px;
-      border: 1px solid #cbd5e1;
+      height: 36px;
+      min-height: 36px;
+      border: 1px solid #788699;
       border-radius: 4px;
       background: #ffffff;
       color: #0f172a;
@@ -300,9 +301,10 @@
       box-sizing: border-box;
 
       &:focus {
-        outline: none;
-        border-color: #10387d;
-        box-shadow: 0 0 0 2px rgba(16, 56, 125, 0.12);
+        outline: 2px solid #164397;
+        outline-offset: 0;
+        border-color: #164397;
+        box-shadow: none;
       }
     }
   }
@@ -392,21 +394,22 @@
 
   .tower-card {
     overflow: hidden;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
     background: #ffffff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    box-shadow: none;
   }
 
   .tower-table-wrap {
     overflow-x: auto;
+    scrollbar-gutter: stable;
   }
 
   .tower-table {
     width: 100%;
     min-width: 880px;
     table-layout: fixed;
-    border-collapse: separate;
+    border-collapse: collapse;
     border-spacing: 0;
     font-size: 13px;
 
@@ -415,29 +418,35 @@
     }
 
     th {
-      background: #f8fafc;
+      height: 40px;
+      background: #f1f5f9;
       color: #475569;
-      padding: 10px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: normal;
       text-align: left;
-      text-transform: uppercase;
+      text-transform: none;
       white-space: nowrap;
-      border-bottom: 1px solid #e2e8f0;
+      border-bottom: 1px solid #cbd5e1;
     }
 
     td {
-      border-bottom: 1px solid #f1f5f9;
+      height: 44px;
+      border-bottom: 1px solid #d5dce6;
       color: #1e293b;
-      padding: 10px 14px;
+      padding: 8px 14px;
       line-height: 1.4;
       vertical-align: middle;
       white-space: nowrap;
     }
 
-    tbody tr:hover {
+    tbody tr:nth-child(even) td {
       background: #f8fafc;
+    }
+
+    tbody tr:hover td {
+      background: #edf2fa;
     }
 
     // Explicit column width locks to prevent layout jitter between page sizes (10 vs 50 rows)
@@ -492,8 +501,10 @@
   }
 
   .tower-code-link {
-    color: #10387d;
-    font-weight: 700;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: #164397;
+    font-weight: 600;
     text-decoration: none;
   }
   .tower-code-link:hover {

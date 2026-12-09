@@ -10,12 +10,12 @@
     margin: 0 !important;
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
-    border: 1px solid #cbd8e5;
-    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
     padding: 0;
-    color: #17324d;
+    color: #0f172a;
     background: #ffffff;
-    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
     overflow: auto;
     z-index: 1050;
   }
@@ -23,8 +23,7 @@
   .tower-dialog::backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.5);
-    backdrop-filter: blur(2px);
+    background: rgba(15, 23, 42, 0.45);
   }
 
   .tower-dialog-head {
@@ -32,13 +31,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid #cbd5e1;
     padding: 16px 20px;
 
     h2 {
       margin: 0;
-      color: #0f2952;
-      font-size: 18px;
+      color: #0f172a;
+      font-size: 16px;
       font-weight: 700;
     }
   }

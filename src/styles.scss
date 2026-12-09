@@ -1,13 +1,17 @@
 @use './styles/operations';
 @use './app/features/pre-mission/pages/pre-mission-page';
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: var(--color-surface-app, #f3f7fb);
+  background-color: var(--color-surface-app, #f4f6f9);
 }
 
 html,
@@ -38,19 +42,27 @@ textarea {
 :root {
   --font-sans:
     'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --color-brand-primary: #1d4f91;
-  --color-brand-primary-strong: #123b73;
-  --color-surface-app: #f3f7fb;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+  --color-brand-primary: #164397;
+  --color-brand-primary-strong: #0f3173;
+  --color-accent-tint: #ebf2fc;
+  --color-surface-app: #f4f6f9;
   --color-surface-panel: #ffffff;
-  --color-surface-table-header: #e7f0f9;
-  --color-border-default: #cbd8e5;
-  --color-text-primary: #17324d;
-  --color-text-secondary: #526b82;
-  --color-status-success: #166534;
-  --color-status-warning: #92400e;
-  --color-status-danger: #991b1b;
-  --color-status-info: #1e40af;
-  --color-status-neutral: #334155;
+  --color-surface-zebra: #f8fafc;
+  --color-surface-table-header: #f1f5f9;
+  --color-surface-row-hover: #edf2fa;
+  --color-border-default: #cbd5e1;
+  --color-border-table: #d5dce6;
+  --color-border-input: #788699;
+  --color-text-primary: #0f172a;
+  --color-text-body: #1e293b;
+  --color-text-secondary: #475569;
+  --color-text-muted: #59677a;
+  --color-status-success: #15803d;
+  --color-status-warning: #b45309;
+  --color-status-danger: #b91c1c;
+  --color-status-info: #164397;
+  --color-status-neutral: #475569;
   /* FE-REQ-207 FR-012: màu ký hiệu GIS (dây 1 màu tím; đỏ/cam chỉ cho lỗi mở).
      Giá trị phải khớp src/app/shared/gis/gis-style.ts (MapLibre không đọc biến CSS). */
   --color-gis-line: #7c3aed;
@@ -65,8 +77,8 @@ textarea {
   --space-lg: 24px;
   --space-xl: 32px;
   --radius-sm: 4px;
-  --radius-md: 8px;
-  --shadow-panel: 0 1px 3px rgba(24, 55, 86, 0.1);
+  --radius-md: 4px;
+  --shadow-panel: none;
   --color-brand: var(--app-brand);
   --color-brand-dark: var(--app-brand-hover);
   --color-accent: var(--evn-action);
@@ -76,6 +88,17 @@ textarea {
   --color-border: var(--app-border);
   --color-border-strong: var(--app-border-input);
   --shadow-card: var(--app-shadow-card);
+}
+
+.uav-code,
+.uav-num,
+.mono-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .button {
@@ -223,10 +246,10 @@ textarea {
   h1,
   .page-title {
     margin: 4px 0 4px 0 !important;
-    color: #0f2952 !important;
-    font-size: 22px !important;
+    color: #0f172a !important;
+    font-size: 20px !important;
     font-weight: 700 !important;
-    line-height: 1.25 !important;
+    line-height: 1.3 !important;
     letter-spacing: -0.01em !important;
     font-family: var(--font-sans) !important;
   }
@@ -236,7 +259,7 @@ textarea {
   .page-subtitle {
     display: block !important;
     margin: 0 !important;
-    color: #526b82 !important;
+    color: #475569 !important;
     font-size: 13px !important;
     font-weight: 400 !important;
     line-height: 1.4 !important;
@@ -252,24 +275,24 @@ textarea {
   align-items: center !important;
   gap: 6px !important;
   margin: 0 0 4px 0 !important;
-  color: #64748b !important;
-  font-size: 11.5px !important;
-  font-weight: 600 !important;
+  color: #475569 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
   letter-spacing: normal !important;
   text-transform: none !important;
   font-family: var(--font-sans) !important;
 
   span {
-    color: #64748b !important;
+    color: #59677a !important;
   }
 
   strong {
-    color: #10387d !important;
-    font-weight: 700 !important;
+    color: #164397 !important;
+    font-weight: 600 !important;
   }
 
   a {
-    color: #10387d !important;
+    color: #164397 !important;
     text-decoration: none !important;
     &:hover {
       text-decoration: underline !important;
@@ -294,10 +317,10 @@ textarea {
   align-items: center !important;
   justify-content: space-around !important;
   background: #ffffff !important;
-  border: 1px solid #cbd8e5 !important;
-  border-radius: 8px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 4px !important;
   padding: 10px 16px !important;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+  box-shadow: none !important;
   margin-bottom: 12px !important;
   min-height: 52px !important;
   box-sizing: border-box !important;

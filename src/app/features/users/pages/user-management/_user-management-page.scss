@@ -177,14 +177,12 @@ tbody tr.user-row-inactive {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.45);
   z-index: 1050;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  animation: modalFadeIn 0.15s ease-out;
 }
 
 @keyframes modalFadeIn {
@@ -201,13 +199,13 @@ tbody tr.user-row-inactive {
 .modal.credential-modal {
   background: #ffffff;
   border-radius: 4px;
-  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.28);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #8fb9df;
+  border: 1px solid #cbd5e1;
   animation: modalScaleUp 0.15s ease-out;
 }
 

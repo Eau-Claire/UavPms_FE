@@ -51,6 +51,15 @@ src/app/features/towers/pages/tower-list/tower-list-region-query.spec.ts
 # FR-021: giữ assertion tìm kiếm và tập tọa độ; FR-031 áp quy tắc animation cho helper dùng chung trên /gis.
 # HC-09: push/replace sau chọn và pan/zoom không đưa tâm camera vào query.
 # Hai file đã khóa ở trên: gis-monitoring-207.spec.ts và local-gis.spec.ts.
+# FE-REQ-215-ux-pilot-projects (RED 2026-12-09, Human Owner DUYỆT Q1–Q4): 9/17 ca fail đúng lý do.
+# Q1 supersede: project-detail.spec.ts:94 cập nhật thứ tự nút .head-actions sang ['Hủy đợt kiểm tra', 'Chỉnh sửa', 'Kích hoạt'] để đưa Primary ngoài cùng bên phải và khớp Tab order WCAG 2.2 AA; giữ nguyên mọi assertion khác và không sửa project-form.spec.ts.
+src/app/features/projects/pages/project-detail/project-detail-ux.spec.ts
+# Kỹ thuật TestBed DI cho project-form-ux.spec.ts (giữ nguyên 100% assertion): thay vi.mock('maplibre-gl') bằng PROJECT_SCOPE_MAP_FACTORY trong TestBed vì @angular/build:unit-test gộp chunk dùng chung khi chạy toàn bộ 118 spec.
+# FE-REQ-215 Vòng 2 supersede (Human Owner 2026-12-09):
+#   - project-detail.spec.ts:88-107: click Tab 2 ("Nhiệm vụ thuộc đợt kiểm tra") trước kiểm MS-1 và Tab 3 ("Cột chờ bay bù") trước kiểm bảng bay bù do 3 bảng gộp thành 3 tab (chỉ render tab đang chọn).
+#   - project-detail-ux.spec.ts: cập nhật theo vòng 2 (H1 = Tên đợt, status plain semantic text không pill/box, bỏ divider, Metadata 8 ô 2x4, bỏ border-top/75ch ở Mô tả, 3 tab pageSize=10 + toolbar Tab 1/Tab 2, bổ sung search/sort Tab 3 Cột chờ bay bù).
+#   - project-form-ux.spec.ts: bỏ badge "Đã khóa" / "Đã chốt" khi Active (assert count === 0), giữ banner + disabled style + footer + cooperativeGestures.
+src/app/features/projects/pages/project-form/project-form-ux.spec.ts
 
 # FE-REQ-207 G17 (Approved 2026-12-07 qua Control Tower), RED 44/134 ca fail theo hành vi mới.
 # gis-monitoring-207: FR-004/006/015/016/017/025/029/030 bỏ panel/tab/hotspot; FR-005/009/011/013/019/021 bỏ cấp Tỉnh, dùng tập BE.
@@ -95,3 +104,13 @@ src/app/features/pre-mission/pages/assessment-create/assessment-create.spec.ts
 # FE-REQ-213-assessment-time-window FR-001..FR-004, HC-01..02 (RED 2026-12-08): 15/31 fail đúng lý do. Thay assertions ngày-only bằng giờ UTC+7 nhập hoặc đã lưu; giữ assertions phạm vi, quota và thao tác lưu.
 src/app/features/pre-mission/pages/assessment-create/assessment-create.acceptance.spec.ts
 # GIS-TOOLBAR-FULL-EXTENT (RED 2026-12-08, Human Owner DUYỆT): bỏ nút "Toàn bộ" khỏi gis-toolbar; cập nhật gis-monitoring-207.spec.ts & gis-monitoring-ux.spec.ts.
+# FE-REQ-214 (RED 2026-12-09, Human Owner duyệt): 17/129 fail do hành vi mới chưa có.
+# Supersede các kiểm tra editor phạm vi inline, chọn nhiều đường dây/khu vực khi sửa MF01,
+# và modal/đường dẫn khu vực cũ. Project-form chỉ thêm kiểm tra khóa theo Active.
+src/app/features/projects/pages/project-detail/project-detail.spec.ts
+src/app/features/admin/pages/region-detail/region-detail.acceptance.spec.ts
+# FE-REQ-214 RED bổ sung (Human Owner duyệt 2026-12-09): MF01 re-evaluate chỉ đọc phạm vi.
+# assessment-create.spec.ts: fixture GIS có Đường dây đang chọn, fixture Edit có projectId và scope rỗng,
+# thay thao tác checkbox Đường dây cũ bằng kiểm select tự chọn và tick cột.
+# assessment-create.acceptance.spec.ts: 3 ca RED do phạm vi vẫn sửa được hoặc body còn gửi regionId/towerIds.
+# Hai file assessment-create*.spec.ts được khóa theo các đường dẫn hiện có ở trên.

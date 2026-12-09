@@ -29,6 +29,8 @@ export const ROUTE_ROLES = {
   lineManagement: ['Admin', 'SystemAdmin', 'Manager'],
   /** `/projects`, `/projects/:id`: dự án kiểm tra — chỉ SystemAdmin/Manager (rbac-matrix V3, BE-REQ-202). */
   projects: ['Admin', 'SystemAdmin', 'Manager'],
+  /** GET /regions/{id} cho phép năm vai trò nghiệp vụ. */
+  regionDetail: ['SystemAdmin', 'Manager', 'Inspector', 'Analyst', 'Technician'],
   /** `/system/settings`: SystemAdmin / Admin only. */
   systemSettings: ['Admin', 'SystemAdmin'],
 } as const satisfies Record<string, readonly UserRole[]>;

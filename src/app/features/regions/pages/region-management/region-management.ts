@@ -38,7 +38,6 @@ export class RegionManagement {
   protected readonly initialLoading = signal(true);
   protected readonly fetching = signal(false);
   protected readonly busy = signal(false);
-  protected readonly statusBusy = signal(false);
   protected readonly error = signal('');
   protected readonly formError = signal('');
 
@@ -52,7 +51,6 @@ export class RegionManagement {
   protected readonly pageSize = signal(10);
   protected readonly skeletonRows = Array.from({ length: 8 }, (_, i) => i + 1);
 
-  protected readonly detailRegion = signal<RegionLookup | null>(null);
   protected readonly modalOpen = signal(false);
   protected readonly editing = signal<RegionLookup | null>(null);
 
@@ -154,29 +152,10 @@ export class RegionManagement {
     return this.isRegionActive(region) ? 'text-emerald-600 font-medium' : 'text-amber-700 font-medium';
   }
 
-  protected openDetail(region: RegionLookup): void {
-    this.detailRegion.set(region);
-  }
-
-  protected closeDetail(): void {
-    this.detailRegion.set(null);
-  }
-
   protected openCreate(): void {
     this.editing.set(null);
     this.formError.set('');
     this.form.reset({ code: '', name: '', description: '' });
-    this.modalOpen.set(true);
-  }
-
-  protected openEdit(region: RegionLookup): void {
-    this.editing.set(region);
-    this.formError.set('');
-    this.form.reset({
-      code: region.code ?? '',
-      name: region.name,
-      description: region.description ?? '',
-    });
     this.modalOpen.set(true);
   }
 
@@ -238,40 +217,6 @@ export class RegionManagement {
         error: (err: unknown) => {
           this.formError.set(
             describeHttpError(err, current ? 'Không thể cập nhật khu vực.' : 'Không thể tạo khu vực mới.'),
-          );
-        },
-      });
-  }
-
-  protected toggleStatus(region: RegionLookup): void {
-    if (this.statusBusy()) return;
-    const nextActive = !this.isRegionActive(region);
-    this.statusBusy.set(true);
-    this.api
-      .setStatus(region.id, nextActive)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.statusBusy.set(false)),
-      )
-      .subscribe({
-        next: (updated) => {
-          const merged: RegionLookup = { ...region, ...updated, isActive: nextActive };
-          this.regions.update((list) => list.map((item) => (item.id === region.id ? merged : item)));
-          if (this.detailRegion()?.id === region.id) {
-            this.detailRegion.set(merged);
-          }
-          this.toast.success(
-            nextActive
-              ? `Đã kích hoạt lại khu vực ${region.name}.`
-              : `Đã ngừng hoạt động khu vực ${region.name}.`,
-          );
-        },
-        error: (err: unknown) => {
-          this.toast.error(
-            describeHttpError(
-              err,
-              nextActive ? 'Không thể kích hoạt lại khu vực.' : 'Không thể ngừng hoạt động khu vực.',
-            ),
           );
         },
       });

@@ -87,29 +87,36 @@ describe('ProjectDetail (FE-REQ-202)', () => {
 
   it('shows info, scope towers, missions; Draft offers edit/activate/cancel only', async () => {
     await setup();
+    const root = fixture.nativeElement as HTMLElement;
     expect(text()).toContain('DA-2026-01');
     expect(text()).toContain('Bản nháp');
+    const buttons = [...root.querySelectorAll('.head-actions button')].map((b) => b.textContent?.trim());
+    expect(buttons).toEqual(['Hủy đợt kiểm tra', 'Chỉnh sửa', 'Kích hoạt']);
+    expect(text()).not.toContain('Lưu phạm vi');
+    expect(text()).not.toContain('L110-B');
+
+    const missionTab = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) =>
+      tab.textContent?.includes('Nhiệm vụ thuộc đợt kiểm tra'),
+    );
+    missionTab?.click();
+    fixture.detectChanges();
     expect(text()).toContain('MS-1');
-    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.head-actions button')].map((b) => b.textContent?.trim());
-    expect(buttons).toEqual(['Chỉnh sửa', 'Kích hoạt', 'Hủy đợt kiểm tra']);
-    // Phạm vi chỉ cho thêm tuyến cùng khu vực dự án.
-    expect(text()).toContain('L110-B');
-    expect(text()).not.toContain('L110-Z');
   });
 
-  it('adds a line to scope and resends existing towerIds (replace semantics)', async () => {
+  it('FR-014 shows Chưa kiểm tra in the makeup table', async () => {
+    api.makeupTowers.mockReturnValue(of({
+      ...emptyMakeup, pagination: { ...emptyMakeup.pagination, totalItems: 1 },
+      items: [{ towerId: 't1', towerCode: 'C1', lastStatus: 'Pending' }],
+    }));
     await setup();
-    harness().toggleScopeLine('l2', { target: { checked: true } } as unknown as Event);
-    harness().saveScope();
-    expect(api.updateTowers).toHaveBeenCalledWith('p1', { transmissionLineIds: ['l2'], towerIds: ['t1', 't2'] });
-  });
-
-  it('shows the mapped 409 TOWER_LOCKED_IN_PROJECT when the scope update is rejected', async () => {
-    api.updateTowers.mockReturnValue(conflict('TOWER_LOCKED_IN_PROJECT'));
-    await setup();
-    harness().toggleScopeLine('l2', { target: { checked: true } } as unknown as Event);
-    harness().saveScope();
-    expect(harness().scopeError()).toBe(businessErrorMessage('TOWER_LOCKED_IN_PROJECT'));
+    const root = fixture.nativeElement as HTMLElement;
+    const makeupTab = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) =>
+      tab.textContent?.includes('Cột chờ bay bù'),
+    );
+    makeupTab?.click();
+    fixture.detectChanges();
+    const row = root.querySelector<HTMLTableRowElement>('[aria-labelledby="project-makeup-title"] tbody tr');
+    expect(row?.cells?.[3]?.textContent?.trim()).toBe('Chưa kiểm tra');
   });
 
   it('shows the mapped 409 PROJECT_HAS_ACTIVE_MISSIONS when cancel is rejected', async () => {

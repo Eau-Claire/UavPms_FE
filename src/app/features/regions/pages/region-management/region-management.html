@@ -113,14 +113,8 @@
                   <span [class]="statusColorClass(region)">{{ statusLabel(region) }}</span>
                 </td>
                 <td class="col-center col-sticky-right">
-                  <button
-                    type="button"
-                    class="app-btn-action"
-                    [attr.aria-label]="'Chi tiết khu vực ' + region.name"
-                    (click)="openDetail(region)"
-                  >
-                    Chi tiết
-                  </button>
+                  <a class="app-btn-secondary" [routerLink]="['/admin/regions', region.id]"
+                    [attr.aria-label]="'Chi tiết khu vực ' + region.name">Chi tiết</a>
                 </td>
               </tr>
             }
@@ -141,83 +135,6 @@
       </footer>
     }
   </section>
-
-  <!-- Detail Modal (Quiet Chrome) -->
-  @if (detailRegion(); as current) {
-    <div
-      class="region-modal-backdrop"
-      tabindex="-1"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="region-detail-title"
-      (keydown.escape)="closeDetail()"
-    >
-      <div class="region-detail-dialog" tabindex="-1" (keydown.escape)="closeDetail()">
-        <div class="region-modal-header">
-          <h3 id="region-detail-title">Chi tiết khu vực: {{ current.name }}</h3>
-          <button type="button" class="app-btn-action" (click)="closeDetail()">Đóng</button>
-        </div>
-
-        <div class="region-detail-body">
-          <div class="region-detail-specs">
-            <div class="spec-item">
-              <span class="spec-label">Mã khu vực</span>
-              <span class="spec-value font-mono">{{ current.code || '—' }}</span>
-            </div>
-            <div class="spec-item">
-              <span class="spec-label">Trạng thái</span>
-              <span class="spec-value" [class]="statusColorClass(current)">{{ statusLabel(current) }}</span>
-            </div>
-            <div class="spec-item full-width">
-              <span class="spec-label">Tên khu vực</span>
-              <span class="spec-value">{{ current.name }}</span>
-            </div>
-            <div class="spec-item full-width">
-              <span class="spec-label">Mô tả</span>
-              <span class="spec-value spec-wrap">{{ current.description || '—' }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="region-detail-footer">
-          <div class="footer-group-left">
-            @if (isRegionActive(current)) {
-              <button
-                type="button"
-                class="app-btn-danger"
-                data-testid="toggle-region-status-btn"
-                [disabled]="statusBusy()"
-                (click)="toggleStatus(current)"
-              >
-                Ngừng hoạt động
-              </button>
-            } @else {
-              <button
-                type="button"
-                class="app-btn-secondary"
-                data-testid="toggle-region-status-btn"
-                [disabled]="statusBusy()"
-                (click)="toggleStatus(current)"
-              >
-                Kích hoạt lại
-              </button>
-            }
-          </div>
-
-          <div class="footer-group-right">
-            <button
-              type="button"
-              class="app-btn-primary"
-              data-testid="edit-region-btn"
-              (click)="closeDetail(); openEdit(current)"
-            >
-              Chỉnh sửa
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  }
 
   <!-- Create / Edit Modal -->
   @if (modalOpen()) {

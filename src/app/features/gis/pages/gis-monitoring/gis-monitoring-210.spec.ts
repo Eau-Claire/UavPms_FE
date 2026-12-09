@@ -342,7 +342,7 @@ describe('GisMonitoring FE-REQ-210-ux-ui-wave-1a', () => {
     expect(text(panel)).toContain('4');
     const wardBtn = Array.from(panel.querySelectorAll('button')).find((b) => text(b) === 'Chi tiết khu vực')!;
     wardBtn.click();
-    expect(navigate).toHaveBeenCalledWith(['/towers'], { queryParams: { regionId: 'w1' } });
+    expect(navigate).toHaveBeenCalledWith(['/admin/regions', 'w1']);
   });
 
   it('FR-005: ward UAV API 500 error surfaces explicit error instead of 0', () => {

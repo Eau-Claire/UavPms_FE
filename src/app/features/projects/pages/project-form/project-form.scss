@@ -1,7 +1,22 @@
+$font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+
 :host {
   display: block;
   width: 100%;
+  background: #f4f6f9;
   font-family: var(--font-sans);
+}
+
+.ops-page.project-form-page {
+  max-width: 1600px;
+  background: #f4f6f9;
+}
+
+.project-form-page .page-header h1 {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  line-height: 1.3 !important;
 }
 
 .head-actions {
@@ -11,13 +26,26 @@
   flex-shrink: 0;
 }
 
+.mono-code,
+#project-code,
+.line-item-code,
+.line-item-count,
+.scope-summary-count {
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+}
+
 .project-form-state {
   padding: 24px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  box-shadow: none;
 }
 
 .project-workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 16px;
   align-items: start;
 
@@ -28,14 +56,34 @@
 
 .qc-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  box-shadow: none;
   overflow: hidden;
 }
 
 .map-route-card {
   position: sticky;
-  top: 16px;
+  top: 20px;
+
+  @media (max-width: 1024px) {
+    position: static;
+  }
+}
+
+.active-edit-banner {
+  margin: 16px 18px 0;
+  padding: 10px 12px;
+  border: 1px solid #9bb9e8;
+  border-radius: 4px;
+  background: #ebf2fc;
+  color: #164397;
+  font-size: 12.5px;
+  line-height: 1.4;
+
+  strong {
+    font-weight: 600;
+  }
 }
 
 .form-section,
@@ -87,7 +135,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 14px 12px;
 
   @media (max-width: 640px) {
     grid-template-columns: 1fr;
@@ -105,9 +153,11 @@
   }
 
   label {
-    font-size: 12.5px;
+    margin: 0;
+    font-size: 13px;
     font-weight: 500;
-    color: #334155;
+    color: #475569;
+    line-height: 1.35;
   }
 
   .required {
@@ -119,7 +169,7 @@
   textarea {
     width: 100%;
     padding: 0 10px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #788699;
     border-radius: 4px;
     background: #ffffff;
     font-family: inherit;
@@ -128,9 +178,15 @@
     outline: none;
     box-sizing: border-box;
 
+    &:hover:not(:disabled) {
+      border-color: #475569;
+    }
+
     &:focus {
-      border-color: #1d4f91;
-      box-shadow: 0 0 0 2px rgba(29, 79, 145, 0.12);
+      outline: 2px solid #164397;
+      outline-offset: 0;
+      border-color: #164397;
+      box-shadow: none;
     }
 
     &.has-error {
@@ -138,20 +194,23 @@
     }
 
     &:disabled {
-      background: #f8fafc;
-      color: #64748b;
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #1e293b;
+      opacity: 1;
+      -webkit-text-fill-color: #1e293b;
       cursor: not-allowed;
     }
   }
 
   input,
   select {
-    height: 36px;
-    min-height: 36px;
+    height: 40px;
+    min-height: 40px;
   }
 
   textarea {
-    min-height: 76px;
+    min-height: 80px;
     padding: 8px 10px;
     resize: vertical;
   }
@@ -159,10 +218,11 @@
 
 .field-hint {
   font-size: 12px;
-  color: #64748b;
+  color: #475569;
 }
 
 .error-msg {
+  margin: 0;
   font-size: 12px;
   color: #b91c1c;
 
@@ -188,35 +248,60 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 180px;
+  padding: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .project-line-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
   border: 1px solid #e2e8f0;
   border-radius: 4px;
   background: #ffffff;
   font-size: 13px;
+  box-sizing: border-box;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(.is-locked) {
     background: #f8fafc;
+    border-color: #cbd5e1;
   }
 
   &.selected {
-    background: #f0f5fc;
-    border-color: #bfdbfe;
+    background: #ebf2fc;
+    border-color: #9bb9e8;
+  }
+
+  &.is-locked {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    cursor: not-allowed;
   }
 
   input[type='checkbox'] {
-    accent-color: #1d4f91;
+    accent-color: #164397;
     width: 15px;
     height: 15px;
+    margin: 0;
     flex-shrink: 0;
+
+    &:focus-visible {
+      outline: 2px solid #164397;
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+    }
   }
 
   .line-item-code {
@@ -228,7 +313,7 @@
   .line-item-name {
     flex: 1;
     min-width: 0;
-    color: #475569;
+    color: #334155;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -236,19 +321,44 @@
 
   .line-item-count {
     flex-shrink: 0;
+    min-width: 44px;
+    text-align: right;
     font-size: 12px;
-    color: #64748b;
+    color: #475569;
   }
 }
 
 .card-footer-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 10px;
   padding: 12px 18px;
   background: #f8fafc;
   border-top: 1px solid #e2e8f0;
+}
+
+.app-btn-primary {
+  background-color: #164397;
+  border-color: #164397;
+  color: #ffffff;
+
+  &:hover:not(:disabled) {
+    background-color: #10357a;
+    border-color: #10357a;
+    color: #ffffff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #164397;
+    outline-offset: 2px;
+  }
+}
+
+.app-btn-secondary:focus-visible,
+.app-btn-action:focus-visible {
+  outline: 2px solid #164397;
+  outline-offset: 2px;
 }
 
 .map-stage {
@@ -267,6 +377,7 @@
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 2;
   padding: 6px 12px;
   border: 1px solid #cbd5e1;
   border-radius: 4px;
@@ -276,7 +387,24 @@
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.map-gesture-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
 }
 
 .map-legend-bar {
@@ -305,8 +433,8 @@
     box-shadow: 0 0 0 1px #cbd5e1;
 
     &.selected-dot {
-      background: #1d4f91;
-      box-shadow: 0 0 0 1px #1d4f91;
+      background: #164397;
+      box-shadow: 0 0 0 1px #164397;
     }
 
     &.unselected-dot {
@@ -324,10 +452,70 @@
 .scope-summary-count {
   font-size: 12.5px;
   font-weight: 600;
-  color: #1d4f91;
+  color: #164397;
 }
 
 :host ::ng-deep {
+  app-date-input {
+    --date-input-height: 40px;
+
+    .date-input-box {
+      height: 40px;
+      min-height: 40px;
+      border: 1px solid #788699;
+      border-radius: 4px;
+      background-color: #ffffff;
+
+      &:hover:not(.is-disabled) {
+        border-color: #475569;
+      }
+
+      &:focus-within {
+        outline: 2px solid #164397;
+        outline-offset: 0;
+        border-color: #164397;
+        box-shadow: none;
+      }
+
+      &.is-disabled,
+      &.is-disabled:hover {
+        background-color: #f1f5f9;
+        border-color: #cbd5e1;
+        opacity: 1;
+        cursor: not-allowed;
+      }
+    }
+
+    .date-input-text {
+      font-family: $font-mono;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: #0f172a;
+
+      &:disabled {
+        color: #1e293b;
+        opacity: 1;
+        -webkit-text-fill-color: #1e293b;
+        cursor: not-allowed;
+      }
+    }
+
+    .date-input-picker-btn:focus-visible {
+      outline: 2px solid #164397;
+      outline-offset: 1px;
+    }
+
+    .date-input-picker-btn:disabled {
+      color: #64748b;
+      opacity: 0.8;
+      cursor: not-allowed;
+    }
+
+    &.has-error .date-input-box:not(.is-disabled) {
+      border-color: #dc2626;
+    }
+  }
+
   .project-map-dot {
     width: 14px;
     height: 14px;
@@ -336,13 +524,18 @@
     border: 2px solid #ffffff;
     background: #94a3b8;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+
     &.is-selected {
       width: 18px;
       height: 18px;
-      background: #1d4f91;
+      background: #164397;
       border: 2px solid #ffffff;
-      box-shadow: 0 1px 4px rgba(29, 79, 145, 0.45);
+      box-shadow: 0 1px 4px rgba(22, 67, 151, 0.45);
     }
+  }
+
+  .maplibregl-cooperative-gesture-screen {
+    display: none !important;
   }
 
   .maplibregl-map {

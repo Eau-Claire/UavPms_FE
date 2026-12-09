@@ -11,12 +11,12 @@
   z-index: 1050;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
   padding: 0;
-  color: #17324d;
+  color: #0f172a;
   background: #ffffff;
-  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.28);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
   font-family: inherit;
 }
 
@@ -26,8 +26,7 @@
 }
 
 .scope-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.45);
 }
 
 .scope-dialog-head {
@@ -35,12 +34,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #cbd5e1;
   padding: 12px 18px;
 
   h2 {
     margin: 0;
-    color: #0f2952;
+    color: #0f172a;
     font-size: 16px;
     font-weight: 700;
   }

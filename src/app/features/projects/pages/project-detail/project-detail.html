@@ -8,12 +8,20 @@
         <span class="separator">/</span>
         <strong>{{ detail()?.project?.projectCode || 'Chi tiết' }}</strong>
       </nav>
-      <h1>{{ detail() ? 'Đợt kiểm tra ' + detail()!.project.projectCode : 'Chi tiết đợt kiểm tra' }}</h1>
+      <div class="page-title-row">
+        <h1>{{ detail() ? (detail()!.project.name || detail()!.project.projectCode) : 'Chi tiết đợt kiểm tra' }}</h1>
+        @if (detail(); as data) {
+          <span [class]="'project-status-text ' + statusClass(data.project.status)">{{ statusLabel(data.project.status) }}</span>
+        }
+      </div>
       <p>Phạm vi cột, tiến độ kiểm tra và nhiệm vụ thuộc đợt kiểm tra</p>
     </div>
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/projects">Danh sách đợt kiểm tra</a>
       @if (detail()) {
+        @if (canCancel()) {
+          <button type="button" class="btn-danger-outline" (click)="askAction('cancel')">Hủy đợt kiểm tra</button>
+        }
         @if (canEdit()) {
           <button type="button" class="app-btn-secondary" (click)="openEdit()">Chỉnh sửa</button>
         }
@@ -22,9 +30,6 @@
         }
         @if (canComplete()) {
           <button type="button" class="app-btn-primary" (click)="askAction('complete')">Đóng đợt kiểm tra</button>
-        }
-        @if (canCancel()) {
-          <button type="button" class="app-btn-danger" (click)="askAction('cancel')">Hủy đợt kiểm tra</button>
         }
       }
     </div>
@@ -48,11 +53,7 @@
       <div class="line-meta-grid">
         <div class="meta-item">
           <span class="meta-label">Mã đợt kiểm tra</span>
-          <strong class="meta-val">{{ data.project.projectCode }}</strong>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Tên đợt kiểm tra</span>
-          <span class="meta-val">{{ data.project.name || '—' }}</span>
+          <strong class="meta-val mono-value tabular-nums">{{ data.project.projectCode }}</strong>
         </div>
         <div class="meta-item">
           <span class="meta-label">Khu vực</span>
@@ -63,16 +64,8 @@
           <span class="meta-val">{{ data.project.managerName || '—' }}</span>
         </div>
         <div class="meta-item">
-          <span class="meta-label">Thời gian</span>
-          <span class="meta-val tabular-nums">{{ formatDate(data.project.startDate) }} – {{ formatDate(data.project.endDate) }}</span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Trạng thái</span>
-          <span class="meta-val" [class]="statusClass(data.project.status)">{{ statusLabel(data.project.status) }}</span>
-        </div>
-        <div class="meta-item">
           <span class="meta-label">Tiến độ kiểm tra</span>
-          <span class="meta-val tabular-nums">
+          <span class="meta-val mono-value tabular-nums">
             @if (data.project.progressPercent !== null) {
               {{ data.project.progressPercent | number: '1.0-1' }}% ({{ data.project.inspectedTowerCount ?? '—' }}/{{ data.project.totalScopeTowerCount ?? '—' }} cột)
             } @else {
@@ -81,164 +74,308 @@
           </span>
         </div>
         <div class="meta-item">
+          <span class="meta-label">Ngày bắt đầu</span>
+          <span class="meta-val mono-value tabular-nums">{{ formatDate(data.project.startDate) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Ngày kết thúc dự kiến</span>
+          <span class="meta-val mono-value tabular-nums">{{ formatDate(data.project.endDate) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Ngày kết thúc thực tế</span>
+          <span class="meta-val mono-value tabular-nums">{{ formatDate(data.project.closedAt) }}</span>
+        </div>
+        <div class="meta-item">
           <span class="meta-label">Nhiệm vụ đang mở</span>
-          <span class="meta-val tabular-nums">{{ data.project.activeMissionCount ?? '—' }}</span>
+          <span class="meta-val mono-value tabular-nums">{{ data.project.activeMissionCount ?? '—' }}</span>
+        </div>
+      </div>
+      <div class="meta-full-section">
+        <div class="meta-item">
+          <span class="meta-label">Mô tả</span>
+          <span class="meta-val meta-desc-text">{{ data.project.description || '—' }}</span>
         </div>
         @if (data.project.earlyCloseReason) {
           <div class="meta-item">
             <span class="meta-label">Lý do đóng sớm</span>
-            <span class="meta-val">{{ data.project.earlyCloseReason }}</span>
+            <span class="meta-val meta-desc-text">{{ data.project.earlyCloseReason }}</span>
           </div>
         }
-        <div class="meta-item">
-          <span class="meta-label">Mô tả</span>
-          <span class="meta-val">{{ data.project.description || '—' }}</span>
-        </div>
       </div>
     </section>
 
-    <section class="app-table-card line-section" aria-labelledby="project-towers-title">
-      <div class="line-section-head">
-        <div>
-          <h2 id="project-towers-title">Phạm vi cột ({{ data.towers.length }})</h2>
-          <p>Cột đã kiểm tra khi có nhiệm vụ Hoàn thành ghi nhận cột ở trạng thái Đã kiểm tra.</p>
-        </div>
+    <section class="app-table-card line-section" aria-label="Chi tiết phạm vi và thực hiện">
+      <div class="detail-tabs" role="tablist" aria-label="Danh mục dữ liệu đợt kiểm tra">
+        <button
+          id="project-towers-title"
+          type="button"
+          role="tab"
+          class="detail-tab"
+          [class.is-active]="activeTab() === 'towers'"
+          [attr.aria-selected]="activeTab() === 'towers'"
+          aria-controls="project-detail-tabpanel"
+          (click)="selectTab('towers')"
+          (keydown)="onTabKeydown($event)"
+        >
+          Phạm vi cột (<span class="tabular-nums">{{ data.towers.length }}</span>)
+        </button>
+        <button
+          id="project-missions-title"
+          type="button"
+          role="tab"
+          class="detail-tab"
+          [class.is-active]="activeTab() === 'missions'"
+          [attr.aria-selected]="activeTab() === 'missions'"
+          aria-controls="project-detail-tabpanel"
+          (click)="selectTab('missions')"
+          (keydown)="onTabKeydown($event)"
+        >
+          Nhiệm vụ thuộc đợt kiểm tra (<span class="tabular-nums">{{ data.missions.length }}</span>)
+        </button>
+        <button
+          id="project-makeup-title"
+          type="button"
+          role="tab"
+          class="detail-tab"
+          [class.is-active]="activeTab() === 'makeup'"
+          [attr.aria-selected]="activeTab() === 'makeup'"
+          aria-controls="project-detail-tabpanel"
+          (click)="selectTab('makeup')"
+          (keydown)="onTabKeydown($event)"
+        >
+          Cột chờ bay bù (<span class="tabular-nums">{{ makeup().pagination.totalItems }}</span>)
+        </button>
       </div>
-      @if (canEdit()) {
-        <div class="line-inactive-note">
-          @if (linesError()) {
-            <ng-container [appFeedbackToast]="linesError()" />
-            <span class="line-inline-error" role="alert">{{ linesError() }}</span>
-            <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại đường dây</button>
-          } @else {
-            <fieldset class="project-scope-lines">
-              <legend>Thêm đường dây vào phạm vi (giữ nguyên cột đã có)</legend>
-              @for (line of regionLines(); track line.id) {
-                <label class="project-scope-line">
-                  <input type="checkbox" [checked]="scopeLineIds().has(line.id)" (change)="toggleScopeLine(line.id, $event)" />
-                  {{ line.lineCode }} — {{ line.name }}
-                </label>
-              } @empty {
-                <span>Khu vực của đợt kiểm tra chưa có đường dây.</span>
+
+      <div id="project-detail-tabpanel" class="tab-panel-card" role="tabpanel" [attr.aria-labelledby]="activeTabLabelId()">
+        @switch (activeTab()) {
+          @case ('towers') {
+            <div class="tab-toolbar">
+              <div class="toolbar-search">
+                <input
+                  id="project-tower-search"
+                  type="search"
+                  aria-label="Tìm theo mã cột hoặc đường dây"
+                  placeholder="Tìm theo mã cột hoặc đường dây"
+                  autocomplete="off"
+                  [value]="towerSearch()"
+                  (input)="onTowerSearch($event)"
+                />
+              </div>
+              <label class="toolbar-field" for="project-tower-status-filter">
+                <span class="toolbar-label">Kết quả</span>
+                <select id="project-tower-status-filter" [value]="towerStatusFilter()" (change)="onTowerStatusChange($event)">
+                  <option value="all">Tất cả</option>
+                  <option value="uninspected">Chưa kiểm tra</option>
+                  <option value="inspected">Đã kiểm tra</option>
+                </select>
+              </label>
+              <label class="toolbar-field" for="project-tower-sort">
+                <span class="toolbar-label">Sắp xếp</span>
+                <select id="project-tower-sort" [value]="towerSort()" (change)="onTowerSortChange($event)">
+                  <option value="line-asc">Đường dây A → Z</option>
+                  <option value="line-desc">Đường dây Z → A</option>
+                  <option value="seq-asc">Thứ tự tăng dần</option>
+                  <option value="seq-desc">Thứ tự giảm dần</option>
+                </select>
+              </label>
+            </div>
+            <div class="app-table-scroll tab-table-scroll">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 175px" />
+                  <col style="width: 84px" />
+                  <col style="width: 185px" />
+                  <col style="width: auto" />
+                  <col style="width: 135px" />
+                  <col style="width: 165px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Đường dây</th>
+                    <th scope="col" class="col-right">Thứ tự</th>
+                    <th scope="col">Mã cột</th>
+                    <th scope="col">Loại cột</th>
+                    <th scope="col">Kết quả</th>
+                    <th scope="col">Xác nhận lúc</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (tower of pagedTowers(); track tower.towerId) {
+                    <tr>
+                      <td class="cell-secondary mono-value tabular-nums">{{ tower.transmissionLineCode || '—' }}</td>
+                      <td class="col-right mono-value tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                      <td><a class="code-link" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode || '—' }}</a></td>
+                      <td class="cell-secondary" [title]="tower.towerType || ''">{{ tower.towerType || '—' }}</td>
+                      <td><span [class]="inspectedClass(tower.isInspected)">{{ inspectedLabel(tower.isInspected) }}</span></td>
+                      <td class="mono-value tabular-nums cell-secondary">{{ formatDateTime(tower.lastConfirmedAt) }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="app-empty-cell">{{ data.towers.length ? 'Không có cột phù hợp với bộ lọc.' : 'Đợt kiểm tra chưa có cột trong phạm vi.' }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <footer class="app-pagination-footer tab-pagination-footer">
+              @if (filteredTowers().length > 0) {
+                <app-pagination
+                  [page]="effectiveTowerPage()"
+                  [totalPages]="towerTotalPages()"
+                  [totalCount]="filteredTowers().length"
+                  [pageSize]="pageSize"
+                  (pageChanged)="onTowerPageChange($event)"
+                />
+              } @else {
+                <span class="pagination-empty-note tabular-nums">0 cột trong phạm vi</span>
               }
-            </fieldset>
-            <button type="button" class="app-btn-primary" [disabled]="!scopeLineIds().size || scopeSaving()" (click)="saveScope()">
-              {{ scopeSaving() ? 'Đang lưu...' : 'Lưu phạm vi' }}
-            </button>
+            </footer>
           }
-          @if (scopeError()) {
-            <p class="line-inline-error" role="alert">{{ scopeError() }}</p>
+
+          @case ('missions') {
+            <div class="tab-toolbar">
+              <div class="toolbar-search">
+                <input
+                  id="project-mission-search"
+                  type="search"
+                  aria-label="Tìm theo mã nhiệm vụ hoặc tiêu đề"
+                  placeholder="Tìm theo mã nhiệm vụ hoặc tiêu đề"
+                  autocomplete="off"
+                  [value]="missionSearch()"
+                  (input)="onMissionSearch($event)"
+                />
+              </div>
+            </div>
+            <div class="app-table-scroll tab-table-scroll">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 170px" />
+                  <col style="width: auto" />
+                  <col style="width: 300px" />
+                  <col style="width: 150px" />
+                  <col style="width: 100px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã nhiệm vụ</th>
+                    <th scope="col">Tiêu đề</th>
+                    <th scope="col">Thời gian dự kiến</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" class="col-right col-sticky-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (mission of pagedMissions(); track mission.id) {
+                    <tr>
+                      <td><a class="code-link" [routerLink]="['/missions', mission.id]">{{ mission.missionCode || '—' }}</a></td>
+                      <td class="cell-secondary" [title]="mission.title || ''">{{ mission.title || '—' }}</td>
+                      <td class="mono-value tabular-nums cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
+                      <td><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
+                      <td class="col-right col-sticky-right">
+                        <a class="app-btn-action" [routerLink]="['/missions', mission.id]" [attr.aria-label]="'Chi tiết nhiệm vụ ' + mission.missionCode">Chi tiết</a>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5" class="app-empty-cell">{{ data.missions.length ? 'Không có nhiệm vụ phù hợp.' : 'Chưa có nhiệm vụ nào thuộc đợt kiểm tra.' }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <footer class="app-pagination-footer tab-pagination-footer">
+              @if (filteredMissions().length > 0) {
+                <app-pagination
+                  [page]="effectiveMissionPage()"
+                  [totalPages]="missionTotalPages()"
+                  [totalCount]="filteredMissions().length"
+                  [pageSize]="pageSize"
+                  (pageChanged)="onMissionPageChange($event)"
+                />
+              } @else {
+                <span class="pagination-empty-note tabular-nums">0 nhiệm vụ</span>
+              }
+            </footer>
           }
-        </div>
-      }
-      <div class="app-table-scroll">
-        <table class="app-data-table">
-          <thead>
-            <tr>
-              <th>Đường dây</th>
-              <th class="col-center">Thứ tự</th>
-              <th>Mã cột</th>
-              <th>Loại cột</th>
-              <th class="col-center">Kết quả</th>
-              <th>Xác nhận lúc</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (tower of data.towers; track tower.towerId) {
-              <tr>
-                <td class="cell-secondary">{{ tower.transmissionLineCode || '—' }}</td>
-                <td class="col-center tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
-                <td><a class="cell-primary" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode }}</a></td>
-                <td class="cell-secondary">{{ tower.towerType || '—' }}</td>
-                <td class="col-center"><span [class]="inspectedClass(tower.isInspected)">{{ inspectedLabel(tower.isInspected) }}</span></td>
-                <td class="tabular-nums cell-secondary">{{ formatDateTime(tower.lastConfirmedAt) }}</td>
-              </tr>
-            } @empty {
-              <tr><td colspan="6" class="app-empty-cell">Đợt kiểm tra chưa có cột trong phạm vi.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </section>
 
-    <section class="app-table-card line-section" aria-labelledby="project-missions-title">
-      <div class="line-section-head">
-        <h2 id="project-missions-title">Nhiệm vụ thuộc đợt kiểm tra</h2>
-      </div>
-      <div class="app-table-scroll">
-        <table class="app-data-table">
-          <thead>
-            <tr>
-              <th>Mã nhiệm vụ</th>
-              <th>Tiêu đề</th>
-              <th>Thời gian dự kiến</th>
-              <th class="col-center">Trạng thái</th>
-              <th class="col-center col-sticky-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (mission of data.missions; track mission.id) {
-              <tr>
-                <td class="cell-primary">{{ mission.missionCode || '—' }}</td>
-                <td class="cell-secondary">{{ mission.title || '—' }}</td>
-                <td class="tabular-nums cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
-                <td class="col-center"><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
-                <td class="col-center col-sticky-right">
-                  <a class="app-btn-action" [routerLink]="['/missions', mission.id]" [attr.aria-label]="'Chi tiết nhiệm vụ ' + mission.missionCode">Chi tiết</a>
-                </td>
-              </tr>
-            } @empty {
-              <tr><td colspan="5" class="app-empty-cell">Chưa có nhiệm vụ nào thuộc đợt kiểm tra.</td></tr>
+          @case ('makeup') {
+            <div class="tab-toolbar">
+              <div class="toolbar-search">
+                <input
+                  id="project-makeup-search"
+                  type="search"
+                  aria-label="Tìm theo mã cột, đường dây hoặc nhiệm vụ"
+                  placeholder="Tìm theo mã cột, đường dây hoặc nhiệm vụ"
+                  autocomplete="off"
+                  [value]="makeupSearch()"
+                  (input)="onMakeupSearch($event)"
+                />
+              </div>
+              <label class="toolbar-field" for="project-makeup-sort">
+                <span class="toolbar-label">Sắp xếp</span>
+                <select id="project-makeup-sort" [value]="makeupSort()" (change)="onMakeupSortChange($event)">
+                  <option value="line-asc">Đường dây A → Z</option>
+                  <option value="line-desc">Đường dây Z → A</option>
+                  <option value="seq-asc">Thứ tự tăng dần</option>
+                  <option value="seq-desc">Thứ tự giảm dần</option>
+                </select>
+              </label>
+            </div>
+            @if (makeupError()) {
+              <div class="tab-inline-alert" role="alert">
+                <span class="line-inline-error">{{ makeupError() }}</span>
+                <button type="button" class="app-btn-action" (click)="loadMakeup()">Thử lại</button>
+              </div>
             }
-          </tbody>
-        </table>
+            <div class="app-table-scroll tab-table-scroll">
+              <table class="app-data-table">
+                <colgroup>
+                  <col style="width: 175px" />
+                  <col style="width: 84px" />
+                  <col style="width: 185px" />
+                  <col style="width: 145px" />
+                  <col style="width: auto" />
+                  <col style="width: 165px" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Đường dây</th>
+                    <th scope="col" class="col-right">Thứ tự</th>
+                    <th scope="col">Mã cột</th>
+                    <th scope="col">Tình trạng</th>
+                    <th scope="col">Lý do bỏ qua gần nhất</th>
+                    <th scope="col">Nhiệm vụ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (tower of filteredMakeupItems(); track tower.towerId) {
+                    <tr>
+                      <td class="cell-secondary mono-value tabular-nums">{{ tower.transmissionLineCode || '—' }}</td>
+                      <td class="col-right mono-value tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                      <td><a class="code-link" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode || '—' }}</a></td>
+                      <td><span [class]="makeupStatusClass(tower.lastStatus)">{{ makeupStatusLabel(tower.lastStatus) }}</span></td>
+                      <td class="cell-secondary" [title]="tower.lastSkippedReason || ''">{{ tower.lastSkippedReason || '—' }}</td>
+                      <td class="cell-secondary mono-value tabular-nums">{{ tower.lastSkippedMissionCode || '—' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="app-empty-cell">{{ makeup().items.length ? 'Không có cột phù hợp.' : 'Không có cột chờ bay bù.' }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <footer class="app-pagination-footer tab-pagination-footer">
+              @if (makeup().pagination.totalItems > 0) {
+                <app-pagination
+                  [page]="makeup().pagination.page"
+                  [totalPages]="makeup().pagination.totalPages"
+                  [totalCount]="makeup().pagination.totalItems"
+                  [pageSize]="makeupPageSize"
+                  (pageChanged)="loadMakeup($event)"
+                />
+              } @else {
+                <span class="pagination-empty-note tabular-nums">0 cột chờ bay bù</span>
+              }
+            </footer>
+          }
+        }
       </div>
-    </section>
-
-    <section class="app-table-card line-section" aria-labelledby="project-makeup-title">
-      <div class="line-section-head">
-        <div>
-          <h2 id="project-makeup-title">Cột chờ bay bù</h2>
-          <p>Cột trong phạm vi chưa được xác nhận kiểm tra.</p>
-        </div>
-      </div>
-      @if (makeupError()) {
-        <p class="line-inline-error" role="alert">{{ makeupError() }}</p>
-        <button type="button" class="app-btn-action" (click)="loadMakeup()">Thử lại</button>
-      }
-      <div class="app-table-scroll">
-        <table class="app-data-table">
-          <thead>
-            <tr>
-              <th>Đường dây</th>
-              <th class="col-center">Thứ tự</th>
-              <th>Mã cột</th>
-              <th class="col-center">Tình trạng</th>
-              <th>Lý do bỏ qua gần nhất</th>
-              <th>Nhiệm vụ</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (tower of makeup().items; track tower.towerId) {
-              <tr>
-                <td class="cell-secondary">{{ tower.transmissionLineCode || '—' }}</td>
-                <td class="col-center tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
-                <td class="cell-primary">{{ tower.towerCode }}</td>
-                <td class="col-center"><span [class]="missionStatusClass(tower.lastStatus)">{{ missionStatusLabel(tower.lastStatus) }}</span></td>
-                <td class="cell-secondary">{{ tower.lastSkippedReason || '—' }}</td>
-                <td class="cell-secondary">{{ tower.lastSkippedMissionCode || '—' }}</td>
-              </tr>
-            } @empty {
-              <tr><td colspan="6" class="app-empty-cell">Không có cột chờ bay bù.</td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      @if (makeup().pagination.totalItems > 0) {
-        <footer class="app-pagination-footer">
-          <app-pagination [page]="makeup().pagination.page" [totalPages]="makeup().pagination.totalPages" [totalCount]="makeup().pagination.totalItems" [pageSize]="makeupPageSize" (pageChanged)="loadMakeup($event)" />
-        </footer>
-      }
     </section>
   }
 

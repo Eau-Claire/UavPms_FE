@@ -11,7 +11,7 @@
       <h1>{{ isEdit() ? 'Chỉnh sửa đợt kiểm tra' : 'Tạo đợt kiểm tra' }}</h1>
       @if (editDetail(); as detail) {
         <p>
-          Đợt kiểm tra {{ detail.project.projectCode }} · Trạng thái:
+          Đợt kiểm tra <span class="mono-code">{{ detail.project.projectCode }}</span> · Trạng thái:
           <strong>{{ statusLabel(detail.project.status) }}</strong>
         </p>
       } @else {
@@ -68,6 +68,12 @@
       novalidate
     >
       <section class="qc-card unified-form-card" aria-label="Thông tin và phạm vi đợt kiểm tra">
+        @if (activeProject()) {
+          <div class="active-edit-banner" role="note">
+            Đợt kiểm tra đang triển khai: chỉ được gia hạn <strong>Ngày kết thúc dự kiến</strong>, bổ sung <strong>Đường dây</strong> mới hoặc cập nhật <strong>Mô tả</strong>.
+          </div>
+        }
+
         <div class="form-section">
           <div class="section-head">
             <h2>1. Thông tin đợt kiểm tra</h2>
@@ -140,6 +146,7 @@
               <app-date-input
                 inputId="project-start"
                 formControlName="startDate"
+                [class.has-error]="hasError('startDate') || dateRangeInvalid()"
                 [ariaInvalid]="hasError('startDate') || dateRangeInvalid()"
               />
               @if (hasError('startDate')) {
@@ -148,12 +155,17 @@
             </div>
 
             <div class="form-group">
-              <label for="project-end">Ngày kết thúc <span class="required">*</span></label>
+              <label for="project-end">Ngày kết thúc dự kiến <span class="required">*</span></label>
               <app-date-input
                 inputId="project-end"
                 formControlName="endDate"
-                [ariaInvalid]="hasError('endDate') || dateRangeInvalid()"
+                [min]="minEndDate()"
+                [class.has-error]="hasError('endDate') || dateRangeInvalid() || endBeforeSaved()"
+                [ariaInvalid]="hasError('endDate') || dateRangeInvalid() || endBeforeSaved()"
               />
+              @if (endBeforeSaved()) {
+                <p class="error-msg" role="alert">Ngày kết thúc không được sớm hơn ngày đã lưu.</p>
+              }
               @if (hasError('endDate')) {
                 <span class="error-msg" role="alert">Vui lòng chọn ngày kết thúc.</span>
               }
@@ -217,10 +229,15 @@
               <p class="scope-subtitle">Chọn nhanh theo Đường dây ({{ regionLines().length }})</p>
               <div class="project-line-list">
                 @for (line of regionLines(); track line.id) {
-                  <label class="project-line-item" [class.selected]="selectedLineSet().has(line.id)">
+                  <label
+                    class="project-line-item"
+                    [class.selected]="selectedLineSet().has(line.id)"
+                    [class.is-locked]="lineLocked(line.id)"
+                  >
                     <input
                       type="checkbox"
                       [attr.data-line-id]="line.id"
+                      [disabled]="lineLocked(line.id)"
                       [checked]="selectedLineSet().has(line.id)"
                       (change)="toggleLine(line.id, $event)"
                     />
@@ -244,7 +261,7 @@
             class="app-btn-secondary"
             [routerLink]="isEdit() ? ['/projects', id()] : ['/projects']"
           >
-            Hủy
+            Hủy bỏ
           </a>
           <button type="submit" class="app-btn-primary" [disabled]="busy()">
             {{ busy() ? 'Đang lưu...' : (isEdit() ? 'Lưu thay đổi' : 'Tạo đợt kiểm tra') }}
@@ -280,6 +297,10 @@
             <div class="map-floating-pill">Chọn khu vực để hiển thị bản đồ phạm vi</div>
           } @else if (scopeLoading()) {
             <div class="map-floating-pill">Đang tải bản đồ phạm vi…</div>
+          }
+
+          @if (gestureHintVisible()) {
+            <div class="map-gesture-hint" role="status">Giữ Ctrl + cuộn chuột để phóng to/thu nhỏ bản đồ</div>
           }
         </div>
 

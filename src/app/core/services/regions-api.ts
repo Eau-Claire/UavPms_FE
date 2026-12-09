@@ -71,6 +71,16 @@ export class RegionsApi {
     });
   }
 
+  get(id: string): Observable<RegionLookup> {
+    return this.http.get<unknown>(`${this.url}/${encodeURIComponent(id)}`).pipe(
+      map((response) => {
+        const region = normalizeRegion(unwrapApiData(response));
+        if (!region.id) throw new Error('Invalid region detail');
+        return region;
+      }),
+    );
+  }
+
   create(request: RegionUpsertRequest): Observable<RegionLookup> {
     const body = buildRegionBody(request);
     return this.http.post<unknown>(this.url, body).pipe(

@@ -124,29 +124,8 @@ describe('RegionManagement (FE-REQ-209-ward-only-regions)', () => {
     });
     expect(toast.success).toHaveBeenCalledWith('Đã tạo khu vực Khu vực Bình Thạnh thành công.');
 
-    host.querySelector<HTMLButtonElement>('button[aria-label="Chi tiết khu vực Khu vực Thủ Đức"]')!.click();
-    fixture.detectChanges();
-    host.querySelector<HTMLButtonElement>('[data-testid="edit-region-btn"]')!.click();
-    fixture.detectChanges();
-
-    const editName = host.querySelector<HTMLInputElement>('#region-name')!;
-    const editDesc = host.querySelector<HTMLTextAreaElement>('#region-description')!;
-    editName.value = 'Phường Thủ Đức mới';
-    editName.dispatchEvent(new Event('input'));
-    editDesc.value = '   ';
-    editDesc.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-
-    host.querySelector<HTMLButtonElement>('[data-testid="save-region-btn"]')!.click();
-    fixture.detectChanges();
-
-    expect(api.update).toHaveBeenCalledWith('r1', {
-      code: 'HCM-TD',
-      name: 'Phường Thủ Đức mới',
-      description: null,
-      type: 'Ward',
-      parentId: 'city-1',
-    });
+    expect(host.querySelector('a[aria-label="Chi tiết khu vực Khu vực Thủ Đức"]')?.getAttribute('href'))
+      .toBe('/admin/regions/r1');
   });
 
   it('FR-002: blocks form submit with clear Vietnamese error when 0, >1, or failed City lookup', () => {
@@ -176,24 +155,4 @@ describe('RegionManagement (FE-REQ-209-ward-only-regions)', () => {
     }
   });
 
-  it('FR-003: toggles status and surfaces Vietnamese 409 REGION_HAS_ACTIVE_ASSETS error without mutating state', () => {
-    const host = fixture.nativeElement as HTMLElement;
-    host.querySelector<HTMLButtonElement>('button[aria-label="Chi tiết khu vực Khu vực Thủ Đức"]')!.click();
-    fixture.detectChanges();
-    host.querySelector<HTMLButtonElement>('[data-testid="toggle-region-status-btn"]')!.click();
-    fixture.detectChanges();
-
-    expect(api.setStatus).toHaveBeenCalledWith('r1', false);
-    expect(toast.success).toHaveBeenCalledWith('Đã ngừng hoạt động khu vực Khu vực Thủ Đức.');
-
-    api.setStatus.mockReturnValueOnce(
-      throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'REGION_HAS_ACTIVE_ASSETS' } })),
-    );
-    host.querySelector<HTMLButtonElement>('[data-testid="toggle-region-status-btn"]')!.click();
-    fixture.detectChanges();
-
-    expect(toast.error).toHaveBeenCalledWith(
-      'Không thể ngừng hoạt động hoặc đổi cấp khu vực khi vẫn còn tuyến, cột, UAV, dự án hoặc khu vực con đang hoạt động.',
-    );
-  });
 });
