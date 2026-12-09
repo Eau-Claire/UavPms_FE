@@ -1,0 +1,34 @@
+@use '../../../../../styles/list-page';
+
+.fr-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-asset-cell,
+.fr-desc-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fr-asset-type {
+  font-size: 11.5px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.fr-text-danger {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.fr-text-neutral {
+  color: #475569;
+  font-weight: 600;
+}
+
+.fr-text-muted {
+  color: #59677a;
+}

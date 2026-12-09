@@ -475,6 +475,8 @@ function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover |
   const lineId = span.transmissionLineId || null;
   const fromTower = span.fromTowerId ? lookup.towers.get(span.fromTowerId) : undefined;
   const toTower = span.toTowerId ? lookup.towers.get(span.toTowerId) : undefined;
+  const inputLine = lineId ? lookup.input.lines.find((item) => item.id === lineId) : undefined;
+  const regionId = fromTower?.regionId || toTower?.regionId || inputLine?.regionId || null;
   return {
     id: span.id,
     level,
@@ -482,6 +484,7 @@ function spanPopover(spanId: string, lookup: GisTooltipLookup): GisSpanPopover |
     codes: spanTowerCodes(span, lookup.towers),
     lineId,
     lineCode: (lineId && lookup.lineCodes.get(lineId)) || null,
+    regionId,
     fromTowerId: fromTower?.id ?? null,
     fromTowerCode: fromTower?.towerCode || null,
     toTowerId: toTower?.id ?? null,

@@ -1,0 +1,262 @@
+<div class="ops-page fr-create-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <a routerLink="/field-reports">Báo lỗi hiện trường</a>
+        <span class="separator">/</span>
+        <strong>Tạo báo lỗi hiện trường</strong>
+      </nav>
+      <h1>Tạo báo lỗi hiện trường</h1>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/field-reports">Quay lại danh sách</a>
+    </div>
+  </header>
+
+  @if (lookupError()) {
+    <ng-container [appFeedbackToast]="lookupError()" />
+    <div class="app-error-banner" role="alert">
+      <span>{{ lookupError() }}</span>
+    </div>
+  }
+
+  @if (submitError()) {
+    <div class="app-error-banner" role="alert">
+      <span>{{ submitError() }}</span>
+    </div>
+  }
+
+  <form class="fr-form-card" novalidate (submit)="onSubmit($event)">
+    <section class="fr-form-section">
+      <h2 class="fr-section-title">Đối tượng phản ánh</h2>
+      <div class="fr-grid-2">
+        <div class="fr-field">
+          <label class="fr-label" for="fr-region">Khu vực <span class="fr-req">*</span></label>
+          <select
+            id="fr-region"
+            class="fr-control"
+            [value]="regionId()"
+            (change)="onRegionChange($event)"
+          >
+            <option value="">Chọn khu vực</option>
+            @for (region of regions(); track region.id) {
+              <option [value]="region.id" [selected]="region.id === regionId()">{{ region.name }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="fr-field">
+          <label class="fr-label" for="fr-line">Đường dây <span class="fr-req">*</span></label>
+          <select
+            id="fr-line"
+            class="fr-control"
+            [disabled]="!regionId() && !lines().length"
+            [value]="lineId()"
+            (change)="onLineChange($event)"
+          >
+            <option value="">{{ loadingLines() ? 'Đang tải đường dây...' : 'Chọn đường dây' }}</option>
+            @for (line of lines(); track line.id) {
+              <option [value]="line.id" [selected]="line.id === lineId()">
+                {{ line.lineCode }} — {{ line.name }}
+              </option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="fr-field fr-asset-type-field">
+        <span class="fr-label">Loại đối tượng <span class="fr-req">*</span></span>
+        <div class="fr-radio-group" role="radiogroup" aria-label="Loại đối tượng">
+          <label class="fr-radio-option">
+            <input
+              type="radio"
+              name="targetAssetType"
+              value="Tower"
+              [checked]="targetAssetType() === 'Tower'"
+              (change)="setAssetType('Tower')"
+            />
+            <span>Vị trí cột</span>
+          </label>
+          <label class="fr-radio-option">
+            <input
+              type="radio"
+              name="targetAssetType"
+              value="Span"
+              [checked]="targetAssetType() === 'Span'"
+              (change)="setAssetType('Span')"
+            />
+            <span>Khoảng cột</span>
+          </label>
+        </div>
+      </div>
+
+      @if (targetAssetType() === 'Tower') {
+        <div class="fr-field">
+          <label class="fr-label" for="fr-tower">Vị trí cột <span class="fr-req">*</span></label>
+          <select
+            id="fr-tower"
+            class="fr-control"
+            [class.is-invalid]="submitted() && assetInvalid()"
+            [value]="towerId()"
+            (change)="onTowerChange($event)"
+          >
+            <option value="">{{ loadingAssets() ? 'Đang tải vị trí cột...' : 'Chọn vị trí cột' }}</option>
+            @for (tower of towers(); track tower.id) {
+              <option [value]="tower.id" [selected]="tower.id === towerId()">
+                {{ tower.towerCode }}@if (tower.towerType) { · {{ tower.towerType }}}
+              </option>
+            }
+          </select>
+          @if (submitted() && assetInvalid()) {
+            <span class="fr-field-error" role="alert">Vui lòng chọn đúng 1 vị trí cột.</span>
+          }
+        </div>
+      } @else {
+        <div class="fr-field">
+          <label class="fr-label" for="fr-span">Khoảng cột <span class="fr-req">*</span></label>
+          <select
+            id="fr-span"
+            class="fr-control"
+            [class.is-invalid]="submitted() && assetInvalid()"
+            [value]="spanId()"
+            (change)="onSpanChange($event)"
+          >
+            <option value="">{{ loadingAssets() ? 'Đang tải khoảng cột...' : 'Chọn khoảng cột' }}</option>
+            @for (span of spans(); track span.id) {
+              <option [value]="span.id" [selected]="span.id === spanId()">{{ spanOptionLabel(span) }}</option>
+            }
+          </select>
+          @if (submitted() && assetInvalid()) {
+            <span class="fr-field-error" role="alert">Vui lòng chọn đúng 1 khoảng cột.</span>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="fr-form-section">
+      <h2 class="fr-section-title">Nội dung khiếm khuyết</h2>
+      <div class="fr-grid-2">
+        <div class="fr-field">
+          <label class="fr-label" for="fr-category">Danh mục lỗi <span class="fr-req">*</span></label>
+          <select
+            id="fr-category"
+            class="fr-control"
+            [class.is-invalid]="submitted() && !categoryCode()"
+            [value]="categoryCode()"
+            (change)="onCategoryChange($event)"
+          >
+            <option value="">Chọn danh mục lỗi</option>
+            @for (cat of categories(); track cat.code) {
+              <option [value]="cat.code" [selected]="cat.code === categoryCode()">
+                {{ cat.name }}@if (cat.isManualOnly) { (Nhập tay)}
+              </option>
+            }
+          </select>
+          @if (submitted() && !categoryCode()) {
+            <span class="fr-field-error" role="alert">Vui lòng chọn danh mục lỗi.</span>
+          }
+        </div>
+
+        <div class="fr-field">
+          <label class="fr-label" for="fr-severity">Mức độ <span class="fr-req">*</span></label>
+          <select
+            id="fr-severity"
+            class="fr-control"
+            [value]="severity()"
+            (change)="onSeverityChange($event)"
+          >
+            <option value="Normal" [selected]="severity() === 'Normal'">Bình thường</option>
+            <option value="Emergency" [selected]="severity() === 'Emergency'">Khẩn cấp</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="fr-field">
+        <div class="fr-label-row">
+          <label class="fr-label" for="fr-description">Mô tả hiện trường <span class="fr-req">*</span></label>
+          <span class="fr-char-counter fr-mono" [class.is-invalid]="submitted() && descriptionInvalid()">
+            {{ descriptionLength() }} / {{ maxDescLen }}
+          </span>
+        </div>
+        <textarea
+          id="fr-description"
+          class="fr-textarea"
+          rows="4"
+          [attr.maxlength]="maxDescLen"
+          placeholder="Mô tả rõ vị trí, hiện tượng bất thường và mức độ ảnh hưởng (tối thiểu 10 ký tự)"
+          [class.is-invalid]="submitted() && descriptionInvalid()"
+          [value]="description()"
+          (input)="onDescriptionInput($event)"
+        ></textarea>
+        @if (submitted() && descriptionInvalid()) {
+          <span class="fr-field-error" role="alert">
+            Mô tả cần từ {{ minDescLen }} đến {{ maxDescLen }} ký tự.
+          </span>
+        }
+      </div>
+    </section>
+
+    <section class="fr-form-section">
+      <div class="fr-label-row">
+        <h2 class="fr-section-title">Ảnh / Video minh chứng <span class="fr-req">*</span></h2>
+        <span class="fr-char-counter fr-mono">{{ attachments().length }} / {{ maxFiles }} tệp</span>
+      </div>
+
+      <div class="fr-upload-box">
+        <input
+          id="fr-files"
+          type="file"
+          multiple
+          accept="image/*,video/*"
+          (change)="onFilesSelected($event)"
+        />
+        <p class="fr-upload-hint">Chọn từ 1 đến 10 tệp ảnh hoặc video ghi nhận tại hiện trường.</p>
+      </div>
+
+      @if (fileError()) {
+        <span class="fr-field-error" role="alert">{{ fileError() }}</span>
+      }
+      @if (submitted() && filesInvalid()) {
+        <span class="fr-field-error" role="alert">Vui lòng đính kèm ít nhất 1 và tối đa 10 tệp ảnh/video.</span>
+      }
+
+      @if (attachments().length) {
+        <ul class="fr-file-preview-list">
+          @for (item of attachments(); track item.id) {
+            <li class="fr-file-preview-item">
+              @if (item.previewUrl) {
+                @if (item.kind === 'video') {
+                  <video class="fr-preview-media" [src]="item.previewUrl" controls muted></video>
+                } @else {
+                  <img class="fr-preview-media" [src]="item.previewUrl" [alt]="item.name" />
+                }
+              } @else {
+                <div class="fr-preview-placeholder">{{ item.kind === 'video' ? 'Video' : 'Ảnh' }}</div>
+              }
+              <div class="fr-preview-meta">
+                <span class="fr-preview-name" [title]="item.name">{{ item.name }}</span>
+                <span class="fr-preview-size fr-mono">{{ item.sizeLabel }}</span>
+              </div>
+              <button
+                type="button"
+                class="app-btn-action"
+                (click)="removeAttachment(item.id)"
+              >
+                Xóa
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <footer class="fr-form-footer">
+      <a class="app-btn-secondary" routerLink="/field-reports">Hủy bỏ</a>
+      <button type="submit" class="app-btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Đang gửi...' : 'Gửi báo lỗi' }}
+      </button>
+    </footer>
+  </form>
+</div>

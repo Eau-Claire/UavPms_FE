@@ -1,0 +1,219 @@
+<div class="ops-page tower-list-benchmark">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <strong>Báo lỗi hiện trường</strong>
+      </nav>
+      <h1>Báo lỗi hiện trường</h1>
+    </div>
+    <div class="head-actions">
+      @if (canCreate()) {
+        <button type="button" class="app-btn-primary" (click)="openCreate()">
+          Tạo báo lỗi hiện trường
+        </button>
+      }
+    </div>
+  </header>
+
+  <section class="app-filter-bar" role="search" aria-label="Lọc báo lỗi hiện trường">
+    <div class="filter-search">
+      <input
+        id="field-report-search"
+        type="search"
+        aria-label="Tìm kiếm báo lỗi hiện trường"
+        placeholder="Tìm theo mã, mô tả, mã cột hoặc khoảng cột"
+        autocomplete="off"
+        [value]="search()"
+        (input)="onSearchEvent($event)"
+      />
+    </div>
+
+    <label class="filter-field" for="field-report-status">
+      <span class="filter-label">Trạng thái</span>
+      <select id="field-report-status" [value]="statusFilter()" (change)="onStatusEvent($event)">
+        <option value="">Tất cả trạng thái</option>
+        <option value="Pending">Chờ duyệt</option>
+        <option value="InReview">Đang thẩm định</option>
+        <option value="Confirmed">Đã xác nhận</option>
+        <option value="Rejected">Đã từ chối</option>
+      </select>
+    </label>
+
+    <label class="filter-field" for="field-report-severity">
+      <span class="filter-label">Mức độ</span>
+      <select id="field-report-severity" [value]="severityFilter()" (change)="onSeverityEvent($event)">
+        <option value="">Tất cả mức độ</option>
+        <option value="Normal">Bình thường</option>
+        <option value="Emergency">Khẩn cấp</option>
+      </select>
+    </label>
+
+    <label class="filter-field" for="field-report-asset-type">
+      <span class="filter-label">Loại tài sản</span>
+      <select id="field-report-asset-type" [value]="assetTypeFilter()" (change)="onAssetTypeEvent($event)">
+        <option value="">Tất cả đối tượng</option>
+        <option value="Tower">Vị trí cột</option>
+        <option value="Span">Khoảng cột</option>
+      </select>
+    </label>
+
+    <label class="filter-field" for="field-report-region">
+      <span class="filter-label">Khu vực</span>
+      <select id="field-report-region" [value]="regionIdFilter()" (change)="onRegionEvent($event)">
+        <option value="">Tất cả khu vực</option>
+        @for (region of regions(); track region.id) {
+          <option [value]="region.id">{{ region.name }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button
+        type="button"
+        class="app-btn-secondary"
+        [disabled]="!hasActiveFilters()"
+        (click)="resetFilters()"
+      >
+        Xóa lọc
+      </button>
+      <button type="button" class="app-btn-secondary btn-refresh" (click)="load()">
+        {{ fetching() ? 'Đang tải...' : 'Làm mới' }}
+      </button>
+    </div>
+  </section>
+
+  @if (lookupError()) {
+    <ng-container [appFeedbackToast]="lookupError()" />
+    <div class="app-error-banner" role="alert">
+      <span>{{ lookupError() }}</span>
+      <button type="button" class="app-btn-action" (click)="loadLookups()">Tải lại khu vực</button>
+    </div>
+  }
+
+  @if (loadError()) {
+    <ng-container [appFeedbackToast]="loadError()" />
+    <div class="app-error-banner" role="alert">
+      <span>{{ loadError() }}</span>
+      <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
+    </div>
+  }
+
+  <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
+    <div class="app-table-scroll app-table-stage">
+      <table class="app-data-table fr-table">
+        <colgroup>
+          <col style="width: 130px" />
+          <col style="width: 190px" />
+          <col style="width: auto" />
+          <col style="width: 110px" />
+          <col style="width: 150px" />
+          <col style="width: 120px" />
+          <col style="width: 145px" />
+          <col style="width: 90px" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Mã báo lỗi</th>
+            <th>Đối tượng</th>
+            <th>Loại khiếm khuyết &amp; mô tả</th>
+            <th class="col-center">Mức độ</th>
+            <th>Khu vực</th>
+            <th class="col-center">Trạng thái</th>
+            <th>Thời gian</th>
+            <th class="col-center col-sticky-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody [class.is-fetching]="fetching() && !initialLoading()">
+          @if (initialLoading()) {
+            @for (row of skeletonRows; track row) {
+              <tr aria-hidden="true">
+                <td><span class="app-skeleton-bar w-20"></span></td>
+                <td><span class="app-skeleton-bar w-32"></span></td>
+                <td><span class="app-skeleton-bar w-40"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-12"></span></td>
+              </tr>
+            }
+          } @else if (!result().items.length) {
+            <tr>
+              <td colspan="8" class="app-empty-cell">
+                {{
+                  loadError()
+                    ? 'Chưa tải được danh sách báo lỗi hiện trường.'
+                    : 'Không có báo lỗi hiện trường nào phù hợp với bộ lọc.'
+                }}
+              </td>
+            </tr>
+          } @else {
+            @for (item of result().items; track item.id) {
+              <tr>
+                <td>
+                  <span class="cell-primary fr-mono cell-truncate" [title]="item.reportCode || item.id">
+                    {{ item.reportCode || item.id }}
+                  </span>
+                </td>
+                <td>
+                  <div class="fr-asset-cell">
+                    <span class="fr-asset-type">{{ assetTypeText(item.targetAssetType) }}</span>
+                    <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
+                      {{ assetCodeText(item) }}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <div class="fr-desc-cell">
+                    <span class="cell-primary cell-truncate" [title]="item.categoryName || item.categoryCode || ''">
+                      {{ item.categoryName || item.categoryCode || '—' }}
+                    </span>
+                    @if (item.description) {
+                      <span class="cell-secondary cell-truncate" [title]="item.description">
+                        {{ item.description }}
+                      </span>
+                    }
+                  </div>
+                </td>
+                <td class="col-center">
+                  <span [class]="severityClass(item.severity)">{{ severityText(item.severity) }}</span>
+                </td>
+                <td>
+                  <span class="cell-secondary cell-truncate" [title]="item.regionName || ''">
+                    {{ item.regionName || '—' }}
+                  </span>
+                </td>
+                <td class="col-center">
+                  <span [class]="statusClass(item.validationStatus)">{{ statusText(item.validationStatus) }}</span>
+                </td>
+                <td class="fr-mono cell-secondary">{{ formatDateTime(item.createdAt) }}</td>
+                <td class="col-center col-sticky-right">
+                  <a
+                    class="app-btn-action"
+                    [routerLink]="['/ai-review', item.id]"
+                    [attr.aria-label]="'Chi tiết báo lỗi ' + (item.reportCode || item.id)"
+                  >
+                    Chi tiết
+                  </a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (result().pagination.totalItems > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="result().pagination.page"
+          [totalPages]="result().pagination.totalPages"
+          [totalCount]="result().pagination.totalItems"
+          [pageSize]="pageSize"
+          (pageChanged)="load($event)"
+        />
+      </footer>
+    }
+  </section>
+</div>

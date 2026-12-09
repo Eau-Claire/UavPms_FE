@@ -78,20 +78,32 @@ const CANONICAL_NAV: readonly NavEntry[] = [
         roles: ROUTE_ROLES.preMission,
       },
       { path: '/missions', icon: 'appstore', label: 'Nhiệm vụ bay' },
+    ],
+  },
+  {
+    kind: 'group',
+    id: 'defects-maintenance',
+    label: 'Khiếm khuyết & Bảo trì',
+    items: [
       {
         path: AI_REVIEW_PATH,
         icon: 'audit',
         label: 'Thẩm định khiếm khuyết',
         roles: ROUTE_ROLES.aiReview,
       },
+      {
+        path: '/field-reports',
+        icon: 'warning',
+        label: 'Báo lỗi hiện trường',
+        roles: ROUTE_ROLES.fieldReports,
+      },
+      {
+        path: '/maintenance',
+        icon: 'tool',
+        label: 'Phiếu bảo trì',
+        roles: ROUTE_ROLES.maintenance,
+      },
     ],
-  },
-  {
-    kind: 'link',
-    path: '/maintenance',
-    icon: 'tool',
-    label: 'Bảo trì',
-    roles: ROUTE_ROLES.maintenance,
   },
   {
     kind: 'link',
