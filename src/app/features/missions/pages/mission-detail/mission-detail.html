@@ -71,8 +71,8 @@
           </a>
         }
         @if (isMissionCompleted(mission.status) && isManager()) {
-          <a class="app-btn-primary" [routerLink]="['/reports/mission', mission.id]"
-            >Báo cáo nhiệm vụ</a
+          <a class="app-btn-primary" [routerLink]="['/reports']" [queryParams]="{ sourceId: mission.id }"
+            >Xem biên bản</a
           >
         }
         @if (mission.sourceAssessmentId && canOpenPreMission()) {

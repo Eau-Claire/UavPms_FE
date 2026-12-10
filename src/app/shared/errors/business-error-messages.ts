@@ -11,6 +11,13 @@ import { HttpErrorResponse } from '@angular/common/http';
  */
 export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   // --- Quyền và phạm vi ---
+  REPORT_READ_ONLY: 'Báo cáo chỉ đọc. Chỉ tải được bản lịch sử có bản chụp.',
+  REPORT_PDF_NOT_GENERATED: 'Biên bản chưa được phát hành PDF.',
+  REPORT_FORMAT_UNSUPPORTED: 'Báo cáo chỉ hỗ trợ xuất PDF.',
+  REPORT_SOURCE_REQUIRED: 'Chọn một nhiệm vụ để tạo phiên bản mới.',
+  REPORT_SOURCE_UNAVAILABLE: 'Nhiệm vụ chưa hoàn thành hoặc chưa có biên bản gốc.',
+  REPORT_TYPE_UNSUPPORTED: 'Loại báo cáo không được hỗ trợ cho thao tác này.',
+  REPORT_STATUS_UNSUPPORTED: 'Trạng thái lọc báo cáo không hợp lệ.',
   REGION_MANAGEMENT_SCOPE_REQUIRED:
     'Bạn không có phạm vi quản lý khu vực này. Chỉ Quản trị hệ thống hoặc Quản lý được giao khu vực mới thực hiện được thao tác.',
   ASSESSMENT_ACCESS_DENIED: 'Bạn không có quyền thao tác trên hồ sơ đánh giá này.',

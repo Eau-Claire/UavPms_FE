@@ -153,3 +153,9 @@ src/app/features/monitor/components/analyst-home/analyst-home-218.spec.ts
 src/app/features/monitor/components/inspector-home/inspector-home-218.spec.ts
 src/app/features/monitor/components/technician-home/technician-home-218.spec.ts
 src/app/features/monitor/pages/dashboard/operations-dashboard-218.spec.ts
+
+# FE-REQ-217-reports-v3 (Human Owner approved 2026-12-10): RED 20/35; 15 controls pass; no compile failures.
+# C-07 supersede reports-api.spec.ts baseline lines 41–112: D-18 replaces old create/date/picker, xlsx and /reports/missions with MissionAudit, PDF and report ID; other business assertions unchanged.
+src/app/features/reports/pages/reports-page/reports-page.spec.ts
+src/app/features/reports/pages/mission-report-page/mission-report-page.spec.ts
+# FE-REQ-217 (Human Owner 2026-12-10): OnPush for Terminus test host only; ESLint metadata correction, all business assertions unchanged.

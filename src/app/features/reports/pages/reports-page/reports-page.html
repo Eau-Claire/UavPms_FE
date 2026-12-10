@@ -1,324 +1,77 @@
-<div class="ops-page reports-page-benchmark">
+<div class="ops-page reports-page">
   <header class="page-header">
     <div>
       <nav class="page-breadcrumb" aria-label="Đường dẫn">
-        <a routerLink="/dashboard">Tổng quan</a>
-        <span class="separator">/</span>
-        <strong>Báo cáo &amp; Phân tích</strong>
+        <a routerLink="/dashboard">Tổng quan</a><span class="separator">/</span><strong>Báo cáo</strong>
       </nav>
-      <h1>Báo cáo và phân tích vận hành</h1>
-    </div>
-
-    <div class="head-actions">
-      <button
-        type="button"
-        class="app-btn-secondary"
-        [disabled]="!selectedReportId() || isDownloading() !== null"
-        (click)="downloadSelected('pdf')"
-        [title]="selectedReportId() ? 'Tải báo cáo đã chọn dưới dạng PDF' : 'Chọn một báo cáo trong danh sách để tải PDF'"
-      >
-        Tải PDF
-      </button>
-
-      <button
-        type="button"
-        class="app-btn-secondary"
-        [disabled]="!selectedReportId() || isDownloading() !== null"
-        (click)="downloadSelected('excel')"
-        [title]="selectedReportId() ? 'Tải báo cáo đã chọn dưới dạng Excel' : 'Chọn một báo cáo trong danh sách để tải Excel'"
-      >
-        Tải Excel
-      </button>
-
-      <button
-        type="button"
-        class="app-btn-secondary"
-        [disabled]="!selectedReportId() || isDeleting()"
-        (click)="openDeleteConfirm()"
-        [title]="selectedReportId() ? 'Xóa báo cáo đã chọn' : 'Chọn một báo cáo trong danh sách để xóa'"
-      >
-        Xóa
-      </button>
-
-      <button type="button" class="app-btn-primary" (click)="openCreateModal()">
-        Lập báo cáo mới
-      </button>
+      <h1>Báo cáo kiểm tra và bảo trì</h1>
     </div>
   </header>
 
-  <section class="app-filter-bar" role="search" aria-label="Bộ lọc báo cáo">
-    <div class="filter-search">
-      <input
-        id="report-search"
-        type="search"
-        placeholder="Tìm theo tiêu đề báo cáo, khu vực, người lập"
-        [value]="searchQuery()"
-        (input)="onSearchEvent($event)"
-        aria-label="Tìm kiếm báo cáo"
-      />
-    </div>
-
-    <label class="filter-field" for="report-region">
-      <span class="filter-label">Khu vực</span>
-      <select id="report-region" [value]="selectedRegionId()" (change)="onRegionEvent($event)">
-        <option value="">Tất cả khu vực</option>
+  <section class="app-table-card" aria-label="Danh sách báo cáo" [attr.aria-busy]="loading()">
+    <form class="report-toolbar" (submit)="applySearch($event, searchBox.value)">
+      <input #searchBox type="search" aria-label="Tìm báo cáo" placeholder="Tìm theo mã hoặc tiêu đề" />
+      <button type="submit" class="app-btn-secondary">Tìm kiếm</button>
+      <select id="report-type" aria-label="Loại báo cáo" #typeSelect (change)="setType(typeSelect.value)">
+        <option value="" [selected]="!type()">Tất cả loại</option>
+        @for (entry of types; track entry[0]) { <option [value]="entry[0]" [selected]="type() === entry[0]">{{ entry[1] }}</option> }
+      </select>
+      <select id="report-region" aria-label="Khu vực" #regionSelect (change)="setRegion(regionSelect.value)">
+        <option value="" [selected]="!regionId()">Tất cả khu vực</option>
         @for (region of regions(); track region.id) {
-          <option [value]="region.id">{{ region.name }}</option>
+          <option [value]="region.id" [selected]="regionId() === region.id">{{ region.name }}</option>
         }
       </select>
-    </label>
+      <button type="button" class="app-btn-secondary" [disabled]="!hasFilters()" (click)="resetFilters(searchBox)">Xóa lọc</button>
+      <button type="button" class="app-btn-secondary" (click)="load()">Làm mới</button>
+    </form>
+    @if (sourceId()) {
+      <p class="report-source-filter">Đang lọc theo nguồn: <span class="report-mono">{{ sourceId() }}</span></p>
+    }
 
-    <div class="filter-actions">
-      <button
-        type="button"
-        class="app-btn-secondary"
-        [disabled]="!hasActiveFilters()"
-        (click)="resetFilters()"
-      >
-        Xóa lọc
-      </button>
-      <button type="button" class="app-btn-secondary" style="min-width: 90px;" (click)="refreshReports()">
-        {{ fetching() ? 'Đang tải...' : 'Làm mới' }}
-      </button>
-    </div>
-  </section>
-
-  @if (loadError()) {
-    <ng-container [appFeedbackToast]="loadError()" />
-    <button type="button" class="app-btn-action" (click)="refreshReports()">Thử lại</button>
-  }
-
-  <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 44%" />
-          <col style="width: 22%" />
-          <col style="width: 16%" />
-          <col style="width: 18%" />
+          <col class="report-code-col" /><col /><col class="report-type-col" /><col class="report-version-col" />
+          <col class="report-pdf-col" /><col class="report-source-col" /><col class="report-region-col" /><col class="report-date-col" />
         </colgroup>
         <thead>
           <tr>
-            <th>Tiêu đề báo cáo</th>
-            <th>Khu vực</th>
-            <th>Ngày lập</th>
-            <th>Người lập</th>
+            <th scope="col">Mã báo cáo</th><th scope="col">Tiêu đề</th><th scope="col">Loại báo cáo</th>
+            <th scope="col" class="report-version">Phiên bản</th><th scope="col">Tệp PDF</th>
+            <th scope="col">Mã nguồn</th><th scope="col">Khu vực</th><th scope="col">Ngày lập</th>
           </tr>
         </thead>
-        <tbody [class.is-fetching]="fetching() && !initialLoading()">
-          @if (initialLoading()) {
-            @for (row of skeletonRows; track row) {
-              <tr aria-hidden="true">
-                <td><span class="app-skeleton-bar w-52"></span></td>
-                <td><span class="app-skeleton-bar w-28"></span></td>
-                <td><span class="app-skeleton-bar w-24"></span></td>
-                <td><span class="app-skeleton-bar w-20"></span></td>
-              </tr>
-            }
-          } @else if (!reports().length) {
-            <tr>
-              <td colspan="4" class="app-empty-cell">
-                Không tìm thấy báo cáo nào phù hợp điều kiện lọc.
-              </td>
-            </tr>
+        <tbody>
+          @if (loading()) {
+            <tr><td colspan="8"><p class="report-state" role="status">Đang tải danh sách báo cáo…</p></td></tr>
+          } @else if (error()) {
+            <tr><td colspan="8"><div class="report-state" role="alert">
+              <p>{{ error() }}</p><button type="button" class="app-btn-secondary" (click)="load()">Thử lại</button>
+            </div></td></tr>
           } @else {
-            @for (item of reports(); track item.id) {
-              <tr
-                class="cursor-pointer"
-                tabindex="0"
-                [attr.aria-selected]="selectedReportId() === item.id"
-                [class.is-row-selected]="selectedReportId() === item.id"
-                (click)="selectReport(item)"
-                (keydown.enter)="selectReport(item)"
-                (keydown.space)="$event.preventDefault(); selectReport(item)"
-              >
+            @for (row of rows(); track row.id) {
+              <tr>
                 <td>
-                  <span
-                    class="cell-primary cell-truncate"
-                    [title]="item.title + ' · ' + item.code + ' · ' + item.defectCount + ' khiếm khuyết'"
-                  >
-                    {{ item.title }}
-                  </span>
+                  <a class="detail-code-link report-mono" [routerLink]="['/reports', row.id]" queryParamsHandling="preserve">{{ row.code || 'Chi tiết' }}</a>
                 </td>
-                <td>
-                  <span class="cell-secondary cell-truncate" [title]="item.region?.name || 'Toàn hệ thống'">
-                    {{ item.region?.name || 'Toàn hệ thống' }}
-                  </span>
-                </td>
-                <td class="tabular-nums cell-secondary">
-                  <span class="cell-truncate">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm' }}</span>
-                </td>
-                <td>
-                  <span class="cell-secondary cell-truncate" [title]="item.creator?.fullName || ''">
-                    {{ item.creator?.fullName || '—' }}
-                  </span>
-                </td>
+                <td><div class="report-truncate" [title]="row.title">{{ row.title || '—' }}</div></td>
+                <td><div class="report-truncate" [title]="row.typeName">{{ row.typeName }}</div></td>
+                <td class="report-mono report-version">{{ row.version ?? '—' }}</td>
+                <td><span class="report-pdf-state" [class.report-pdf-ready]="row.pdfReady === true">{{ pdfStatusLabel(row) }}</span></td>
+                <td><div class="report-truncate report-mono" [title]="row.sourceId ?? ''">{{ row.sourceId || '—' }}</div></td>
+                <td><div class="report-truncate" [title]="row.region?.name ?? ''">{{ row.region?.name || '—' }}</div></td>
+                <td class="report-mono">{{ (row.createdAt | asiaDate) || '—' }}</td>
               </tr>
+            } @empty {
+              <tr><td colspan="8"><p class="report-state">Không tìm thấy báo cáo nào phù hợp điều kiện lọc.</p></td></tr>
             }
           }
         </tbody>
       </table>
     </div>
-
-    @if (totalItems() > 0) {
-      <footer class="app-pagination-footer">
-        <app-pagination
-          [page]="currentPage()"
-          [totalPages]="totalPages()"
-          [totalCount]="totalItems()"
-          [pageSize]="pageSize()"
-          (pageChanged)="goToPage($event)"
-        />
-      </footer>
-    }
+    <footer class="app-pagination-footer">
+      <app-pagination [page]="page()" [totalPages]="totalPages()" [totalCount]="totalItems()" [pageSize]="pageSize" (pageChanged)="load($event)" />
+    </footer>
   </section>
-
-  @if (isDeleteConfirmOpen()) {
-    <div class="report-modal-backdrop" tabindex="-1" (keydown.escape)="closeDeleteConfirm()">
-      <div
-        class="report-modal-dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="delete-report-title"
-        tabindex="-1"
-        (keydown.escape)="closeDeleteConfirm()"
-      >
-        <header class="report-modal-header">
-          <h3 id="delete-report-title">Xóa báo cáo</h3>
-        </header>
-        <div class="report-modal-body">
-          <p>Bạn có chắc muốn xóa báo cáo "{{ selectedReportTitle() }}"? Thao tác này không thể hoàn tác.</p>
-        </div>
-        <footer class="report-modal-footer">
-          <button type="button" class="app-btn-secondary" (click)="closeDeleteConfirm()" [disabled]="isDeleting()">
-            Hủy
-          </button>
-          <button type="button" class="app-btn-primary" (click)="confirmDelete()" [disabled]="isDeleting()">
-            {{ isDeleting() ? 'Đang xóa...' : 'Xóa báo cáo' }}
-          </button>
-        </footer>
-      </div>
-    </div>
-  }
-
-  <!-- Create Report Centered Modal (Quiet Chrome, 0 Icons, No Mock Template Preview) -->
-  @if (isCreateModalOpen()) {
-    <div
-      class="report-modal-backdrop"
-      tabindex="-1"
-      (keydown.escape)="closeCreateModal()"
-    >
-      <div
-        class="report-modal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-report-title"
-        tabindex="-1"
-        (keydown.escape)="closeCreateModal()"
-      >
-        <header class="report-modal-header">
-          <div>
-            <h3 id="create-report-title">Lập báo cáo mới</h3>
-            <p class="report-modal-subtitle">Chọn loại báo cáo và phạm vi dữ liệu cần tổng hợp</p>
-          </div>
-          <button type="button" class="app-btn-action" aria-label="Đóng" (click)="closeCreateModal()" [disabled]="isSubmitting()">
-            Đóng
-          </button>
-        </header>
-
-        <form class="report-modal-body" [formGroup]="createForm" (ngSubmit)="createReport()">
-          <div class="report-field">
-            <label for="new-type">Loại báo cáo</label>
-            <select id="new-type" [value]="createType()" (change)="onCreateTypeChange($event)">
-              <option value="defect">Báo cáo theo khiếm khuyết</option>
-              <option value="mission">Báo cáo theo nhiệm vụ</option>
-            </select>
-          </div>
-          @if (createType() === 'mission') {
-            <div class="report-field">
-              <label for="new-mission-search">Tìm nhiệm vụ</label>
-              <input id="new-mission-search" type="search" [value]="missionSearch()" (input)="onMissionSearch($event)" placeholder="Mã hoặc tên nhiệm vụ" />
-            </div>
-            <div class="report-field">
-              <label for="new-mission">Nhiệm vụ <span class="text-rose-600">*</span></label>
-              <select id="new-mission" formControlName="missionId" (change)="onMissionChange($event)">
-                <option value="">Chọn nhiệm vụ</option>
-                @for (mission of missionOptions(); track mission.id) {
-                  <option [value]="mission.id">{{ mission.missionCode }} — {{ mission.title }}</option>
-                }
-              </select>
-              @if (missionOptionsLoading()) { <small>Đang tải nhiệm vụ...</small> }
-              @if (missionOptionsError()) {
-                <small role="alert" class="text-rose-600">{{ missionOptionsError() }}</small>
-                <button type="button" class="app-btn-action" (click)="loadMissionOptions(1)">Thử lại</button>
-              }
-              @if (missionOptionsPage() < missionOptionsTotalPages()) {
-                <button type="button" class="app-btn-action" (click)="loadMissionOptions(missionOptionsPage() + 1)">Trang nhiệm vụ tiếp</button>
-              }
-              @if (selectedMission() && (!missionStartDate() || !missionEndDate())) {
-                <small role="alert" class="text-rose-600">Nhiệm vụ thiếu thời gian từ máy chủ.</small>
-              }
-            </div>
-          }
-          @if (createType() === 'defect') {
-          <div class="report-field">
-            <label for="new-title">Tiêu đề báo cáo <span class="text-rose-600">*</span></label>
-            <input
-              id="new-title"
-              type="text"
-              formControlName="title"
-              placeholder="Ví dụ: Báo cáo khiếm khuyết tháng 11 - Khu vực Bình Thạnh"
-            />
-            @if (createForm.controls.title.touched && createForm.controls.title.invalid) {
-              <small class="text-rose-600" role="alert">Tiêu đề bắt buộc, tối đa 255 ký tự.</small>
-            }
-          </div>
-          }
-
-          <div class="report-grid-2">
-            <div class="report-field">
-              <label for="new-date-from">Từ ngày</label>
-              <app-date-input inputId="new-date-from" formControlName="dateFrom" [min]="createType() === 'mission' ? missionStartDate() : ''" [max]="createType() === 'mission' ? missionEndDate() : ''" />
-            </div>
-
-            <div class="report-field">
-              <label for="new-date-to">Đến ngày</label>
-              <app-date-input inputId="new-date-to" formControlName="dateTo" [min]="createType() === 'mission' ? missionStartDate() : ''" [max]="createType() === 'mission' ? missionEndDate() : ''" />
-            </div>
-          </div>
-
-          @if (createType() === 'defect') {
-          <div class="report-field">
-            <label for="new-region">Khu vực</label>
-            <select id="new-region" formControlName="regionId">
-              <option value="">Không giới hạn khu vực</option>
-              @for (region of regions(); track region.id) {
-                <option [value]="region.id">{{ region.name }}</option>
-              }
-            </select>
-          </div>
-          }
-
-          <div class="report-field">
-            <label for="new-desc">Ghi chú / Mô tả</label>
-            <textarea
-              id="new-desc"
-              rows="3"
-              formControlName="description"
-              placeholder="Nội dung tóm tắt, phạm vi kiểm tra..."
-            ></textarea>
-          </div>
-        </form>
-
-        <footer class="report-modal-footer">
-          <button type="button" class="app-btn-secondary" (click)="closeCreateModal()" [disabled]="isSubmitting()">
-            Hủy
-          </button>
-          <button type="button" class="app-btn-primary" (click)="createReport()" [disabled]="isSubmitting()">
-            {{ isSubmitting() ? 'Đang tạo...' : 'Tạo báo cáo' }}
-          </button>
-        </footer>
-      </div>
-    </div>
-  }
 </div>

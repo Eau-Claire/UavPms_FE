@@ -22,7 +22,8 @@
 | Chức năng | Luật | Nơi kiểm tra |
 |---|---|---|
 | Xem nhiệm vụ, defect, ảnh, `monitor/*` | R4; nhiệm vụ `STD-` cũ chỉ người upload xem, không vào dashboard/báo cáo | `MissionScope` (Ops), `IMissionAccessPolicy` + `AnomalyRepository` (AI) |
-| Duyệt defect, đổi cột, chạy lại AI | `SystemAdmin`; `Analyst` được giao + vùng. Từ chối cần lý do; đổi cột chỉ khi chờ duyệt; chạy lại chỉ sau `Failed` | `MissionLifecycleService`, `MissionAccessPolicy.CanReviewAsync` |
+| Duyệt defect, đổi cột/khoảng cột, chạy lại AI | `SystemAdmin`; `Analyst` được giao + vùng (báo lỗi hiện trường chỉ cần `Analyst` có vùng trực tiếp). Từ chối cần lý do; đổi tài sản (`Tower` XOR `Span`) chỉ khi chờ duyệt và bắt buộc đủ đúng 1 tài sản trước `Confirmed`; phê duyệt sinh 1 `MaintenanceTicket` `Open` (`TechnicianId = null`); chạy lại AI chỉ sau `Failed` | `MissionLifecycleService`, `MissionAccessPolicy`, `AssignAnomalyTowerCommand`, `ReviewMissionAiDetectionCommandHandler` |
+| Báo lỗi hiện trường (`/field-reports*`) | Tạo: `SystemAdmin`, `Inspector`, `Technician` trong `UserGeographicScopes` trực tiếp của `Tower`/`Span` (bắt buộc ≥1 ảnh/video, không GPS, không đẩy FastAPI; `Source = FieldReport`; `SourceTicketId` nếu có phải tồn tại & cùng vùng, không sửa phiếu cũ). Xem danh sách: 5 role theo vùng trực tiếp | `FieldReportsController`, `CreateFieldReportCommand`, `GetFieldReportsQuery`, `MissionAccessPolicy` |
 | Upload ảnh/video | `SystemAdmin`; `Inspector`/`Analyst` được giao + vùng; bắt buộc `missionId`; chỉ khi mission `InProgress`/`Suspended`/`Completed` | `UploadInspectionImageCommandHandler`, `MissionAccessPolicy.CanUploadAsync` |
 | Dữ liệu gốc UAV (CRUD) | `SystemAdmin`; `Manager` trong vùng. `Technician` chỉ BIST/FC | `UavManagementService` + `DroneRegionScope` |
 | Danh mục Drone | Drone thuộc vùng được gán | `DroneScope` |
@@ -32,8 +33,8 @@
 | Check-in | Chỉ `Inspector` được giao; GPS ≤ `Mission:CheckInGeofenceRadiusMeters` (50 m) quanh cột `sequence = 1` | `MissionLifecycleService.CheckInAsync` |
 | Bay (`start`) | Chỉ từ `Ready`; `Inspector` đã check-in hoặc `SystemAdmin` | `MissionLifecycleService` |
 | Tiến độ từng cột | `SystemAdmin`; `Inspector` được giao đã Accept; chỉ khi `InProgress`; bỏ qua cần lý do 5–500 ký tự | `RecordTargetProgressAsync` |
-| Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (assign, due-date, trả làm lại, đóng, hủy); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start/proof/materials/gửi nghiệm thu: **chỉ Technician được giao** (Admin/Manager → `403`). Phiếu tự sinh luôn `Open` (BRL-09). Người được giao: Technician Active có vùng của phiếu | `MaintenanceTicketService` |
-| Báo cáo | Theo vùng được gán (không vùng: chỉ Admin); `Inspector` không xem | `ReportRepository` |
+| Phiếu bảo trì | Admin tất cả; `Manager` phiếu trong vùng (`Tower`/`Span`/`Mission`: create chỉ khi `Confirmed` & chưa có phiếu mở, assign, due-date, trả làm lại bắt buộc `reworkReason` → `MaintenanceTicketReworks`, đóng bắt buộc `verificationNotes`, hủy bắt buộc `cancelReason` giữ nguyên `DetectedAnomaly`); `Technician` phiếu được giao **hoặc** phiếu `Open` của mission mình. Start (`StartedAt` bất biến)/proof/gửi nghiệm thu (`≥1 Before` + `≥1 After` + `RootCause`/`CorrectiveAction`/`ExecutionMethod`/`ActualCompletedAt`): **chỉ Technician được giao** (`D-07`, Admin/Manager → `403`). `POST /materials` đã gỡ hẳn ở V3 (`BE-REQ-204b`) | `MaintenanceTicketService`, `MaintenanceTicketController` |
+| Báo cáo | Chỉ SystemAdmin toàn hệ thống hoặc Manager đúng vùng gán trực tiếp; không kế thừa vùng cha. Inspector, Analyst và Technician không truy cập /reports. | `ReportRepository` |
 | Gán vùng cho user | `SystemAdmin` tùy ý; `Manager` chỉ vùng của chính mình | `SetUserGeographicScopesCommandHandler` |
 | Tuyến dây & khoảng cột (`/lines*`, `/spans*`) | Đọc: 5 role theo vùng trực tiếp (ngoài vùng `404`). Ghi/reorder: `SystemAdmin`, `Manager` theo vùng trực tiếp (`403 REGION_OUTSIDE_MANAGER_SCOPE`; 3 role thực thi `403`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TransmissionLineController`, `SpanController` |
 | Cột điện / bản đồ | Vùng được gán, hoặc cột của nhiệm vụ/phiếu đang được giao (ngoài vùng khi GET `{id}` → `404`). Ghi/import: `SystemAdmin`, `Manager` trong vùng (`403 REGION_OUTSIDE_MANAGER_SCOPE`) | `GeographicAccessFilter`, `RegionScopeAuthorizer`, `TowerController` |
@@ -47,9 +48,9 @@
 | Truy cập | `MISSION_ACCESS_DENIED`, `MISSION_DEFECT_ACCESS_DENIED`, `DRONE_ACCESS_DENIED`, `DRONE_TELEMETRY_ACCESS_DENIED`, `MISSION_TELEMETRY_ACCESS_DENIED`, `ASSESSMENT_ACCESS_DENIED`, `REGION_OUTSIDE_MANAGER_SCOPE`, `TICKET_REGION_SCOPE_REQUIRED`, `INSUFFICIENT_PERMISSIONS`, `UPLOAD_NOT_ALLOWED`, `DEFECT_REVIEW_DENIED` |
 | Check-in / bay | `CHECK_IN_INSPECTOR_ONLY`, `CHECK_IN_GPS_REQUIRED`, `CHECK_IN_TARGET_REQUIRED`, `CHECK_IN_TARGET_GEOMETRY_REQUIRED`, `CHECKIN_OUTSIDE_GEOFENCE`, `START_REQUIRES_CHECKED_IN_INSPECTOR`, `ASSESSMENT_EXPIRED`, `TARGET_PROGRESS_INSPECTOR_ONLY`, `SKIP_REASON_REQUIRED`, `INVALID_TARGET_STATUS` |
 | Nhân sự nhiệm vụ | `MISSING_REQUIRED_ROLE`, `INVALID_ASSIGNMENT_ROLE`, `DRONE_COUNT_MISMATCH`, `MF01_DRONE_IDS_NOT_ALLOWED` |
-| AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT` |
-| Bảo trì | `TICKET_WORK_REQUIRES_TECHNICIAN`, `TECHNICIAN_INACTIVE`, `TECHNICIAN_OUTSIDE_TICKET_REGION`, `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`, `INVALID_PROOF_TYPE`, `REWORK_REASON_REQUIRED` |
-| Dữ liệu gốc | `RESOURCE_IN_ACTIVE_MISSION` (409), `DUPLICATE_LINE_CODE` (409), `DUPLICATE_TOWER_CODE` (409), `LINE_HAS_TOWERS` (409), `INVALID_VOLTAGE_LEVEL` (400), `TOWER_LINE_REGION_MISMATCH` (400), `INVALID_TOWER_REORDER_LIST` (400), `FC_ALREADY_PAIRED` (409), `METRICS_REQUIRED` |
+| AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `ANOMALY_SUPERSEDED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT`, `FIELD_REPORT_ROLE_REQUIRED`, `REGION_OUTSIDE_SCOPE`, `ASSET_REGION_MISMATCH`, `ASSET_XOR_REQUIRED`, `INVALID_TARGET_ASSET_TYPE`, `INVALID_DESCRIPTION_LENGTH`, `INVALID_SEVERITY`, `INVALID_CATEGORY`, `ASSET_INACTIVE`, `FILES_REQUIRED`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `INVALID_MEDIA_FILE`, `SOURCE_TICKET_REGION_MISMATCH` |
+| Bảo trì | `TICKET_WORK_REQUIRES_TECHNICIAN`, `TECHNICIAN_INACTIVE`, `TECHNICIAN_OUTSIDE_TICKET_REGION`, `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`, `INVALID_PROOF_TYPE`, `REWORK_REASON_REQUIRED`, `INVALID_REWORK_REASON_LENGTH`, `ENDPOINT_GONE` (410), `ANOMALY_NOT_CONFIRMED`, `ROOT_CAUSE_REQUIRED`, `INVALID_ROOT_CAUSE_LENGTH`, `CORRECTIVE_ACTION_REQUIRED`, `INVALID_CORRECTIVE_ACTION_LENGTH`, `INVALID_EXECUTION_METHOD`, `ACTUAL_COMPLETED_AT_REQUIRED`, `INVALID_ACTUAL_COMPLETED_AT`, `VERIFICATION_NOTES_REQUIRED`, `INVALID_VERIFICATION_NOTES_LENGTH`, `CANCEL_REASON_REQUIRED` |
+| Dữ liệu gốc | `RESOURCE_IN_ACTIVE_MISSION` (409), `REGION_HAS_ACTIVE_ASSETS` (409), `DUPLICATE_LINE_CODE` (409), `DUPLICATE_TOWER_CODE` (409), `LINE_HAS_TOWERS` (409), `INVALID_VOLTAGE_LEVEL` (400), `TOWER_LINE_REGION_MISMATCH` (400), `INVALID_TOWER_REORDER_LIST` (400), `FC_ALREADY_PAIRED` (409), `METRICS_REQUIRED`, `REGION_TYPE_INVALID` (400), `REGION_PARENT_REQUIRED` (400), `REGION_PARENT_INVALID` (400), `REGION_LEVEL_NOT_OPERATIONAL` (400), `REGION_INACTIVE` (400) |
 | Dự án & khóa cột | `PROJECT_REQUIRED` (400), `INVALID_PROJECT_DATES` (400), `PROJECT_SCOPE_REQUIRED` (400), `PROJECT_TOWER_REGION_MISMATCH` (400), `PROJECT_TOWER_INACTIVE` (400), `EARLY_CLOSE_REASON_REQUIRED` (400), `ASSESSMENT_PROJECT_REGION_MISMATCH` (400), `ASSESSMENT_OUTSIDE_PROJECT_DATES` (400), `TOWER_OUTSIDE_PROJECT_SCOPE` (400), `DUPLICATE_PROJECT_CODE` (409), `PROJECT_NOT_ACTIVE` (409), `PROJECT_HAS_ACTIVE_MISSIONS` (409), `PROJECT_DATE_RANGE_CONFLICT` (409), `PROJECT_REGION_LOCKED` (409), `INVALID_PROJECT_STATE` (409), `TOWER_LOCKED_IN_PROJECT` (409), `TOWER_HAS_INSPECTION_RESULT` (409), `TOWER_IN_ACTIVE_ASSESSMENT_OR_MISSION` (409), `MISSION_LOCKED_AFTER_DISPATCH` (409) |
 
 **Đã gỡ — cấm tạo lại:** `/alerts*` (cảnh báo khẩn legacy), `/inspection-schedules*`, `GET /missions/{id}/telemetry`, `POST /missions/{id}/flight-logs` (dùng `/flight-log`), mọi route `DroneHandover`.
@@ -70,9 +71,15 @@
 | GET | `/anomalies/{id}/tower-suggestions` | ✓ | ✓ |  | ✓ |  |
 | PUT | `/anomalies/{id}/validate` | ✓ |  |  | ✓ |  |
 | GET | `/anomalies/pending` | ✓ | ✓ |  | ✓ |  |
+| GET | `/defect-categories` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| GET | `/field-reports` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| POST | `/field-reports` | ✓ |  | ✓ |  | ✓ |
 | GET | `/missions/{missionId}/ai-analysis/detections` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | ✓ |  |  | ✓ |  |
+| POST | `/missions/{missionId}/media/{mediaId}/captured-frames` | ✓ |  |  | ✓ |  |
+| POST | `/missions/{missionId}/media/{mediaId}/manual-anomalies` | ✓ |  |  | ✓ |  |
+| POST | `/missions/{missionId}/media/{mediaId}/mark-clean` | ✓ |  |  | ✓ |  |
 
 ### Identity
 
@@ -150,7 +157,6 @@
 | PUT | `/maintenance/tickets/{id}/assign` | ✓ | ✓ |  |  |  |
 | PUT | `/maintenance/tickets/{id}/close` | ✓ | ✓ |  |  |  |
 | PUT | `/maintenance/tickets/{id}/due-date` | ✓ | ✓ |  |  |  |
-| POST | `/maintenance/tickets/{id}/materials` |  |  |  |  | ✓ |
 | POST | `/maintenance/tickets/{id}/proof` |  |  |  |  | ✓ |
 | PUT | `/maintenance/tickets/{id}/status` | ✓ | ✓ |  |  | ✓ |
 | GET | `/maintenance/tickets/my` |  |  |  |  | ✓ |
@@ -230,18 +236,19 @@
 | POST | `/regions` | ✓ |  |  |  |  |
 | DELETE | `/regions/{id}` | ✓ |  |  |  |  |
 | GET | `/regions/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| PATCH | `/regions/{id}/status` | ✓ |  |  |  |  |
 | PUT | `/regions/{id}` | ✓ | ✓ |  |  |  |
-| GET | `/reports` | ✓ | ✓ |  | ✓ |  |
-| POST | `/reports` | ✓ | ✓ |  | ✓ |  |
-| DELETE | `/reports/{id}` | ✓ | ✓ |  | ✓ |  |
-| GET | `/reports/{id}` | ✓ | ✓ |  | ✓ |  |
-| PUT | `/reports/{id}` | ✓ | ✓ |  | ✓ |  |
+| GET | `/reports` | ✓ | ✓ |  |  |  |
+| POST | `/reports` | ✓ | ✓ |  |  |  |
+| DELETE | `/reports/{id}` | ✓ | ✓ |  |  |  |
+| GET | `/reports/{id}` | ✓ | ✓ |  |  |  |
+| PUT | `/reports/{id}` | ✓ | ✓ |  |  |  |
 | PUT | `/reports/{id}/approve` | ✓ | ✓ |  |  |  |
-| GET | `/reports/{id}/download` | ✓ | ✓ |  | ✓ |  |
-| POST | `/reports/{id}/generate` | ✓ | ✓ |  | ✓ |  |
+| GET | `/reports/{id}/download` | ✓ | ✓ |  |  |  |
+| POST | `/reports/{id}/generate` | ✓ | ✓ |  |  |  |
 | PUT | `/reports/{id}/reject` | ✓ | ✓ |  |  |  |
-| PUT | `/reports/{id}/submit` | ✓ | ✓ |  | ✓ |  |
-| GET | `/reports/statistics` | ✓ | ✓ |  | ✓ |  |
+| PUT | `/reports/{id}/submit` | ✓ | ✓ |  |  |  |
+| GET | `/reports/statistics` | ✓ | ✓ |  |  |  |
 | GET | `/spans` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/spans/{id}` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | GET | `/system-settings` | ✓ |  |  |  |  |
@@ -261,3 +268,9 @@
 | GET | `/uavs/{droneId}/inspections/latest` | ✓ | ✓ | ✓ |  | ✓ |
 | GET | `/users/{userId}/geographic-scopes` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PUT | `/users/{userId}/geographic-scopes` | ✓ | ✓ |  |  |  |
+
+### BE-REQ-206: Quyền báo cáo V3
+
+- Chỉ SystemAdmin và Manager được gọi tất cả route /reports; thiếu JWT trả 401. Manager sai phạm vi nhận 404 khi truy theo ID và 403 khi xin tạo phiên bản mới từ nguồn ngoài vùng trực tiếp.
+- PUT/DELETE/submit/approve/reject vẫn giữ route; bản đã tạo chỉ đọc, trả 409 REPORT_READ_ONLY. List, chi tiết và thống kê chỉ trả bản ghi trong phạm vi.
+- POST generate chỉ phát hành PDF V3, GET download chỉ lấy bản đã phát hành; định dạng khác PDF trả 400 REPORT_FORMAT_UNSUPPORTED, chưa phát hành trả 409 REPORT_PDF_NOT_GENERATED. Lịch sử không có snapshot không được xuất từ dữ liệu hiện tại.

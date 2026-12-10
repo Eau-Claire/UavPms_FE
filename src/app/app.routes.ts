@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth-guard';
 import { guestGuard } from './core/auth/guest-guard';
 import { roleGuard } from './core/auth/role-guard';
@@ -74,7 +75,9 @@ export const routes: Routes = [
       { path: 'missions/:id/inspector', canActivate: [roleGuard(ROUTE_ROLES.missionAssignee)], loadComponent: () => import('./features/missions/pages/mission-inspector/mission-inspector').then((m) => m.MissionInspector), title: 'Tiếp nhận nhiệm vụ | UAV-PMS' },
       { path: 'missions/:id', loadComponent: () => import('./features/missions/pages/mission-detail/mission-detail').then((m) => m.MissionDetail), title: 'Chi tiết nhiệm vụ | UAV-PMS' },
       { path: 'missions', loadComponent: () => import('./features/missions/pages/mission-list/mission-list').then((m) => m.MissionList), title: 'Quản lý nhiệm vụ | UAV-PMS' },
-      { path: 'reports/mission/:id', canActivate: [roleGuard(ROUTE_ROLES.reports)], loadComponent: () => import('./features/reports/pages/mission-report-page/mission-report-page').then((m) => m.MissionReportPage), title: 'Báo cáo nhiệm vụ | UAV-PMS' },
+      // The redirect target reuses the Reports role guard before any report request.
+      { path: 'reports/mission/:id', pathMatch: 'full', redirectTo: ({ params }) => inject(Router).createUrlTree(['/reports'], { queryParams: { sourceId: params['id'] } }) },
+      { path: 'reports/:id', canActivate: [roleGuard(ROUTE_ROLES.reports)], loadComponent: () => import('./features/reports/pages/mission-report-page/mission-report-page').then((m) => m.ReportDetailPage), title: 'Chi tiết báo cáo | UAV-PMS' },
       { path: 'reports', canActivate: [roleGuard(ROUTE_ROLES.reports)], loadComponent: () => import('./features/reports/pages/reports-page/reports-page').then((m) => m.ReportsPage), title: 'Báo cáo & Phân tích | UAV-PMS' },
       { path: '403', loadComponent: () => import('./features/shared/pages/forbidden/forbidden').then((m) => m.Forbidden), title: '403 Quyền truy cập bị từ chối | UAV-PMS' },
     ],
