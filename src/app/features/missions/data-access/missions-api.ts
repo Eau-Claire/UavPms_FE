@@ -1,3 +1,4 @@
+import { dashboardCollection, dashboardId, dashboardItems } from '../../../shared/utils/dashboard-collection.util';
 import { HttpClient, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, switchMap } from 'rxjs';
@@ -25,6 +26,7 @@ import {
   DraftMission,
   IncidentReport,
   Mission,
+  MISSION_STATUSES,
   MissionAssignment,
   MissionAssignmentsOverview,
   MissionBackendActivity,
@@ -116,15 +118,18 @@ export class MissionsApi {
     return this.http
       .get<unknown>(`${this.url}/my`)
       .pipe(map((response) => {
-        const data = unwrapApiData(response);
-        const items = Array.isArray(data) ? data : asRecord(data)?.['items'];
-        if (asRecord(response)?.['success'] === false || !Array.isArray(items) || items.some((row) => {
-          const id = asRecord(row)?.['id'];
-          return typeof id !== 'string' || !id.trim();
-        })) {
-          throw new Error('Máy chủ trả danh sách nhiệm vụ cá nhân không hợp lệ.');
-        }
-        return items.map(normalizeMission);
+        const message = 'Máy chủ trả danh sách nhiệm vụ cá nhân không hợp lệ.';
+        return dashboardCollection(response, message).map(row => {
+          const team = row['team'];
+          const status = row['status'];
+          if (!dashboardId(status) || !MISSION_STATUSES.includes(normalizeMissionStatus(status)) ||
+              !Array.isArray(team) || team.some(member => {
+            const assignment = asRecord(member);
+            return !dashboardId(assignment?.['userId']) || !dashboardId(assignment?.['assignmentRole']) ||
+              !dashboardId(assignment?.['status']) || !dashboardId(assignment?.['responseStatus']);
+          })) throw new Error(message);
+          return normalizeMission(row);
+        });
       }));
   }
 
@@ -136,6 +141,26 @@ export class MissionsApi {
         const targetsComplete = Array.isArray(asRecord(data)?.['targets']);
         return { ...normalizeMission(data), targetsComplete };
       }));
+  }
+
+  getInspectorCheckIn(missionId: string, userId: string): Observable<string | null> {
+    return this.http.get<unknown>(`${this.url}/${encodeURIComponent(missionId)}`).pipe(map(response => {
+      const message = 'Không thể xác minh trạng thái Check-in của bạn.';
+      const detail = asRecord(unwrapApiData(response));
+      const team = detail?.['team'];
+      if (asRecord(response)?.['success'] === false || detail?.['id'] !== missionId || !Array.isArray(team)) {
+        throw new Error(message);
+      }
+      const active = team.map(asRecord).filter(member =>
+        readString(member, 'userId').toLowerCase() === userId.toLowerCase() &&
+        readString(member, 'assignmentRole').toUpperCase() === 'INSPECTOR' &&
+        readString(member, 'status').toLowerCase() === 'active');
+      if (active.length !== 1) throw new Error(message);
+      const checkedInAt = active[0]?.['checkedInAt'];
+      if (checkedInAt === null) return null;
+      if (typeof checkedInAt !== 'string' || !Number.isFinite(Date.parse(checkedInAt))) throw new Error(message);
+      return checkedInAt;
+    }));
   }
 
   updatePriority(missionId: string, request: UpdateMissionPriorityRequest): Observable<Mission> {
@@ -437,7 +462,7 @@ export class MissionsApi {
       .get<unknown>(`${environment.apiBaseUrl}/inspections/mission/${missionId}`)
       .pipe(
         map((response) => {
-          const items = readInspectionItems(unwrapApiData(response));
+          const items = dashboardItems(response, 'Không thể xác minh danh sách tư liệu.');
           const statuses = new Map<string, string>();
           const files: MissionSavedMedia[] = [];
           let hasIncompleteRows = false;
@@ -445,7 +470,7 @@ export class MissionsApi {
             const media = asRecord(item);
             const id = readFirstString(media, ['id']);
             const status = readFirstString(media, ['validationStatus']);
-            if (!id || !status) {
+            if (!id || !status || statuses.has(id)) {
               hasIncompleteRows = true;
               continue;
             }

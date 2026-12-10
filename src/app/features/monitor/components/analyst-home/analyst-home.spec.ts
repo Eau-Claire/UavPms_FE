@@ -1,134 +1,137 @@
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
-import { AnomalyApi, normalizeAnomalyItem } from '../../../analyst-review/data-access/anomaly-api';
 import { Mission } from '../../../../models/missions.models';
+import { AnomalyApi, normalizeAnomalyItem } from '../../../analyst-review/data-access/anomaly-api';
 import { normalizeMission } from '../../../missions/data-access/missions-api';
+import { AnalystMedia, AnalystMediaApi } from '../../data-access/analyst-media-api';
 import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
-import { MonitorApi } from '../../data-access/monitor-api';
+import { DashboardRow, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
 import { AnalystHome } from './analyst-home';
 
-const anomalies = Array.from({ length: 17 }, (_, i) =>
-  normalizeAnomalyItem({ id: `an-${i}`, categoryName: `Ăn mòn ${i}`, towerCode: `T-0${i}`, confidenceScore: 0.9, validationStatus: 'Pending', createdAt: '2026-10-31T01:00:00Z' }),
-);
+const mission = (id: string, userId: string, status = 'PendingAcceptance', responseStatus = 'Pending') =>
+  normalizeMission({
+    id, title: id, status,
+    team: [{ userId, status: 'Active', assignmentRole: 'Analyst', responseStatus }],
+  });
 
-async function setup(missions: readonly Mission[] = []) {
-  const missionsApi = { my: vi.fn(() => of(missions)) };
+const anomalies = Array.from({ length: 17 }, (_, i) => normalizeAnomalyItem({
+  id: `an-${i}`, categoryName: `Ăn mòn ${i}`, towerCode: `T-0${i}`, confidenceScore: 0.9,
+  validationStatus: 'Pending', isEmergency: true, createdAt: '2026-10-31T01:00:00Z',
+}));
+
+const REPORT: DashboardRow = {
+  id: 'field1', validationStatus: 'InReview', categoryName: 'Phát hiện hiện trường', severity: 'Normal',
+};
+
+const MEDIA: readonly AnalystMedia[] = [{ id: 'file-a', mediaType: 'image', reviewStatus: 'pending', time: null }];
+
+async function setup(missions: readonly Mission[] = [], mediaError = false) {
+  const my = vi.fn(() => of(missions));
+  const media = vi.fn<AnalystMediaApi['list']>(() => mediaError ? throwError(() => new Error('Tư liệu thiếu trạng thái.')) : of(MEDIA));
+  const reports = vi.fn((_path: string, filter: { status: string }) =>
+    of(filter.status === 'InReview' ? [REPORT] : []));
   const anomalyApi = {
     listPending: vi.fn().mockReturnValue(of({ items: anomalies, totalCount: 17, pageIndex: 1, pageSize: 100, totalPages: 1 })),
     listReviewed: vi.fn().mockReturnValue(of({ items: [], totalCount: 0, pageIndex: 1, pageSize: 100, totalPages: 0 })),
-  };
-  const monitorApi = {
-    getAlerts: vi.fn().mockReturnValue(of([])),
-    getRecentDefects: vi.fn().mockReturnValue(
-      of({ items: [{ id: 'd1', missionId: 'm1', missionName: 'Tuyến 110kV A', defectType: 'Ăn mòn', detectedAt: '2026-10-30T00:00:00Z' }], page: 1, pageSize: 5, totalCount: 1, totalPages: 1 }),
-    ),
   };
   await TestBed.configureTestingModule({
     imports: [AnalystHome],
     providers: [
       provideRouter([]),
-      provideHttpClient(),
-      provideHttpClientTesting(),
       { provide: AnomalyApi, useValue: anomalyApi },
-      { provide: MonitorApi, useValue: monitorApi },
-      { provide: FIELD_MISSIONS_API, useValue: missionsApi },
-      { provide: Auth, useValue: { user: signal({ id: 'u-analyst', email: 'analyst@evn.vn', fullName: 'Trần Thị Phân Tích', role: 'Analyst', mustChangePassword: false }) } },
+      { provide: OperationsDashboardApi, useValue: { all: reports } },
+      { provide: FIELD_MISSIONS_API, useValue: { my } },
+      { provide: AnalystMediaApi, useValue: { list: media } },
+      { provide: Auth, useValue: { user: signal({ id: 'u-analyst', fullName: 'Người thẩm định', role: 'Analyst' }) } },
     ],
   }).compileComponents();
   const fixture = TestBed.createComponent(AnalystHome);
   fixture.detectChanges();
   await fixture.whenStable();
-  return { el: fixture.nativeElement as HTMLElement, anomalyApi, monitorApi, missionsApi };
+  const el = fixture.nativeElement as HTMLElement;
+  const select = (id: string) => {
+    el.querySelector<HTMLButtonElement>(`[data-dashboard-view="${id}"]`)?.click();
+    fixture.detectChanges();
+  };
+  return { el, anomalyApi, my, media, reports, select };
 }
 
 describe('AnalystHome', () => {
-  it('shows the pending review count and the top 7 with review links', async () => {
+  it('shows the entire emergency count and the top five exact review links', async () => {
     const { el, anomalyApi } = await setup();
     expect(anomalyApi.listPending).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 100, strictDashboard: true });
     expect(el.textContent).toContain('Chuyên viên phân tích');
-
-    const pending = el.querySelector('[aria-labelledby="analyst-pending-title"]') as HTMLElement;
-    expect(pending.querySelector('.group-count')?.textContent?.trim()).toBe('17');
-    const links = Array.from(pending.querySelectorAll('a.action-link')).map((a) => a.getAttribute('href'));
+    expect(el.querySelector('[data-dashboard-view="emergency"]')?.textContent).toContain('(17)');
+    const links = [...el.querySelectorAll('[role="tabpanel"] tbody a.app-btn-action')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/ai-review/an-0', '/ai-review/an-1', '/ai-review/an-10', '/ai-review/an-11', '/ai-review/an-12']);
-    expect(el.querySelector('.dashboard-tab-header a.dashboard-tab-link')?.getAttribute('href')).toBe('/ai-review');
-    expect(pending.textContent).toContain('Còn 12 phát hiện khác');
+    expect(el.querySelector('footer a')?.getAttribute('href')).toBe('/ai-review?status=Pending&priority=emergency');
+    expect(el.querySelector('footer')?.textContent).toContain('Hiển thị 5 / 17 mục cần xử lý');
   });
 
-  it('does not render removed emergency alerts panel or links', async () => {
-    const { el } = await setup();
-    expect(el.querySelector('[aria-labelledby="analyst-emergency-title"]')).toBeNull();
+  it('does not render legacy emergency routing, recent defects or historical missions', async () => {
+    const { el } = await setup([mission('history', 'u-analyst', 'Completed', 'Accepted')]);
     expect(el.querySelector('a[href="/emergency-alerts"]')).toBeNull();
-    expect(el.querySelector('[aria-label="Chờ tôi xác nhận"]')).toBeNull();
+    expect(el.querySelector('app-recent-defects-table')).toBeNull();
+    expect(el.querySelector('a[href="/missions/history"]')).toBeNull();
   });
 
-  it('lists only my pending mission assignments and links directly to the mission', async () => {
-    const pending = (id: string, userId: string, responseStatus: string) => normalizeMission({
-      id, title: id, status: 'PendingAcceptance',
-      team: [{ userId, status: 'Active', assignmentRole: 'Analyst', responseStatus }],
-    });
-    const { el, missionsApi } = await setup([
-      pending('mine', 'u-analyst', 'Pending'),
-      pending('accepted', 'u-analyst', 'Accepted'),
-      pending('other', 'another-user', 'Pending'),
+  it('lists only my pending Analyst assignments and links directly to the mission', async () => {
+    const { el, my } = await setup([
+      mission('mine', 'u-analyst'),
+      mission('accepted', 'u-analyst', 'PendingAcceptance', 'Accepted'),
+      mission('other', 'another-user'),
     ]);
-    expect(missionsApi.my).toHaveBeenCalledOnce();
-    const panel = el.querySelector('[aria-label="Chờ tôi xác nhận"]');
-    expect([...panel?.querySelectorAll('a') ?? []].map((link) => link.getAttribute('href'))).toEqual(['/missions/mine']);
+    expect(my).toHaveBeenCalledOnce();
+    expect(el.querySelector('[data-dashboard-view="awaiting"]')?.getAttribute('aria-selected')).toBe('true');
+    const links = [...el.querySelectorAll('[role="tabpanel"] tbody a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/missions/mine']);
   });
 
-  it('keeps the system recent-defects table', async () => {
-    const { el, monitorApi } = await setup();
-    expect(monitorApi.getRecentDefects).toHaveBeenCalledWith(1, 5);
-    expect(el.querySelector('app-recent-defects-table')?.textContent).toContain('Tuyến 110kV A');
+  it('renders four real KPIs and an empty assignment queue when there are no assigned missions', async () => {
+    const { el, select } = await setup();
+    expect(el.querySelectorAll('[data-unified-kpi]')).toHaveLength(4);
+    expect(el.querySelector('[data-unified-kpi="awaiting"] .metric')?.textContent).toBe('0');
+    expect(el.querySelector('[data-unified-kpi="confirmation"] .metric')?.textContent).toBe('—');
+    select('awaiting');
+    expect(el.querySelector('[role="tabpanel"]')?.textContent).toContain('Không có đầu việc tồn đọng trong ca');
   });
 
-  it('renders four Analyst KPI tiles and empty my-missions panel when no missions are assigned', async () => {
-    const { el } = await setup();
-    const tiles = Array.from(el.querySelectorAll('.count-strip .count-tile'));
-    expect(tiles).toHaveLength(4);
-    expect(tiles.map((t) => t.querySelector('.tile-label')?.textContent?.trim())).toEqual([
-      'Chờ thẩm định',
-      'Khẩn cấp chờ thẩm định',
-      'Tỷ lệ xác nhận',
-      'Tỷ lệ bác bỏ',
+  it('loads media just for assigned active missions, dedupes rows and preserves media/report links', async () => {
+    const { el, media, reports, select } = await setup([
+      mission('active', 'u-analyst', 'InProgress', 'Accepted'),
+      mission('active', 'u-analyst', 'InProgress', 'Accepted'),
+      mission('other', 'someone-else', 'InProgress', 'Accepted'),
+      mission('dead', 'u-analyst', 'Cancelled', 'Accepted'),
     ]);
-    const missionPanel = el.querySelector('[aria-labelledby="analyst-missions-title"]');
-    expect(missionPanel?.textContent).toContain('Bạn chưa được phân công nhiệm vụ nào.');
+    expect(media.mock.calls).toEqual([['active']]);
+    expect(reports.mock.calls).toEqual([['/field-reports', { status: 'Pending' }], ['/field-reports', { status: 'InReview' }]]);
+    expect(el.querySelector('[data-unified-kpi="pending-materials"] .metric')?.textContent).toBe('2');
+    select('materials');
+    expect([...el.querySelectorAll('[role="tabpanel"] tbody a')].map((a) => a.getAttribute('href')))
+      .toEqual(['/ai-review/mission/active', '/ai-review/field1']);
   });
 
-  it('renders active mission KPI counts and up to 5 assigned missions in the right panel', async () => {
-    const sampleMissions = [
-      { id: 'm-1', missionCode: 'NV-01', title: 'Khảo sát tuyến A', status: 'InProgress', regionName: 'Thủ Đức', plannedStart: '2026-12-06T08:00:00Z', createdAt: '2026-12-01T00:00:00Z' },
-      { id: 'm-2', missionCode: 'NV-02', title: 'Khảo sát tuyến B', status: 'Ready', regionName: 'Quận 9', plannedStart: '2026-12-05T08:00:00Z', createdAt: '2026-12-01T00:00:00Z' },
-      { id: 'm-3', missionCode: 'NV-03', title: 'Khảo sát tuyến C', status: 'Confirmed', createdAt: '2026-12-04T08:00:00Z' },
-      { id: 'm-4', missionCode: 'NV-04', title: 'Khảo sát tuyến D', status: 'PendingAcceptance', createdAt: '2026-12-03T08:00:00Z' },
-      { id: 'm-5', missionCode: 'NV-05', title: 'Khảo sát tuyến E', status: 'Completed', createdAt: '2026-12-02T08:00:00Z' },
-      { id: 'm-6', missionCode: 'NV-06', title: 'Khảo sát tuyến F', status: 'Cancelled', createdAt: '2026-12-01T08:00:00Z' },
-    ] as unknown as readonly Mission[];
+  it('does not subtract invalid review metadata into a verified materials count', async () => {
+    const { el, select } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')], true);
+    select('materials');
+    expect(el.querySelector('[data-unified-kpi="pending-materials"] .metric')?.textContent).toBe('—');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Thử lại');
+  });
 
-    const { el } = await setup(sampleMissions);
-    const tileValues = Array.from(el.querySelectorAll('.count-strip .tile-value')).map((n) => n.textContent?.trim());
-    expect(tileValues[0]).toBe('17');
-    expect(el.querySelector('[data-analyst-active]')?.textContent?.trim()).toBe('Đang hoạt động: 4');
-
-    const missionPanel = el.querySelector('[aria-labelledby="analyst-missions-title"]');
-    expect(missionPanel?.querySelector('.group-count')?.textContent?.trim()).toBe('6');
-    const items = missionPanel?.querySelectorAll('.item') ?? [];
-    expect(items).toHaveLength(5);
-    expect(items[0].textContent).toContain('Khảo sát tuyến A');
-    expect(items[0].textContent).toContain('NV-01');
-    expect(items[0].textContent).toContain('Thủ Đức');
-    expect(items[0].querySelector('.mission-status-text')?.textContent?.trim()).toBeTruthy();
-    expect(items[0].querySelector('.badge')).toBeNull();
-    expect(items[4].querySelector('.mission-status-text')?.textContent?.trim()).toBe('Hoàn thành');
-    expect(items[0].querySelector('a[href="/missions/m-1"]')).not.toBeNull();
-    expect(missionPanel?.textContent).toContain('Còn 1 nhiệm vụ khác.');
+  it('surfaces HTTP failure rather than 0 after refreshing cached missions and field reports', async () => {
+    const { el, my, reports, select } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')]);
+    expect(el.querySelector('[data-unified-kpi="pending-materials"] .metric')?.textContent).toBe('2');
+    my.mockImplementationOnce(() => throwError(() => new HttpErrorResponse({ status: 500 })));
+    reports.mockImplementationOnce(() => throwError(() => new HttpErrorResponse({ status: 0 })));
+    el.querySelector<HTMLButtonElement>('.dashboard-context .refresh')?.click();
+    select('materials');
+    expect(el.querySelector('[data-unified-kpi="pending-materials"] .metric')?.textContent).toBe('—');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Thử lại');
+    expect(el.querySelector('[role="tabpanel"]')?.textContent).not.toContain('Không có đầu việc tồn đọng trong ca');
   });
 });

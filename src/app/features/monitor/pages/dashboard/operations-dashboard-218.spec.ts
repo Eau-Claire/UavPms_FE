@@ -63,6 +63,10 @@ describe('FE-REQ-218 operations dashboard', () => {
 
   it('weights inspection progress using all project pages and excludes drafts', () => {
     const { fixture, http, host } = setup('SystemAdmin');
+    http.expectOne((r) => r.url.endsWith('/regions')).flush({ success: true, data: {
+      items: [{ id: 'a', type: 'Ward', name: 'Phường A', isActive: true }],
+      pagination: { page: 1, totalPages: 1, totalCount: 1 },
+    } });
     http.expectOne((r) => r.url.endsWith('/projects') && r.params.get('page') === '1').flush({
       success: true,
       data: {
@@ -81,18 +85,22 @@ describe('FE-REQ-218 operations dashboard', () => {
       },
     });
     fixture.detectChanges();
-    expect(host.querySelector('[data-dashboard-kpi="progress"]')?.textContent).toContain('91%');
+    expect(host.querySelector('[data-unified-chart="progress"]')?.textContent).toContain('91%');
   });
 
   it('keeps a source failure visible instead of showing fabricated project progress', () => {
     const { fixture, http, host } = setup('SystemAdmin');
+    http.expectOne((r) => r.url.endsWith('/regions')).flush({ success: true, data: {
+      items: [{ id: 'a', type: 'Ward', name: 'Phường A', isActive: true }],
+      pagination: { page: 1, totalPages: 1, totalCount: 1 },
+    } });
     http.expectOne((r) => r.url.endsWith('/projects')).flush({ message: 'Không thể đọc đợt kiểm tra.' }, {
       status: 500, statusText: 'Server Error',
     });
     fixture.detectChanges();
-    const card = host.querySelector('[data-dashboard-kpi="progress"]');
+    const card = host.querySelector('[data-unified-chart="progress"]');
     expect(card?.textContent).toContain('—');
-    expect(card?.querySelector('button')?.textContent).toContain('Thử lại');
+    expect(host.querySelector('[role="alert"] button')?.textContent).toContain('Thử lại');
   });
 });
 

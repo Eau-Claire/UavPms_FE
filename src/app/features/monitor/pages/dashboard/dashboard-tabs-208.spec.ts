@@ -19,7 +19,7 @@ function setup(component: typeof AnalystHome | typeof InspectorHome | typeof Ope
   const completed = normalizeMission({ id: 'complete', missionCode: 'MS-COMPLETE', status: 'Completed', actualCompleted: '2026-12-09T00:00:00Z', team });
   const upcoming = normalizeMission({ id: 'ready', missionCode: 'MS-READY', status: 'Ready', team });
   const flying = normalizeMission({ id: 'fly', missionCode: 'MS-FLY', status: 'InProgress', team });
-  const pending = normalizeAnomalyItem({ id: 'one', categoryName: 'Dây dẫn', validationStatus: 'Pending', createdAt: '2026-12-09T02:00:00Z' });
+  const pending = normalizeAnomalyItem({ id: 'one', categoryName: 'Dây dẫn', validationStatus: 'Pending', isEmergency: true, createdAt: '2026-12-09T02:00:00Z' });
   const empty = { items: [], totalCount: 0, totalPages: 0, pageIndex: 1, pageSize: 100 };
   TestBed.configureTestingModule({
     imports: [component],
@@ -45,29 +45,29 @@ function activePanels(host: HTMLElement) {
 }
 
 describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
-  it('Analyst shares one card, defaults to pending, and shows mission links when switching', async () => {
-    const fixture = setup(AnalystHome, 'Analyst');
+  it('Analyst shares one card, defaults to emergency work, and never links completed missions when switching', async () => {
+    const fixture = setup(AnalystHome, 'Analyst', true);
     fixture.detectChanges();
     await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
     const buttons = tabs(host);
     expect(host.querySelectorAll('.detail-tabs-card')).toHaveLength(1);
     expect(buttons.map(button => button.textContent?.trim())).toEqual([
-      expect.stringContaining('Phát hiện chờ thẩm định (1)'),
-      expect.stringContaining('Nhiệm vụ của tôi (3)'),
-      expect.stringContaining('Khiếm khuyết gần đây (0)'),
+      expect.stringContaining('Chờ tôi xác nhận'),
+      expect.stringContaining('Khiếm khuyết khẩn chờ thẩm định'),
+      expect.stringContaining('Tư liệu và báo lỗi hiện trường'),
     ]);
-    expect(buttons[0].getAttribute('aria-selected')).toBe('true');
-    expect(activePanels(host)).toHaveLength(1);
-    expect(activePanels(host)[0].querySelector('a.app-btn-action')?.getAttribute('href')).toBe('/ai-review/one');
-    buttons[1].click();
-    fixture.detectChanges();
     expect(buttons[1].getAttribute('aria-selected')).toBe('true');
     expect(activePanels(host)).toHaveLength(1);
-    expect(activePanels(host)[0].querySelector('a.app-btn-action[href="/missions/fly"]')).not.toBeNull();
+    expect(activePanels(host)[0].querySelector('a.app-btn-action')?.getAttribute('href')).toBe('/ai-review/one');
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(buttons[0].getAttribute('aria-selected')).toBe('true');
+    expect(activePanels(host)).toHaveLength(1);
+    expect(activePanels(host)[0].querySelector('a.app-btn-action[href="/missions/complete"]')).toBeNull();
   });
 
-  it('Inspector defaults to the first populated tab and keeps empty groups inside the same card', async () => {
+  it('Inspector defaults to the first tab when all work queues are empty and keeps them inside the same card', async () => {
     const fixture = setup(InspectorHome, 'Inspector', true);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -75,16 +75,16 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     const buttons = tabs(host);
     expect(host.querySelectorAll('.detail-tabs-card')).toHaveLength(1);
     expect(buttons.map(button => button.textContent?.trim())).toEqual([
-      expect.stringContaining('Đang triển khai (0)'),
-      expect.stringContaining('Sắp bay (0)'),
-      expect.stringContaining('Hoàn thành gần đây (1)'),
+      expect.stringContaining('Chờ tôi xác nhận'),
+      expect.stringContaining('Check-in'),
+      expect.stringContaining('chưa có tư liệu'),
     ]);
-    expect(buttons[2].getAttribute('aria-selected')).toBe('true');
+    expect(buttons[0].getAttribute('aria-selected')).toBe('true');
     expect(activePanels(host)).toHaveLength(1);
-    expect(activePanels(host)[0].querySelector('a.app-btn-action')?.getAttribute('href')).toBe('/missions/complete');
+    expect(activePanels(host)[0].querySelector('a[href="/missions/complete"]')).toBeNull();
     buttons[0].click();
     fixture.detectChanges();
-    expect(activePanels(host)[0].textContent).toContain('Không có nhiệm vụ đang triển khai.');
+    expect(activePanels(host)[0].textContent).toContain('Không có đầu việc tồn đọng trong ca');
   });
 
   it('SystemAdmin has unboxed priority and lazy audit tabs; Manager does not see audit', () => {
@@ -93,13 +93,14 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     const host = fixture.nativeElement as HTMLElement;
     const http = TestBed.inject(HttpTestingController);
     const buttons = tabs(host);
-    expect(buttons.map(button => button.textContent?.trim())).toEqual(['Việc ưu tiên', 'Nhật ký quản trị']);
+    expect(buttons).toHaveLength(4);
+    expect(buttons[3].textContent).toContain('Nhật ký quản trị');
     expect(buttons.every(button => button.classList.contains('detail-tab-btn') && !button.classList.contains('app-btn-secondary'))).toBe(true);
     expect(buttons[0].getAttribute('aria-selected')).toBe('true');
     http.expectNone(request => request.url.endsWith('/audit-logs'));
-    buttons[1].click();
+    buttons[3].click();
     fixture.detectChanges();
-    expect(buttons[1].getAttribute('aria-selected')).toBe('true');
+    expect(buttons[3].getAttribute('aria-selected')).toBe('true');
     http.expectOne(request => request.url.endsWith('/audit-logs')).flush({ success: true, data: { items: [], pagination: { page: 1, totalPages: 1 } } });
   });
 });

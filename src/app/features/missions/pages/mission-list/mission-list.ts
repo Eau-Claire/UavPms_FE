@@ -11,10 +11,10 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { isManagerRole } from '../../../../core/auth/roles';
+import { isFieldRole, isManagerRole, roleFamily } from '../../../../core/auth/roles';
 import { RegionsApi } from '../../../../core/services/regions-api';
 import {
   MISSION_STATUSES,
@@ -63,6 +63,8 @@ export class MissionList implements OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly regionsApi = inject(RegionsApi, { optional: true });
 
+  private readonly route = inject(ActivatedRoute, { optional: true });
+
   private activeLoadSub: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly pageCache = new Map<string, CachedMissionPage>();
@@ -79,6 +81,7 @@ export class MissionList implements OnDestroy {
   protected readonly pageSize = signal(10);
   protected readonly search = signal('');
   protected readonly status = signal('');
+  protected readonly awaitingOnly = signal(false);
   protected readonly priority = signal<string>('');
   protected readonly sortBy = signal<string>('priority');
   protected readonly sortDescending = signal<boolean>(true);
@@ -108,12 +111,20 @@ export class MissionList implements OnDestroy {
     Boolean(
       this.search().trim() ||
       this.status() ||
+      this.awaitingOnly() ||
       this.priority() ||
       this.sortOption() !== 'priority_desc',
     ),
   );
 
   constructor() {
+    const params = this.route?.snapshot?.queryParamMap;
+    const status = this.statuses.find(value => value === params?.get('status'));
+    if (status) this.status.set(status);
+    if (params?.get('focus') === 'awaiting-me' && isFieldRole(this.user()?.role)) {
+      this.awaitingOnly.set(true);
+      this.status.set('PendingAcceptance');
+    }
     this.realtime.connect();
     this.realtime.missionEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       this.pageCache.clear();
@@ -172,6 +183,7 @@ export class MissionList implements OnDestroy {
     return [
       this.scope(),
       this.status(),
+      this.awaitingOnly(),
       this.priority(),
       this.search().trim().toLowerCase(),
       this.sortOption(),
@@ -224,7 +236,10 @@ export class MissionList implements OnDestroy {
       this.activeLoadSub = this.api.my().subscribe({
         next: (missions) => {
           const query = filters.search.toLowerCase();
-          const items = missions.filter((mission) => {
+          const candidates = this.awaitingOnly()
+            ? missions.filter(mission => this.awaitsMyResponse(mission, Date.now()))
+            : missions;
+          const items = candidates.filter((mission) => {
             const matchesStatus = !filters.status || mission.status === filters.status;
             const matchesPriority =
               !filters.priority ||
@@ -314,7 +329,22 @@ export class MissionList implements OnDestroy {
     }, SEARCH_DEBOUNCE_MS);
   }
 
+  private awaitsMyResponse(mission: Mission, now: number): boolean {
+    const user = this.user();
+    const userId = user?.id?.toLowerCase();
+    const family = roleFamily(user?.role);
+    const deadline = Date.parse(mission.confirmationDeadline ?? '');
+    if (!userId || deadline <= now) return false;
+    return mission.team?.some(member =>
+      member.userId.toLowerCase() === userId &&
+      roleFamily(member.assignmentRole) === family &&
+      member.status.toLowerCase() === 'active' &&
+      member.responseStatus === 'PENDING',
+    ) ?? false;
+  }
+
   protected onStatusEvent(event: Event): void {
+    this.awaitingOnly.set(false);
     const target = event.target as HTMLSelectElement | null;
     this.status.set(target?.value ?? '');
     this.load(1);
@@ -358,6 +388,7 @@ export class MissionList implements OnDestroy {
       this.searchTimer = null;
     }
     this.search.set('');
+    this.awaitingOnly.set(false);
     this.status.set('');
     this.priority.set('');
     this.sortOption.set('priority_desc');

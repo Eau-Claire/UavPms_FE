@@ -6,11 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
 import { AnomalyApi, normalizeAnomalyItem } from '../../../analyst-review/data-access/anomaly-api';
 import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
-import { MonitorApi } from '../../data-access/monitor-api';
+import { AnalystMediaApi } from '../../data-access/analyst-media-api';
+import { OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
 import { AnalystHome } from './analyst-home';
 
 const item = (id: string, validationStatus: string, isEmergency = false, day = 1, categoryCode = 'NEST') =>
-  normalizeAnomalyItem({ id, validationStatus, isEmergency, createdAt: `2026-12-0${day}T00:00:00Z`, categoryCode, categoryName: categoryCode });
+  normalizeAnomalyItem({ id, validationStatus, isEmergency, createdAt: `2026-12-0${day}T00:00:00Z`, categoryCode, categoryName: categoryCode, analysisRunId: 'ai-run', aiSource: 'YOLO' });
 const pending = [item('ordinary', 'Pending'), item('emergency-recent', 'InReview', true, 3)];
 const first = { items: pending, pageIndex: 1, pageSize: 2, totalPages: 2, totalCount: 4 };
 const second = { ...first, items: [item('emergency-old', 'Pending', true), item('emergency-middle', 'Pending', true, 2)], pageIndex: 2 };
@@ -32,7 +33,8 @@ async function setup(failPending = false, emptyReviewed = false) {
     providers: [
       provideRouter([]),
       { provide: AnomalyApi, useValue: { listPending, listReviewed } },
-      { provide: MonitorApi, useValue: { getRecentDefects: () => of({ items: [], totalCount: 0 }) } },
+      { provide: AnalystMediaApi, useValue: { list: () => of([]) } },
+      { provide: OperationsDashboardApi, useValue: { all: () => of([]) } },
       { provide: FIELD_MISSIONS_API, useValue: { my: () => of([]) } },
       { provide: Auth, useValue: { user: signal({ id: 'me', fullName: 'Phân tích', role: 'Analyst' }) } },
     ],
@@ -41,18 +43,18 @@ async function setup(failPending = false, emptyReviewed = false) {
   fixture.detectChanges();
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
-  return { el, listPending, listReviewed, metric: (key: string) => el.querySelector(`[data-kpi="${key}"]`)?.textContent };
+  return { el, listPending, listReviewed, metric: (key: string) => el.querySelector(`[data-unified-kpi="${key}"]`)?.textContent };
 }
 
 describe('FE-REQ-218 Analyst dashboard', () => {
   it('counts and sorts the entire pending cohort, then links to the first emergency', async () => {
     const { el, listPending, metric } = await setup();
     expect(listPending).toHaveBeenCalledWith(expect.objectContaining({ pageIndex: 2 }));
-    expect(metric('pending')).toMatch(/4/);
+    expect(el.querySelector('[data-unified-chart="pending-severity"]')?.textContent).toContain('4');
     expect(metric('emergency')).toMatch(/3/);
-    const queue = el.querySelector('[aria-labelledby="analyst-pending-title"]');
-    expect([...queue?.querySelectorAll('a.action-link') ?? []].map((link) => link.getAttribute('href'))).toEqual([
-      '/ai-review/emergency-old', '/ai-review/emergency-middle', '/ai-review/emergency-recent', '/ai-review/ordinary',
+    const queue = el.querySelector('[role="tabpanel"]');
+    expect([...queue?.querySelectorAll('tbody a.app-btn-action') ?? []].map((link) => link.getAttribute('href'))).toEqual([
+      '/ai-review/emergency-old', '/ai-review/emergency-middle', '/ai-review/emergency-recent',
     ]);
   });
 
@@ -60,13 +62,13 @@ describe('FE-REQ-218 Analyst dashboard', () => {
     const { el, listReviewed, metric } = await setup();
     expect(listReviewed.mock.calls.map(([status]) => status).sort()).toEqual(['Confirmed', 'Rejected', 'Resolved']);
     expect(metric('confirmation')).toMatch(/66,7\s*%/);
-    expect(metric('rejection')).toMatch(/33,3\s*%/);
+    expect(el.querySelector('[data-unified-chart="review-outcomes"] [data-bar="WIRE"]')?.textContent).toContain('1');
     expect(el.textContent).not.toMatch(/FPR|precision/i);
   });
 
   it('does not show partial pending counts on a failed page and keeps empty reviewed ratio unavailable', async () => {
     const { el, metric } = await setup(true, true);
-    expect(metric('pending')).toContain('—');
+    expect(el.querySelector('[data-unified-chart="pending-severity"]')?.textContent).toContain('—');
     expect(metric('emergency')).toContain('—');
     expect(metric('confirmation')).toContain('—');
     expect(el.textContent).toContain('Thử lại');

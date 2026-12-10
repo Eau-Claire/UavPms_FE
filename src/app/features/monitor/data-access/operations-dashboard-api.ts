@@ -3,12 +3,17 @@ import { inject, Injectable } from '@angular/core';
 import { EMPTY, expand, map, reduce } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
-import { asRecord, readOptionalNumber } from '../../../shared/utils';
+import { asRecord } from '../../../shared/utils';
+import { dashboardId } from '../../../shared/utils/dashboard-collection.util';
 
 export type DashboardRow = Record<string, unknown>;
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
+const STATUS_BY_SOURCE: Readonly<Record<string, string>> = {
+  '/projects': 'status', '/pre-mission-assessments': 'status', '/missions': 'status',
+  '/maintenance/tickets': 'status', '/anomalies': 'validationStatus', '/anomalies/pending': 'validationStatus',
+};
 
 export class IncompleteDashboardData extends Error {}
 
@@ -39,19 +44,33 @@ export class OperationsDashboardApi {
     return this.read(path, query).pipe(map((data) => {
       if (path === '/pre-mission-assessments' && Array.isArray(data)) {
         const items = records(data);
-        return { items, total: null, pages: items.length === size ? current + 1 : current, current };
+        return { items, total: items.length, pages: 1, current, pageSize: null };
       }
       const root = asRecord(data);
-      const meta = asRecord(root?.['pagination']) ?? root;
+      const nested = asRecord(root?.['pagination']);
+      if (root && Object.hasOwn(root, 'pagination') && !nested) throw new IncompleteDashboardData();
+      const meta = nested ?? root;
       const items = records(root?.['items']);
-      const total = readOptionalNumber(meta, 'totalCount') ?? readOptionalNumber(meta, 'totalItems');
-      const pageSize = readOptionalNumber(meta, 'pageSize') ?? size;
-      const reported = readOptionalNumber(meta, 'totalPages');
-      const pages = reported ?? (total === null ? null : Math.ceil(total / pageSize));
-      if (pages === null || !Number.isInteger(pages) || pages < 0 || pageSize <= 0) {
+      const total = meta?.['totalCount'] ?? meta?.['totalItems'];
+      const page = meta?.[index] ?? meta?.['page'];
+      const pageSize = meta?.['pageSize'];
+      const reportedPages = meta?.['totalPages'];
+      if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < items.length ||
+          (page !== undefined && page !== current) ||
+          (pageSize !== undefined && (typeof pageSize !== 'number' || !Number.isSafeInteger(pageSize) || pageSize < 1))) {
         throw new IncompleteDashboardData();
       }
-      return { items, total, pages, current };
+      const expectedPages = typeof pageSize === 'number' ? Math.ceil(total / pageSize) : null;
+      const pages = reportedPages ?? expectedPages;
+      if (typeof pages !== 'number' || !Number.isSafeInteger(pages) ||
+          (pages < current && !(pages === 0 && current === 1 && total === 0)) ||
+          (total === 0 && pages > 1) || (total > 0 && (pages < 1 || pages > total)) ||
+          (expectedPages !== null && pages !== expectedPages && !(pages === 1 && total === 0)) ||
+          (total > 0 && !items.length) ||
+          (typeof pageSize === 'number' && items.length !== Math.min(pageSize, Math.max(0, total - (current - 1) * pageSize)))) {
+        throw new IncompleteDashboardData();
+      }
+      return { items, total, pages, current, pageSize: typeof pageSize === 'number' ? pageSize : null };
     }));
   }
 
@@ -65,19 +84,22 @@ export class OperationsDashboardApi {
     return fetch(1).pipe(
       expand(({ pages, current }) => current < pages ? fetch(current + 1) : EMPTY, 1),
       reduce((state, next) => {
+        if (state.first && (next.total !== state.first.total || next.pages !== state.first.pages ||
+            next.pageSize !== state.first.pageSize)) throw new IncompleteDashboardData();
         for (const row of next.items) {
           const id = row['id'];
-          if (typeof id !== 'string' || !id) throw new IncompleteDashboardData();
+          const statusField = STATUS_BY_SOURCE[path];
+          if (!dashboardId(id) || state.rows.has(id) || (statusField && !dashboardId(row[statusField]))) {
+            throw new IncompleteDashboardData();
+          }
           state.rows.set(id, row);
         }
-        const total = state.total ?? next.total;
-        if (state.total !== null && next.total !== null && next.total !== state.total) {
-          throw new IncompleteDashboardData();
-        }
-        return { rows: state.rows, total };
-      }, { rows: new Map<string, DashboardRow>(), total: null as number | null }),
-      map(({ rows, total }) => {
-        if (total !== null && total !== rows.size) throw new IncompleteDashboardData();
+        return { rows: state.rows, first: state.first ?? next };
+      }, { rows: new Map<string, DashboardRow>(), first: null as {
+        total: number; pages: number; pageSize: number | null;
+      } | null }),
+      map(({ rows, first }) => {
+        if (!first || first.total !== rows.size) throw new IncompleteDashboardData();
         return [...rows.values()];
       }),
     );
@@ -89,10 +111,30 @@ export class OperationsDashboardApi {
     );
   }
 
-  projectTowers(id: string) {
-    return this.read('/projects/' + encodeURIComponent(id)).pipe(
-      map((data) => records(asRecord(data)?.['towers'])),
-    );
+  mission(id: string) {
+    return this.object('/missions/' + encodeURIComponent(id));
+  }
+
+  assignments(id: string) {
+    return this.object('/missions/' + encodeURIComponent(id) + '/assignments');
+  }
+
+  assetRegion(kind: 'towers' | 'spans', id: string) {
+    return this.object('/' + kind + '/' + encodeURIComponent(id)).pipe(map((row) => {
+      const region = row['regionId'];
+      if (typeof region !== 'string' || !region.trim() || /^0{8}-(0{4}-){3}0{12}$/.test(region)) {
+        throw new IncompleteDashboardData();
+      }
+      return region;
+    }));
+  }
+
+  private object(path: string) {
+    return this.read(path).pipe(map((value) => {
+      const row = asRecord(value);
+      if (!row) throw new IncompleteDashboardData();
+      return row;
+    }));
   }
 
   audit(page: number) {

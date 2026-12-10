@@ -4,26 +4,38 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Auth } from '../../../../core/auth/auth';
-import { normalizeMission } from '../../../missions/data-access/missions-api';
+import { DroneManagementApi } from '../../../drones/data-access/drone-management-api';
+import { MissionsApi, normalizeMission } from '../../../missions/data-access/missions-api';
 import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
 import { MonitorApi } from '../../data-access/monitor-api';
 import { InspectorHome } from './inspector-home';
 
 const ME = 'aaaaaaaa-0000-0000-0000-000000000001';
-const team = (responseStatus: string, checkedInAt?: string) => [{ id: 'as-1', userId: ME, userName: 'Tôi', assignmentRole: 'Inspector', status: 'Active', responseStatus, checkedInAt }];
+const NOW = Date.parse('2026-12-10T02:00:00Z');
+const team = (responseStatus: string, checkedInAt?: string) => [
+  { id: 'as-1', userId: ME, userName: 'Tôi', assignmentRole: 'Inspector', status: 'Active', responseStatus, checkedInAt },
+];
+const mission = (id: string, missionCode: string, title: string, status: string, response: string, regionName?: string) =>
+  normalizeMission({ id, missionCode, title, status, regionName, plannedStart: '2026-12-10T03:00:00Z',
+    plannedEnd: '2026-12-10T05:00:00Z', confirmationDeadline: '2026-12-10T03:00:00Z',
+    droneId: 'uav-1', team: team(response) });
 
 const missions = [
-  normalizeMission({ id: 'm-pending', missionCode: 'NV-001', title: 'Tuyến 110kV A', status: 'PendingAcceptance', regionName: 'Đà Nẵng', confirmationDeadline: '2099-11-01T08:00:00Z', team: team('Pending') }),
-  normalizeMission({ id: 'm-ready', missionCode: 'NV-002', title: 'Tuyến 220kV B', status: 'Ready', regionName: 'Huế', plannedStart: '2026-11-02T01:00:00Z', plannedEnd: '2026-11-02T04:00:00Z', team: team('Accepted') }),
-  normalizeMission({ id: 'm-flying', missionCode: 'NV-003', title: 'Tuyến 500kV C', status: 'InProgress', team: team('Accepted') }),
-  normalizeMission({ id: 'm-done', missionCode: 'NV-004', title: 'Tuyến 35kV D', status: 'Completed', actualCompleted: '2026-10-30T08:00:00Z', team: team('Accepted') }),
+  mission('m-pending', 'NV-001', 'Tuyến 110kV A', 'PendingAcceptance', 'Pending', 'Đà Nẵng'),
+  mission('m-ready', 'NV-002', 'Tuyến 220kV B', 'Ready', 'Accepted', 'Huế'),
+  mission('m-flying', 'NV-003', 'Tuyến 500kV C', 'InProgress', 'Accepted'),
+  mission('m-done', 'NV-004', 'Tuyến 35kV D', 'Completed', 'Accepted'),
 ];
 
 async function setup(myMissions = of(missions)) {
+  vi.spyOn(Date, 'now').mockReturnValue(NOW);
   const missionsApi = { my: vi.fn().mockReturnValue(myMissions) };
-  const monitorApi = { getAlerts: vi.fn().mockReturnValue(of([{ id: 'n1', title: 'Nhiệm vụ mới', message: 'Bạn được giao NV-001', createdAt: '2026-10-31T01:00:00Z', isRead: false }])) };
+  const checkIn = vi.fn().mockReturnValue(of(null));
+  const monitorApi = { getAlerts: vi.fn().mockReturnValue(of([])) };
+  const media = vi.fn().mockReturnValue(of({ files: [], statuses: new Map(), hasIncompleteRows: false, totalCount: 0 }));
+  const drones = vi.fn().mockReturnValue(of({ code: 'UAV-01', operationalStatus: 'Available', technicalHealth: 'Healthy' }));
   await TestBed.configureTestingModule({
     imports: [InspectorHome],
     providers: [
@@ -31,72 +43,85 @@ async function setup(myMissions = of(missions)) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: FIELD_MISSIONS_API, useValue: missionsApi },
+      { provide: MissionsApi, useValue: { getMissionMediaReviewStatuses: media, getInspectorCheckIn: checkIn } },
+      { provide: DroneManagementApi, useValue: { getDrone: drones } },
       { provide: MonitorApi, useValue: monitorApi },
-      { provide: Auth, useValue: { user: signal({ id: ME, email: 'pilot@evn.vn', fullName: 'Nguyễn Văn Bay', role: 'Inspector', mustChangePassword: false }) } },
+      { provide: Auth, useValue: { user: signal({ id: ME, fullName: 'Nguyễn Văn Bay', role: 'Inspector' }) } },
     ],
   }).compileComponents();
   const fixture = TestBed.createComponent(InspectorHome);
   fixture.detectChanges();
   await fixture.whenStable();
-  return { fixture, el: fixture.nativeElement as HTMLElement, missionsApi, monitorApi };
+  fixture.detectChanges();
+  return { fixture, el: fixture.nativeElement as HTMLElement, missionsApi, monitorApi, checkIn };
 }
 
-const section = (el: HTMLElement, key: string) => el.querySelector(`[aria-labelledby="inspector-group-${key}"]`) as HTMLElement;
+const panel = (el: HTMLElement) => el.querySelector('[role="tabpanel"]') as HTMLElement;
+const tab = (el: HTMLElement, key: string) =>
+  el.querySelector<HTMLButtonElement>('[role="tab"][data-dashboard-view="' + key + '"]')!;
+const rowLink = (el: HTMLElement, id: string) =>
+  panel(el).querySelector<HTMLAnchorElement>('a.app-btn-action[href^="/missions/' + id + '"]');
 
 describe('InspectorHome', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('greets the user with the role label and loads only personal data without embedded alert sidebar', async () => {
     const { el, missionsApi, monitorApi } = await setup();
-    expect(el.querySelector('h1')?.textContent).toContain('Nguyễn Văn Bay');
+    expect(el.querySelector('h1')?.textContent).toContain('Tổng quan phi công');
+    expect(el.textContent).toContain('Nguyễn Văn Bay');
     expect(el.textContent).toContain('Phi công');
     expect(missionsApi.my).toHaveBeenCalledTimes(1);
     expect(monitorApi.getAlerts).not.toHaveBeenCalled();
     expect(el.querySelector('app-personal-alerts-card')).toBeNull();
   });
 
-  it('groups missions and links each to the right page', async () => {
-    const { el } = await setup();
+  it('groups actionable missions under one shared panel and links each to its task', async () => {
+    const { fixture, el } = await setup();
+    expect(tab(el, 'awaiting').getAttribute('aria-selected')).toBe('true');
+    expect(panel(el).textContent).toContain('NV-001');
+    expect(panel(el).textContent).toContain('Đà Nẵng');
+    expect(rowLink(el, 'm-pending')?.getAttribute('href')).toBe('/missions/m-pending');
 
-    const awaiting = section(el, 'awaiting');
-    expect(awaiting.textContent).toContain('Chờ tôi xác nhận');
-    expect(awaiting.textContent).toContain('NV-001');
-    expect(awaiting.textContent).toContain('Đà Nẵng');
-    expect(awaiting.querySelector('a.action-link')?.getAttribute('href')).toBe('/missions/m-pending');
+    tab(el, 'flight-today').click();
+    fixture.detectChanges();
+    expect(panel(el).textContent).toContain('NV-002');
+    expect(panel(el).textContent).toContain('Sẵn sàng');
+    expect(rowLink(el, 'm-ready')?.getAttribute('href')).toBe('/missions/m-ready');
 
-    const upcoming = section(el, 'upcoming');
-    expect(upcoming.textContent).toContain('NV-002');
-    expect(upcoming.textContent).toContain('Sẵn sàng');
-    expect(upcoming.querySelector('a.action-link')?.getAttribute('href')).toBe('/missions/m-ready');
-
-    expect(section(el, 'flying').querySelector('a.action-link')?.getAttribute('href')).toBe('/missions/m-flying');
-    expect(section(el, 'completed').textContent).toContain('NV-004');
-    expect(section(el, 'completed').textContent).toContain('Hoàn thành');
-    expect(section(el, 'completed').textContent).not.toContain('Đã tạo nhiệm vụ');
+    tab(el, 'upload').click();
+    fixture.detectChanges();
+    expect(rowLink(el, 'm-flying')?.getAttribute('href')).toBe('/missions/m-flying?tab=upload');
+    expect(el.textContent).not.toContain('NV-004');
+    expect(el.textContent).not.toContain('Hoàn thành gần đây');
     expect(el.querySelector('.badge')).toBeNull();
-    expect(el.querySelectorAll('table.app-data-table').length).toBeGreaterThanOrEqual(3);
-    expect(section(el, 'paused')).toBeNull();
+    expect(el.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+    expect(tab(el, 'paused')).toBeNull();
   });
 
-  it('moves the mission from confirmation to check-in, then hides both blocks after check-in', async () => {
-    const { fixture, el, missionsApi } = await setup();
-    expect(section(el, 'check-in')).toBeNull();
+  it('moves the mission from confirmation to check-in, then removes that action after check-in', async () => {
+    const { fixture, el, missionsApi, checkIn } = await setup();
     const confirmed = { ...missions[0], status: 'Confirmed' as const, team: normalizeMission({ team: team('Accepted') }).team };
     missionsApi.my.mockReturnValue(of([confirmed]));
     (fixture.componentInstance as unknown as { missions: { refresh(): void } }).missions.refresh();
     fixture.detectChanges();
-    expect(section(el, 'awaiting')).toBeNull();
-    expect(section(el, 'check-in').querySelector('a.action-link')?.getAttribute('href')).toBe('/missions/m-pending');
-    expect(section(el, 'check-in').textContent).toContain('Check-in ngay');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(tab(el, 'flight-today').getAttribute('aria-selected')).toBe('true');
+    expect(rowLink(el, 'm-pending')?.textContent).toContain('Mở Check-in');
 
-    missionsApi.my.mockReturnValue(of([{ ...confirmed, team: normalizeMission({ team: team('Accepted', '2026-11-30T11:00:00Z') }).team }]));
+    checkIn.mockReturnValue(of('2026-12-10T02:01:00Z'));
+    missionsApi.my.mockReturnValue(of([{ ...confirmed }]));
     (fixture.componentInstance as unknown as { missions: { refresh(): void } }).missions.refresh();
     fixture.detectChanges();
-    expect(section(el, 'awaiting')).toBeNull();
-    expect(section(el, 'check-in')).toBeNull();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(rowLink(el, 'm-pending')).toBeNull();
+    expect(panel(el).textContent).not.toContain('Mở Check-in');
   });
 
   it('shows an error state with retry when the missions cannot be loaded', async () => {
     const { el } = await setup(throwError(() => new Error('down')));
-    expect(el.textContent).toContain('Không thể tải danh sách nhiệm vụ của bạn.');
-    expect(el.querySelector('app-data-state')).not.toBeNull();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Không thể tải danh sách nhiệm vụ của bạn.');
+    expect(el.querySelector('[role="alert"] button')?.textContent).toContain('Thử lại');
   });
 });

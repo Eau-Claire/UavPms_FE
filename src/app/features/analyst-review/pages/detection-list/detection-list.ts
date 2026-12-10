@@ -198,13 +198,16 @@ export class DetectionList {
   }
 
   constructor() {
+    let initialLoadStarted = false;
     this.route.queryParamMap
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => {
         const p = (params.get('priority') ?? '').trim().toLowerCase();
-        if (p === 'emergency' || p === 'normal') {
-          this.priorityFilter.set(p);
-        }
+        this.priorityFilter.set(p === 'emergency' || p === 'normal' ? p : '');
+        const status = params.get('status');
+        if (status !== 'Pending' && status !== 'Confirmed' && status !== 'Rejected') return;
+        if (initialLoadStarted) this.setStatusFilter(status);
+        else this.statusFilter.set(status);
       });
 
     this.searchSubject
@@ -219,6 +222,7 @@ export class DetectionList {
       this.activeSub?.unsubscribe();
     });
 
+    initialLoadStarted = true;
     this.load();
   }
 

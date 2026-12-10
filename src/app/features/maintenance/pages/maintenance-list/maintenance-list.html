@@ -6,7 +6,7 @@
         <span class="separator">/</span>
         <strong>Phiếu bảo trì</strong>
       </nav>
-      <h1>{{ usesMyTasks() ? 'Phiếu bảo trì của tôi' : 'Phiếu bảo trì' }}</h1>
+      <h1>{{ usesMyTasks() ? 'Phiếu bảo trì của tôi' : 'Phiếu bảo trì' }}@if (focusLabel(); as focus) { · {{ focus }} }</h1>
     </div>
   </header>
 

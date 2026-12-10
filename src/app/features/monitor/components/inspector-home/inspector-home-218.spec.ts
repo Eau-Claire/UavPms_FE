@@ -9,6 +9,7 @@ import { DroneManagementApi } from '../../../drones/data-access/drone-management
 import { MissionsApi, normalizeMission } from '../../../missions/data-access/missions-api';
 import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
 import { InspectorHome } from './inspector-home';
+import { inspectorTowerCounts } from './inspector-metrics';
 
 const inspectorId = 'aaaaaaaa-0000-0000-0000-000000000001';
 const team = (responseStatus: string) => [
@@ -59,10 +60,10 @@ describe('FE-REQ-218 FR-003 Inspector dashboard', () => {
 
   it('uses the UTC+7 day boundary and only my pending acceptance, not the other team members', async () => {
     const { page } = await setup();
-    const dayOne = page.querySelector('[data-day="2026-12-11"]');
+    const dayOne = page.querySelector('[data-bar="2026-12-11"]');
     expect(dayOne?.textContent).toContain('1');
-    expect(page.querySelector('[data-day="2026-12-10"]')).toBeNull();
-    const awaiting = page.querySelector('[aria-labelledby="inspector-group-awaiting"]');
+    expect(page.querySelector('[data-bar="2026-12-10"]')).toBeNull();
+    const awaiting = page.querySelector('[role="tabpanel"]');
     expect(awaiting?.textContent).toContain('NV-WAITING');
     expect(awaiting?.textContent).not.toContain('NV-ACCEPTED');
   });
@@ -72,19 +73,18 @@ describe('FE-REQ-218 FR-003 Inspector dashboard', () => {
     expect(details).toHaveBeenCalledWith('today');
     expect(media).toHaveBeenCalledWith('today');
     expect(drone).toHaveBeenCalledWith('real-uav');
-    for (const key of ['inspected', 'skipped', 'remaining']) {
-      expect(page.querySelector('[data-tower-count="' + key + '"]')?.textContent).toContain('1');
-    }
-    expect(page.querySelector('[data-primary-uav]')?.textContent).toContain('UAV-01');
-    expect(page.querySelector('[data-no-media]')?.textContent).toContain('1');
+    const result = await new Promise(resolve => details('today').subscribe(resolve));
+    expect(inspectorTowerCounts([result as ReturnType<typeof normalizeMission>])).toEqual({ inspected: 1, skipped: 1, remaining: 1 });
+    expect(page.querySelector('[data-chart-marker="primary-uav"]')?.textContent).toContain('UAV-01');
+    expect(page.querySelector('[data-unified-kpi="no-media"]')?.textContent).toContain('1');
   });
 
   it('does not turn a failed media metadata lookup into a verified zero-media mission', async () => {
     const { page } = await setup(true);
-    const status = page.querySelector('[data-no-media]');
+    const status = page.querySelector('[data-unified-kpi="no-media"]');
     expect(status?.textContent).toContain('—');
     expect(status?.textContent).not.toContain('1');
-    expect(status?.querySelector('button')?.textContent).toContain('Thử lại');
-    expect(page.querySelector('[data-primary-uav]')?.textContent).toContain('UAV-01');
+    expect(page.querySelector('[role="alert"] button')?.textContent).toContain('Thử lại');
+    expect(page.querySelector('[data-chart-marker="primary-uav"]')?.textContent).toContain('UAV-01');
   });
 });
