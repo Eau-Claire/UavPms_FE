@@ -53,6 +53,7 @@ export interface TransmissionLineFilters {
   readonly regionId?: string;
   readonly search?: string;
   readonly isActive?: boolean;
+  readonly includeInactive?: boolean;
 }
 
 export interface TransmissionLinePage {
@@ -79,7 +80,7 @@ export interface TransmissionLineCreateRequest {
   readonly lineCode: string;
   readonly name: string;
   readonly voltageKv: number;
-  readonly description?: string;
+  readonly description?: string | null;
 }
 
 /** Body of `PUT /lines/{id}` (`UpdateTransmissionLineRequest`). */

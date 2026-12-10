@@ -1,0 +1,66 @@
+/* Local dashboard variant of the shared detail-page tab bar. */
+.dashboard-tab-header {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  gap: 8px;
+  border-bottom: 1px solid #cbd5e1;
+  border-radius: 3px 3px 0 0;
+  background: #f8fafc;
+
+  .detail-tab-bar {
+    display: flex;
+    flex: 1 1 0;
+    align-items: stretch;
+    min-width: 0;
+    overflow-x: auto;
+    border: 0;
+    background: transparent;
+  }
+
+  .detail-tab-btn {
+    flex: 0 0 auto;
+    height: 42px;
+    padding: 0 18px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover:not(.is-active) {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+
+    &.is-active {
+      border-bottom-color: #1d4f91;
+      background: #fff;
+      color: #164397;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #164397;
+      outline-offset: -2px;
+    }
+  }
+
+  .dashboard-tab-link {
+    align-self: center;
+    flex: 0 0 auto;
+    margin-inline-end: 14px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-tab-header {
+    .detail-tab-btn { padding-inline: 10px; }
+    .dashboard-tab-link { margin-inline-end: 8px; }
+  }
+}

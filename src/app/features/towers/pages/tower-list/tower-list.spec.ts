@@ -72,28 +72,23 @@ describe('TowerList', () => {
     };
   });
 
-  it('loads the first page with includeInactive on init and filters active/inactive towers', () => {
+  it('FR-001: includes inactive towers only after opting in and resets the page', () => {
     setup();
-    expect(api.list).toHaveBeenCalledWith({
-      page: 1,
-      pageSize: 10,
-      regionId: undefined,
-      search: undefined,
-      includeInactive: true,
-      isActive: undefined,
-    });
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('T-01');
-    expect(text).toContain('Hải Phòng');
-    expect(text).toContain('Hoạt động');
-
-    const statusSelect = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('#tower-status-filter')!;
-    statusSelect.value = 'inactive';
-    statusSelect.dispatchEvent(new Event('change'));
+    expect(api.list.mock.lastCall?.[0]?.includeInactive ?? false).toBe(false);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('T-01');
+    expect(host.textContent).toContain('Hải Phòng');
+    const checkbox = host.querySelector<HTMLInputElement>('#tower-include-inactive');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox?.checked).toBe(false);
+    (fixture.componentInstance as unknown as TowerListHarness).goToPage(2);
+    api.list.mockReturnValueOnce(of(page([tower, { ...tower, id: 't2', towerCode: 'T-02', isActive: false }])));
+    checkbox?.click();
     fixture.detectChanges();
-    expect(api.list).toHaveBeenLastCalledWith(
-      expect.objectContaining({ includeInactive: true, isActive: false }),
-    );
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, includeInactive: true }));
+    expect(host.textContent).toContain('T-01');
+    expect(host.textContent).toContain('T-02');
+    expect(host.textContent).toContain('Ngừng hoạt động');
   });
 
   it('shows management actions only to SystemAdmin/Manager', () => {

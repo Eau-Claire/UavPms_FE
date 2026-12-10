@@ -18,7 +18,7 @@
             Chỉnh sửa
           </button>
         }
-        @if (canDeleteDrone()) {
+        @if (canDeleteDrone() && droneActivation() !== null) {
           @if (isDroneActive()) {
             <button
               type="button"
@@ -102,8 +102,10 @@
         </div>
         <div>
           <dt>Trạng thái hồ sơ</dt>
-          <dd [class]="isDroneActive() ? 'text-emerald-600 font-medium' : 'text-amber-700 font-medium'">
-            {{ isDroneActive() ? 'Hoạt động' : 'Ngừng hoạt động' }}
+          <dd [class]="isDroneActive() ? 'text-emerald-600 font-medium' : 'text-slate-600 font-semibold'">
+            @if (droneActivation() === null) { — }
+            @else if (isDroneActive()) { Hoạt động }
+            @else { Ngừng hoạt động }
           </dd>
         </div>
         <div>

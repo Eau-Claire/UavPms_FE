@@ -66,83 +66,101 @@
     } @else if (missions.error() && !missions.value()) {
       <app-data-state kind="error" [message]="missions.error() || ''" (retry)="missions.refresh()" />
     } @else {
-      @for (section of sections(); track section.key) {
-        <section
-          class="panel"
-          [attr.aria-labelledby]="'inspector-group-' + section.key"
-        >
-          <header>
-            <h2 [id]="'inspector-group-' + section.key">
-              {{ section.title }} <span class="group-count">{{ formatCount(section.total) }}</span>
-            </h2>
-            @if (section.key === 'completed' && section.total > section.items.length) {
-              <a routerLink="/missions">Xem tất cả nhiệm vụ →</a>
-            }
-          </header>
-          @if (section.items.length) {
-            <div class="table-scroll">
-              <table class="app-data-table">
-                <caption class="sr-only">{{ section.title }}</caption>
-                <thead>
-                  <tr>
-                    <th>Mã nhiệm vụ</th>
-                    <th>Tên nhiệm vụ</th>
-                    <th>Khu vực</th>
-                    <th>Kế hoạch</th>
-                    <th>Trạng thái</th>
-                    <th class="col-center">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (mission of section.items; track mission.id) {
-                    <tr class="item">
-                      <td class="table-code">{{ mission.missionCode }}</td>
-                      <td>
-                        <div class="table-title">{{ mission.title || 'Nhiệm vụ chưa đặt tên' }}</div>
-                        @if (iPostponed(mission)) {
-                          <div class="table-sub status-text tone-warning">Bạn đã xin hoãn</div>
-                        }
-                      </td>
-                      <td>{{ mission.regionName || 'Chưa xác định' }}</td>
-                      <td class="tabular-nums">
-                        @if (plannedStart(mission); as start) {
-                          <div>
-                            {{ start | date: 'dd/MM/yyyy HH:mm': '+0700' }}
-                            @if (mission.plannedEnd) {
-                              – {{ mission.plannedEnd | date: 'dd/MM HH:mm': '+0700' }}
-                            }
-                          </div>
-                        } @else {
-                          <span>chưa lên lịch</span>
-                        }
-                        @if (section.key === 'awaiting' && mission.confirmationDeadline) {
-                          <div class="table-sub">Hạn xác nhận: <strong>{{ mission.confirmationDeadline | date: 'dd/MM/yyyy HH:mm': '+0700' }}</strong></div>
-                        }
-                        @if (section.key === 'completed' && mission.actualCompleted) {
-                          <div class="table-sub">Hoàn thành: {{ mission.actualCompleted | date: 'dd/MM/yyyy HH:mm': '+0700' }}</div>
-                        }
-                      </td>
-                      <td>
-                        <span [class]="'status-text tone-' + statusTone(mission.status)">{{ statusLabel(mission.status) }}</span>
-                      </td>
-                      <td class="col-center">
-                        <a
-                          class="app-btn-action action-link"
-                          [class.secondary]="section.key === 'completed' || section.key === 'paused'"
-                          [routerLink]="link(mission)"
-                          [attr.aria-label]="section.action + ' ' + mission.missionCode"
-                        >{{ section.action }}</a>
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <p class="panel-empty">{{ section.empty }}</p>
-          }
+      @for (section of urgentSections(); track section.key) {
+        <section class="panel" [attr.aria-labelledby]="'inspector-group-' + section.key">
+          <ng-container [ngTemplateOutlet]="missionGroup" [ngTemplateOutletContext]="{ $implicit: section, inTab: false }" />
         </section>
       }
+      <div class="detail-tabs-card dashboard-lists">
+        <div class="dashboard-tab-header">
+          <div class="detail-tab-bar" role="tablist" aria-label="Danh sách nhiệm vụ">
+            @for (section of listTabs(); track section.key) {
+              <button type="button" class="detail-tab-btn" role="tab" [id]="'inspector-tab-' + section.key"
+                      [attr.aria-controls]="'inspector-panel-' + section.key" [class.is-active]="activeTab() === section.key"
+                      [attr.aria-selected]="activeTab() === section.key" (click)="selectedTab.set(section.key)">
+                {{ section.title }} ({{ missions.error() ? '—' : formatCount(section.total) }})
+              </button>
+            }
+          </div>
+          <a class="app-btn-action dashboard-tab-link" routerLink="/missions">Xem tất cả nhiệm vụ →</a>
+        </div>
+        @for (section of listTabs(); track section.key) {
+          <section class="panel" role="tabpanel" [id]="'inspector-panel-' + section.key"
+                   [attr.aria-labelledby]="'inspector-group-' + section.key" [hidden]="activeTab() !== section.key">
+            <ng-container [ngTemplateOutlet]="missionGroup" [ngTemplateOutletContext]="{ $implicit: section, inTab: true }" />
+          </section>
+        }
+      </div>
     }
   </div>
+
+  <ng-template #missionGroup let-section let-inTab="inTab">
+    <header [hidden]="inTab">
+      <h2 [class.sr-only]="inTab" [id]="'inspector-group-' + section.key">
+        {{ section.title }} <span class="group-count">{{ formatCount(section.total) }}</span>
+      </h2>
+    </header>
+    @if (section.items.length) {
+      <div class="table-scroll">
+        <table class="app-data-table">
+          <caption class="sr-only">{{ section.title }}</caption>
+          <thead>
+            <tr>
+              <th>Mã nhiệm vụ</th>
+              <th>Tên nhiệm vụ</th>
+              <th>Khu vực</th>
+              <th>Kế hoạch</th>
+              <th>Trạng thái</th>
+              <th class="col-center">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (mission of section.items; track mission.id) {
+              <tr class="item">
+                <td class="table-code">{{ mission.missionCode }}</td>
+                <td>
+                  <div class="table-title">{{ mission.title || 'Nhiệm vụ chưa đặt tên' }}</div>
+                  @if (iPostponed(mission)) {
+                    <div class="table-sub status-text tone-warning">Bạn đã xin hoãn</div>
+                  }
+                </td>
+                <td>{{ mission.regionName || 'Chưa xác định' }}</td>
+                <td class="tabular-nums">
+                  @if (plannedStart(mission); as start) {
+                    <div>
+                      {{ start | date: 'dd/MM/yyyy HH:mm': '+0700' }}
+                      @if (mission.plannedEnd) {
+                        – {{ mission.plannedEnd | date: 'dd/MM HH:mm': '+0700' }}
+                      }
+                    </div>
+                  } @else {
+                    <span>chưa lên lịch</span>
+                  }
+                  @if (section.key === 'awaiting' && mission.confirmationDeadline) {
+                    <div class="table-sub">Hạn xác nhận: <strong>{{ mission.confirmationDeadline | date: 'dd/MM/yyyy HH:mm': '+0700' }}</strong></div>
+                  }
+                  @if (section.key === 'completed' && mission.actualCompleted) {
+                    <div class="table-sub">Hoàn thành: {{ mission.actualCompleted | date: 'dd/MM/yyyy HH:mm': '+0700' }}</div>
+                  }
+                </td>
+                <td>
+                  <span [class]="'status-text tone-' + statusTone(mission.status)">{{ statusLabel(mission.status) }}</span>
+                </td>
+                <td class="col-center">
+                  <a
+                    class="app-btn-action action-link"
+                    [class.secondary]="section.key === 'completed' || section.key === 'paused'"
+                    [routerLink]="link(mission)"
+                    [attr.aria-label]="section.action + ' ' + mission.missionCode"
+                  >{{ section.action }}</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="panel-empty">{{ section.empty }}</p>
+    }
+  </ng-template>
 </div>

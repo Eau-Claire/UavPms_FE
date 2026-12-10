@@ -299,23 +299,21 @@ describe('DroneManagement Component', () => {
     expect(harness.filteredDrones()[0].technicalHealth).toBe('Critical');
   });
 
-  it('loads with includeInactive and filters active vs inactive drones cleanly', () => {
-    expect(apiMock.getDrones).toHaveBeenCalledWith({ includeInactive: true });
+  it('FR-001: includes Unavailable UAVs only after opting in without hiding Maintenance', () => {
+    expect(apiMock.getDrones.mock.lastCall?.[0]?.includeInactive ?? false).toBe(false);
     apiMock.getDrones.mockReturnValueOnce(of([
       ...mockDrones,
-      { ...mockDrones[1], id: 'd-003', code: 'UAV-INACTIVE', isActive: false },
+      { ...mockDrones[1], id: 'd-003', code: 'UAV-INACTIVE', operationalStatus: 'Unavailable' },
     ]));
-    (component as unknown as { loadDrones(): void }).loadDrones();
+    const host = fixture.nativeElement as HTMLElement;
+    const checkbox = host.querySelector<HTMLInputElement>('#drone-include-inactive');
+    expect(checkbox).not.toBeNull();
+    expect(checkbox?.checked).toBe(false);
+    checkbox?.click();
     fixture.detectChanges();
 
-    const activeSelect = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
-      'select[aria-label="Lọc theo trạng thái hoạt động UAV"]',
-    )!;
-    activeSelect.value = 'inactive';
-    activeSelect.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-
-    expect(harness.filteredDrones().map((d) => d.code)).toEqual(['UAV-INACTIVE']);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Ngừng hoạt động');
+    expect(apiMock.getDrones).toHaveBeenLastCalledWith({ includeInactive: true });
+    expect(harness.filteredDrones().map((d) => d.code).sort()).toEqual(['UAV-001', 'UAV-002', 'UAV-INACTIVE']);
+    expect(host.textContent).toContain('Ngừng hoạt động');
   });
 });

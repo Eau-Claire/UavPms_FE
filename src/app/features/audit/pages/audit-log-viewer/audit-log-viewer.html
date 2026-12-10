@@ -25,7 +25,7 @@
         type="search"
         formControlName="search"
         aria-label="Tìm kiếm nhật ký"
-        placeholder="Tìm theo email, đối tượng, mã bản ghi, IP, giá trị thay đổi"
+        placeholder="Tìm theo email, đối tượng hoặc hành động"
         (keydown.enter)="onSearchEnter($event)"
       />
     </div>
@@ -48,15 +48,15 @@
       </select>
     </label>
 
-    @if (filterForm.controls.search.value) {
-      <button type="button" class="app-btn-secondary" (click)="clearSearch()">Xóa lọc</button>
+    @if (filterForm.controls.search.value || filterForm.controls.actionType.value || filterForm.controls.tableName.value) {
+      <button type="button" class="app-btn-secondary" (click)="resetFilters()">Xóa lọc</button>
     }
   </form>
 
   <section class="app-table-card" aria-label="Bảng dữ liệu nhật ký hệ thống">
-    @if (error() && filteredRecords().length === 0) {
+    @if (error()) {
       <app-data-state kind="error" title="Đã xảy ra lỗi" [message]="error()" (retry)="fetchLogs()" />
-    } @else if (loading() && filteredRecords().length === 0) {
+    } @else if (loading()) {
       <app-data-state kind="loading" title="Đang tải dữ liệu..." message="Đang truy xuất các bản ghi nhật ký mới nhất." />
     } @else if (filteredRecords().length === 0) {
       <app-data-state
@@ -68,13 +68,12 @@
       <div class="app-table-scroll app-table-stage">
         <table class="app-data-table audit-logs-table" style="min-width: 1020px; table-layout: fixed;" aria-label="Danh sách nhật ký hệ thống">
           <colgroup>
-            <col style="width: 13%;" />
-            <col style="width: 18%;" />
-            <col style="width: 14%;" />
-            <col style="width: 17%;" />
             <col style="width: 16%;" />
-            <col style="width: 14%;" />
-            <col style="width: 8%;" />
+            <col style="width: 19%;" />
+            <col style="width: 15%;" />
+            <col style="width: 15%;" />
+            <col />
+            <col style="width: 9%;" />
           </colgroup>
           <thead>
             <tr>
@@ -82,50 +81,18 @@
               <th scope="col">Người thực hiện</th>
               <th scope="col">Hành động</th>
               <th scope="col">Đối tượng</th>
-              <th scope="col">ID bản ghi</th>
-              <th scope="col">IP &amp; Thiết bị</th>
+              <th scope="col">Chi tiết thay đổi</th>
               <th scope="col" class="col-center col-sticky-right">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             @for (row of filteredRecords(); track row.id) {
               <tr>
-                <td class="tabular-nums">
-                  <div class="cell-primary">{{ row.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</div>
-                  <div class="cell-secondary" style="font-size: 11.5px;">UTC+7</div>
-                </td>
-                <td class="audit-wrap-cell">
-                  <div class="cell-primary audit-wrap-text">{{ row.operatorEmail || 'Hệ thống' }}</div>
-                  @if (row.userId) {
-                    <div class="cell-secondary tabular-nums" style="font-size: 11.5px;" [title]="row.userId">
-                      ID: {{ row.userId | slice: 0 : 8 }}
-                    </div>
-                  }
-                </td>
-                <td class="audit-wrap-cell">
-                  <span [class]="actionBadgeClass(row.actionType) + ' audit-action-text audit-wrap-text'">
-                    {{ actionLabel(row.actionType) }}
-                  </span>
-                </td>
-                <td class="audit-wrap-cell">
-                  <div class="cell-primary audit-wrap-text" [title]="row.tableName">{{ tableLabel(row.tableName) }}</div>
-                </td>
-                <td class="tabular-nums">
-                  <div class="record-id-inline">
-                    <span class="cell-secondary cell-truncate" style="max-width: 105px;" [title]="row.recordId">{{ row.recordId || '—' }}</span>
-                    @if (row.recordId) {
-                      <button type="button" class="app-btn-action" (click)="copyText(row.recordId, row.id)">
-                        {{ copiedId() === row.id ? 'Đã chép' : 'Chép' }}
-                      </button>
-                    }
-                  </div>
-                </td>
-                <td class="audit-wrap-cell">
-                  <div class="cell-primary tabular-nums">{{ row.ipAddress || '—' }}</div>
-                  <div class="cell-secondary cell-truncate" style="max-width: 100%; font-size: 11.5px;" [title]="row.userAgent">
-                    {{ row.userAgent || '—' }}
-                  </div>
-                </td>
+                <td class="tabular-nums audit-time-cell">{{ formatTime(row.createdAt, '—') }}</td>
+                <td class="audit-wrap-cell">{{ row.operatorEmail || 'Hệ thống' }}</td>
+                <td class="audit-wrap-cell">{{ actionLabel(row.actionType) }}</td>
+                <td class="audit-wrap-cell">{{ tableLabel(row.tableName) }}</td>
+                <td class="audit-wrap-cell">{{ changeSummary(row) }}</td>
                 <td class="col-center col-sticky-right">
                   <button type="button" class="app-btn-action" (click)="openDetail(row)" aria-label="Xem chi tiết thay đổi của bản ghi">
                     Chi tiết
@@ -163,119 +130,15 @@
         <header class="audit-modal-header">
           <div>
             <h2 id="audit-modal-title" class="modal-title">Chi tiết nhật ký hệ thống</h2>
-            <div class="modal-tags">
-              <span [class]="actionBadgeClass(selected.actionType) + ' audit-action-text'">{{ actionLabel(selected.actionType) }}</span>
-              <span class="cell-secondary">· {{ tableLabel(selected.tableName) }}</span>
-            </div>
+            <p>{{ actionLabel(selected.actionType) }} · {{ tableLabel(selected.tableName) }}</p>
           </div>
-          <button type="button" class="app-btn-action" (click)="closeDetail()">Đóng</button>
-        </header>
-
-        <div class="audit-modal-body">
-          <section class="meta-section" aria-label="Thông tin tổng quan bản ghi">
-            <div class="meta-item">
-              <span class="meta-label">Thời gian</span>
-              <span class="meta-value tabular-nums">{{ selected.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-label">Người thực hiện</span>
-              <span class="meta-value">{{ selected.operatorEmail || 'Hệ thống' }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-label">Đối tượng tác động</span>
-              <span class="meta-value">{{ tableLabel(selected.tableName) }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-label">Địa chỉ IP</span>
-              <span class="meta-value tabular-nums">{{ selected.ipAddress || '—' }}</span>
-            </div>
-            <div class="meta-item full-width">
-              <span class="meta-label">Thiết bị &amp; Trình duyệt</span>
-              <span class="meta-value">{{ parseUserAgent(selected.userAgent) }}</span>
-            </div>
-          </section>
-
-          <section class="diff-section" aria-label="Bảng so sánh giá trị cũ và mới">
-            <h3 class="section-heading">Chi tiết dữ liệu thay đổi</h3>
-            @if (currentDiff().length === 0) {
-              <div class="diff-empty">Không có dữ liệu thay đổi thuộc tính hoặc thao tác không làm thay đổi giá trị bản ghi.</div>
-            } @else {
-              <table class="app-data-table diff-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Thuộc tính</th>
-                    <th scope="col">Giá trị trước</th>
-                    <th scope="col">Giá trị sau</th>
-                    <th scope="col">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (diff of currentDiff(); track diff.key) {
-                    <tr>
-                      <td>
-                        <div class="cell-primary">{{ fieldLabel(diff.key) }}</div>
-                        <div class="cell-secondary" style="font-size: 11px;">{{ diff.key }}</div>
-                      </td>
-                      <td>
-                        @if (diff.oldValue === '[MASKED]') {
-                          <span class="text-amber-700">[Mật khẩu được ẩn]</span>
-                        } @else if (diff.status === 'added') {
-                          <span class="cell-muted">—</span>
-                        } @else {
-                          <span class="text-rose-600">{{ diff.oldValue }}</span>
-                        }
-                      </td>
-                      <td>
-                        @if (diff.newValue === '[MASKED]') {
-                          <span class="text-amber-700">[Mật khẩu được ẩn]</span>
-                        } @else if (diff.status === 'deleted') {
-                          <span class="cell-muted">—</span>
-                        } @else {
-                          <span class="text-emerald-600 font-medium">{{ diff.newValue }}</span>
-                        }
-                      </td>
-                      <td>
-                        @switch (diff.status) {
-                          @case ('added') { <span class="text-emerald-600 font-medium">Thêm mới</span> }
-                          @case ('deleted') { <span class="text-rose-600 font-medium">Đã xóa</span> }
-                          @case ('modified') { <span class="text-amber-700 font-medium">Cập nhật</span> }
-                          @default { <span class="cell-muted">Không đổi</span> }
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-          </section>
-
-          <div style="text-align: right;">
-            <button
-              type="button"
-              class="app-btn-action"
-              (click)="activeDetailTab.set(activeDetailTab() === 'raw' ? 'diff' : 'raw')"
-            >
-              {{ activeDetailTab() === 'raw' ? 'Ẩn dữ liệu JSON thô' : 'Xem dữ liệu JSON kỹ thuật' }}
-            </button>
-          </div>
-
-          @if (activeDetailTab() === 'raw') {
-            <section class="raw-section" aria-label="Dữ liệu JSON gốc">
-              <div class="raw-block">
-                <div class="raw-block-header">Giá trị cũ</div>
-                <pre class="raw-code">{{ selected.oldValues || 'null' }}</pre>
-              </div>
-              <div class="raw-block">
-                <div class="raw-block-header">Giá trị mới</div>
-                <pre class="raw-code">{{ selected.newValues || 'null' }}</pre>
-              </div>
-            </section>
-          }
-        </div>
-
-        <footer class="audit-modal-footer">
           <button type="button" class="app-btn-secondary" (click)="closeDetail()">Đóng</button>
-        </footer>
+        </header>
+        <div class="audit-modal-body">
+          <p><strong>Thời gian:</strong> {{ formatTime(selected.createdAt, '—') }}</p>
+          <p><strong>Người thực hiện:</strong> {{ selected.operatorEmail || 'Hệ thống' }}</p>
+          <p><strong>Chi tiết thay đổi:</strong> {{ changeSummary(selected) }}</p>
+        </div>
       </div>
     </div>
   }

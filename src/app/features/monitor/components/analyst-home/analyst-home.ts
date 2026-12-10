@@ -45,6 +45,7 @@ export class AnalystHome {
   private readonly anomalyApi = inject(AnomalyApi);
   private readonly monitorApi = inject(MonitorApi);
   private readonly defectsPage = signal(1);
+  protected readonly activeTab = signal<'pending' | 'missions' | 'defects'>('pending');
   protected readonly missions = pollFieldMissions();
 
   private readonly vi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });

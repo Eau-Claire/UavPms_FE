@@ -39,7 +39,9 @@
       >
         <option value="">Tất cả trạng thái</option>
         @for (opt of operationalStatuses; track opt.value) {
-          <option [value]="opt.value">{{ opt.label }}</option>
+          <option [value]="opt.value" [disabled]="opt.value === 'Unavailable' && !includeInactive()">
+            {{ opt.value === 'Unavailable' ? 'Ngừng hoạt động' : opt.label }}
+          </option>
         }
       </select>
     </label>
@@ -58,17 +60,9 @@
       </select>
     </label>
 
-    <label class="filter-field">
-      <span class="filter-label">Hồ sơ</span>
-      <select
-        [value]="activeFilter()"
-        (change)="onActiveFilterEvent($event)"
-        aria-label="Lọc theo trạng thái hoạt động UAV"
-      >
-        <option value="">Tất cả</option>
-        <option value="active">Hoạt động</option>
-        <option value="inactive">Ngừng hoạt động</option>
-      </select>
+    <label class="filter-field inline-flex items-center gap-2" for="drone-include-inactive">
+      <input id="drone-include-inactive" type="checkbox" [checked]="includeInactive()" (change)="onActiveFilterEvent($event)" />
+      <span class="filter-label">Hiện đã ngừng hoạt động</span>
     </label>
 
     <div class="filter-actions">
@@ -150,8 +144,8 @@
                   </span>
                 </td>
                 <td class="col-center">
-                  @if (drone.isActive === false) {
-                    <span class="text-amber-700 font-medium" title="UAV đã ngừng hoạt động">Ngừng hoạt động</span>
+                  @if (isDroneInactive(drone.operationalStatus)) {
+                    <span class="text-slate-600 font-semibold" title="UAV đã ngừng hoạt động">Ngừng hoạt động</span>
                   } @else {
                     <span [class]="statusColorClass(drone.operationalStatus)" [title]="statusLabel(drone.operationalStatus)">
                       {{ statusLabel(drone.operationalStatus) }}

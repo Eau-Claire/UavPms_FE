@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { map, Observable } from 'rxjs';
+import { map, Observable, switchMap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { describeHttpError } from '../../../shared/errors/business-error-messages';
@@ -56,9 +56,11 @@ export class TowersApi {
   }
 
   setStatus(id: string, isActive: boolean): Observable<TowerSummary> {
-    return this.http
-      .patch<unknown>(`${this.url}/${id}/status`, { isActive })
-      .pipe(map((response) => normalizeTower(unwrapApiData(response))));
+    // PUT requires the current editable fields; do not manufacture geometry from a partial record.
+    return this.http.get<unknown>(`${this.url}/${id}`).pipe(
+      map((response) => towerStatusBody(unwrapApiData(response), isActive)),
+      switchMap((body) => this.update(id, body)),
+    );
   }
 
   history(id: string, filters: TowerHistoryFilters): Observable<TowerHistory> {
@@ -77,10 +79,6 @@ export class TowersApi {
 
   update(id: string, request: TowerUpsertRequest): Observable<TowerSummary> {
     return this.http.put<unknown>(`${this.url}/${id}`, cleanTowerRequest(request)).pipe(map((response) => normalizeTower(unwrapApiData(response))));
-  }
-
-  delete(id: string): Observable<void> {
-    return this.http.delete<unknown>(`${this.url}/${id}`).pipe(map(() => undefined));
   }
 
   /**
@@ -141,6 +139,22 @@ export const cleanTowerRequest = (request: TowerUpsertRequest): TowerUpsertReque
   sequenceOrder: Number(request.sequenceOrder),
   isActive: request.isActive,
 });
+
+function towerStatusBody(value: unknown, isActive: boolean): TowerUpsertRequest {
+  const source = asRecord(value);
+  const tower = normalizeTower(value);
+  const latitude = readOptionalNumber(source, 'latitude');
+  const longitude = readOptionalNumber(source, 'longitude');
+  if (!tower.regionId || !tower.transmissionLineId || !tower.towerCode || tower.sequenceOrder == null ||
+      latitude === null || longitude === null) {
+    throw new Error('Thiếu thông tin vị trí cột.');
+  }
+  return {
+    regionId: tower.regionId, transmissionLineId: tower.transmissionLineId, towerCode: tower.towerCode,
+    towerType: tower.towerType, address: tower.address, latitude, longitude, sequenceOrder: tower.sequenceOrder,
+    isActive,
+  };
+}
 
 export const normalizeTower = (value: unknown): TowerSummary => {
   const source = asRecord(value);

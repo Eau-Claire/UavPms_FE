@@ -1,3 +1,5 @@
+@use '../dashboard-tabs';
+
 // Shared Quiet Chrome look of the field-role dashboards (inspector / analyst / technician homes).
 // Aligned with the Admin/Manager dashboard in pages/dashboard/dashboard.scss.
 
@@ -396,5 +398,21 @@ li.item {
   li.item {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+/* One surface and one visible panel for the field dashboards' list tier. */
+.dashboard-lists {
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #fff;
+
+  > .panel {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+
+    &[hidden], > header[hidden] { display: none; }
   }
 }

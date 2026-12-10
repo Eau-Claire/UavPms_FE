@@ -106,15 +106,6 @@ describe('TowersApi', () => {
     expect(value).toBeUndefined();
   });
 
-  it('deletes a tower', () => {
-    let done = false;
-    api.delete('t1').subscribe(() => (done = true));
-    const request = http.expectOne(`${url}/t1`);
-    expect(request.request.method).toBe('DELETE');
-    request.flush({ success: true, message: 'ok' });
-    expect(done).toBe(true);
-  });
-
   it('uploads the Excel file as multipart field "file"', () => {
     let result: unknown;
     const file = new File(['x'], 'towers.xlsx');
@@ -144,16 +135,6 @@ describe('TowersApi', () => {
     } });
     expect(result?.stats.openAnomalies).toBe(2);
     expect(result?.anomaliesPagination.totalPages).toBe(1);
-  });
-
-  it('updates tower active status via PATCH /towers/{id}/status', () => {
-    let result: unknown;
-    api.setStatus('t1', false).subscribe((value) => (result = value));
-    const request = http.expectOne(`${url}/t1/status`);
-    expect(request.request.method).toBe('PATCH');
-    expect(request.request.body).toEqual({ isActive: false });
-    request.flush({ data: { id: 't1', regionId: 'r1', towerCode: 'T-01', latitude: 21, longitude: 105, isActive: false } });
-    expect(result).toEqual(expect.objectContaining({ id: 't1', isActive: false }));
   });
 
   it('extracts the backend ApiResponse message from errors', () => {

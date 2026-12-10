@@ -462,7 +462,7 @@ export class TowerDetail {
         },
         error: (error: unknown) =>
           this.statusError.set(
-            apiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại vị trí cột.' : 'Không thể ngừng hoạt động vị trí cột.'),
+            towerApiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại vị trí cột.' : 'Không thể ngừng hoạt động vị trí cột.'),
           ),
       });
   }

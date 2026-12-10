@@ -11,7 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { concatMap, finalize, of, tap } from 'rxjs';
+import { concatMap, finalize, of, Subscription, tap } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { DroneManagementApi } from '../../data-access/drone-management-api';
@@ -75,13 +75,15 @@ export class DroneManagement {
   protected readonly regionsLoading = signal(true);
   protected readonly regionsError = signal('');
 
+  private droneLoad: Subscription | null = null;
+
   // Filters
   protected readonly search = signal('');
   protected readonly statusFilter = signal<UavOperationalStatus | ''>('');
   protected readonly healthFilter = signal<UavTechnicalHealth | ''>('');
-  protected readonly activeFilter = signal<'' | 'active' | 'inactive'>('');
+  protected readonly includeInactive = signal(false);
   protected readonly hasActiveFilters = computed(() =>
-    Boolean(this.search().trim() || this.statusFilter() || this.healthFilter() || this.activeFilter()),
+    Boolean(this.search().trim() || this.statusFilter() || this.healthFilter() || this.includeInactive()),
   );
 
   // Pagination
@@ -131,8 +133,6 @@ export class DroneManagement {
     const st = norm(this.statusFilter());
     const hl = norm(this.healthFilter());
 
-    const af = this.activeFilter();
-
     const matching = this.drones().filter((drone) => {
       const matchTerm =
         !term ||
@@ -141,7 +141,7 @@ export class DroneManagement {
           .includes(term);
       const matchStatus = !st || norm(drone.operationalStatus) === st;
       const matchHealth = hl === 'HEALTHY' ? this.technicalState(drone).ready : !hl || norm(drone.technicalHealth) === hl;
-      const matchActive = !af || (drone.isActive !== false) === (af === 'active');
+      const matchActive = this.includeInactive() || norm(drone.operationalStatus) !== 'UNAVAILABLE';
       return matchTerm && matchStatus && matchHealth && matchActive;
     });
 
@@ -196,10 +196,11 @@ export class DroneManagement {
   }
 
   protected loadDrones(): void {
+    this.droneLoad?.unsubscribe();
     this.fetching.set(true);
     this.error.set('');
-    this.api
-      .getDrones({ includeInactive: true })
+    this.droneLoad = this.api
+      .getDrones(this.includeInactive() ? { includeInactive: true } : {})
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -232,17 +233,25 @@ export class DroneManagement {
   }
 
   protected onActiveFilterEvent(event: Event): void {
-    const target = event.target as HTMLSelectElement | null;
-    this.activeFilter.set((target?.value ?? '') as '' | 'active' | 'inactive');
+    this.includeInactive.set((event.target as HTMLInputElement | null)?.checked ?? false);
+    if (!this.includeInactive() && this.statusFilter() === 'Unavailable') this.statusFilter.set('');
     this.page.set(1);
+    this.loadDrones();
   }
 
   protected resetFilters(): void {
     this.search.set('');
     this.statusFilter.set('');
     this.healthFilter.set('');
-    this.activeFilter.set('');
     this.page.set(1);
+    if (this.includeInactive()) {
+      this.includeInactive.set(false);
+      this.loadDrones();
+    }
+  }
+
+  protected isDroneInactive(status: UavOperationalStatus): boolean {
+    return status?.trim().toLowerCase() === 'unavailable';
   }
 
   protected readonly statusColorClass = statusColorClass;
