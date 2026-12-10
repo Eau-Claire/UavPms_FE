@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { canAccess, ROUTE_ROLES } from '../../../../core/auth/route-access';
@@ -40,6 +40,8 @@ export class FieldReportList implements OnDestroy {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
+  private readonly route = inject(ActivatedRoute, { optional: true });
+
   private activeLoad: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -64,6 +66,8 @@ export class FieldReportList implements OnDestroy {
   protected readonly regionIdFilter = signal('');
 
   constructor() {
+    const status = this.route?.snapshot?.queryParamMap?.get('status');
+    if (status && ['Pending', 'InReview', 'Confirmed', 'Rejected'].includes(status)) this.statusFilter.set(status);
     this.loadLookups();
     this.load(1);
   }

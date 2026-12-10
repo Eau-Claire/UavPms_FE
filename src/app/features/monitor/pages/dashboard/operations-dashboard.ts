@@ -1,21 +1,19 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { Observable, Subscription, auditTime, forkJoin, map } from 'rxjs';
+import { Observable, Subscription, auditTime, catchError, forkJoin, from, map, mergeMap, of, switchMap, throwError, toArray } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { isAdminRole, isManagerRole } from '../../../../core/auth/roles';
 import { RealtimeRefreshService } from '../../../../core/services/realtime-refresh.service';
-import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
+import { asRecord, formatVietnamDateTime } from '../../../../shared/utils';
+import { auditActionLabel, auditChangeSummary, auditTableLabel } from '../../../../shared/utils/audit-presentation';
+import { UnifiedDashboardShell } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
+import type { DashboardChart, DashboardItem, DashboardKpi, DashboardTab, DashboardView } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
+import { DashboardRow, IncompleteDashboardData, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
 import {
-  DashboardRow, IncompleteDashboardData, OperationsDashboardApi,
-} from '../../data-access/operations-dashboard-api';
-import {
-  bySeverityAndAge, closingRatio, hasSeverity, isEmergency, numberLabel, OPEN_DEFECT,
-  percent, progress, progressTotals, rowRegion, stillReady, textOf,
+  checkInLateCandidate, DAY, dateOf, lacksAcceptance, lacksCheckIn, numberLabel, pendingDispatch, percent,
+  progressTotals, rowRegion, stillReady, textOf, ticketCohorts, todayMissions, unticketedEmergencies,
 } from '../../data-access/operations-dashboard-metrics';
 import { presentDashboardAudit } from '../../data-access/operations-dashboard-audit';
-import type { AuditRecord } from '../../../../models/audit.models';
-import { formatVietnamDateTime } from '../../../../shared/utils';
-import { auditActionLabel, auditChangeSummary, auditTableLabel } from '../../../../shared/utils/audit-presentation';
 
 const LABELS = {
   projects: 'đợt kiểm tra',
@@ -24,49 +22,47 @@ const LABELS = {
   defects: 'khiếm khuyết',
   tickets: 'phiếu bảo trì',
 } as const;
-
 type Source = keyof typeof LABELS;
 interface Load<T> { readonly loading: boolean; readonly data: T | null; readonly error: string }
+interface NeedsCoordination { readonly row: DashboardRow; readonly kind: 'acceptance' | 'check-in' }
 const pending = <T>(): Load<T> => ({ loading: true, data: null, error: '' });
+const emptySources = (loading = true): Record<Source, Load<DashboardRow[]>> => ({
+  projects: { loading, data: null, error: '' }, assessments: { loading, data: null, error: '' },
+  missions: { loading, data: null, error: '' }, defects: { loading, data: null, error: '' }, tickets: { loading, data: null, error: '' },
+});
+const MAX_DETAIL_LOOKUPS = 30;
+const DETAIL_CONCURRENCY = 4;
+const PREVIEW_SIZE = 5;
 const failure = (error: unknown, label: string) => error instanceof IncompleteDashboardData
   ? 'Chưa đủ dữ liệu ' + label + ' để tính chính xác.'
   : describeHttpError(error, 'Không thể tải ' + label + '.');
+const unavailable = 'Chưa đủ dữ liệu để tính chính xác.';
 
-function groupRows(rows: readonly DashboardRow[], key: (row: DashboardRow) => string) {
-  const groups = new Map<string, DashboardRow[]>();
-  for (const row of rows) {
-    const id = key(row);
-    const items = groups.get(id);
-    if (items) items.push(row);
-    else groups.set(id, [row]);
-  }
-  return groups;
+function assetAnchor(row: DashboardRow) {
+  const tower = asRecord(row['tower']);
+  const span = asRecord(row['span']);
+  const towerId = textOf(row, 'towerId') || textOf(tower ?? {}, 'id');
+  const spanId = textOf(row, 'spanId') || textOf(span ?? {}, 'id');
+  if (towerId && !textOf(tower ?? {}, 'regionId') && !textOf(row, 'regionId')) return { kind: 'towers' as const, id: towerId };
+  if (spanId && !textOf(span ?? {}, 'regionId') && !textOf(row, 'regionId')) return { kind: 'spans' as const, id: spanId };
+  return null;
 }
 
-const MISSION_BUCKETS = [
-  { label: 'Đang triển khai', statuses: ['InProgress'] },
-  { label: 'Chờ tiếp nhận', statuses: ['PendingAcceptance'] },
-  { label: 'Tạm hoãn / Hủy', statuses: ['Postponed', 'Cancelled'] },
-];
-const TICKET_BUCKETS = [
-  { label: 'Chưa vào thi công', statuses: ['Open', 'Assigned'] },
-  { label: 'Đang thi công', statuses: ['InProgress'] },
-  { label: 'Chờ nghiệm thu', statuses: ['PendingVerification'] },
-];
-
-function counts(rows: DashboardRow[] | null, buckets: typeof MISSION_BUCKETS) {
-  const complete = rows !== null && rows.every((row) => Boolean(textOf(row, 'status')));
-  return buckets.map(({ label, statuses }) => ({
-    label,
-    value: complete ? rows.filter((row) => statuses.includes(textOf(row, 'status'))).length : null,
-  }));
+function needsVerification(row: DashboardRow): DashboardItem {
+  const id = textOf(row, 'id');
+  return {
+    id: 'ticket:' + id,
+    title: textOf(row, 'ticketCode') || 'Phiếu bảo trì',
+    context: textOf(asRecord(row['tower']) ?? {}, 'towerCode') || textOf(asRecord(row['span']) ?? {}, 'spanCode') || 'Tài sản chưa xác định',
+    status: 'Chờ nghiệm thu', tone: 'warning',
+    action: { label: 'Mở phiếu nghiệm thu', route: ['/maintenance', id] },
+  };
 }
 
 @Component({
   selector: 'app-operations-dashboard',
-  imports: [RouterLink],
+  imports: [UnifiedDashboardShell],
   templateUrl: './operations-dashboard.html',
-  styleUrl: './operations-dashboard.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OperationsDashboard {
@@ -75,158 +71,320 @@ export class OperationsDashboard {
   private readonly destroy = inject(DestroyRef);
   private readonly refreshBus = inject(RealtimeRefreshService);
   private readonly subscriptions = new Map<string, Subscription>();
+  private readonly missingAssetRows = new WeakSet<DashboardRow>();
+  private readonly admin = isAdminRole(this.user?.role);
+  private readonly regions = signal<Load<DashboardRow[]>>(pending());
+  private readonly region = signal('');
+  private readonly source = signal(emptySources());
+  private readonly coordination = signal<Load<readonly NeedsCoordination[]>>(pending());
+  private readonly audit = signal<Load<{ items: readonly DashboardItem[]; count: number | null }>>(pending());
+  private readonly auditOpened = signal(false);
+  private readonly now = signal(Date.now());
+  private readonly loadedAt = signal<number | null>(null);
 
-  protected readonly admin = isAdminRole(this.user?.role);
-  protected readonly regions = signal<Load<DashboardRow[]>>(pending());
-  protected readonly region = signal('');
-  protected readonly project = signal('');
-  protected readonly view = signal<'queue' | 'audit'>('queue');
-  protected readonly read = textOf;
-  protected readonly number = numberLabel;
-  protected readonly percent = percent;
-  protected readonly auditAction = auditActionLabel;
-  protected readonly auditTable = auditTableLabel;
-  protected readonly auditSummary = auditChangeSummary;
-  protected readonly auditTime = formatVietnamDateTime;
-  protected readonly now = signal(Date.now());
-  protected readonly source = signal<Record<Source, Load<DashboardRow[]>>>({
-    projects: pending(), assessments: pending(), missions: pending(), defects: pending(), tickets: pending(),
-  });
-  protected readonly audit = signal<Load<{ items: readonly AuditRecord[]; pages: number }>>(pending());
-  protected readonly auditPage = signal(1);
-  protected readonly projectTowers = signal<Load<DashboardRow[]>>(pending());
-
-  protected readonly activeProjects = computed(() => this.regionRows('projects')?.filter((row) => row['status'] === 'Active') ?? null);
-  protected readonly missionCounts = computed(() => counts(this.regionRows('missions'), MISSION_BUCKETS));
-  protected readonly ticketCounts = computed(() => counts(this.regionRows('tickets'), TICKET_BUCKETS));
-  protected readonly ready = computed(() => {
+  private readonly regionOptions = computed(() => (this.regions().data ?? []).map((row) => ({
+    id: textOf(row, 'id'), label: textOf(row, 'name') || 'Khu vực chưa xác định',
+  })));
+  private readonly regionNames = computed(() => new Map(this.regionOptions().map(({ id, label }) => [id, label])));
+  private readonly projects = computed(() => this.regionRows('projects')?.filter((row) => row['status'] === 'Active') ?? null);
+  private readonly ready = computed(() => {
     const rows = this.regionRows('assessments');
     return rows === null ? null : stillReady(rows, this.now());
   });
-  protected readonly emergencies = computed(() => {
-    const rows = this.regionRows('defects');
-    if (rows === null || rows.some((row) => !textOf(row, 'validationStatus'))) return null;
-    const open = rows.filter((row) => OPEN_DEFECT.has(textOf(row, 'validationStatus')));
-    return open.every(hasSeverity) ? open.filter(isEmergency).sort(bySeverityAndAge) : null;
+  private readonly today = computed(() => {
+    const rows = this.regionRows('missions');
+    return rows === null ? null : todayMissions(rows, this.now());
   });
-
-  protected readonly cards = computed(() => {
-    const projects = this.activeProjects();
+  private readonly tickets = computed(() => {
+    const rows = this.regionRows('tickets');
+    return rows === null ? null : ticketCohorts(rows, this.now());
+  });
+  private readonly defects = computed(() => {
+    const defects = this.regionRows('defects');
     const tickets = this.regionRows('tickets');
-    const missions = this.missionCounts();
-    return [
-      { key: 'progress', source: 'projects' as const, label: 'Tiến độ đợt kiểm tra', value: percent(projects ? progress(projects) : null), hint: 'Vị trí đã kiểm tra / phạm vi các đợt đang triển khai', path: '/projects' },
-      { key: 'readiness', source: 'assessments' as const, label: 'Sẵn sàng lập nhiệm vụ', value: numberLabel(this.ready()?.length), hint: 'Hồ sơ tiền bay đạt và còn hiệu lực', path: '/pre-mission' },
-      { key: 'missions', source: 'missions' as const, label: 'Nhiệm vụ đang triển khai', value: numberLabel(missions[0].value), hint: 'Chờ tiếp nhận: ' + numberLabel(missions[1].value) + ' · Hoãn/Hủy: ' + numberLabel(missions[2].value), path: '/missions' },
-      { key: 'defects', source: 'defects' as const, label: 'Khiếm khuyết khẩn chưa xử lý', value: numberLabel(this.emergencies()?.length), hint: 'Chờ thẩm định hoặc đã xác nhận, chưa xử lý xong', path: '/ai-review' },
-      { key: 'closure', source: 'tickets' as const, label: 'Tỷ lệ đóng phiếu', value: percent(tickets ? closingRatio(tickets, this.now()) : null), hint: 'Phiếu tạo trong 30 ngày gần nhất, không tính phiếu hủy', path: '/maintenance' },
-    ];
+    return defects && tickets ? unticketedEmergencies(defects, tickets) : null;
   });
 
-  protected readonly priority = computed(() => [
-    { label: 'Khiếm khuyết khẩn', value: this.emergencies()?.length, tone: 'danger' },
-    { label: 'Phiếu quá hạn', value: this.overdue(), tone: 'danger' },
-    { label: 'Sẵn sàng lập nhiệm vụ', value: this.ready()?.length, tone: 'warning' },
-  ]);
-
-  protected readonly chartProgress = computed(() => {
-    if (!this.admin) return this.lineProgress();
-    const projects = this.activeProjects();
-    if (projects === null) return [];
-    const groups = groupRows(projects, (row) => textOf(row, 'regionId'));
-    const regionNames = new Map(this.regions().data?.map((row) => [textOf(row, 'id'), textOf(row, 'name')]));
-    return [...groups].map(([id, rows]) => {
-      const totals = progressTotals(rows);
-      const detail = totals ? numberLabel(totals.inspected) + '/' + numberLabel(totals.scope)
-        + ' cột · ' + numberLabel(rows.length) + ' đợt' : '';
-      return {
-        label: regionNames.get(id) || textOf(rows[0], 'regionName') || 'Khu vực chưa xác định',
-        value: totals?.value ?? null,
-        detail,
-      };
-    }).sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity) || a.label.localeCompare(b.label, 'vi'));
-  });
-
-  protected readonly queue = computed(() => [
-    ...(this.emergencies() ?? []).slice(0, 7).map((row) => ({
-      path: '/ai-review', id: textOf(row, 'id'), label: textOf(row, 'categoryName') || 'Khiếm khuyết', state: 'Khẩn cấp', tone: 'danger',
-    })),
-    ...(this.ready() ?? []).slice(0, 7).map((row) => ({
-      path: '/pre-mission', id: textOf(row, 'id'), label: textOf(row, 'assessmentCode') || 'Kiểm tra tiền bay', state: 'Sẵn sàng lập nhiệm vụ', tone: 'info',
-    })),
-    ...(this.activeProjects() ?? []).slice(0, 7).map((row) => ({
-      path: '/projects', id: textOf(row, 'id'), label: textOf(row, 'name') || textOf(row, 'projectCode') || 'Đợt kiểm tra', state: 'Đang triển khai', tone: 'info',
-    })),
-  ].slice(0, 7));
+  protected readonly view = computed<DashboardView>(() => ({
+    title: 'Tổng quan vận hành',
+    context: this.selectedRegionLabel(),
+    updatedAt: this.loadedAt(),
+    kpis: this.kpis(),
+    charts: [this.projectProgress(), this.backlogChart()],
+    tabs: this.tabs(),
+    defaultTab: 'readiness',
+    regions: this.regionOptions(),
+    regionId: this.region(),
+    cta: this.regionOptions().length ? { label: 'Tạo hồ sơ tiền bay', route: '/pre-mission/new' } : undefined,
+    errors: this.errors(),
+    loading: this.regions().loading || Object.values(this.source()).some((source) => source.loading),
+  }));
 
   constructor() {
     this.destroy.onDestroy(() => this.subscriptions.forEach((sub) => sub.unsubscribe()));
     if (!isManagerRole(this.user?.role)) return;
     this.loadScope();
-    if (this.admin) this.refresh();
     this.subscriptions.set('realtime', this.refreshBus.events$.pipe(auditTime(300)).subscribe(() => {
-      if (this.admin || this.regions().data) this.reloadDashboard();
+      if (this.regions().data) this.refreshSources();
+      if (this.auditOpened()) this.loadAudit();
     }));
   }
 
-  protected loadScope() {
-    const areas = this.api.all('/regions').pipe(map((rows) => rows.filter((row) =>
-      ['Ward', 'Commune'].includes(textOf(row, 'type')) && row['isActive'] === true,
-    )));
-    const userId = this.user?.id;
-    if (!this.admin && !userId) return;
-    const data = this.admin ? areas : forkJoin([areas, this.api.scopes(userId ?? '')]).pipe(
-      map(([rows, scopes]) => {
-        const ids = new Set(scopes.map((row) => textOf(row, 'regionId')));
-        return rows.filter((row) => ids.has(textOf(row, 'id')));
-      }),
-    );
-    this.clearProject();
-    this.regions.set(pending());
-    if (!this.admin) {
-      for (const key of Object.keys(LABELS) as Source[]) this.subscriptions.get(key)?.unsubscribe();
-      this.source.set({ projects: pending(), assessments: pending(), missions: pending(), defects: pending(), tickets: pending() });
-    }
-    this.fetch('regions', data, (state) => {
-      this.regions.set(state);
-      if (!state.data) {
-        if (state.error && !this.admin) this.refresh();
-        return;
-      }
-      if (!state.data.some((row) => row['id'] === this.region())) this.region.set('');
-      if (!this.admin) this.refresh();
-    }, 'phạm vi khu vực');
+  private selectedRegionLabel() {
+    const label = this.regionNames().get(this.region());
+    if (label) return label;
+    if (!this.regions().data) return 'Phạm vi phụ trách: —';
+    if (this.admin) return 'Toàn bộ khu vực đang hoạt động';
+    return 'Phạm vi phụ trách: ' + numberLabel(this.regionOptions().length) + ' khu vực được giao trực tiếp';
   }
 
-  protected changeRegion(value: string) {
-    if (value && !this.regions().data?.some((row) => row['id'] === value)) return;
-    this.region.set(value);
-    this.clearProject();
-    this.refresh();
+  private errors(): string[] {
+    const sources = this.source();
+    const errors = (Object.keys(LABELS) as Source[]).map(key => {
+      const state = sources[key];
+      const waitingForMissionRegions = (key === 'tickets' || key === 'defects') && sources.missions.loading;
+      if (!state.data || waitingForMissionRegions || this.regionRows(key)) return state.error;
+      return 'Chưa đủ dữ liệu vùng cho ' + LABELS[key] + '.';
+    });
+    return [...new Set([this.regions().error, ...errors, this.coordination().error].filter(Boolean))];
+  }
+
+  private kpis(): DashboardKpi[] {
+    const now = this.now();
+    const ready = this.ready();
+    const defects = this.defects();
+    const tickets = this.tickets();
+    const overdue = tickets?.overdue?.length;
+    const verification = tickets?.verification.length;
+    const waiting = this.coordination().data?.filter((need) => need.kind === 'acceptance').length;
+    const withinDay = ready?.map((row) => dateOf(row, 'plannedStart'));
+    const upcoming = withinDay?.every(Number.isFinite) ? withinDay.filter((start) => start >= now && start <= now + DAY).length : null;
+    return [
+      { id: 'readiness', label: 'MF01 sẵn sàng lập nhiệm vụ', value: ready?.length ?? null,
+        detail: 'Bắt đầu trong 24 giờ: ' + numberLabel(upcoming), link: { label: 'Xem hồ sơ tiền bay', route: '/pre-mission', query: { status: 'Ready' } } },
+      { id: 'missions', label: 'Nhiệm vụ hôm nay', value: this.today()?.length ?? null,
+        detail: 'Chưa đủ xác nhận: ' + numberLabel(waiting), tone: waiting ? 'warning' : undefined,
+        link: { label: 'Xem nhiệm vụ', route: '/missions' } },
+      { id: 'defects', label: 'Khiếm khuyết khẩn chưa lập phiếu', value: defects?.length ?? null,
+        detail: 'Chưa có phiếu liên kết', tone: defects?.length ? 'danger' : undefined },
+      { id: 'tickets', label: 'Phiếu bảo trì quá hạn', value: overdue ?? null,
+        detail: 'Chờ nghiệm thu: ' + numberLabel(verification), tone: overdue ? 'danger' : verification ? 'warning' : undefined },
+    ];
+  }
+
+  private projectProgress(): DashboardChart {
+    const projects = this.projects();
+    const totals = projects ? progressTotals(projects) : null;
+    const bars = (projects ?? []).map((row) => {
+      const total = progressTotals([row]);
+      const value = total?.value;
+      return {
+        id: textOf(row, 'id'),
+        label: textOf(row, 'name') || textOf(row, 'projectCode') || 'Đợt kiểm tra',
+        value: total?.value == null ? '—' : percent(total.value) + ' (' + numberLabel(total.inspected) + '/' + numberLabel(total.scope) + ' cột)',
+        segments: value == null ? [] : [{ value }],
+      };
+    }).sort((a, b) => (a.segments[0]?.value ?? Infinity) - (b.segments[0]?.value ?? Infinity) || a.label.localeCompare(b.label, 'vi'));
+    return {
+      id: 'progress', label: 'Tiến độ cột theo đợt đang mở', max: 100, bars: bars.slice(0, PREVIEW_SIZE),
+      detail: totals?.value == null ? '—' : 'Tổng: ' + percent(totals.value) + ' (' + numberLabel(totals.inspected) + '/' + numberLabel(totals.scope) + ' cột)',
+    };
+  }
+
+  private backlogChart(): DashboardChart {
+    const tickets = this.tickets();
+    const defects = this.defects();
+    const label = 'Tồn đọng khiếm khuyết và phiếu theo phường / xã';
+    if (!tickets?.overdue || !defects) return { id: 'backlog', label, bars: [], detail: '—' };
+    const active = new Map<string, [number, number, number]>();
+    const regions = this.regionNames();
+    const lateIds = new Set(tickets.overdue.map((row) => textOf(row, 'id')));
+    const missionRegions = this.missionRegions();
+    const bump = (row: DashboardRow, index: 0 | 1 | 2) => {
+      const region = this.resolvedRegion(row, missionRegions, index !== 0);
+      if (!regions.has(region)) return;
+      const buckets = active.get(region) ?? [0, 0, 0];
+      buckets[index]++;
+      active.set(region, buckets);
+    };
+    defects.forEach((row) => bump(row, 0));
+    tickets.open.forEach((row) => bump(row, lateIds.has(textOf(row, 'id')) ? 1 : 2));
+    const bars = [...active].map(([id, [urgent, late, open]]) => ({
+      id, label: regions.get(id) ?? 'Khu vực chưa xác định', value: numberLabel(urgent + late + open),
+      total: urgent + late + open,
+      segments: [
+        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'danger' as const }, { value: open, tone: 'navy' as const },
+      ],
+    })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'vi'));
+    return {
+      id: 'backlog', label, bars: bars.slice(0, PREVIEW_SIZE), max: Math.max(1, bars[0]?.total ?? 0),
+      detail: 'Khẩn chưa lập phiếu · Quá hạn · Phiếu mở còn lại',
+    };
+  }
+
+  private tabs(): DashboardTab[] {
+    const src = this.source();
+    const scope = this.regions();
+    const ready = this.ready();
+    const verification = this.tickets()?.verification;
+    const defects = this.defects();
+    const dispatch = this.coordination();
+    const tabs: DashboardTab[] = [
+      { id: 'readiness', label: 'MF01 sẵn sàng lập nhiệm vụ', count: ready?.length ?? null,
+        loading: scope.loading || src.assessments.loading, error: this.tabError(scope.error || src.assessments.error, ready === null, scope.loading || src.assessments.loading),
+        rows: (ready ?? []).slice(0, PREVIEW_SIZE).map((row) => ({
+          id: textOf(row, 'id'), title: textOf(row, 'assessmentCode') || 'Hồ sơ tiền bay',
+          context: this.regionNames().get(textOf(row, 'regionId')), meta: this.dateLabel(row, 'plannedStart'), status: 'Còn hiệu lực', tone: 'navy',
+          action: { label: 'Mở hồ sơ tiền bay', route: ['/pre-mission', textOf(row, 'id')] },
+        })), links: [{ label: 'Xem toàn bộ hồ sơ tiền bay', route: '/pre-mission', query: { status: 'Ready' } }] },
+      this.incidentTab(src, scope, defects, verification),
+      { id: 'coordination', label: 'Nhiệm vụ cần điều phối', count: dispatch.data?.length ?? null,
+        loading: scope.loading || src.missions.loading || dispatch.loading,
+        error: scope.error || src.missions.error || dispatch.error || undefined, urgent: !!dispatch.data?.length,
+        rows: (dispatch.data ?? []).slice(0, PREVIEW_SIZE).map(({ row, kind }) => ({
+          id: textOf(row, 'id'), title: textOf(row, 'missionCode') || textOf(row, 'title') || 'Nhiệm vụ',
+          context: textOf(row, 'title'), meta: this.dateLabel(row, 'plannedStart'),
+          status: kind === 'acceptance' ? 'Chưa đủ xác nhận' : 'Quá giờ chưa check-in',
+          tone: kind === 'acceptance' ? 'warning' : 'danger',
+          action: { label: 'Mở điều phối', route: ['/missions', textOf(row, 'id')] },
+        })), links: [{ label: 'Xem nhiệm vụ', route: '/missions' }] },
+    ];
+    if (this.admin) tabs.push(this.auditTab());
+    return tabs;
+  }
+
+  private incidentTab(src: Record<Source, Load<DashboardRow[]>>, scope: Load<DashboardRow[]>, defects: DashboardRow[] | null, verification?: DashboardRow[]): DashboardTab {
+    const loading = scope.loading || src.defects.loading || src.tickets.loading || src.missions.loading;
+    return {
+      id: 'incidents', label: 'Khiếm khuyết khẩn và nghiệm thu', count: defects && verification ? defects.length + verification.length : null,
+      loading, error: this.tabError(scope.error || src.defects.error || src.tickets.error || src.missions.error, !defects || !verification, loading),
+      urgent: !!defects?.length || !!verification?.length,
+      rows: [
+        ...(defects ?? []).slice(0, PREVIEW_SIZE).map((row): DashboardItem => ({
+          id: 'defect:' + textOf(row, 'id'), title: textOf(row, 'categoryName') || 'Khiếm khuyết',
+          context: textOf(row, 'towerCode') || textOf(row, 'spanCode') || textOf(row, 'missionCode'),
+          meta: this.dateLabel(row, 'createdAt'), status: 'Khẩn cấp · Chưa lập phiếu', tone: 'danger',
+          action: { label: 'Mở khiếm khuyết', route: ['/ai-review', textOf(row, 'id')] },
+        })), ...(verification ?? []).slice(0, PREVIEW_SIZE).map(needsVerification),
+      ].slice(0, PREVIEW_SIZE),
+      links: [{ label: 'Xem khiếm khuyết', route: '/ai-review' },
+        { label: 'Xem phiếu chờ nghiệm thu', route: '/maintenance', query: { status: 'PendingVerification' } }],
+    };
+  }
+
+  private auditTab(): DashboardTab {
+    const audit = this.audit();
+    return {
+      id: 'audit', label: 'Nhật ký quản trị', count: audit.data?.count ?? null, rows: audit.data?.items ?? [],
+      columns: ['Hành động', 'Đối tượng', 'Người thực hiện', 'Chi tiết thay đổi', 'Thao tác'],
+      error: audit.error || undefined, loading: audit.loading,
+      links: [{ label: 'Xem toàn bộ nhật ký', route: '/admin/audit-logs' }],
+    };
+  }
+
+  private tabError(error: string, unknown: boolean, loading: boolean): string | undefined {
+    if (error) return error;
+    return unknown && !loading ? unavailable : undefined;
+  }
+
+  private dateLabel(row: DashboardRow, key: string): string {
+    const value = textOf(row, key);
+    return formatVietnamDateTime(value, '—');
   }
 
   protected reloadDashboard() {
-    if (this.admin) this.refresh();
-    else this.loadScope();
+    this.loadScope();
+    if (this.auditOpened()) this.loadAudit();
   }
 
-  private refresh() {
-    this.now.set(Date.now());
-    for (const key of Object.keys(LABELS) as Source[]) this.reload(key);
+  protected selectRegion(value: string) {
+    if (!this.regions().data || (value && !this.regionNames().has(value))) return;
+    this.region.set(value);
+    this.refreshSources();
   }
 
-  protected reload(key: Source) {
-    const selected = this.region();
-    const set = (state: Load<DashboardRow[]>) => this.source.update((sources) => ({ ...sources, [key]: state }));
-    if (!this.admin && !this.regions().data?.length) {
-      set({ loading: false, data: null, error: '' });
+  protected onTab(id: string) {
+    if (!this.admin || id !== 'audit' || this.auditOpened()) return;
+    this.auditOpened.set(true);
+    this.loadAudit();
+  }
+
+  private loadAudit() {
+    if (!this.admin) return;
+    this.audit.set(pending());
+    const listing = this.api.audit(1).pipe(map(({ items, pages }) => {
+      const visible = presentDashboardAudit(items);
+      return {
+        count: pages <= 1 ? visible.length : null,
+        items: visible.slice(0, PREVIEW_SIZE).map((row): DashboardItem => ({
+          id: row.id, title: auditActionLabel(row.actionType), context: auditTableLabel(row.tableName),
+          meta: row.operatorEmail || 'Hệ thống', status: auditChangeSummary(row),
+        })),
+      };
+    }));
+    this.fetch('audit', listing, this.audit.set.bind(this.audit), 'nhật ký quản trị');
+  }
+
+  private loadScope() {
+    this.resetSources();
+    this.regions.set(pending());
+    const areas = this.api.all('/regions', this.admin ? {} : { includeInactive: 'true' }).pipe(map((rows) => {
+      if (rows.some(row => !['City', 'Province', 'Ward', 'Commune'].includes(textOf(row, 'type')) ||
+          typeof row['isActive'] !== 'boolean')) throw new IncompleteDashboardData();
+      return rows;
+    }));
+    const userId = this.user?.id;
+    if (!this.admin && !userId) {
+      this.regions.set({ loading: false, data: null, error: 'Không thể xác minh phạm vi phụ trách.' });
+      this.source.set(emptySources(false));
+      this.coordination.set({ loading: false, data: null, error: '' });
       return;
     }
-    set(pending());
-    this.fetch(key, this.request(key, selected), set, LABELS[key]);
+    const scope = this.admin ? areas : forkJoin([areas, this.api.scopes(userId ?? '')]).pipe(
+      map(([rows, scopes]) => {
+        const ids = new Set(scopes.map((row) => textOf(row, 'regionId')));
+        const known = new Set(rows.map(row => textOf(row, 'id')));
+        if ([...ids].some(id => !id || !known.has(id))) throw new IncompleteDashboardData();
+        return rows.filter((row) => ids.has(textOf(row, 'id')));
+      }),
+    );
+    const operationalAreas = scope.pipe(map(rows => rows.filter(row =>
+      ['Ward', 'Commune'].includes(textOf(row, 'type')) && row['isActive'] === true)));
+    this.fetch('regions', operationalAreas, (result) => {
+      this.regions.set(result);
+      if (!result.data) {
+        this.source.set(emptySources(false));
+        this.coordination.set({ loading: false, data: null, error: '' });
+        return;
+      }
+      if (!this.regionNames().has(this.region())) this.region.set('');
+      this.refreshSources();
+    }, 'phạm vi khu vực');
   }
 
-  private request(key: Source, regionId: string) {
+  private resetSources() {
+    for (const key of Object.keys(LABELS)) this.subscriptions.get(key)?.unsubscribe();
+    this.subscriptions.get('coordination')?.unsubscribe();
+    this.source.set(emptySources());
+    this.coordination.set(pending());
+    this.loadedAt.set(null);
+  }
+
+  private refreshSources() {
+    this.resetSources();
+    this.now.set(Date.now());
+    const selected = this.region();
+    for (const key of Object.keys(LABELS) as Source[]) {
+      const request = this.regionOptions().length ? this.request(key, selected) : of([]);
+      this.fetch(key, request, (result) => {
+        this.source.update((sources) => ({ ...sources, [key]: result }));
+        if (key === 'missions') this.loadCoordination();
+        if (result.data) this.loadedAt.set(Date.now());
+      }, LABELS[key]);
+    }
+  }
+
+  private request(key: Source, regionId: string): Observable<DashboardRow[]> {
     switch (key) {
       case 'projects':
         return this.api.all('/projects', regionId ? { status: 'Active', regionId } : { status: 'Active' });
@@ -238,14 +396,72 @@ export class OperationsDashboard {
         return forkJoin([
           this.api.all('/anomalies/pending', {}, 'pageIndex'),
           this.api.all('/anomalies', { status: 'Confirmed' }, 'pageIndex'),
-        ]).pipe(map(([pendingItems, confirmed]) => {
-          const deduped = new Map<string, DashboardRow>();
-          for (const row of [...pendingItems, ...confirmed]) deduped.set(textOf(row, 'id'), row);
-          return [...deduped.values()];
-        }));
+        ]).pipe(
+          map(([pendingItems, confirmed]) => [...new Map([...pendingItems, ...confirmed].map((row) => [textOf(row, 'id'), row])).values()]),
+          switchMap((rows) => this.resolveAssetRegions(rows)),
+        );
       case 'tickets':
-        return this.api.all('/maintenance/tickets');
+        return this.api.all('/maintenance/tickets').pipe(switchMap((rows) => this.resolveAssetRegions(rows)));
     }
+  }
+
+  private resolveAssetRegions(rows: DashboardRow[]): Observable<DashboardRow[]> {
+    const anchors = new Map(rows.flatMap((row) => {
+      const anchor = assetAnchor(row);
+      return anchor ? [[anchor.kind + ':' + anchor.id, anchor] as const] : [];
+    }));
+    if (!anchors.size) return of(rows);
+    // Do not quietly total a partial scan when the bounded overview cannot resolve the entire cohort.
+    return from(anchors).pipe(
+      mergeMap(([key, value]) => {
+        if (anchors.size > MAX_DETAIL_LOOKUPS) throw new IncompleteDashboardData();
+        return this.api.assetRegion(value.kind, value.id).pipe(
+          map((region) => [key, region] as const),
+          catchError((error: unknown) => readBackendError(error).status === 404
+            ? of([key, null] as const)
+            : throwError(() => error)),
+        );
+      }, DETAIL_CONCURRENCY), toArray(), map((entries) => {
+        const lookup = new Map(entries);
+        return rows.map((row) => {
+          const anchor = assetAnchor(row);
+          if (!anchor) return row;
+          const regionId = lookup.get(anchor.kind + ':' + anchor.id);
+          if (regionId !== null) return { ...row, regionId };
+          // Giữ bản ghi từ danh sách; chỉ chi tiết tài sản trả 404 mới cho phép dùng vùng nhiệm vụ.
+          this.missingAssetRows.add(row);
+          return row;
+        });
+      }),
+    );
+  }
+
+  private loadCoordination() {
+    const missions = this.regionRows('missions');
+    if (!missions || missions.some((row) => !textOf(row, 'status')
+      || (textOf(row, 'status') === 'Confirmed' && !Number.isFinite(dateOf(row, 'plannedStart'))))) {
+      this.coordination.set({ loading: false, data: null, error: this.source().missions.error || unavailable });
+      return;
+    }
+    const candidates = missions.filter((row) => pendingDispatch(row) || checkInLateCandidate(row, this.now()));
+    this.fetch('coordination', from(candidates).pipe(
+      mergeMap((row) => {
+        if (candidates.length > MAX_DETAIL_LOOKUPS) throw new IncompleteDashboardData();
+        return this.coordinationNeed(row);
+      }, DETAIL_CONCURRENCY),
+      toArray(), map((rows) => rows.filter((row): row is NeedsCoordination => row !== null).sort((a, b) =>
+        Number(b.kind === 'check-in') - Number(a.kind === 'check-in')
+        || dateOf(a.row, 'plannedStart') - dateOf(b.row, 'plannedStart')
+        || textOf(a.row, 'id').localeCompare(textOf(b.row, 'id')))),
+    ), this.coordination.set.bind(this.coordination), 'điều phối nhiệm vụ');
+  }
+
+  private coordinationNeed(row: DashboardRow): Observable<NeedsCoordination | null> {
+    const id = textOf(row, 'id');
+    if (pendingDispatch(row)) return this.api.assignments(id).pipe(map((data) =>
+      lacksAcceptance(data) ? { row, kind: 'acceptance' } : null));
+    return this.api.mission(id).pipe(map((data) =>
+      lacksCheckIn(data) ? { row, kind: 'check-in' } : null));
   }
 
   private fetch<T>(key: string, stream: Observable<T>, apply: (state: Load<T>) => void, label: string) {
@@ -256,74 +472,34 @@ export class OperationsDashboard {
     }));
   }
 
+  private missionRegions(): Map<string, string> {
+    return new Map(this.source().missions.data?.map((row) => [textOf(row, 'id'), textOf(row, 'regionId')]));
+  }
+
+  private resolvedRegion(row: DashboardRow, missions: ReadonlyMap<string, string>, ticket: boolean): string {
+    if (this.missingAssetRows.has(row)) {
+      return this.admin ? missions.get(textOf(row, 'missionId')) ?? '' : '';
+    }
+    return rowRegion(row, missions, ticket);
+  }
+
   private regionRows(key: Source): DashboardRow[] | null {
     const rows = this.source()[key].data;
+    if (!rows || !this.regions().data) return null;
     const selected = this.region();
-    if (rows === null || (this.admin && !selected)) return rows;
-    const allowed = new Set(this.regions().data?.map((row) => textOf(row, 'id')));
-    if (!allowed.size || (selected && !allowed.has(selected))) return null;
-    const missions = new Map(this.source().missions.data?.map((row) => [textOf(row, 'id'), textOf(row, 'regionId')]));
+    const allowed = this.regionNames();
+    if (selected && !allowed.has(selected)) return null;
+    const missions = key === 'defects' || key === 'tickets' ? this.missionRegions() : new Map<string, string>();
     const scoped: DashboardRow[] = [];
-    // "Tất cả" means the Manager's direct regions, not the whole API cohort.
     for (const row of rows) {
-      const id = rowRegion(row, missions, key === 'tickets');
-      if (!id) return null;
-      if (allowed.has(id) && (!selected || selected === id)) scoped.push(row);
+      const region = this.resolvedRegion(row, missions, key === 'tickets');
+      if (!region && this.missingAssetRows.has(row)) {
+        if (this.admin && !selected) scoped.push(row);
+        continue;
+      }
+      if (!region) return null;
+      if (allowed.has(region) && (!selected || region === selected)) scoped.push(row);
     }
     return scoped;
-  }
-
-  private overdue() {
-    const rows = this.regionRows('tickets');
-    if (rows === null) return null;
-    const active = rows.filter((row) => ['Assigned', 'InProgress'].includes(textOf(row, 'status')));
-    if (active.some((row) => !Number.isFinite(Date.parse(textOf(row, 'dueDate'))))) return null;
-    return active.filter((row) => Date.parse(textOf(row, 'dueDate')) < this.now()).length;
-  }
-
-  private clearProject() {
-    this.subscriptions.get('project-detail')?.unsubscribe();
-    this.project.set('');
-    this.projectTowers.set(pending());
-  }
-
-  protected selectProject(id: string) {
-    this.clearProject();
-    if (!id || !this.activeProjects()?.some((row) => row['id'] === id)) return;
-    this.project.set(id);
-    this.fetch('project-detail', this.api.projectTowers(id), (state) => this.projectTowers.set(state), 'vị trí cột trong đợt');
-  }
-
-  private lineProgress() {
-    const towers = this.projectTowers().data;
-    if (towers === null || !this.activeProjects()?.some((row) => row['id'] === this.project())) return [];
-    return [...groupRows(towers, (row) => textOf(row, 'transmissionLineId'))].map(([line, rows]) => ({
-      label: textOf(rows[0], 'transmissionLineCode') || 'Chưa xác định đường dây',
-      detail: '',
-      value: line && rows.every((row) => typeof row['isInspected'] === 'boolean')
-        ? 100 * rows.filter((row) => row['isInspected'] === true).length / rows.length
-        : null,
-    }));
-  }
-
-  protected setView(view: 'queue' | 'audit') {
-    if (view === 'audit' && !this.admin) return;
-    this.view.set(view);
-    if (view === 'audit' && !this.audit().data) this.loadAudit(1);
-  }
-
-  protected loadAudit(page: number) {
-    if (!this.admin || page < 1) return;
-    this.auditPage.set(page);
-    this.audit.set(pending());
-    const listing = this.api.audit(page).pipe(map(({ items, pages }) => ({
-      items: presentDashboardAudit(items), pages,
-    })));
-    this.fetch('audit', listing, (state) => this.audit.set(state), 'nhật ký quản trị');
-  }
-
-  protected relative(value: number | null, bars: readonly { value: number | null }[]) {
-    const max = Math.max(1, ...bars.map((bar) => bar.value ?? 0));
-    return value === null ? 0 : 100 * value / max;
   }
 }

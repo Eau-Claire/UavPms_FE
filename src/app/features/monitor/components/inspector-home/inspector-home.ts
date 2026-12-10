@@ -1,229 +1,318 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, from, map, mergeMap, Observable, of, switchMap, toArray } from 'rxjs';
-import { RouterLink } from '@angular/router';
 import { Auth } from '../../../../core/auth/auth';
-import { Mission, missionStatusLabel, normalizeMissionStatus } from '../../../../models/missions.models';
 import { injectInspectorDashboardSources } from '../../../../core/services/inspector-dashboard-sources';
+import { UavRecord } from '../../../../models/drone-management.models';
+import { Mission, missionStatusLabel, normalizeMissionStatus } from '../../../../models/missions.models';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { inspectorTowerCounts, inspectorWeek } from './inspector-metrics';
-import { DataState } from '../../../../shared/components/data-state/data-state';
-import { InspectorGroupKey, fieldMissionLink, groupInspectorMissions, myResponseStatus, pollFieldMissions } from '../../data-access/field-dashboard';
-import { FieldHomeHeader } from '../field-home-header/field-home-header';
+import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
+import { groupInspectorMissions, pollFieldMissions } from '../../data-access/field-dashboard';
+import { DashboardChart, DashboardItem, DashboardTone, DashboardView, UnifiedDashboardShell } from '../unified-dashboard-shell/unified-dashboard-shell';
+import { inspectorWeek } from './inspector-metrics';
 
-import type { MissionMediaReviewSnapshot } from '../../../../models/missions.models';
-import type { UavRecord } from '../../../../models/drone-management.models';
-
-interface InspectorLoad<T> { readonly value: T | null; readonly error: string | null }
-interface InspectorObservation {
-  readonly id: string; readonly today: boolean; readonly active: boolean;
-  readonly detail: InspectorLoad<Mission & { readonly targetsComplete?: boolean }> | null;
-  readonly media: InspectorLoad<MissionMediaReviewSnapshot> | null;
-  readonly drone: InspectorLoad<UavRecord> | null;
-}
+interface Load<T> { readonly value: T | null; readonly error?: string }
+interface MediaObservation { readonly id: string; readonly missing: boolean }
+interface DroneObservation { readonly id: string; readonly record: Load<UavRecord> }
+interface InspectorPlan { readonly active: readonly Mission[]; readonly fleet: readonly Mission[] }
 interface InspectorSummary {
-  readonly towers: InspectorLoad<NonNullable<ReturnType<typeof inspectorTowerCounts>>>;
-  readonly media: InspectorLoad<number> & { readonly observed: number; readonly missingIds: ReadonlySet<string> };
-  readonly drone: InspectorLoad<UavRecord>;
+  readonly media: Load<readonly MediaObservation[]>;
+  readonly drones: Load<readonly DroneObservation[]>;
 }
 
-interface MissionGroupView {
-  readonly key: InspectorGroupKey;
-  readonly title: string;
-  readonly empty: string;
-  readonly action: string;
-  readonly items: readonly Mission[];
-  readonly total: number;
-}
+const MAX_MEDIA_LOOKUPS = 12;
+const MAX_CHECK_IN_LOOKUPS = 30;
+const MAX_UAV_MISSIONS = 10;
+const MAX_UAV_ROWS = 5;
+const LOOKUP_CONCURRENCY = 3;
+const VI_NUMBER = new Intl.NumberFormat('vi-VN');
 
-const INSPECTOR_PREVIEW = 7;
-type InspectorListTab = 'flying' | 'upcoming' | 'completed';
-
-type Tone = 'info' | 'warning' | 'danger' | 'success' | 'neutral';
-
-const STATUS_TONES: Record<string, Tone> = {
-  PendingAcceptance: 'warning',
-  Assigned: 'info',
-  Preparing: 'info',
-  Ready: 'success',
-  InProgress: 'danger',
-  Suspended: 'warning',
-  Postponed: 'warning',
-  Completed: 'success',
+const missionStart = (mission: Mission) => mission.plannedStart ?? mission.scheduledStartAt;
+const missionTimestamp = (mission: Mission) => Date.parse(missionStart(mission) ?? '');
+const ownsAssignment = (mission: Mission, userId: string): Mission | null => {
+  const team = mission.team?.filter(member =>
+    member.userId.toLowerCase() === userId && member.assignmentRole.toUpperCase() === 'INSPECTOR' &&
+    member.status.toLowerCase() === 'active' && !['REPLACED', 'CANCELLED'].includes(member.responseStatus ?? ''),
+  );
+  return team?.length ? { ...mission, team } : null;
 };
+const isOperational = (mission: Mission) => !['Draft', 'Cancelled', 'Completed'].includes(normalizeMissionStatus(mission.status));
 
-/** "Việc của tôi" for Inspector / Pilot: my missions grouped by what I have to do next (`GET /missions/my`). */
+function missionRow(mission: Mission, label: string, tone: DashboardTone, tab?: 'upload'): DashboardItem {
+  const start = missionStart(mission);
+  return {
+    id: mission.id,
+    title: mission.missionCode || '—',
+    context: [mission.title, mission.regionName].filter(Boolean).join(' · ') || '—',
+    meta: start ? formatVietnamDateTime(start) : '—',
+    status: missionStatusLabel(mission.status),
+    tone,
+    action: { label, route: ['/missions', mission.id], ...(tab ? { query: { tab } } : {}) },
+  };
+}
+
+function readyState(drone: UavRecord): { label: string; tone: DashboardTone; ready: boolean | null } {
+  if (drone.isActive === false || ['Maintenance', 'Unavailable', 'Lost'].includes(drone.operationalStatus) ||
+      drone.technicalHealth === 'Critical') {
+    return { label: 'Không sẵn sàng', tone: 'danger', ready: false };
+  }
+  if (drone.technicalHealth === 'Warning') return { label: 'Cảnh báo kỹ thuật', tone: 'warning', ready: false };
+  if (drone.operationalStatus === 'InUse') return { label: 'Đang sử dụng', tone: 'neutral', ready: false };
+  const validUntil = drone.lastTechnicalInspection?.validUntil;
+  if (validUntil && Number.isFinite(Date.parse(validUntil)) && Date.parse(validUntil) <= Date.now()) {
+    return { label: 'Kiểm tra đã hết hạn', tone: 'danger', ready: false };
+  }
+  if (drone.technicalHealth === 'Healthy' && ['Available', 'Reserved'].includes(drone.operationalStatus)) {
+    return { label: 'Tình trạng tốt', tone: 'navy', ready: true };
+  }
+  return { label: '—', tone: 'neutral', ready: null };
+}
+
 @Component({
   selector: 'app-inspector-home',
-  imports: [DatePipe, NgTemplateOutlet, RouterLink, DataState, FieldHomeHeader, FeedbackToast],
+  imports: [UnifiedDashboardShell],
   templateUrl: './inspector-home.html',
-  styleUrl: './inspector-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InspectorHome {
   private readonly auth = inject(Auth);
   private readonly sources = injectInspectorDashboardSources();
   private readonly destroyRef = inject(DestroyRef);
-
   protected readonly missions = pollFieldMissions();
-
-  private readonly userId = computed(() => this.auth.user()?.id ?? null);
   private readonly now = computed(() => this.missions.loadedAt() ?? Date.now());
-  private readonly inspectorMissions = computed(() => {
-    const me = this.userId()?.toLowerCase();
-    if (!me) return [];
-    return (this.missions.value() ?? []).flatMap(mission => {
-      const team = (mission.team ?? []).filter(member => member.userId.toLowerCase() !== me || member.assignmentRole.toUpperCase() === 'INSPECTOR');
-      return team.some(member => member.userId.toLowerCase() === me && member.status.toLowerCase() === 'active' &&
-        member.responseStatus !== 'REPLACED' && member.responseStatus !== 'CANCELLED') ? [{ ...mission, team }] : [];
+  private readonly current = computed(() => {
+    const userId = this.auth.user()?.id?.toLowerCase();
+    const rows = this.missions.error() ? undefined : this.missions.value();
+    if (!userId || !rows) return null;
+    const assigned = rows.flatMap(mission => {
+      const owned = ownsAssignment(mission, userId);
+      return owned && isOperational(owned) ? [owned] : [];
     });
+    return [...new Map(assigned.map(mission => [mission.id, mission])).values()];
   });
-  protected readonly groups = computed(() => groupInspectorMissions(this.inspectorMissions(), this.userId(), this.now()));
-
-  protected readonly week = computed(() => inspectorWeek(this.missions.error() ? [] : this.inspectorMissions(), this.now()));
-  protected readonly formatCount = new Intl.NumberFormat('vi-VN').format;
-  protected readonly formatCountOrDash = (value: number | null | undefined): string => typeof value === 'number' ? this.formatCount(value) : '—';
-  protected readonly calendarMaximum = computed(() => Math.max(1, ...this.week().map(day => day.items.length)));
+  private readonly checkIns = signal<{
+    cohort: readonly Mission[];
+    result: Load<ReadonlyMap<string, string | null>>;
+  } | null>(null);
+  private readonly checkInResult = computed(() => {
+    const state = this.checkIns();
+    return state && state.cohort === this.current() ? state.result : null;
+  });
+  private readonly groups = computed(() => {
+    const verified = this.checkInResult()?.value;
+    const missions = (this.current() ?? []).flatMap(mission => {
+      if (normalizeMissionStatus(mission.status) !== 'Confirmed') return [mission];
+      if (!verified?.has(mission.id)) return [];
+      return [{ ...mission, team: mission.team?.map(member => ({
+        ...member, checkedInAt: verified.get(mission.id),
+      })) }];
+    });
+    return groupInspectorMissions(missions, this.auth.user()?.id, this.now());
+  });
+  private readonly week = computed(() => inspectorWeek(this.current() ?? [], this.now()));
   private readonly today = computed(() => this.week()[0].items);
-  private readonly metricRun = signal(0);
-  private readonly metricPlan = computed(() => {
-    this.metricRun();
-    if (!this.missions.value() || this.missions.error()) return null;
-    const active = this.groups().flying;
-    const today = new Set(this.today().map(m => m.id));
-    const candidates = [...new Map([...active, ...this.today()].map(m => [m.id, m])).values()];
-    return { items: candidates.slice(0, 7), today, primary: candidates[0]?.id };
+  private readonly unknownSchedule = computed(() => this.current()?.some(mission => !Number.isFinite(missionTimestamp(mission))));
+  private readonly refreshId = signal(0);
+  private readonly plan = computed((): InspectorPlan | null => {
+    this.refreshId();
+    const missions = this.current();
+    if (!missions) return null;
+    const { flying, paused } = groupInspectorMissions(missions, this.auth.user()?.id, this.now());
+    const ignored = new Set(paused.map(mission => mission.id));
+    const candidates = [...flying, ...this.today().filter(mission => !ignored.has(mission.id))];
+    return { active: flying, fleet: [...new Map(candidates.map(mission => [mission.id, mission])).values()] };
   });
   private readonly summary = signal<InspectorSummary | null>(null);
-  protected readonly towerSummary = computed(() => this.missions.error() ? null : this.summary()?.towers ?? null);
-  protected readonly uploadSummary = computed(() => this.missions.error() ? null : this.summary()?.media ?? null);
-  protected readonly droneSummary = computed(() => this.missions.error() ? null : this.summary()?.drone ?? null);
 
   constructor() {
-    toObservable(this.metricPlan).pipe(
+    toObservable(computed(() => ({ cohort: this.current(), refresh: this.refreshId() }))).pipe(
+      switchMap(({ cohort }) => {
+        const userId = this.auth.user()?.id;
+        if (!cohort || !userId) return of(null);
+        const confirmed = cohort.filter(mission => normalizeMissionStatus(mission.status) === 'Confirmed');
+        if (confirmed.length > MAX_CHECK_IN_LOOKUPS) {
+          return of({ cohort, result: { value: null, error: 'Chưa đủ dữ liệu Check-in.' } });
+        }
+        const checks = from(confirmed).pipe(
+          mergeMap(mission => this.sources.missions.getInspectorCheckIn(mission.id, userId)
+            .pipe(map(time => [mission.id, time] as const)), LOOKUP_CONCURRENCY),
+          toArray(), map(rows => new Map(rows)),
+        );
+        return this.safe(checks, 'Không thể tải trạng thái Check-in.').pipe(map(result => ({ cohort, result })));
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(state => this.checkIns.set(state));
+
+    toObservable(this.plan).pipe(
       switchMap(plan => {
         this.summary.set(null);
         if (!plan) return of(null);
-        return from(plan.items).pipe(
-          mergeMap(item => this.inspectMission(item, plan.today.has(item.id), item.id === plan.primary), 3),
-          toArray(),
-          map(rows => this.summarize(rows, plan.today.size, plan.primary)),
-        );
-      }), takeUntilDestroyed(this.destroyRef),
+        return forkJoin({ media: this.readMedia(plan.active), drones: this.readDrones(plan.fleet) });
+      }),
+      takeUntilDestroyed(this.destroyRef),
     ).subscribe(value => this.summary.set(value));
   }
 
-  protected refreshMetrics(): void { this.metricRun.update(value => value + 1); }
+  private safe<T>(source: Observable<T>, fallback: string): Observable<Load<T>> {
+    return source.pipe(map(value => ({ value })),
+      catchError((error: unknown) => of({ value: null, error: describeHttpError(error, fallback) })));
+  }
 
-  private inspectMission(item: Mission, today: boolean, primary: boolean): Observable<InspectorObservation> {
-    const active = normalizeMissionStatus(item.status) === 'InProgress';
-    const media = active ? this.safe(this.sources.missions.getMissionMediaReviewStatuses(item.id), 'Không thể tải thông tin tư liệu.') : of(null);
-    const detail = today || primary ? this.safe(this.sources.missions.get(item.id), 'Không thể tải chi tiết nhiệm vụ.') : of(null);
-    return forkJoin({ media, detail }).pipe(
-      switchMap(({ media, detail }) => {
-        const droneId = detail?.value?.droneId;
-        const drone: Observable<InspectorLoad<UavRecord> | null> = primary && droneId ? this.safe(this.sources.drones.getDrone(droneId), 'Không thể tải tình trạng UAV chính.') : of(null);
-        return drone.pipe(map(value => ({ id: item.id, today, active, detail, media, drone: value })));
+  private readMedia(missions: readonly Mission[]): Observable<Load<readonly MediaObservation[]>> {
+    if (missions.length > MAX_MEDIA_LOOKUPS) return of({ value: null, error: 'Chưa đủ dữ liệu tư liệu cho tất cả nhiệm vụ đang thực hiện.' });
+    return from(missions).pipe(
+      mergeMap(mission => this.safe(this.sources.missions.getMissionMediaReviewStatuses(mission.id).pipe(
+        map(response => {
+          if (response.hasIncompleteRows) throw new Error('Thiếu metadata tư liệu');
+          return { id: mission.id, missing: response.files.length === 0 };
+        }),
+      ), 'Không thể tải thông tin tư liệu.'), LOOKUP_CONCURRENCY),
+      toArray(),
+      map(results => {
+        const error = results.find(result => result.error)?.error;
+        return error ? { value: null, error } : { value: results.flatMap(result => result.value ? [result.value] : []) };
       }),
     );
   }
 
-  private summarize(rows: readonly InspectorObservation[], expectedToday: number, primary?: string): InspectorSummary {
-    const today = rows.filter(row => row.today);
-    const details = today.flatMap(row => row.detail?.value && row.detail.value.targetsComplete !== false ? [row.detail.value] : []);
-    const towerError = today.find(row => row.detail?.error)?.detail?.error;
-    const towers = details.length === expectedToday ? inspectorTowerCounts(details) : null;
-    const active = rows.filter(row => row.active);
-    const sourceError = active.find(row => row.media?.error)?.media?.error;
-    const mediaKnown = active.every(row => row.media?.value && !row.media.value.hasIncompleteRows);
-    const missingIds = new Set(active.filter(row => row.media?.value && !row.media.value.hasIncompleteRows &&
-      row.media.value.files.length === 0).map(row => row.id));
-    const main = rows.find(row => row.id === primary);
-    const uav = main?.drone?.value;
-    return {
-      towers: { value: towers, error: towerError ?? (!towers ? 'Chưa đủ dữ liệu vị trí cột trong phạm vi hiển thị.' : null) },
-      media: { value: mediaKnown ? missingIds.size : null,
-        observed: active.length, missingIds, error: sourceError ?? (!mediaKnown ? 'Chưa đủ dữ liệu tư liệu.' : null) },
-      drone: { value: uav ?? null, error: main?.drone?.error ?? main?.detail?.error ?? null },
-    };
-  }
-
-  private safe<T>(source: Observable<T>, fallback: string): Observable<InspectorLoad<T>> {
-    return source.pipe(map(value => ({ value, error: null })),
-      catchError((error: unknown) => of({ value: null, error: describeHttpError(error, fallback) })));
-  }
-
-  protected operationalLabel(status?: string | null): string {
-    return ({ Available: 'Khả dụng', Reserved: 'Đã đặt trước', InUse: 'Đang sử dụng', Maintenance: 'Bảo trì',
-      Unavailable: 'Không khả dụng', Lost: 'Mất liên lạc' } as Record<string, string>)[status ?? ''] ?? '—';
-  }
-
-  protected technicalLabel(status?: string | null): string {
-    return ({ Healthy: 'Tốt', Warning: 'Cảnh báo', Critical: 'Nghiêm trọng' } as Record<string, string>)[status ?? ''] ?? '—';
-  }
-
-  private readonly sections = computed((): readonly MissionGroupView[] => {
-    const g = this.groups();
-    const sections: MissionGroupView[] = [];
-    if (g.awaiting.length) {
-      sections.push({ key: 'awaiting', title: 'Chờ tôi xác nhận', empty: '', action: 'Xem và xác nhận', items: g.awaiting, total: g.awaiting.length });
-    }
-    if (g.checkIn.length) {
-      sections.push({ key: 'check-in', title: 'Chờ check-in', empty: '', action: 'Check-in ngay', items: g.checkIn, total: g.checkIn.length });
-    }
-    const noMedia = this.uploadSummary()?.missingIds;
-    const activeQueue = [...g.flying].sort((a, b) => Number(noMedia?.has(b.id) ?? false) - Number(noMedia?.has(a.id) ?? false));
-    sections.push(
-      { key: 'flying', title: 'Đang triển khai', empty: 'Không có nhiệm vụ đang triển khai.', action: 'Tiếp tục nhiệm vụ', items: activeQueue, total: g.flying.length },
-      { key: 'upcoming', title: 'Sắp bay', empty: 'Chưa có chuyến bay sắp tới.', action: 'Chuẩn bị bay', items: g.upcoming, total: g.upcoming.length },
+  private readDrones(missions: readonly Mission[]): Observable<Load<readonly DroneObservation[]>> {
+    if (missions.length > MAX_UAV_MISSIONS) return of({ value: null, error: 'Chưa đủ dữ liệu UAV cho tất cả nhiệm vụ trong ca.' });
+    return from(missions).pipe(
+      mergeMap((mission, index) => (mission.droneId ? of<Load<string>>({ value: mission.droneId }) :
+        this.safe(this.sources.missions.get(mission.id).pipe(map(detail => detail.droneId ?? '')), 'Không thể tải UAV được giao.')).pipe(map(result => ({ index, ...result }))), LOOKUP_CONCURRENCY),
+      toArray(),
+      switchMap(results => {
+        const error = results.find(result => result.error)?.error;
+        if (error) return of({ value: null, error });
+        if (results.some(result => !result.value)) return of({ value: null, error: 'Một số nhiệm vụ chưa có thông tin UAV chính.' });
+        const ids = [...new Set(results.sort((a, b) => a.index - b.index).flatMap(result => result.value ? [result.value] : []))];
+        return from(ids).pipe(
+          mergeMap(id => this.safe(this.sources.drones.getDrone(id).pipe(map(drone => {
+            if (!drone || !drone.code) throw new Error('Thiếu thông tin UAV');
+            return drone;
+          })), 'Không thể tải tình trạng UAV chính.').pipe(map(record => ({ id, record }))), LOOKUP_CONCURRENCY),
+          toArray(),
+          map(rows => {
+            const ordered = ids.flatMap(id => rows.filter(row => row.id === id));
+            return { value: ordered, error: ordered.find(row => row.record.error)?.record.error };
+          }),
+        );
+      }),
     );
-    if (g.paused.length) {
-      sections.push({ key: 'paused', title: 'Tạm hoãn / đình chỉ', empty: '', action: 'Xem chi tiết', items: g.paused, total: g.paused.length });
-    }
-    sections.push({ key: 'completed', title: 'Hoàn thành gần đây', empty: 'Chưa có nhiệm vụ hoàn thành.', action: 'Xem kết quả', items: g.completed, total: g.completedTotal });
-    return sections;
+  }
+
+  private readonly availability = computed(() => {
+    const rows = this.summary()?.drones.value;
+    if (!rows) return null;
+    const states = rows.map(row => row.record.value ? readyState(row.record.value) : null);
+    if (states.some(state => state?.ready == null)) return null;
+    return { ready: states.filter(state => state?.ready).length, total: states.length };
   });
 
-  protected readonly listTabs = computed(() => this.sections()
-    .filter((section): section is MissionGroupView & { readonly key: InspectorListTab } =>
-      section.key === 'flying' || section.key === 'upcoming' || section.key === 'completed',
-    )
-    .map((section) => ({ ...section, items: section.items.slice(0, INSPECTOR_PREVIEW) })));
-  protected readonly urgentSections = computed(() => {
-    let remaining = INSPECTOR_PREVIEW;
-    return this.sections().flatMap((section) => {
-      if (!remaining || section.key === 'flying' || section.key === 'upcoming' || section.key === 'completed') return [];
-      const items = section.items.slice(0, remaining);
-      remaining -= items.length;
-      return [{ ...section, items }];
-    });
+  private readonly todayQueue = computed(() => {
+    const scope = new Set(this.today().map(mission => mission.id));
+    const groups = this.groups();
+    const checkIn = groups.checkIn.filter(mission => scope.has(mission.id));
+    const ready = groups.upcoming.filter(mission => scope.has(mission.id) && normalizeMissionStatus(mission.status) === 'Ready');
+    const active = groups.flying.filter(mission => scope.has(mission.id));
+    return {
+      checkIn,
+      rows: [
+        ...checkIn.map(mission => missionRow(mission, 'Mở Check-in', 'warning')),
+        ...ready.map(mission => missionRow(mission, 'Mở nhiệm vụ', 'navy')),
+        ...active.map(mission => missionRow(mission, 'Tiếp tục nhiệm vụ', 'navy')),
+      ],
+    };
   });
-  protected readonly selectedTab = signal<InspectorListTab | null>(null);
-  protected readonly activeTab = computed(() => this.selectedTab()
-    ?? this.listTabs().find((tab) => tab.total > 0)?.key
-    ?? 'flying');
 
-  protected statusLabel(status: string): string {
-    return normalizeMissionStatus(status) === 'InProgress' ? 'Đang triển khai' : missionStatusLabel(status);
-  }
-  protected readonly link = fieldMissionLink;
+  private readonly scheduleChart = computed((): DashboardChart => {
+    const label = 'Lịch nhiệm vụ bay 7 ngày tới';
+    if (!this.current() || this.unknownSchedule() || !this.checkInResult()?.value) return { id: 'flight-week', label, bars: [] };
+    const checkIn = new Set(this.groups().checkIn.map(mission => mission.id));
+    const awaiting = new Set(this.current()?.filter(mission => normalizeMissionStatus(mission.status) === 'PendingAcceptance').map(mission => mission.id));
+    return {
+      id: 'flight-week', label,
+      max: Math.max(1, ...this.week().map(day => day.items.length)),
+      bars: this.week().map(day => {
+        const late = day.items.filter(mission => checkIn.has(mission.id) && missionTimestamp(mission) < this.now());
+        const wait = day.items.filter(mission => awaiting.has(mission.id) ||
+          checkIn.has(mission.id) && missionTimestamp(mission) >= this.now());
+        return {
+          id: day.date, label: day.label,
+          value: VI_NUMBER.format(day.items.length),
+          segments: [
+            { value: day.items.length - wait.length - late.length, tone: 'navy' },
+            { value: wait.length, tone: 'warning' },
+            { value: late.length, tone: 'danger' },
+          ],
+        };
+      }),
+    };
+  });
 
-  protected statusTone(status: string): Tone {
-    return STATUS_TONES[normalizeMissionStatus(status)] ?? 'neutral';
-  }
+  private readonly fleetChart = computed((): DashboardChart => ({
+    id: 'uav-readiness',
+    label: 'Tình trạng UAV chính được giao',
+    marker: 'primary-uav',
+    max: 1,
+    bars: (this.summary()?.drones.value ?? []).slice(0, MAX_UAV_ROWS).map(({ id, record }) => {
+      const state = record.value ? readyState(record.value) : { label: '—', tone: 'neutral' as const, ready: null };
+      return { id, label: record.value?.code || '—', value: state.label,
+        segments: state.ready === null ? [] : [{ value: 1, tone: state.tone }] };
+    }),
+  }));
 
-  protected plannedStart(mission: Mission): string | null {
-    return mission.plannedStart ?? mission.scheduledStartAt ?? null;
-  }
-
-  protected iPostponed(mission: Mission): boolean {
-    return myResponseStatus(mission, this.userId()) === 'POSTPONED';
-  }
+  protected readonly view = computed((): DashboardView => {
+    const loaded = this.current() !== null;
+    const missionError = this.missions.error() ?? undefined;
+    const media = this.summary()?.media;
+    const drones = this.summary()?.drones;
+    const noMedia = new Set(media?.value?.filter(row => row.missing).map(row => row.id));
+    const awaitRows = this.groups().awaiting.map(mission => missionRow(mission, 'Xác nhận', 'warning'));
+    const uploads = this.groups().flying.filter(mission => noMedia.has(mission.id))
+      .map(mission => missionRow(mission, 'Tải tư liệu', 'navy', 'upload'));
+    const today = this.todayQueue();
+    const availability = this.availability();
+    const unknownSchedule = this.unknownSchedule();
+    const checkIns = this.checkInResult();
+    const flightVerified = loaded && !unknownSchedule && !!checkIns?.value;
+    const relatedErrors = [missionError, checkIns?.error, media?.error, drones?.error].filter((error): error is string => Boolean(error));
+    return {
+      title: 'Tổng quan phi công',
+      context: ['Phi công', this.auth.user()?.fullName, 'Nhiệm vụ được giao', 'Giờ Việt Nam (UTC+7)'].filter(Boolean).join(' · '),
+      updatedAt: this.missions.loadedAt(),
+      loading: this.missions.loading(),
+      errors: relatedErrors,
+      kpis: [
+        { id: 'awaiting', label: 'Chờ tôi xác nhận', value: loaded ? awaitRows.length : null, detail: 'Phân công đang chờ phản hồi',
+          tone: awaitRows.length ? 'warning' : 'neutral', link: { label: 'Hồ sơ chờ tôi xác nhận', route: '/missions', query: { focus: 'awaiting-me' } } },
+        { id: 'today', label: 'Nhiệm vụ hôm nay cần bay', value: flightVerified ? today.rows.length : null,
+          detail: 'Chờ Check-in: ' + (flightVerified ? VI_NUMBER.format(today.checkIn.length) : '—'),
+          tone: today.checkIn.length ? 'warning' : 'neutral' },
+        { id: 'no-media', label: 'Đang thực hiện, chưa có tư liệu', value: media?.value ? uploads.length : null,
+          detail: media?.value ? 'Đã kiểm tra ' + VI_NUMBER.format(media.value.length) + ' nhiệm vụ' : 'Dựa trên tư liệu đã xác minh' },
+        { id: 'uav-ready', label: 'UAV chính có tình trạng tốt', value: availability?.ready ?? null,
+          detail: availability ? 'Trong ' + VI_NUMBER.format(availability.total) + ' UAV chính được giao' : 'Không thay thế kiểm tra trước bay' },
+      ],
+      charts: [this.scheduleChart(), this.fleetChart()],
+      tabs: [
+        { id: 'awaiting', label: 'Chờ tôi xác nhận', count: loaded ? awaitRows.length : null, rows: awaitRows,
+          error: missionError, loading: this.missions.loading(), urgent: awaitRows.length > 0,
+          links: [{ label: 'Xem nhiệm vụ chờ xác nhận', route: '/missions', query: { focus: 'awaiting-me' } }] },
+        { id: 'flight-today', label: 'Hôm nay cần Check-in & bay', count: flightVerified ? today.rows.length : null,
+          rows: today.rows, error: missionError ?? checkIns?.error, loading: this.missions.loading() || (loaded && !checkIns), urgent: today.checkIn.length > 0,
+          links: [{ label: 'Mở danh sách nhiệm vụ của tôi', route: '/missions' }] },
+        { id: 'upload', label: 'Đang thực hiện, chưa có tư liệu', count: media?.value ? uploads.length : null,
+          rows: uploads, error: missionError ?? media?.error, loading: loaded && !media,
+          links: [{ label: 'Xem nhiệm vụ đang thực hiện', route: '/missions', query: { status: 'InProgress' } }] },
+      ],
+      defaultTab: !awaitRows.length && today.rows.length ? 'flight-today' : 'awaiting',
+    };
+  });
 
   protected refresh(): void {
-    this.refreshMetrics();
+    this.checkIns.set(null);
     this.missions.refresh();
+    this.refreshId.update(value => value + 1);
   }
 }
-import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';

@@ -1,0 +1,114 @@
+<div class="dashboard-page">
+  <header data-dashboard-tier="context" class="dashboard-context">
+    <div class="heading">
+      <h1>{{ view().title }}</h1>
+      <p>{{ view().context }} · Cập nhật: <time>{{ (view().updatedAt | date:'dd/MM/yyyy HH:mm':'+0700') || '—' }}</time></p>
+    </div>
+    <div class="tools">
+      @if (view().regions; as regions) {
+        <label class="sr-only" for="dashboard-region-select">Khu vực</label>
+        <select #regionSelect id="dashboard-region-select" data-dashboard-region [value]="view().regionId ?? ''"
+                (change)="regionChange.emit(regionSelect.value)">
+          <option value="">Tất cả khu vực</option>
+          @for (region of regions; track region.id) { <option [value]="region.id">{{ region.label }}</option> }
+        </select>
+      }
+      <button type="button" class="refresh" [disabled]="view().loading" (click)="refresh.emit()">Làm mới</button>
+      @if (view().cta; as cta) { <a class="primary" [routerLink]="cta.route" [queryParams]="cta.query">{{ cta.label }}</a> }
+    </div>
+  </header>
+
+  <section data-dashboard-tier="kpis" class="kpis" aria-label="Chỉ số đầu ca">
+    @for (kpi of view().kpis; track kpi.id) {
+      <article class="dash-panel kpi" [attr.data-unified-kpi]="kpi.id" [attr.data-dashboard-kpi]="kpi.id" [attr.data-tone]="kpi.tone">
+        <div class="kpi-label">
+          @if (kpi.link; as link) {
+            <a class="app-btn-action" [routerLink]="link.route" [queryParams]="link.query">{{ kpi.label }}</a>
+          } @else { {{ kpi.label }} }
+        </div>
+        <strong class="metric">{{ value(kpi.value) }}</strong>
+        <span class="dim" [title]="kpi.detail || ''">{{ kpi.detail || '—' }}</span>
+      </article>
+    }
+  </section>
+
+  <section data-dashboard-tier="charts" class="charts" aria-label="Biểu đồ đầu ca">
+    @for (chart of view().charts; track chart.id) {
+      <article class="dash-panel chart" [attr.data-unified-chart]="chart.id" role="img" [attr.aria-label]="chart.label">
+        <div class="chart-heading">
+          <h2>{{ chart.label }}</h2>
+          @if (chart.detail) { <span class="dim" [title]="chart.detail">{{ chart.detail }}</span> }
+        </div>
+        <ul class="chart-body" [attr.data-chart-marker]="chart.marker">
+          @for (bar of chart.bars; track bar.id) {
+            <li [attr.data-bar]="bar.id">
+              <span class="chart-label" [title]="bar.label">{{ bar.label }}</span>
+              <span class="track" aria-hidden="true">
+                @for (segment of bar.segments; track $index) {
+                  <i [attr.data-tone]="segment.tone || 'navy'" [style.width.%]="width(segment.value, chart)"></i>
+                }
+              </span>
+              <span class="chart-value">{{ barValue(bar) }}</span>
+            </li>
+          } @empty {
+            <li class="chart-empty">—</li>
+          }
+        </ul>
+      </article>
+    }
+  </section>
+
+  <section data-dashboard-tier="queue" class="dash-panel detail-tabs-card" aria-label="Việc cần xử lý">
+    <div class="detail-tab-bar" role="tablist" aria-label="Hàng đợi tác nghiệp">
+      @for (tab of view().tabs; track tab.id) {
+        <button type="button" class="detail-tab-btn" role="tab" [attr.data-dashboard-view]="tab.id"
+                [id]="'dashboard-tab-' + tab.id" [attr.aria-selected]="active()?.id === tab.id"
+                [tabIndex]="active()?.id === tab.id ? 0 : -1" aria-controls="dashboard-active-queue"
+                (click)="choose(tab.id)" (keydown)="move($event, tab.id)">
+          {{ tab.label }} <span class="count" [class.urgent]="tab.urgent">({{ value(tab.count) }})</span>
+        </button>
+      }
+    </div>
+    @if (active(); as tab) {
+      <div class="queue-stage" id="dashboard-active-queue" role="tabpanel" [attr.aria-labelledby]="'dashboard-tab-' + tab.id">
+        @if (tab.error || view().errors?.length) {
+          <div class="source-error" role="alert">
+            <span>{{ tab.error || view().errors?.join(' · ') }}</span>
+            <button type="button" class="app-btn-action" (click)="refresh.emit()">Thử lại</button>
+          </div>
+        }
+        @if (rows().length) {
+          <table [class.audit-table]="tab.id === 'audit'" [attr.aria-label]="tab.label">
+            <colgroup><col><col><col><col>@if (tab.id !== 'audit') { <col> }</colgroup>
+            <thead><tr><th scope="col">{{ tab.columns?.[0] || "Đầu việc" }}</th><th scope="col">{{ tab.columns?.[1] || "Thông tin" }}</th><th scope="col">{{ tab.columns?.[2] || "Mốc xử lý" }}</th><th scope="col">{{ tab.columns?.[3] || "Trạng thái" }}</th>@if (tab.id !== 'audit') { <th scope="col">{{ tab.columns?.[4] || "Thao tác" }}</th> }</tr></thead>
+            <tbody>
+              @for (row of rows(); track row.id) {
+                <tr>
+                  <td [title]="row.title">{{ row.title }}</td>
+                  <td [title]="row.context || ''">{{ row.context || '—' }}</td>
+                  <td [title]="row.meta || ''">{{ row.meta || '—' }}</td>
+                  <td class="status" [attr.data-tone]="row.tone" [title]="row.status || ''">{{ row.status || '—' }}</td>
+                  @if (tab.id !== 'audit') { <td>@if (row.action; as action) { <a class="app-btn-action" [routerLink]="action.route" [queryParams]="action.query">{{ action.label }}</a> }</td> }
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else if (tab.loading) {
+          <p class="empty" aria-live="polite">Đang tải đầu việc…</p>
+        } @else if (!tab.error && !view().errors?.length && tab.count === 0) {
+          <p class="empty">Không có đầu việc tồn đọng trong ca</p>
+        } @else if (!tab.error && !view().errors?.length) {
+          <p class="empty">Chưa đủ dữ liệu để xác định đầu việc.</p>
+        }
+      </div>
+      <footer>
+        <span>Hiển thị {{ rows().length }} / {{ value(tab.count) }} mục cần xử lý</span>
+        <div class="footer-links">
+          @for (link of tab.links; track link.label) {
+            <a class="app-btn-action" [routerLink]="link.route" [queryParams]="link.query">{{ footerLabel(link.label) }}</a>
+          }
+        </div>
+      </footer>
+    }
+  </section>
+</div>

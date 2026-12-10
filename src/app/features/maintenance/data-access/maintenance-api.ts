@@ -1,3 +1,4 @@
+import { dashboardCollection } from '../../../shared/utils/dashboard-collection.util';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
@@ -71,10 +72,19 @@ export class MaintenanceApi {
       .get<unknown>(`${this.url}/my`)
       .pipe(map((response) => {
         const data = unwrapApiData(response);
-        if (options?.strictDashboard && !Array.isArray(data) && !Array.isArray(asRecord(data)?.['items'])) {
-          throw new Error('Missing maintenance dashboard collection');
-        }
-        return itemsOf(data).map(normalizeTicket);
+        if (!options?.strictDashboard) return itemsOf(data).map(normalizeTicket);
+        const message = 'Không thể xác minh danh sách phiếu được giao.';
+        return dashboardCollection(response, message).map(row => {
+          const ticket = normalizeTicket(row);
+          const invalidOwner = [row['technicianId'], row['assignedToUserId']].some(
+            (id) => id !== null && id !== undefined && typeof id !== 'string',
+          );
+          if (invalidOwner || (!ticket.technicianId && ticket.status !== 'Open') ||
+              !['Open', 'Assigned', 'InProgress', 'PendingVerification', 'Closed', 'Cancelled'].includes(ticket.status)) {
+            throw new Error(message);
+          }
+          return ticket;
+        });
       }));
   }
 

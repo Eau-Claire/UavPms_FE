@@ -22,16 +22,23 @@ function setup(role: string) {
   const flush = (path: string, data: unknown) => http.expectOne((request) => request.url.endsWith(path))
     .flush({ success: true, data });
   const area = (id: string, name: string) => ({ id, name, type: 'Ward', isActive: true });
-  return { fixture, host, http, flush, area };
+  const tab = (id: string) => {
+    host.querySelector<HTMLButtonElement>('[data-dashboard-view="' + id + '"]')?.click();
+    fixture.detectChanges();
+  };
+  const kpi = (id: string) => host.querySelector('[data-unified-kpi="' + id + '"] .metric')?.textContent?.trim();
+  return { fixture, host, http, flush, area, tab, kpi };
 }
 
 function page(items: object[]) {
   return { items, totalCount: items.length, totalPages: 1 };
 }
 
-describe('FE-REQ-218 Judge correction and operations UX', () => {
+const iso = (delta: number) => new Date(Date.now() + delta).toISOString();
+
+describe('Operations dashboard direct scope and visual presentation', () => {
   it('does not use records outside Manager direct scope even with All areas selected', () => {
-    const { fixture, host, flush, area } = setup('Manager');
+    const { fixture, host, flush, area, tab, kpi } = setup('Manager');
     flush('/regions', page([area('a', 'Phường A'), area('b', 'Phường B')]));
     flush('/users/owner/geographic-scopes', { regions: [{ regionId: 'a' }] });
     flush('/projects', page([
@@ -40,61 +47,61 @@ describe('FE-REQ-218 Judge correction and operations UX', () => {
     ]));
     flush('/pre-mission-assessments', []);
     flush('/missions', page([
-      { id: 'm1', status: 'InProgress', regionId: 'a' },
-      { id: 'm2', status: 'InProgress', regionId: 'b' },
+      { id: 'm1', status: 'InProgress', regionId: 'a', plannedStart: iso(-60_000), plannedEnd: iso(60_000) },
+      { id: 'm2', status: 'InProgress', regionId: 'b', plannedStart: iso(-60_000), plannedEnd: iso(60_000) },
     ]));
     flush('/anomalies/pending', page([
       { id: 'd1', validationStatus: 'Pending', missionId: 'm1', categoryName: 'Khuyết tật trong vùng', isEmergency: true },
       { id: 'd2', validationStatus: 'Pending', missionId: 'm2', categoryName: 'Khuyết tật ngoài vùng', isEmergency: true },
     ]));
-    flush('/anomalies', page([]));
-    const createdAt = new Date(Date.now() - 86_400_000).toISOString();
+    flush('/anomalies', page([{ id: 'd3', validationStatus: 'Confirmed', missionId: 'm1', categoryName: 'Khuyết tật đã có phiếu', isEmergency: true }]));
     flush('/maintenance/tickets', page([
-      { id: 't1', status: 'Closed', tower: { regionId: 'a' }, createdAt },
-      { id: 't2', status: 'Open', tower: { regionId: 'a' }, createdAt },
-      { id: 't3', status: 'Closed', tower: { regionId: 'b' }, createdAt },
+      { id: 't1', anomalyId: 'd3', status: 'Closed', tower: { regionId: 'a' } },
+      { id: 't2', anomalyId: 'd4', status: 'Assigned', tower: { regionId: 'a' }, dueDate: iso(-60_000) },
+      { id: 't3', anomalyId: 'd5', status: 'Assigned', tower: { regionId: 'b' }, dueDate: iso(-60_000) },
     ]));
     fixture.detectChanges();
-    const kpi = (key: string) => host.querySelector('[data-dashboard-kpi="' + key + '"] .kpi-number')?.textContent?.trim();
-    expect(kpi('closure')).toBe('50%');
-    expect(kpi('progress')).toBe('50%');
+    expect(kpi('tickets')).toBe('1');
     expect(kpi('missions')).toBe('1');
     expect(kpi('defects')).toBe('1');
-    const queue = host.querySelector('table[aria-label="Việc ưu tiên"]')?.textContent;
-    expect(queue).toContain('Đợt trong vùng');
+    const progress = host.querySelector('[data-unified-chart="progress"]')?.textContent;
+    expect(progress).toContain('50%');
+    expect(progress).toContain('Đợt trong vùng');
+    expect(progress).not.toContain('Đợt ngoài vùng');
+    tab('incidents');
+    const queue = host.querySelector('[role="tabpanel"]')?.textContent;
     expect(queue).toContain('Khuyết tật trong vùng');
     expect(queue).not.toContain('ngoài vùng');
+    expect(queue).not.toContain('đã có phiếu');
     expect((host.querySelector('[data-dashboard-region]') as HTMLSelectElement).value).toBe('');
   });
 
-  it('clears the project detail at scope reload before any new data is returned', () => {
+  it('clears old campaign data as soon as the selected scope changes', () => {
     const { fixture, host, flush, area, http } = setup('Manager');
-    flush('/regions', page([area('a', 'Phường A')]));
-    flush('/users/owner/geographic-scopes', { regions: [{ regionId: 'a' }] });
-    flush('/projects', page([{ id: 'p1', status: 'Active', regionId: 'a', name: 'Đợt A' }]));
+    flush('/regions', page([area('a', 'Phường A'), area('b', 'Phường B')]));
+    flush('/users/owner/geographic-scopes', { regions: [{ regionId: 'a' }, { regionId: 'b' }] });
+    flush('/projects', page([{ id: 'p1', status: 'Active', regionId: 'a', name: 'Đợt cũ' }]));
     fixture.detectChanges();
-    const picker = host.querySelector<HTMLSelectElement>('.project-select select')!;
-    picker.value = 'p1';
+    const chart = host.querySelector('[data-unified-chart="progress"]');
+    expect(chart?.textContent).toContain('Đợt cũ');
+    const picker = host.querySelector<HTMLSelectElement>('[data-dashboard-region]')!;
+    picker.value = 'b';
     picker.dispatchEvent(new Event('change'));
-    flush('/projects/p1', { towers: [{ id: 't1', transmissionLineId: 'l1', transmissionLineCode: 'Đường dây cũ', isInspected: true }] });
     fixture.detectChanges();
-    expect(host.textContent).toContain('Đường dây cũ');
-    Array.from(host.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Làm mới')?.click();
-    fixture.detectChanges();
-    expect(host.textContent).not.toContain('Đường dây cũ');
-    expect(http.match((request) => request.url.endsWith('/users/owner/geographic-scopes'))).toHaveLength(1);
+    expect(chart?.textContent).not.toContain('Đợt cũ');
+    expect(http.match((request) => request.url.endsWith('/projects') && request.params.get('regionId') === 'b')).toHaveLength(1);
   });
 
   it('shows localized audit entries and actor, but not refresh tokens', () => {
-    const { fixture, host, flush } = setup('SystemAdmin');
-    host.querySelector<HTMLButtonElement>('[data-dashboard-view="audit"]')?.click();
+    const { fixture, host, flush, tab } = setup('SystemAdmin');
+    tab('audit');
     flush('/audit-logs', page([
       { id: 'a1', operatorEmail: 'admin@example.test', tableName: 'Missions', actionType: 'Modified' },
       { id: 'a2', tableName: 'InspectionMedia', actionType: 'MediaMarkedClean' },
       { id: 'a3', operatorEmail: 'hidden@example.test', tableName: 'RefreshTokens', actionType: 'Added' },
     ]));
     fixture.detectChanges();
-    const audit = host.querySelector('table[aria-label="Nhật ký quản trị"]')?.textContent;
+    const audit = host.querySelector('[role="tabpanel"] table')?.textContent;
     expect(audit).toContain('Người thực hiện');
     expect(audit).toContain('admin@example.test');
     expect(audit).toContain('Hệ thống');
@@ -106,19 +113,42 @@ describe('FE-REQ-218 Judge correction and operations UX', () => {
     expect(host.querySelector('a[href="/admin/audit-logs"]')?.textContent).toContain('Xem toàn bộ nhật ký');
   });
 
-  it('orders ward progress from low to high and shows real inspected totals and campaign count', () => {
+  it('orders active campaigns by progress and shows true per-campaign and weighted totals', () => {
     const { fixture, host, flush, area } = setup('SystemAdmin');
     flush('/regions', page([area('a', 'Phường A'), area('b', 'Phường B')]));
     flush('/projects', page([
-      { id: 'p1', status: 'Active', regionId: 'a', totalScopeTowerCount: 10, inspectedTowerCount: 2 },
-      { id: 'p2', status: 'Active', regionId: 'a', totalScopeTowerCount: 20, inspectedTowerCount: 4 },
-      { id: 'p3', status: 'Active', regionId: 'b', totalScopeTowerCount: 14, inspectedTowerCount: 0 },
+      { id: 'p1', name: 'Đợt A1', status: 'Active', regionId: 'a', totalScopeTowerCount: 10, inspectedTowerCount: 2 },
+      { id: 'p2', name: 'Đợt A2', status: 'Active', regionId: 'a', totalScopeTowerCount: 20, inspectedTowerCount: 4 },
+      { id: 'p3', name: 'Đợt B', status: 'Active', regionId: 'b', totalScopeTowerCount: 14, inspectedTowerCount: 0 },
     ]));
     fixture.detectChanges();
-    const progress = host.querySelector('.progress-bars')?.textContent ?? '';
-    expect(progress.indexOf('Phường B')).toBeGreaterThanOrEqual(0);
-    expect(progress.indexOf('Phường B')).toBeLessThan(progress.indexOf('Phường A'));
-    expect(progress).toContain('0% (0/14 cột · 1 đợt)');
-    expect(progress).toContain('20% (6/30 cột · 2 đợt)');
+    const progress = host.querySelector('[data-unified-chart="progress"]')?.textContent ?? '';
+    expect(progress.indexOf('Đợt B')).toBeGreaterThanOrEqual(0);
+    expect(progress.indexOf('Đợt B')).toBeLessThan(progress.indexOf('Đợt A1'));
+    expect(progress).toContain('0% (0/14 cột)');
+    expect(progress).toContain('20% (2/10 cột)');
+    expect(progress).toContain('20% (4/20 cột)');
+    expect(progress).toContain('13,6% (6/44 cột)');
+  });
+
+  it('does not show a past confirmed mission whose assigned inspector checked in', () => {
+    const { fixture, host, flush, area, tab } = setup('SystemAdmin');
+    flush('/regions', page([area('a', 'Phường A')]));
+    flush('/missions', page([
+      { id: 'm1', regionId: 'a', missionCode: 'MS-READY', status: 'Confirmed', plannedStart: iso(-60_000) },
+      { id: 'm2', regionId: 'a', missionCode: 'MS-LATE', status: 'Confirmed', plannedStart: iso(-60_000) },
+    ]));
+    const checked = (checkedInAt: string | null) => ({
+      status: 'Confirmed',
+      team: [{ assignmentRole: 'INSPECTOR', status: 'Active', responseStatus: 'Accepted', checkedInAt }],
+    });
+    flush('/missions/m1', checked(iso(-90_000)));
+    flush('/missions/m2', checked(null));
+    fixture.detectChanges();
+    tab('coordination');
+    const queue = host.querySelector('[role="tabpanel"]')?.textContent;
+    expect(queue).not.toContain('MS-READY');
+    expect(queue).toContain('MS-LATE');
+    expect(queue).toContain('Quá giờ chưa check-in');
   });
 });

@@ -1,7 +1,7 @@
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ACTION_TOAST_COPY, ToastService, toastActionKey } from '../../../../core/toast/toast.service';
@@ -40,6 +40,8 @@ export class AssessmentList implements OnDestroy {
   private readonly realtime = inject(NotificationsRealtime);
   private readonly auth = inject(Auth);
   private readonly toast = inject(ToastService);
+
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   private realtimeSub: Subscription | null = null;
   private activeLoadSub: Subscription | null = null;
@@ -132,6 +134,8 @@ export class AssessmentList implements OnDestroy {
   protected readonly cancelReason = signal<string>('');
 
   constructor() {
+    const status = this.route?.snapshot?.queryParamMap?.get('status');
+    if (status && this.statuses.some(option => option.value === status)) this.statusFilter.set(status);
     this.loadRegions();
     this.realtime.connect();
     this.realtime.joinAssessmentsList();

@@ -1,7 +1,7 @@
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import {
@@ -28,6 +28,26 @@ import {
 
 const EMPTY_PAGE: MaintenanceTicketPage = { items: [], totalCount: 0, page: 1, pageSize: 10 };
 const CACHE_TTL_MS = 60_000;
+const DUE_SOON_MS = 48 * 60 * 60 * 1000;
+const FOCUS_LABELS = {
+  overdue: 'Quá hạn',
+  'due-soon': 'Sắp đến hạn',
+  'overdue-emergency': 'Quá hạn hoặc nghiêm trọng',
+  'repair-verification': 'Đang sửa chữa hoặc chờ nghiệm thu',
+} as const;
+type TicketFocus = keyof typeof FOCUS_LABELS;
+
+function matchesTicketFocus(ticket: MaintenanceTicket, focus: TicketFocus | '', now: number): boolean {
+  if (!focus) return true;
+  if (focus === 'repair-verification') return ticket.status === 'InProgress' || ticket.status === 'PendingVerification';
+  const active = ticket.status === 'Assigned' || ticket.status === 'InProgress';
+  const delta = Date.parse(ticket.dueDate ?? '') - now;
+  if (focus === 'due-soon') return active && delta >= 0 && delta <= DUE_SOON_MS;
+  if (active && delta < 0) return true;
+  return focus === 'overdue-emergency' &&
+    ['Open', 'Assigned', 'InProgress', 'PendingVerification'].includes(ticket.status) &&
+    isEmergencyPriority(ticket.priority);
+}
 
 interface CachedMaintenancePage {
   readonly data: MaintenanceTicketPage;
@@ -51,6 +71,8 @@ export class MaintenanceList implements OnDestroy {
   private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
   private readonly realtime = inject(NotificationsRealtime);
+
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   private activeLoadSub: Subscription | null = null;
   private readonly pageCache = new Map<string, CachedMaintenancePage>();
@@ -80,6 +102,11 @@ export class MaintenanceList implements OnDestroy {
   protected readonly searchInput = signal('');
   protected readonly searchQuery = signal('');
   protected readonly statusFilter = signal<TicketStatus | ''>('');
+  private readonly focus = signal<TicketFocus | ''>('');
+  protected readonly focusLabel = computed(() => {
+    const focus = this.focus();
+    return focus ? FOCUS_LABELS[focus] : '';
+  });
   protected readonly priorityFilter = signal<MaintenancePriorityFilter>('');
   protected readonly sortBy = signal<'priority_desc' | 'priority_asc' | 'date_desc' | 'date_asc'>('priority_desc');
 
@@ -96,6 +123,7 @@ export class MaintenanceList implements OnDestroy {
       this.searchInput().trim() ||
         this.searchQuery() ||
         this.statusFilter() ||
+        this.focus() ||
         this.priorityFilter() ||
         this.sortBy() !== 'priority_desc',
     ),
@@ -113,12 +141,14 @@ export class MaintenanceList implements OnDestroy {
     } else {
       const currentUserId = this.auth.user()?.id?.trim().toLowerCase() ?? '';
       const status = this.statusFilter();
+      const focus = this.focus();
+      const now = this.loadedAt();
       // Chỉ hiển thị phiếu được giao chính thức cho kỹ thuật viên đang đăng nhập; bỏ qua phiếu chưa giao hoặc giao cho người khác.
       list = this.myTickets().filter((ticket) => {
         const assignedToUserId = ticket.technicianId?.trim().toLowerCase() ?? '';
         const isOfficiallyAssigned =
           Boolean(currentUserId) && Boolean(assignedToUserId) && assignedToUserId === currentUserId;
-        if (!isOfficiallyAssigned) return false;
+        if (!isOfficiallyAssigned || !matchesTicketFocus(ticket, focus, now)) return false;
         const matchesStatus = !status || ticket.status === status || (status === 'Closed' && isClosedStatus(ticket.status));
         if (!matchesStatus) return false;
         if (priority === 'Emergency') return isEmergencyPriority(ticket.priority);
@@ -166,6 +196,11 @@ export class MaintenanceList implements OnDestroy {
   });
 
   constructor() {
+    const params = this.route?.snapshot?.queryParamMap;
+    const status = this.statuses.find(value => value === params?.get('status'));
+    if (status) this.statusFilter.set(status);
+    const focus = (Object.keys(FOCUS_LABELS) as TicketFocus[]).find(value => value === params?.get('focus'));
+    if (this.usesMyTasks() && focus) this.focus.set(focus);
     this.searchInput$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe((term) => {
@@ -324,6 +359,7 @@ export class MaintenanceList implements OnDestroy {
     this.searchQuery.set('');
     this.searchInput$.next('');
     this.statusFilter.set('');
+    this.focus.set('');
     this.priorityFilter.set('');
     this.sortBy.set('priority_desc');
     this.currentPage.set(1);

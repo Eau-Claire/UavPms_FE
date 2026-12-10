@@ -171,3 +171,5 @@ src/app/features/drones/pages/drone-management/drone-management.spec.ts
 
 # FE-REQ-219 (Human Owner approved, 2026-12-10): RED 9/9, missing unified dashboard shell; compile passed.
 src/app/features/monitor/pages/dashboard/unified-dashboard-219.spec.ts
+
+# FE-REQ-219 C-07 supersede (Human Owner, 2026-12-10): 5 files in acceptance.md only; update layout/queue/metric selectors and 48h SLA; retain scope, lazy audit, API, no invented data and source error assertions.

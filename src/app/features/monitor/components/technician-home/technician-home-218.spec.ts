@@ -21,10 +21,11 @@ const ticket = (id: string, status: string, fields: Partial<MaintenanceTicket> =
 const rows = [
   ticket('not-assigned', 'Open', { technicianId: undefined, priority: 'Emergency', dueDate: at(-2) }),
   ticket('other-user', 'Assigned', { technicianId: 'other', priority: 'Emergency', dueDate: at(-10) }),
-  ticket('emergency', 'Assigned', { priority: 'Emergency', dueDate: at(24) }),
+  ticket('emergency', 'Assigned', { priority: 'Emergency', dueDate: at(48) }),
   ticket('late', 'InProgress', { dueDate: at(-1), createdAt: at(-72) }),
   ticket('due-now', 'Assigned', { dueDate: at(0), createdAt: at(-168) }),
   ticket('under-review', 'PendingVerification', { dueDate: at(-5), createdAt: at(-169) }),
+  ticket('beyond-window', 'Assigned', { dueDate: new Date(now + 48 * hour + 1).toISOString() }),
   ticket('closed', 'Closed', { createdAt: at(-48), resolvedAt: at(-24) }),
   ticket('invalid-closed', 'Closed'),
   ticket('cancelled', 'Cancelled', { priority: 'Emergency', resolvedAt: at(0) }),
@@ -47,7 +48,7 @@ async function setup(fail = false) {
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    return { el, metric: (key: string) => el.querySelector(`[data-kpi="${key}"]`)?.textContent };
+    return { el, metric: (key: string) => el.querySelector(`[data-unified-kpi="${key}"]`)?.textContent };
   } finally {
     clock.mockRestore();
   }
@@ -56,23 +57,22 @@ async function setup(fail = false) {
 describe('FE-REQ-218 Technician dashboard', () => {
   it('keeps only assigned tickets, ranks due items and respects exact SLA boundaries', async () => {
     const { el, metric } = await setup();
-    expect(metric('emergency')).toMatch(/1/);
+    expect(el.querySelector('[data-dashboard-view="urgent"]')?.textContent).toContain('(2)');
     expect(metric('overdue')).toMatch(/1/);
-    expect(metric('due-soon')).toMatch(/1/);
-    expect(metric('mean-close')).toMatch(/24.*1/s);
-    for (const key of ['le24', 'le72', 'le168', 'gt168']) {
-      expect(el.querySelector(`[data-aging="${key}"]`)?.textContent).toMatch(/1/);
-    }
-    const queue = el.querySelector('[aria-labelledby="technician-queue-title"]');
+    expect(metric('due-soon')).toMatch(/2/);
+    expect(metric('verification')).toMatch(/1/);
+    const bars = [...el.querySelectorAll('[data-unified-chart] [data-bar]')];
+    expect(bars.slice(0, 4).map((bar) => bar.querySelector('.chart-value')?.textContent?.trim())).toEqual(['1', '2', '1', '0']);
+    const queue = el.querySelector('[role="tabpanel"]');
     expect([...queue?.querySelectorAll('a[href^="/maintenance/"]') ?? []].map((link) => link.getAttribute('href'))).toEqual([
-      '/maintenance/emergency', '/maintenance/late', '/maintenance/due-now', '/maintenance/under-review',
+      '/maintenance/emergency', '/maintenance/late',
     ]);
   });
 
   it('does not turn failure to load tickets into zero', async () => {
     const { el, metric } = await setup(true);
-    expect(metric('emergency')).toContain('—');
-    expect(metric('mean-close')).toContain('—');
+    expect(metric('overdue')).toContain('—');
+    expect(metric('verification')).toContain('—');
     expect(el.textContent).toContain('Thử lại');
   });
 });

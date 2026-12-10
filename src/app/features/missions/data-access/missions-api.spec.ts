@@ -108,7 +108,7 @@ describe('MissionsApi', () => {
     api.my().subscribe((missions) => (ids = missions.map((mission) => mission.id)));
     http
       .expectOne(`${base}/my`)
-      .flush({ data: [{ id: 'assigned-1', title: 'Assigned mission', status: 'Assigned' }] });
+      .flush({ data: [{ id: 'assigned-1', title: 'Assigned mission', team: [], status: 'Assigned' }] });
     expect(ids).toEqual(['assigned-1']);
   });
 
