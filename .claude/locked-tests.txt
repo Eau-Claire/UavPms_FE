@@ -159,3 +159,11 @@ src/app/features/monitor/pages/dashboard/operations-dashboard-218.spec.ts
 src/app/features/reports/pages/reports-page/reports-page.spec.ts
 src/app/features/reports/pages/mission-report-page/mission-report-page.spec.ts
 # FE-REQ-217 (Human Owner 2026-12-10): OnPush for Terminus test host only; ESLint metadata correction, all business assertions unchanged.
+# FE-REQ-208 (2026-12-10, Human Owner duyệt Q1–Q4 + FR-009): targeted Vitest RED 22/63 đúng hành vi; không sửa test đã khóa trước đó.
+src/app/features/audit/pages/audit-log-viewer/audit-presentation-208.spec.ts
+src/app/features/monitor/pages/dashboard/dashboard-tabs-208.spec.ts
+src/app/features/towers/data-access/asset-deactivation-api.spec.ts
+src/app/features/towers/data-access/towers-api.spec.ts
+src/app/features/towers/pages/line-detail/line-detail.spec.ts
+src/app/features/towers/pages/tower-list/tower-list.spec.ts
+src/app/features/drones/pages/drone-management/drone-management.spec.ts

@@ -75,7 +75,12 @@ describe('LineDetail (FE-REQ-201)', () => {
     await setup();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('L110-A:C1-C2');
-    expect(text).toContain('Cột ngừng hoạt động');
+    expect(text).not.toContain('C3');
+    const checkbox = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#line-towers-inactive');
+    expect(checkbox).not.toBeNull();
+    checkbox?.click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('C3');
     expect(api.listSpans).toHaveBeenCalledWith(expect.objectContaining({ transmissionLineId: 'l1', page: 1 }));
   });
 
@@ -94,11 +99,35 @@ describe('LineDetail (FE-REQ-201)', () => {
     expect(harness().reorderError()).toContain('nhiệm vụ bay chưa kết thúc');
   });
 
-  it('shows LINE_HAS_TOWERS (409) in the delete confirmation', async () => {
-    api.delete.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'LINE_HAS_TOWERS' } })));
+  it('FR-003/004: deactivates with a full PUT body and keeps the active status on 409', async () => {
+    api.update.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'RESOURCE_IN_ACTIVE_MISSION' } })));
     await setup();
-    harness().confirmDelete();
-    expect(harness().deleteError()).toBe('Tuyến vẫn còn cột điện nên không thể xóa hoặc đổi khu vực. Hãy chuyển hoặc xóa các cột trước.');
+    const host = fixture.nativeElement as HTMLElement;
+    const activation = [...host.querySelectorAll<HTMLButtonElement>('.head-actions button')]
+      .find((button) => button.textContent?.trim() === 'Ngừng hoạt động');
+    expect(activation).toBeDefined();
+    activation?.click();
+    fixture.detectChanges();
+    const confirm = [...host.querySelectorAll<HTMLButtonElement>('app-tower-confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === 'Ngừng hoạt động');
+    expect(confirm).toBeDefined();
+    confirm?.click();
+    fixture.detectChanges();
+    expect(api.update).toHaveBeenCalledWith('l1', { regionId: 'r1', lineCode: 'L110-A', name: 'Tuyến A', voltageKv: 110, description: null, isActive: false });
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('nhiệm vụ bay chưa kết thúc');
+    expect(host.querySelector('.head-actions')?.textContent).toContain('Ngừng hoạt động');
+  });
+
+  it('FR-004: translates LINE_HAS_TOWERS when changing region', async () => {
+    api.update.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorCode: 'LINE_HAS_TOWERS' } })));
+    await setup();
+    const subject = fixture.componentInstance as unknown as {
+      save(request: unknown): void;
+      formError(): string;
+    };
+    subject.save({ regionId: 'r2', lineCode: 'L110-A', name: 'Tuyến A', voltageKv: 110, isActive: true });
+    expect(subject.formError()).toContain('đổi khu vực');
   });
 
   it('treats 404 (out of scope) as not found', async () => {
