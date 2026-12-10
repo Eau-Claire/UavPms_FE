@@ -33,6 +33,7 @@ export const routes: Routes = [
       { path: 'ai-analysis/upload', redirectTo: 'missions', pathMatch: 'full' },
       { path: 'ai-analysis', redirectTo: 'missions', pathMatch: 'full' },
       { path: 'ai-review', canActivate: [roleGuard(ROUTE_ROLES.aiReview)], loadComponent: () => import('./features/analyst-review/pages/detection-list/detection-list').then((m) => m.DetectionList), title: 'Thẩm định khiếm khuyết | UAV-PMS' },
+      { path: 'ai-review/mission/:missionId', canActivate: [roleGuard(['Admin', 'SystemAdmin', 'Manager', 'Inspector', 'Analyst'])], loadComponent: () => import('./features/analyst-review/pages/detection-review/mission-media-review').then((m) => m.MissionMediaReview), title: 'Thẩm định tư liệu nhiệm vụ | UAV-PMS' },
       { path: 'ai-review/:id', canActivate: [roleGuard(ROUTE_ROLES.aiReview)], loadComponent: () => import('./features/analyst-review/pages/detection-review/detection-review').then((m) => m.DetectionReview), title: 'Chi tiết thẩm định khiếm khuyết | UAV-PMS' },
       { path: 'field-reports/new', canActivate: [roleGuard(ROUTE_ROLES.fieldReportCreate)], loadComponent: () => import('./features/field-reports/pages/field-report-create/field-report-create').then((m) => m.FieldReportCreate), title: 'Tạo báo lỗi hiện trường | UAV-PMS' },
       { path: 'field-reports', canActivate: [roleGuard(ROUTE_ROLES.fieldReports)], loadComponent: () => import('./features/field-reports/pages/field-report-list/field-report-list').then((m) => m.FieldReportList), title: 'Báo lỗi hiện trường | UAV-PMS' },

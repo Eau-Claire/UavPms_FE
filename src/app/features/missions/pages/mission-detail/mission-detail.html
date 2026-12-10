@@ -49,6 +49,9 @@
         </p>
       </div>
       <div class="head-actions mission-live-actions">
+        @if (canOpenMediaReview(mission.status)) {
+          <a class="app-btn-secondary" [routerLink]="['/ai-review', 'mission', mission.id]">Thẩm định tư liệu</a>
+        }
         @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
           <a
             routerLink="/ai-review"
@@ -445,7 +448,7 @@
 
                     <button
                       type="button"
-                      class="app-btn-danger"
+                      class="app-btn-danger app-btn-danger-outline"
                       [disabled]="actionBusy()"
                       (click)="openCancelModal()"
                     >
@@ -2324,6 +2327,7 @@
               >
               <textarea
                 id="cancelReasonInput"
+                required
                 rows="4"
                 class="form-control-textarea"
                 placeholder="Nhập lý do hủy nhiệm vụ..."

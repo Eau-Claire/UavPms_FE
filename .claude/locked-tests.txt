@@ -145,3 +145,5 @@ src/app/features/analyst-review/pages/detection-review/detection-review-203.spec
 src/app/features/analyst-review/data-access/mission-media-review-api.spec.ts
 src/app/features/analyst-review/pages/detection-review/mission-media-review.spec.ts
 src/app/features/missions/pages/mission-detail/mission-detail-205.spec.ts
+
+# FE-REQ-205 UX polish (2026-12-10, Human Owner approved): mission-media-review.spec.ts only. Select the video in the strip before exercising Canvas capture; read the selected image metadata in the Workbench panel. All API, RBAC and error assertions preserved.

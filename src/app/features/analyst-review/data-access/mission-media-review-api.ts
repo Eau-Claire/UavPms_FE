@@ -1,0 +1,101 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { map, Observable } from 'rxjs';
+import { environment } from '../../../../environments/environment';
+import { unwrapApiData } from '../../../models/api.models';
+import { asRecord, readFirstString, readOptionalNumber, readOptionalString } from '../../../shared/utils';
+import { trustedMediaUrl } from '../../../shared/utils/trusted-media-url';
+
+export interface ReviewMedia {
+  readonly id: string;
+  readonly kind: 'image' | 'video' | null;
+  readonly fileUrl: string | null;
+  readonly aiProcessingStatus: string | null;
+  readonly reviewStatus: string | null;
+  readonly parentMediaId: string | null;
+  readonly timestampSeconds: number | null;
+  readonly detectedCount: number | null;
+}
+
+interface ManualFields {
+  readonly categoryCode: string;
+  readonly severity: 'Normal' | 'Emergency';
+  readonly description: string;
+}
+
+export type ManualAnomalyRequest = ManualFields & (
+  { readonly targetAssetType: 'Tower'; readonly towerId: string; readonly spanId?: never } |
+  { readonly targetAssetType: 'Span'; readonly spanId: string; readonly towerId?: never }
+);
+
+@Injectable({ providedIn: 'root' })
+export class MissionMediaReviewApi {
+  private readonly http = inject(HttpClient);
+  private readonly base = environment.apiBaseUrl;
+
+  list(missionId: string): Observable<readonly ReviewMedia[]> {
+    return this.http.get<unknown>(this.base + '/inspections/mission/' + encodeURIComponent(missionId)).pipe(
+      map((response) => {
+        const rows = unwrapApiData<unknown>(response);
+        if (!Array.isArray(rows)) throw new Error('Danh sách tệp trả về không hợp lệ.');
+        return rows.map(normalizeMedia);
+      }),
+    );
+  }
+
+  markClean(missionId: string, mediaId: string): Observable<unknown> {
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/mark-clean', null);
+  }
+
+  capture(missionId: string, mediaId: string, file: Blob, timestampSeconds: number): Observable<unknown> {
+    const form = new FormData();
+    form.append('file', file, 'frame.jpg');
+    form.append('timestampSeconds', String(timestampSeconds));
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/captured-frames', form);
+  }
+
+  createManual(missionId: string, mediaId: string, payload: ManualAnomalyRequest): Observable<unknown> {
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/manual-anomalies', payload);
+  }
+
+  categories(): Observable<readonly { code: string; name: string }[]> {
+    return this.http.get<unknown>(this.base + '/defect-categories').pipe(
+      map((response) => {
+        const data = unwrapApiData<unknown>(response);
+        const rows: unknown = Array.isArray(data) ? data : asRecord(data)?.['items'];
+        if (!Array.isArray(rows)) throw new Error('Danh mục khiếm khuyết trả về không hợp lệ.');
+        return rows.flatMap((item: unknown) => {
+          const row = asRecord(item);
+          const code = readFirstString(row, ['categoryCode', 'code']);
+          const name = readFirstString(row, ['categoryName', 'name']);
+          if (!code || row?.['isActive'] === false) return [];
+          return [{ code, name: name || code }];
+        });
+      }),
+    );
+  }
+
+  private mediaUrl(missionId: string, mediaId: string): string {
+    return this.base + '/missions/' + encodeURIComponent(missionId) + '/media/' + encodeURIComponent(mediaId);
+  }
+}
+
+function normalizeMedia(value: unknown): ReviewMedia {
+  const row = asRecord(value);
+  const id = readFirstString(row, ['id']);
+  if (!id) throw new Error('Máy chủ chưa trả mã tệp khảo sát.');
+  const type = readOptionalString(row, 'mediaType')?.toLowerCase();
+  let kind: ReviewMedia['kind'] = null;
+  if (type === 'image' || type === 'video') kind = type;
+  const defects = row?.['detectedAnomalies'];
+  return {
+    id,
+    kind,
+    fileUrl: trustedMediaUrl(readOptionalString(row, 'fileUrl')),
+    aiProcessingStatus: readOptionalString(row, 'aiProcessingStatus'),
+    reviewStatus: readOptionalString(row, 'reviewStatus'),
+    parentMediaId: readOptionalString(row, 'parentMediaId'),
+    timestampSeconds: readOptionalNumber(row, 'timestampSeconds'),
+    detectedCount: Array.isArray(defects) ? defects.length : null,
+  };
+}

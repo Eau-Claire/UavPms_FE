@@ -448,6 +448,12 @@ export class MissionDetail {
     return normalizeMissionStatus(status) === 'Draft';
   }
 
+  protected canOpenMediaReview(status: string | null | undefined): boolean {
+    const normalized = normalizeMissionStatus(status);
+    const allowedStatus = normalized === 'InProgress' || normalized === 'Suspended' || normalized === 'Completed';
+    return allowedStatus && (this.isManager() || this.isFlightCrew() || isAnalystRole(this.auth.user()?.role));
+  }
+
   protected canCancelOrAdjustMission(status: string | null | undefined): boolean {
     const normalized = normalizeMissionStatus(status);
     return normalized !== 'Cancelled' && normalized !== 'Completed';
@@ -879,11 +885,18 @@ export class MissionDetail {
     if (this.mediaStatusLoadError()) return this.mediaStatusLoadError();
     const snapshot = this.persistedMediaReview();
     if (snapshot === null) return 'Đang kiểm tra trạng thái tệp khảo sát.';
-    if (this.hasAnalyzedMedia()) return null;
+    if (snapshot.files?.some((file) => file.aiProcessingStatus === 'Completed' ||
+      file.reviewStatus === 'Clean' || file.reviewStatus === 'HasAnomalies')) return null;
+    const hasV3State = new Set((snapshot.files ?? [])
+      .filter((file) => file.aiProcessingStatus && file.reviewStatus)
+      .map((file) => file.id));
+    for (const [id, status] of snapshot.statuses) {
+      if (!hasV3State.has(id) && this.canShowNormalResult(status)) return null;
+    }
     if (snapshot.hasIncompleteRows)
       return 'Máy chủ chưa trả đủ trạng thái phân tích của tệp khảo sát.';
     if (!snapshot.statuses.size) return 'Cần tải ảnh hoặc video khảo sát trước khi hoàn thành.';
-    return 'Cần có ảnh hoặc video đã phân tích thành công trước khi hoàn thành.';
+    return 'Cần ít nhất một tệp đã phân tích AI hoặc được thẩm định trước khi hoàn thành.';
   });
   protected readonly resultStatusFilter = signal<ResultStatusFilter>('ALL');
   protected readonly resultSearch = signal('');
@@ -2625,7 +2638,14 @@ export class MissionDetail {
           this.loadActivities(currentMission.id);
           this.toast.success('Đã hoàn thành nhiệm vụ.');
         },
-        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
+        error: (err: unknown) => {
+          const { status, code } = readBackendError(err);
+          if (status === 409 && code === 'MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW') {
+            this.toast.error('Cần ít nhất một tệp đã phân tích AI hoặc được thẩm định trước khi hoàn thành nhiệm vụ.');
+            return;
+          }
+          this.toast.error(this.errorMessage(err));
+        },
       });
   }
 
@@ -2736,6 +2756,7 @@ export class MissionDetail {
   }
 
   protected openCancelModal(): void {
+    if (!this.isManager() || !this.canCancelOrAdjustMission(this.mission()?.status)) return;
     this.cancelReason.set('');
     this.showCancelModal.set(true);
   }
@@ -2747,7 +2768,7 @@ export class MissionDetail {
   protected submitCancel(): void {
     const currentMission = this.mission();
     const reason = this.cancelReason().trim();
-    if (!currentMission || !reason || this.actionBusy()) return;
+    if (!currentMission || !this.isManager() || !reason || this.actionBusy() || !this.canCancelOrAdjustMission(currentMission.status)) return;
     this.actionBusy.set(true);
     this.cancelInitiatedLocally = true;
     const cancelToastTag = toastActionKey('mission-cancel', currentMission.id);
@@ -2768,6 +2789,11 @@ export class MissionDetail {
         },
         error: (err: unknown) => {
           this.cancelInitiatedLocally = false;
+          const { status, code } = readBackendError(err);
+          if (status === 400 && code === 'CANCEL_REASON_REQUIRED') {
+            this.toast.error('Vui lòng nhập lý do hủy nhiệm vụ đang thực hiện.');
+            return;
+          }
           this.toast.error(this.errorMessage(err));
         },
       });

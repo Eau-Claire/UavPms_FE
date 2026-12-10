@@ -163,6 +163,8 @@ export interface MissionSavedMedia {
   readonly fileUrl: string | null;
   /** `validationStatus` viết thường: `pending`, `pendingreview`, `confirmed`, `rejected`... */
   readonly validationStatus: string;
+  readonly aiProcessingStatus?: string | null;
+  readonly reviewStatus?: string | null;
   readonly capturedAt: string | null;
   readonly createdAt: string | null;
   readonly detectedCount: number;

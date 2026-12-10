@@ -36,10 +36,28 @@
   }
 }
 
-.md-pills {
+.md-title-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.md-header-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.md-sep {
+  color: #64748b;
+}
+
+.md-tower-code {
+  white-space: nowrap;
 }
 
 .md-count {

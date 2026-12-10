@@ -39,7 +39,7 @@ describe('FE-REQ-205 detection-review media workspace', () => {
   it('FR-001 shows an image with zero defects and its independent AI/review labels; lists captured frames', () => {
     const { host } = setup();
     expect(host.querySelectorAll('[data-media-id]')).toHaveLength(3);
-    const image = host.querySelector('[data-media-id=a1]');
+    const image = host.querySelector('[data-selected-media-id=a1]');
     expect(image?.textContent).toContain('0 khiếm khuyết');
     expect(image?.textContent).toContain('AI thất bại');
     expect(image?.textContent).toContain('Chờ thẩm định');
@@ -62,7 +62,9 @@ describe('FE-REQ-205 detection-review media workspace', () => {
 
   it('FR-003 reports unready video and a tainted canvas without submitting either', async () => {
     const { host, fixture, api } = setup();
-    const row = host.querySelector('[data-media-id=v1]')!;
+    host.querySelector<HTMLButtonElement>('[data-media-id=v1]')!.click();
+    fixture.detectChanges();
+    const row = host.querySelector('.media-viewer')!;
     const video = row.querySelector('video')!;
     const capture = Array.from(row.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Chụp khung hình')!;
     capture.click();
@@ -86,7 +88,9 @@ describe('FE-REQ-205 detection-review media workspace', () => {
   it('FR-003 captures JPEG 0.92 and shows the server error from the POST', async () => {
     const { host, fixture, api } = setup();
     api.capture.mockImplementation(() => throwError(() => new HttpErrorResponse({ status: 500 })));
-    const row = host.querySelector('[data-media-id=v1]')!;
+    host.querySelector<HTMLButtonElement>('[data-media-id=v1]')!.click();
+    fixture.detectChanges();
+    const row = host.querySelector('.media-viewer')!;
     const video = row.querySelector('video')!;
     Object.defineProperties(video, { readyState: { value: 2 }, videoWidth: { value: 32 }, videoHeight: { value: 24 }, currentTime: { value: 4.25 } });
     const jpeg = new Blob(['jpeg'], { type: 'image/jpeg' });
