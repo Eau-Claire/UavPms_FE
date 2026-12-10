@@ -193,25 +193,17 @@
               <span class="prop-label">Mã sự cố:</span>
               <span class="prop-value tabular-nums">#{{ item.id }}</span>
             </div>
-            @if (item.targetAssetType === 'Span' || (!item.towerId && item.spanId)) {
-              <div class="prop-item">
-                <span class="prop-label">Khoảng cột:</span>
-                @if (item.spanId) {
-                  <span class="prop-value">{{ item.spanCode || 'Đã gắn khoảng cột' }}</span>
+            <div class="prop-item linked-asset">
+              <span class="prop-label">Tài sản liên kết:</span>
+              <span class="prop-value linked-asset-value" aria-live="polite">
+                @if (item.targetAssetType === 'Span' || (!item.towerId && item.spanId)) {
+                  {{ item.spanCode || (item.spanId ? 'Đã gắn khoảng cột' : 'Chưa gắn khoảng cột') }}
                 } @else {
-                  <span class="prop-value text-unassigned">Chưa gắn khoảng cột</span>
+                  {{ item.towerCode || (item.towerId ? 'Đã gắn cột' : 'Chưa gắn cột') }}
                 }
-              </div>
-            } @else {
-              <div class="prop-item">
-                <span class="prop-label">Cột:</span>
-                @if (item.towerId) {
-                  <span class="prop-value">{{ item.towerCode || 'Đã gắn cột' }}</span>
-                } @else {
-                  <span class="prop-value text-unassigned">Chưa gắn cột</span>
-                }
-              </div>
-            }
+              </span>
+            </div>
+
             <div class="prop-item">
               <span class="prop-label">Nhiệm vụ bay:</span>
               <span class="prop-value">{{ item.missionName || item.missionCode || 'Không gắn nhiệm vụ' }}</span>

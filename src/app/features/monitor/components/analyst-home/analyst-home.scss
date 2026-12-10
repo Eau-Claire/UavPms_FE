@@ -23,3 +23,69 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.role-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  margin-block-end: 16px;
+  padding-inline: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  color: #334155;
+  background: #f4f6f9;
+
+  p { margin: 0; }
+  button { flex: 0 0 auto; }
+}
+
+.count-strip,
+.dashboard-charts { gap: 16px; }
+
+.count-tile > div,
+.count-tile > a,
+.panel { border: 1px solid #cbd5e1; border-radius: 4px; box-shadow: none; }
+
+.count-tile small { font-size: .65em; color: #475569; }
+.dashboard-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-end: 16px;
+}
+
+.chart-note { margin: 12px 16px 0; color: #475569; font-size: .82rem; }
+.chart-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  list-style: none;
+
+  li { display: grid; gap: 3px; min-width: 0; font-size: .82rem; }
+  li > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
+  li > div:first-child strong { overflow-wrap: anywhere; }
+  li > div:first-child span { text-align: right; }
+  small { color: #475569; }
+}
+
+.chart-track {
+  display: flex;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 2px;
+  background: #e2e8f0;
+
+  span { display: block; }
+}
+.chart-blue { background: #1d4f91; }
+.chart-green { background: #15803d; }
+.chart-red { background: #b91c1c; }
+.chart-gray { background: #64748b; }
+.chart-amber { background: #b45309; }
+.technician-secondary { margin-block-start: 16px; }
+
+@media (max-width: 700px) {
+  .dashboard-charts { grid-template-columns: minmax(0, 1fr); }
+}

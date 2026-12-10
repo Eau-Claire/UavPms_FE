@@ -9,23 +9,57 @@
     <ng-container [appFeedbackToast]="(missions.error() || '') + ' Đang hiển thị dữ liệu gần nhất.'" toastTone="warning" />
   }
 
+  <p class="inspector-context">Lịch cá nhân · Giờ Việt Nam (UTC+7)</p>
   <ul class="count-strip" aria-label="Tóm tắt nhiệm vụ của tôi">
-    @if (groups().awaiting.length) {
-      <li class="count-tile tone-amber">
-        <div><span class="tile-label">Chờ tôi xác nhận</span><strong class="tile-value">{{ groups().awaiting.length }}</strong></div>
-      </li>
-    }
-    <li class="count-tile tone-blue">
-      <div><span class="tile-label">Sắp bay</span><strong class="tile-value">{{ groups().upcoming.length }}</strong></div>
-    </li>
-    <li class="count-tile tone-red">
-      <div><span class="tile-label">Đang bay</span><strong class="tile-value">{{ groups().flying.length }}</strong></div>
-    </li>
-    <li class="count-tile tone-green">
-      <div><span class="tile-label">Đã hoàn thành</span><strong class="tile-value">{{ groups().completedTotal }}</strong></div>
-    </li>
+    <li class="count-tile tone-blue"><div><span class="tile-label">Nhiệm vụ hôm nay</span><strong class="tile-value">{{ missions.error() || !missions.value() ? "—" : formatCount(week()[0].items.length) }}</strong></div></li>
+    <li class="count-tile tone-amber"><div><span class="tile-label">Chờ tôi xác nhận</span><strong class="tile-value">{{ missions.error() || !missions.value() ? "—" : formatCount(groups().awaiting.length) }}</strong></div></li>
+    <li class="count-tile tone-blue"><div><span class="tile-label">Đang triển khai</span><strong class="tile-value">{{ missions.error() || !missions.value() ? "—" : formatCount(groups().flying.length) }}</strong></div></li>
+    <li class="count-tile" data-primary-uav><div>
+      <span class="tile-label">UAV chính trong nhóm đang xem</span>
+      <strong class="tile-value">{{ droneSummary()?.value?.code || "—" }}</strong>
+      @if (droneSummary()?.value; as drone) {
+        <span>Vận hành: {{ operationalLabel(drone.operationalStatus) }}</span>
+        <span>Kỹ thuật: {{ technicalLabel(drone.technicalHealth) }}</span>
+      }
+      @if (droneSummary()?.error; as error) {
+        <span role="status">{{ error }}</span><button class="app-btn-secondary" type="button" (click)="refreshMetrics()">Thử lại</button>
+      }
+    </div></li>
+    <li class="count-tile" data-no-media><div>
+      <span class="tile-label">Đang triển khai chưa có tư liệu</span>
+      <strong class="tile-value">{{ formatCountOrDash(uploadSummary()?.value) }}</strong>
+      @if (uploadSummary(); as upload) { @if (!upload.error) { <span>Trong {{ formatCount(upload.observed) }} nhiệm vụ đã kiểm tra tư liệu.</span> } }
+      @if (uploadSummary()?.error; as error) {
+        <span role="status">{{ error }}</span><button class="app-btn-secondary" type="button" (click)="refreshMetrics()">Thử lại</button>
+      }
+    </div></li>
   </ul>
 
+  <div class="inspector-charts">
+    <section class="inspector-chart" aria-labelledby="inspector-week-title">
+      <h2 id="inspector-week-title">Lịch nhiệm vụ 7 ngày</h2>
+      @if (missions.value() && !missions.error()) {
+        <ol class="bar-list">
+          @for (day of week(); track day.date) {
+            <li [attr.data-day]="day.date"><span>{{ day.label }}</span><meter min="0" [max]="calendarMaximum()" [value]="day.items.length" [attr.aria-label]="'Nhiệm vụ ngày ' + day.label"></meter><strong>{{ formatCount(day.items.length) }}</strong></li>
+          }
+        </ol>
+      } @else { <p>—</p> }
+    </section>
+    <section class="inspector-chart" aria-labelledby="inspector-tower-title">
+      <h2 id="inspector-tower-title">Tiến độ vị trí cột hôm nay</h2>
+      @if (towerSummary()?.value; as towers) {
+        <ol class="bar-list tower-bars">
+          <li><span>Đã kiểm tra</span><meter min="0" [max]="towers.inspected + towers.skipped + towers.remaining || 1" [value]="towers.inspected" aria-label="Đã kiểm tra"></meter><strong data-tower-count="inspected">{{ formatCount(towers.inspected) }}</strong></li>
+          <li><span>Bỏ qua</span><meter min="0" [max]="towers.inspected + towers.skipped + towers.remaining || 1" [value]="towers.skipped" aria-label="Bỏ qua"></meter><strong data-tower-count="skipped">{{ formatCount(towers.skipped) }}</strong></li>
+          <li><span>Còn lại</span><meter min="0" [max]="towers.inspected + towers.skipped + towers.remaining || 1" [value]="towers.remaining" aria-label="Còn lại"></meter><strong data-tower-count="remaining">{{ formatCount(towers.remaining) }}</strong></li>
+        </ol>
+      } @else { <p>—</p> }
+      @if (towerSummary()?.error; as error) {
+        <p role="status">{{ error }}</p><button class="app-btn-secondary" type="button" (click)="refreshMetrics()">Thử lại</button>
+      }
+    </section>
+  </div>
   <div class="home-main">
     @if (missions.loading() && !missions.value()) {
       <app-data-state kind="loading" title="Đang tải nhiệm vụ của bạn" />
@@ -39,7 +73,7 @@
         >
           <header>
             <h2 [id]="'inspector-group-' + section.key">
-              {{ section.title }} <span class="group-count">{{ section.total }}</span>
+              {{ section.title }} <span class="group-count">{{ formatCount(section.total) }}</span>
             </h2>
             @if (section.key === 'completed' && section.total > section.items.length) {
               <a routerLink="/missions">Xem tất cả nhiệm vụ →</a>
@@ -73,19 +107,19 @@
                       <td class="tabular-nums">
                         @if (plannedStart(mission); as start) {
                           <div>
-                            {{ start | date: 'dd/MM/yyyy HH:mm' }}
+                            {{ start | date: 'dd/MM/yyyy HH:mm': '+0700' }}
                             @if (mission.plannedEnd) {
-                              – {{ mission.plannedEnd | date: 'dd/MM HH:mm' }}
+                              – {{ mission.plannedEnd | date: 'dd/MM HH:mm': '+0700' }}
                             }
                           </div>
                         } @else {
                           <span>chưa lên lịch</span>
                         }
                         @if (section.key === 'awaiting' && mission.confirmationDeadline) {
-                          <div class="table-sub">Hạn xác nhận: <strong>{{ mission.confirmationDeadline | date: 'dd/MM/yyyy HH:mm' }}</strong></div>
+                          <div class="table-sub">Hạn xác nhận: <strong>{{ mission.confirmationDeadline | date: 'dd/MM/yyyy HH:mm': '+0700' }}</strong></div>
                         }
                         @if (section.key === 'completed' && mission.actualCompleted) {
-                          <div class="table-sub">Hoàn thành: {{ mission.actualCompleted | date: 'dd/MM/yyyy HH:mm' }}</div>
+                          <div class="table-sub">Hoàn thành: {{ mission.actualCompleted | date: 'dd/MM/yyyy HH:mm': '+0700' }}</div>
                         }
                       </td>
                       <td>

@@ -150,7 +150,9 @@ describe('DetectionReview', () => {
     const host = setup(of(item('Pending')), 'Analyst').nativeElement as HTMLElement;
     const panel = host.querySelector('app-anomaly-tower-assignment');
     expect(panel).not.toBeNull();
-    expect(panel?.textContent).toContain('Chưa gắn cột');
+    expect(host.querySelector('.linked-asset .prop-value')?.textContent).toContain('Chưa gắn cột');
+    expect(panel?.querySelector('label[for="tower-mission-select-trigger"]')).toBeNull();
+    expect(panel?.querySelector('#tower-mission-select-trigger')?.textContent).toContain('Chọn cột điện');
     expect(panel?.textContent).not.toContain('Gợi ý cột gần nhất');
   });
 
@@ -179,7 +181,7 @@ describe('DetectionReview', () => {
     fixture.detectChanges();
 
     expect(assignSpy).toHaveBeenCalledWith('anomaly-1', 'tower-2');
-    expect(host.querySelector('.tower-current')?.textContent).toContain('COT-02');
+    expect(host.querySelector('.linked-asset .prop-value')?.textContent).toContain('COT-02');
   });
 
   it('renders separate latitude and longitude rows and extracted frame + timestamp for video anomaly without <video>', () => {

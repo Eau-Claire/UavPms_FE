@@ -66,10 +66,16 @@ export class MaintenanceApi {
   }
 
   /** Tickets assigned to the signed-in technician. */
-  mine(): Observable<readonly MaintenanceTicket[]> {
+  mine(options?: { readonly strictDashboard?: boolean }): Observable<readonly MaintenanceTicket[]> {
     return this.http
       .get<unknown>(`${this.url}/my`)
-      .pipe(map((response) => itemsOf(unwrapApiData(response)).map(normalizeTicket)));
+      .pipe(map((response) => {
+        const data = unwrapApiData(response);
+        if (options?.strictDashboard && !Array.isArray(data) && !Array.isArray(asRecord(data)?.['items'])) {
+          throw new Error('Missing maintenance dashboard collection');
+        }
+        return itemsOf(data).map(normalizeTicket);
+      }));
   }
 
   get(id: string): Observable<MaintenanceTicket> {

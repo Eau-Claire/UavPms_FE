@@ -147,3 +147,9 @@ src/app/features/analyst-review/pages/detection-review/mission-media-review.spec
 src/app/features/missions/pages/mission-detail/mission-detail-205.spec.ts
 
 # FE-REQ-205 UX polish (2026-12-10, Human Owner approved): mission-media-review.spec.ts only. Select the video in the strip before exercising Canvas capture; read the selected image metadata in the Workbench panel. All API, RBAC and error assertions preserved.
+
+# FE-REQ-218 — FROZEN (2026-12-10); 12 behavioral RED failures verified.
+src/app/features/monitor/components/analyst-home/analyst-home-218.spec.ts
+src/app/features/monitor/components/inspector-home/inspector-home-218.spec.ts
+src/app/features/monitor/components/technician-home/technician-home-218.spec.ts
+src/app/features/monitor/pages/dashboard/operations-dashboard-218.spec.ts
