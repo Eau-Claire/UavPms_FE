@@ -8,7 +8,34 @@
         <span class="separator">/</span>
         <strong>{{ ticket()?.ticketCode || 'Chi tiết' }}</strong>
       </nav>
-      <h1>{{ ticket() ? 'Phiếu ' + ticket()!.ticketCode : 'Chi tiết phiếu bảo trì' }}</h1>
+      <div class="md-title-row">
+        <h1>{{ ticket() ? 'Phiếu ' + ticket()!.ticketCode : 'Chi tiết phiếu bảo trì' }}</h1>
+        @if (ticket(); as headerTicket) {
+          @if (!isUnauthorizedTechnician()) {
+            <div class="md-header-meta">
+              <span
+                [class]="statusColorClass(headerTicket.status)"
+                [style.color]="headerTicket.status === 'Cancelled' ? '#b91c1c' : null"
+                [style.font-weight]="'600'"
+                [style.background]="'transparent'"
+                [style.border]="'none'"
+                [style.padding]="'0'"
+              >
+                {{ statusLabel(headerTicket.status) }}
+              </span>
+              <span class="md-sep" aria-hidden="true">·</span>
+              <span
+                [class]="priorityColorClass(headerTicket.priority)"
+                [style.background]="'transparent'"
+                [style.border]="'none'"
+                [style.padding]="'0'"
+              >
+                Ưu tiên: {{ priorityLabel(headerTicket.priority) }}
+              </span>
+            </div>
+          }
+        }
+      </div>
     </div>
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/maintenance">Danh sách phiếu</a>
@@ -49,27 +76,6 @@
         <section class="tower-card md-card" aria-labelledby="md-info-title">
           <div class="md-card-head">
             <h2 id="md-info-title">Thông tin phiếu</h2>
-            <div class="md-pills">
-              <span
-                [class]="statusColorClass(data.status)"
-                [style.color]="data.status === 'Cancelled' ? '#b91c1c' : null"
-                [style.font-weight]="'600'"
-                [style.background]="'transparent'"
-                [style.border]="'none'"
-                [style.padding]="'0'"
-              >
-                {{ statusLabel(data.status) }}
-              </span>
-              <span class="md-sep" aria-hidden="true">·</span>
-              <span
-                [class]="priorityColorClass(data.priority)"
-                [style.background]="'transparent'"
-                [style.border]="'none'"
-                [style.padding]="'0'"
-              >
-                Ưu tiên: {{ priorityLabel(data.priority) }}
-              </span>
-            </div>
           </div>
           <dl class="md-meta">
             <div>
@@ -80,12 +86,9 @@
               <dt>Cột điện</dt>
               <dd>
                 @if (towerId(); as tid) {
-                  <a class="tower-code-link" [routerLink]="['/towers', tid]">{{
+                  <a class="tower-code-link md-tower-code" [routerLink]="['/towers', tid]">{{
                     data.tower?.towerCode || 'Xem cột điện'
                   }}</a>
-                  @if (data.tower?.towerType) {
-                    <span class="tower-muted"> · {{ data.tower?.towerType }}</span>
-                  }
                 } @else {
                   —
                 }

@@ -1,0 +1,149 @@
+<main class="ops-page media-page">
+  <header class="media-header">
+    <h1>Thẩm định tư liệu nhiệm vụ</h1>
+    <a class="app-btn-secondary" [routerLink]="['/missions', missionId]">Quay lại nhiệm vụ</a>
+  </header>
+  @if (listError()) {
+    <p class="media-error" role="alert">{{ listError() }}</p>
+    <button type="button" class="app-btn-secondary" (click)="load()">Tải lại</button>
+  }
+  @if (loading()) { <p role="status">Đang tải tư liệu khảo sát…</p> }
+  @if (rows(); as files) {
+    @if (!files.length && !loading() && !listError()) { <p>Chưa có tệp khảo sát.</p> }
+    @if (files.length) {
+      <section class="media-library" aria-label="Chọn tư liệu khảo sát">
+        <div class="media-actions" role="group" aria-label="Lọc tư liệu">
+          @for (filter of filters; track filter.id) {
+            <button type="button" class="app-btn-secondary" [attr.aria-pressed]="activeFilter() === filter.id"
+                    [disabled]="busy() || lookupLoading()" (click)="setFilter(filter.id)">{{ filter.label }}</button>
+          }
+        </div>
+        <div class="media-strip">
+          @for (entry of visibleFiles(); track entry.file.id) {
+            <button type="button" class="media-choice" [attr.data-media-id]="entry.file.id"
+                    [attr.aria-pressed]="selectedMedia()?.id === entry.file.id"
+                    [disabled]="busy() || lookupLoading()" (click)="selectMedia(entry.file.id)">
+              <strong>{{ mediaLabel(entry.file) }}</strong>
+              <span class="media-number">{{ entry.file.parentMediaId ? frameTimeLabel(entry.file) : '#' + entry.number }}</span>
+              <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
+              <span><span class="media-number">{{ entry.file.detectedCount ?? '—' }}</span> khiếm khuyết</span>
+            </button>
+          } @empty { <p>Không có tư liệu phù hợp với bộ lọc.</p> }
+        </div>
+      </section>
+    }
+  }
+
+  @if (selectedMedia(); as media) {
+    <div class="media-workbench">
+      <section class="media-viewer" aria-label="Trình xem tư liệu">
+        @if (media.kind === 'video' && media.fileUrl) {
+          <div class="media-stage">
+            <video #video [src]="media.fileUrl" controls playsinline preload="metadata" crossorigin="anonymous"
+                   aria-label="Video khảo sát" (error)="videoLoadFailed()"></video>
+          </div>
+          @if (canReview()) {
+            <div class="media-player-tools">
+              <button type="button" class="app-btn-secondary" data-review-action [disabled]="busy()"
+                      (click)="capture(media.id, video)">Chụp khung hình</button>
+            </div>
+          }
+        } @else {
+          <div class="media-stage">
+            @if (media.kind === 'image' && media.fileUrl) {
+              <img [src]="media.fileUrl" [alt]="mediaLabel(media)">
+            } @else { <p>Không có bản xem trước.</p> }
+          </div>
+        }
+        @if (relatedFrames().length) {
+          <section class="media-frame-section" aria-label="Khung hình đã chụp">
+            <div class="media-heading">
+              <h2>Khung hình đã chụp</h2>
+              @if (media.parentMediaId; as parentId) {
+                <button type="button" class="app-btn-action" [disabled]="busy() || lookupLoading()"
+                        (click)="selectMedia(parentId)">Về video gốc</button>
+              }
+            </div>
+            <div class="media-strip media-frame-strip">
+              @for (frame of relatedFrames(); track frame.id; let index = $index) {
+                <button type="button" class="media-thumbnail"
+                        [attr.aria-label]="'Mở khung hình ' + (index + 1) + ' · ' + frameTimeLabel(frame)"
+                        [attr.aria-pressed]="media.id === frame.id" [disabled]="busy() || lookupLoading()"
+                        (click)="selectMedia(frame.id)">
+                  @if (frame.fileUrl) { <img [src]="frame.fileUrl" alt="" loading="lazy"> }
+                  @else { <span class="media-no-thumbnail" aria-hidden="true">—</span> }
+                  <span class="media-number">{{ frameTimeLabel(frame) }}</span>
+                </button>
+              }
+            </div>
+          </section>
+        }
+      </section>
+
+      <aside class="media-panel" [attr.data-selected-media-id]="media.id" aria-label="Thông tin thẩm định">
+        <div class="media-heading">
+          <h2>{{ mediaLabel(media) }}</h2>
+          <strong [class]="reviewTone(media.reviewStatus)">{{ reviewLabels[media.reviewStatus ?? ''] ?? '—' }}</strong>
+        </div>
+        <dl class="media-status">
+          <div><dt>Phân tích AI</dt><dd [class.media-error]="media.aiProcessingStatus === 'Failed'">{{ aiLabels[media.aiProcessingStatus ?? ''] ?? '—' }}</dd></div>
+          <div><dt>Kết quả</dt><dd>@if (media.detectedCount !== null && media.detectedCount !== undefined) { <span class="media-number">{{ media.detectedCount }}</span> khiếm khuyết } @else { — }</dd></div>
+          @if (media.parentMediaId) { <div><dt>Thời điểm</dt><dd class="media-number">{{ frameTimeLabel(media) }}</dd></div> }
+        </dl>
+        @if (canReview()) {
+          @if (media.reviewStatus !== 'Clean') {
+            <div class="media-actions">
+              <button type="button" class="app-btn-primary" data-review-action [disabled]="busy() || lookupLoading()"
+                      (click)="openManual(media.id)">Tạo khiếm khuyết thủ công</button>
+              <button type="button" class="app-btn-secondary" data-review-action [disabled]="busy()"
+                      (click)="markClean(media.id)">Đánh dấu đạt</button>
+            </div>
+          } @else { <p class="media-success">Tệp đã được đánh dấu đạt.</p> }
+        }
+        @if (actionError()) { <p class="media-message media-error" role="alert">{{ actionError() }}</p> }
+        @if (feedback()) { <p class="media-message media-success" role="status">{{ feedback() }}</p> }
+        @if (canReview() && manualMediaId() === media.id) {
+          @if (lookupLoading()) { <p role="status">Đang tải danh mục và phạm vi nhiệm vụ…</p> }
+          @else {
+              <form [formGroup]="form" (ngSubmit)="submitManual()">
+                <p class="media-description">Khi lưu thành công, khiếm khuyết được xác nhận và hệ thống tạo phiếu bảo trì.</p>
+                <label>Loại vị trí
+                  <select name="assetType" formControlName="assetType">
+                    <option value="Tower">Vị trí cột</option><option value="Span">Khoảng cột</option>
+                  </select>
+                </label>
+                <label>Vị trí phát hiện
+                  <select name="assetId" formControlName="assetId" required>
+                    <option value="">Chọn vị trí</option>
+                    @for (asset of (form.controls.assetType.value === 'Tower' ? towers() : spans()); track asset.id) {
+                      <option [value]="asset.id">{{ asset.label }}</option>
+                    }
+                  </select>
+                </label>
+                <label>Loại khiếm khuyết
+                  <select name="categoryCode" formControlName="categoryCode" required>
+                    <option value="">Chọn loại</option>
+                    @for (category of categories(); track category.code) {
+                      <option [value]="category.code">{{ category.name }}</option>
+                    }
+                  </select>
+                </label>
+                <label>Mức độ
+                  <select name="severity" formControlName="severity" required>
+                    <option value="">Chọn mức độ</option><option value="Normal">Thông thường</option><option value="Emergency">Khẩn cấp</option>
+                  </select>
+                </label>
+                <label class="media-description">Mô tả (10–500 ký tự)
+                  <textarea name="description" formControlName="description" rows="3" minlength="10" maxlength="500" required></textarea>
+                </label>
+                <div class="media-actions media-description">
+                  <button type="button" class="app-btn-secondary" (click)="closeManual()">Hủy bỏ</button>
+                  <button type="submit" class="app-btn-primary" [disabled]="busy()">Lưu khiếm khuyết</button>
+                </div>
+              </form>
+          }
+        }
+      </aside>
+    </div>
+  }
+</main>
