@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **127/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **144/189**.
+> **148 path / 189 operation.** Thiếu response schema 200: **116/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **128/189**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -44,7 +44,7 @@
 | POST | `/auth/reset-password` | Auth | identity_ResetPasswordRequest | — |  |
 | POST | `/auth/validate-session` | Auth | identity_RefreshTokenRequest | — | W-09 |
 | GET | `/defect-categories` | DefectCategories | — | aiinspection_ApiResponse |  |
-| GET | `/drones` | Drones | — | — | q: search,operationalStatus,status,technicalHealth,regionId,availableOnly,detailed |
+| GET | `/drones` | Drones | — | — | q: search,operationalStatus,status,technicalHealth,regionId,availableOnly,detailed,includeInactive |
 | POST | `/drones` | Drones | operations_CreateUavRequest | operations_UavDetailsDto |  |
 | GET | `/drones/{droneCode}/telemetry/latest` | Drones | — | operations_DroneTelemetryDto | W-11 |
 | DELETE | `/drones/{droneId}/flight-controller` | Drones | — | — |  |
@@ -88,7 +88,6 @@
 | PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/close` | MaintenanceTicket | operations_CloseMaintenanceTicketRequest | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/due-date` | MaintenanceTicket | operations_ExtendTicketDueDateRequest | operations_ApiResponse |  |
-| POST | `/maintenance/tickets/{id}/materials` | MaintenanceTicket | — | — |  |
 | POST | `/maintenance/tickets/{id}/proof` | MaintenanceTicket | multipart(file, technicianNotes, proofType) | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/my` | MaintenanceTicket | — | operations_ApiResponse |  |
@@ -154,7 +153,7 @@
 | GET | `/notifications/history` | Notification | — | — | W-04; q: userId,limit |
 | GET | `/notifications/unread-count` | Notification | — | — | q: userId |
 | GET | `/pre-mission-assessments` | PreMissionAssessmentV | — | — | q: status,page,pageSize,search |
-| POST | `/pre-mission-assessments` | PreMissionAssessmentV | operations_CreateAssessmentRequest | — |  |
+| POST | `/pre-mission-assessments` | PreMissionAssessmentV | operations_CreateAssessmentRequest | operations_PreMissionAssessmentDto |  |
 | GET | `/pre-mission-assessments/{id}` | PreMissionAssessmentV | — | — |  |
 | POST | `/pre-mission-assessments/{id}/cancel` | PreMissionAssessmentV | operations_CancelAssessmentRequest | — |  |
 | POST | `/pre-mission-assessments/{id}/confirm` | PreMissionAssessmentV | — | — |  |
@@ -164,29 +163,30 @@
 | POST | `/pre-mission-assessments/{id}/mark-completed` | PreMissionAssessmentV | operations_MarkAssessmentCompletedRequest | — | W-05 |
 | POST | `/pre-mission-assessments/{id}/re-evaluate` | PreMissionAssessmentV | operations_ReEvaluateAssessmentRequest | — |  |
 | GET | `/pre-mission-assessments/{id}/resource-readiness` | PreMissionAssessmentV | — | — |  |
-| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search |
-| POST | `/regions` | Region | operations_CreateRegionRequest | — |  |
-| DELETE | `/regions/{id}` | Region | — | — |  |
+| GET | `/regions` | Region | — | operations_ApiResponse | q: page,pageSize,search,includeInactive,type,parentId |
+| POST | `/regions` | Region | operations_CreateRegionRequest | operations_ApiResponse |  |
+| DELETE | `/regions/{id}` | Region | — | operations_ApiResponse |  |
 | GET | `/regions/{id}` | Region | — | operations_ApiResponse |  |
-| PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | — |  |
-| GET | `/reports` | Report | — | — | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder |
-| POST | `/reports` | Report | operations_CreateReportRequest | — |  |
+| PUT | `/regions/{id}` | Region | operations_UpdateRegionRequest | operations_ApiResponse |  |
+| PATCH | `/regions/{id}/status` | Region | operations_SetRegionStatusRequest | operations_ApiResponse |  |
+| GET | `/reports` | Report | — | operations_ApiResponse | q: page,pageSize,type,status,regionId,search,sortBy,sortOrder,sourceId |
+| POST | `/reports` | Report | operations_CreateReportRequest | operations_ApiResponse |  |
 | DELETE | `/reports/{id}` | Report | — | — |  |
-| GET | `/reports/{id}` | Report | — | — |  |
+| GET | `/reports/{id}` | Report | — | operations_ApiResponse |  |
 | PUT | `/reports/{id}` | Report | operations_UpdateReportRequest | — |  |
 | PUT | `/reports/{id}/approve` | Report | — | — |  |
-| GET | `/reports/{id}/download` | Report | — | — | q: format |
-| POST | `/reports/{id}/generate` | Report | — | — | q: format |
+| GET | `/reports/{id}/download` | Report | — | string | q: format |
+| POST | `/reports/{id}/generate` | Report | — | string | q: format |
 | PUT | `/reports/{id}/reject` | Report | operations_RejectReportRequest | — |  |
 | PUT | `/reports/{id}/submit` | Report | — | — |  |
-| GET | `/reports/statistics` | Report | — | — | q: from,to,period |
+| GET | `/reports/statistics` | Report | — | operations_ApiResponse | q: from,to,period |
 | GET | `/spans` | Span | — | operations_ApiResponse | q: page,pageSize,regionId,transmissionLineId,includeInactive,search,sortBy,sortOrder |
 | GET | `/spans/{id}` | Span | — | operations_ApiResponse |  |
 | GET | `/system-settings` | SystemSettings | — | — | q: category |
 | GET | `/system-settings/{key}` | SystemSettings | — | — |  |
 | PUT | `/system-settings/{key}` | SystemSettings | operations_UpdateSystemSettingRequest | — |  |
 | POST | `/system-settings/reload` | SystemSettings | — | — |  |
-| GET | `/towers` | Tower | — | operations_ApiResponse | q: page,pageSize,regionId,search,transmissionLineId,isActive,sortBy,sortOrder |
+| GET | `/towers` | Tower | — | operations_ApiResponse | q: page,pageSize,regionId,search,transmissionLineId,isActive,sortBy,sortOrder,includeInactive |
 | POST | `/towers` | Tower | operations_CreateTowerRequest | operations_ApiResponse |  |
 | DELETE | `/towers/{id}` | Tower | — | operations_ApiResponse |  |
 | GET | `/towers/{id}` | Tower | — | operations_ApiResponse |  |
@@ -194,13 +194,13 @@
 | GET | `/towers/{id}/history` | Tower | — | operations_ApiResponse | q: page,pageSize,validationStatus,from,to |
 | POST | `/towers/import` | Tower | multipart(file) | operations_ApiResponse |  |
 | POST | `/towers/spatial-query` | Tower | operations_SpatialQueryRequest | operations_ApiResponse |  |
-| GET | `/lines` | TransmissionLine | — | operations_ApiResponse | q: page,pageSize,regionId,isActive,search,sortBy,sortOrder |
+| GET | `/lines` | TransmissionLine | — | operations_ApiResponse | q: page,pageSize,regionId,isActive,search,sortBy,sortOrder,includeInactive |
 | POST | `/lines` | TransmissionLine | operations_CreateTransmissionLineRequest | operations_ApiResponse |  |
 | DELETE | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse |  |
 | GET | `/lines/{id}` | TransmissionLine | — | operations_ApiResponse | q: includeInactive |
 | PUT | `/lines/{id}` | TransmissionLine | operations_UpdateTransmissionLineRequest | operations_ApiResponse |  |
 | PUT | `/lines/{id}/towers/reorder` | TransmissionLine | operations_ReorderLineTowersRequest | operations_ApiResponse |  |
-| GET | `/health` | UavPms.OperationsService.API | — | — |  |
+| GET | `/health` | UavPms.NotificationService.API | — | — |  |
 | GET | `/users` | User | — | — | q: page,pageSize,search |
 | POST | `/users` | User | identity_CreateUserCommand | — |  |
 | DELETE | `/users/{id}` | User | — | — |  |

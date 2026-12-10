@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -10,7 +10,7 @@ import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { ReportsApi } from '../../data-access/reports-api';
 
-@Component({ template: 'Route terminus' })
+@Component({ template: 'Route terminus', changeDetection: ChangeDetectionStrategy.OnPush })
 class Terminus {}
 
 const report = {

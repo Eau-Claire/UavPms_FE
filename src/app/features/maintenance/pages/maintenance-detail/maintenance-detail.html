@@ -39,6 +39,9 @@
     </div>
     <div class="head-actions">
       <a class="app-btn-secondary" routerLink="/maintenance">Danh sách phiếu</a>
+      @if (isManager() && ticket()?.status === 'Closed') {
+        <a class="app-btn-primary" routerLink="/reports" [queryParams]="{ sourceId: ticket()?.id }">Xem biên bản</a>
+      }
     </div>
   </header>
 

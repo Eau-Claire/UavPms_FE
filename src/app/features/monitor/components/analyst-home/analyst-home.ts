@@ -15,7 +15,7 @@ import { FieldAcceptancePanel } from '../field-acceptance-panel/field-acceptance
 
 import { DASHBOARD_PAGE_SIZE, confirmedRatio, pendingQueue, reviewMetrics, scanAnomalies } from './analyst-dashboard-metrics';
 
-export const ANALYST_PENDING_PREVIEW = 7;
+export const ANALYST_PENDING_PREVIEW = 5;
 export const ANALYST_MISSION_PREVIEW = 5;
 
 const ACTIVE_MISSION_STATUSES = new Set([

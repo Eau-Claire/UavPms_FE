@@ -56,9 +56,9 @@ describe('AnalystHome', () => {
     const pending = el.querySelector('[aria-labelledby="analyst-pending-title"]') as HTMLElement;
     expect(pending.querySelector('.group-count')?.textContent?.trim()).toBe('17');
     const links = Array.from(pending.querySelectorAll('a.action-link')).map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/ai-review/an-0', '/ai-review/an-1', '/ai-review/an-10', '/ai-review/an-11', '/ai-review/an-12', '/ai-review/an-13', '/ai-review/an-14']);
+    expect(links).toEqual(['/ai-review/an-0', '/ai-review/an-1', '/ai-review/an-10', '/ai-review/an-11', '/ai-review/an-12']);
     expect(pending.querySelector('header a')?.getAttribute('href')).toBe('/ai-review');
-    expect(pending.textContent).toContain('Còn 10 phát hiện khác');
+    expect(pending.textContent).toContain('Còn 12 phát hiện khác');
   });
 
   it('does not render removed emergency alerts panel or links', async () => {

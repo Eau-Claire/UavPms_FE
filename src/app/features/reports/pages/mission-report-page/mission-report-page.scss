@@ -1,26 +1,7 @@
-:host {
-  display: block;
-  margin: 0 auto;
-  max-width: 76rem;
-  padding: clamp(1rem, 3vw, 2rem);
-}
+@use '../../../../../styles/detail-page';
 
-.mission-report-header,
-.mission-report-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.mission-report-header { justify-content: space-between; }
-.mission-report-section { margin-block: 1rem; padding: 1rem; }
-.mission-report-section h2 { font-size: 1rem; }
-.mission-report-section dl { margin-bottom: 0; }
-.mission-report-section dt { font-weight: 600; }
-.mission-report-section dd {
-  margin: 0 0 0.75rem;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
+.page-title-row, .head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.report-state-text { font-weight: 600; color: var(--color-text-secondary); }
+.report-state-ready { color: var(--color-status-success, #15803d); }
+.report-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.meta-val { margin: 0; overflow-wrap: anywhere; }

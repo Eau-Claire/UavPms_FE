@@ -3,8 +3,8 @@
 .inspector-context {
   display: flex;
   align-items: center;
-  min-height: 48px;
-  margin: 0 0 16px;
+  min-height: 36px;
+  margin: 0 0 12px;
   padding: 0 12px;
   border: 1px solid #cbd5e1;
   border-radius: 4px;
@@ -12,7 +12,7 @@
 }
 
 .count-strip,
-.inspector-charts { gap: 16px; }
+.inspector-charts { gap: 12px; }
 
 .count-tile > div,
 .inspector-chart {
@@ -25,11 +25,11 @@
 .inspector-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
-.inspector-chart {
-  padding: 12px 16px;
+.inspector-chart { margin: 0;
+  padding: 12px 14px;
   h2 { margin: 0 0 8px; font-size: 15px; }
 }
 

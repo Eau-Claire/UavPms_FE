@@ -72,7 +72,7 @@
 
   <div class="home-main">
     <app-field-acceptance-panel [missions]="missions" />
-    <div class="field-overview-grid">
+    <div class="analyst-table-stack">
       <!-- Pending AI detections -->
       <section class="panel" aria-labelledby="analyst-pending-title">
         <header>
@@ -117,7 +117,7 @@
             </table>
           </div>
           @if ((pendingTotal() ?? 0) > pendingItems().length) {
-            <p class="panel-empty">
+            <p class="panel-empty panel-footer">
               Còn {{ (pendingTotal() ?? 0) - pendingItems().length }} phát hiện khác. <a routerLink="/ai-review">Mở danh sách duyệt</a>
             </p>
           }
@@ -129,13 +129,14 @@
       <!-- My assigned missions -->
       <section class="panel" aria-labelledby="analyst-missions-title">
         <header>
-          <h2 id="analyst-missions-title">
-            Nhiệm vụ của tôi <span class="group-count">{{ number(myMissionsTotal()) }}</span>
-          </h2>
+          <div class="mission-panel-heading">
+            <h2 id="analyst-missions-title">
+              Nhiệm vụ của tôi <span class="group-count">{{ number(myMissionsTotal()) }}</span>
+            </h2>
+            <p class="active-mission-note" data-analyst-active>Đang hoạt động: {{ number(activeMissionsCount()) }}</p>
+          </div>
           <a routerLink="/missions">Xem tất cả →</a>
         </header>
-
-        <p class="chart-note" data-analyst-active>Đang hoạt động: {{ number(activeMissionsCount()) }}</p>
         @if (missions.loading() && !missions.value()) {
           <app-data-state kind="loading" title="Đang tải nhiệm vụ của bạn" />
         } @else if (missions.error()) {
@@ -173,7 +174,7 @@
                       <span [class]="'mission-status-text ' + statusClass(mission.status)">{{ statusLabel(mission.status) }}</span>
                     </td>
                     <td class="col-center">
-                      <a class="app-btn-action action-link secondary" [routerLink]="missionLink(mission)">Chi tiết</a>
+                      <a class="app-btn-action action-link" [routerLink]="missionLink(mission)">Chi tiết</a>
                     </td>
                   </tr>
                 }
@@ -181,7 +182,7 @@
             </table>
           </div>
           @if ((myMissionsTotal() ?? 0) > myMissionsPreview().length) {
-            <p class="panel-empty">
+            <p class="panel-empty panel-footer">
               Còn {{ (myMissionsTotal() ?? 0) - myMissionsPreview().length }} nhiệm vụ khác.
               <a routerLink="/missions">Mở danh sách nhiệm vụ</a>
             </p>

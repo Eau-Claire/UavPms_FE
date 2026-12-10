@@ -68,7 +68,7 @@
             }
           </tbody>
         </table></div>
-        @if (result.active > queue().length) { <p class="panel-empty">Còn {{ number(result.active - queue().length) }} phiếu đang mở khác.</p> }
+        @if (result.active > queue().length) { <p class="panel-empty panel-footer">Còn {{ number(result.active - queue().length) }} phiếu đang mở khác.</p> }
       } @else {
         <p class="panel-empty">Không có phiếu đang mở được giao cho bạn.</p>
       }

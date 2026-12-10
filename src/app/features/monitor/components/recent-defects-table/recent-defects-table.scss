@@ -33,8 +33,9 @@ table {
   border-collapse: collapse;
 }
 
-th {
-  padding: 10px 14px;
+table th {
+  height: 36px;
+  padding: 6px 12px;
   background: #f1f5f9;
   color: #475569;
   font-size: 13px;
@@ -46,8 +47,10 @@ th {
   z-index: 1;
 }
 
-td {
-  padding: 10px 14px;
+table td {
+  height: 36px;
+  padding: 6px 12px;
+  line-height: 1.35;
   border-top: 1px solid #d5dce6;
   color: #1e293b;
   font-size: 13px;
@@ -74,8 +77,8 @@ td a {
 }
 
 img {
-  width: 44px;
-  height: 32px;
+  width: 32px;
+  height: 22px;
   border-radius: 4px;
   object-fit: cover;
   border: 1px solid #cbd5e1;
@@ -101,8 +104,8 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 32px;
+  width: 32px;
+  height: 22px;
   border-radius: 4px;
   background: #f8fafc;
   border: 1px dashed #cbd5e1;
@@ -110,4 +113,10 @@ img {
   font-size: 10px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+app-pagination {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 12px;
 }

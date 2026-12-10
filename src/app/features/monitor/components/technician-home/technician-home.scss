@@ -4,9 +4,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 48px;
-  margin-block-end: 16px;
+  gap: 12px;
+  min-height: 36px;
+  margin-block-end: 12px;
   padding-inline: 12px;
   border: 1px solid #cbd5e1;
   border-radius: 4px;
@@ -18,7 +18,7 @@
 }
 
 .count-strip,
-.dashboard-charts { gap: 16px; }
+.dashboard-charts { gap: 12px; }
 
 .count-tile > div,
 .count-tile > a,
@@ -28,15 +28,15 @@
 .dashboard-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-block-end: 16px;
+  margin-block-end: 12px;
 }
 
-.chart-note { margin: 12px 16px 0; color: #475569; font-size: .82rem; }
+.chart-note { margin: 8px 0 0; padding: 8px 12px; color: #475569; font-size: .82rem; }
 .chart-rows {
   display: grid;
   gap: 10px;
   margin: 0;
-  padding: 12px 16px;
+  padding: 12px 14px;
   list-style: none;
 
   li { display: grid; gap: 3px; min-width: 0; font-size: .82rem; }
@@ -60,7 +60,8 @@
 .chart-red { background: #b91c1c; }
 .chart-gray { background: #64748b; }
 .chart-amber { background: #b45309; }
-.technician-secondary { margin-block-start: 16px; }
+.technician-secondary { margin-block-start: 12px; }
+.panel-footer { margin: 8px 0 0; padding: 8px 12px; }
 
 @media (max-width: 700px) {
   .dashboard-charts { grid-template-columns: minmax(0, 1fr); }

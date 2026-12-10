@@ -1,39 +1,53 @@
-<section class="app-page" aria-labelledby="mission-report-title" [attr.aria-busy]="loading()">
-  <header class="mission-report-header">
+<div class="ops-page">
+  <header class="page-header">
     <div>
-      <h1 id="mission-report-title">Báo cáo nhiệm vụ</h1>
-      @if (report(); as current) {
-        <p>{{ current.missionCode }} · {{ current.title || '—' }}</p>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a><span class="separator">/</span>
+        <a routerLink="/reports" queryParamsHandling="preserve">Báo cáo</a><span class="separator">/</span>
+        <strong>{{ report()?.code || 'Chi tiết' }}</strong>
+      </nav>
+      <div class="page-title-row">
+        <h1>{{ report()?.title || 'Chi tiết báo cáo' }}</h1>
+        @if (report(); as item) {
+          <span class="report-state-text" [class.report-state-ready]="item.pdfReady === true">{{ pdfStatusLabel(item) }}</span>
+        }
+      </div>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/reports" queryParamsHandling="preserve">Quay lại danh sách</a>
+      @if (report()?.type === 'missionaudit' && report()?.sourceId) {
+        <button type="button" [class.app-btn-primary]="!pdfAction()" [class.app-btn-secondary]="pdfAction()" [disabled]="busy()" (click)="createRevision()">Tạo phiên bản mới</button>
+      }
+      @if (pdfAction(); as action) {
+        <button type="button" class="app-btn-primary" [disabled]="busy()" (click)="savePdf()">
+          {{ action === 'generate' ? 'Xuất & tải PDF' : 'Tải PDF' }}
+        </button>
       }
     </div>
-    <a class="app-btn-secondary" [routerLink]="['/missions', missionId()]">Về nhiệm vụ</a>
   </header>
 
   @if (loading()) {
-    <p role="status">Đang tải hồ sơ nhiệm vụ…</p>
+    <div class="line-overview-card" role="status">Đang tải chi tiết báo cáo…</div>
   } @else if (error()) {
-    <p role="alert">{{ error() }}</p>
-    <button type="button" class="app-btn-secondary" (click)="retry()">Thử lại</button>
-  } @else if (report(); as current) {
-    <div class="mission-report-actions">
-      <button type="button" class="app-btn-secondary" [disabled]="downloading()" (click)="download('pdf')">Tải PDF</button>
-      <button type="button" class="app-btn-secondary" [disabled]="downloading()" (click)="download('excel')">Tải Excel</button>
+    <div class="line-overview-card" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="app-btn-secondary" (click)="load()">Thử lại</button>
     </div>
-    <p>{{ findingStatusLabel() }}</p>
-    @for (section of current.sections; track $index) {
-      <section class="app-table-card mission-report-section">
-        <h2>{{ section.title }}</h2>
-        @if (section.entries.length) {
-          <dl>
-            @for (entry of section.entries; track $index) {
-              <dt>{{ entry.label }}</dt>
-              <dd>{{ entry.value || '—' }}</dd>
-            }
-          </dl>
-        } @else {
-          <p>Không có bản ghi.</p>
+  } @else if (report(); as item) {
+    <section class="line-overview-card" aria-label="Thông tin báo cáo" [attr.aria-busy]="busy()">
+      <dl class="line-meta-grid">
+        <div class="meta-item"><dt class="meta-label">Loại báo cáo</dt><dd class="meta-val">{{ item.typeName }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Phiên bản</dt><dd class="meta-val report-mono">{{ item.version ?? '—' }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Khu vực</dt><dd class="meta-val">{{ item.region?.name || '—' }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Ngày lập</dt><dd class="meta-val report-mono">{{ (item.createdAt | asiaDate) || '—' }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Mã nguồn</dt><dd class="meta-val report-mono">{{ item.sourceId || '—' }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Người lập</dt><dd class="meta-val">{{ item.creator?.fullName || '—' }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Số khiếm khuyết</dt><dd class="meta-val report-mono">{{ item.defectCount ?? '—' }}</dd></div>
+        <div class="meta-item"><dt class="meta-label">Cập nhật lần cuối</dt><dd class="meta-val report-mono">{{ (item.updatedAt | asiaDate) || '—' }}</dd></div>
+        @if (item.description) {
+          <div class="meta-item meta-item--full"><dt class="meta-label">Mô tả</dt><dd class="meta-val">{{ item.description }}</dd></div>
         }
-      </section>
-    }
+      </dl>
+    </section>
   }
-</section>
+</div>
