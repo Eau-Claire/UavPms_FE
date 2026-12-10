@@ -48,23 +48,8 @@ interface AssignableOption {
     <section
       class="tower-assign"
       [class.tower-assign-required]="highlight()"
-      aria-labelledby="tower-assign-title"
+      aria-label="Gắn cột điện hoặc khoảng cột"
     >
-      <div class="tower-assign-head">
-        <h3 id="tower-assign-title" class="info-section-title">Tài sản liên kết</h3>
-        @if (hasAssignedAsset()) {
-          <span class="tower-current">
-            <span nz-icon nzType="environment" aria-hidden="true"></span>
-            {{ currentAssetLabel() }}
-          </span>
-        } @else {
-          <span class="tower-missing">
-            <span nz-icon nzType="warning" aria-hidden="true"></span>
-            Chưa gắn cột điện / khoảng cột
-          </span>
-        }
-      </div>
-
       @if (highlight()) {
         <p class="tower-assign-hint" role="alert">
           Vui lòng chọn cột điện hoặc khoảng cột để gắn cho bất thường trước khi xác nhận.
@@ -98,9 +83,6 @@ interface AssignableOption {
         </div>
 
         <div class="tower-picker">
-          <label class="tower-picker-label" for="tower-mission-select-trigger">
-            {{ activeAssetType() === 'Span' ? 'Chọn khoảng cột' : 'Chọn cột điện' }}
-          </label>
           <button
             id="tower-mission-select-trigger"
             type="button"
@@ -198,10 +180,6 @@ interface AssignableOption {
   styles: `
     .tower-assign { display: grid; gap: 10px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; }
     .tower-assign-required { border-color: #f59e0b; background: #fffbeb; }
-    .tower-assign-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .tower-assign-head .info-section-title { margin: 0; }
-    .tower-current { font-weight: 700; color: #164397; display: inline-flex; gap: 4px; align-items: center; }
-    .tower-missing { font-weight: 700; color: #b45309; display: inline-flex; gap: 4px; align-items: center; }
     .tower-assign-hint { margin: 0; font-size: 13px; color: #92400e; }
     .tower-assign-meta { margin: 0; padding: 8px 10px; font-size: 12px; color: #475569; }
     .asset-type-switch { display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 2px; background: #e2e8f0; border-radius: 4px; }
@@ -209,7 +187,6 @@ interface AssignableOption {
     .asset-type-btn.is-active { background: #ffffff; color: #164397; font-weight: 600; }
     .asset-type-btn:focus-visible { outline: 2px solid #164397; outline-offset: 1px; }
     .tower-picker { position: relative; display: grid; gap: 6px; }
-    .tower-picker-label { font-size: 12px; font-weight: 600; color: #334155; }
     .tower-select-trigger {
       display: flex;
       align-items: center;
@@ -333,17 +310,6 @@ export class AnomalyTowerAssignmentPanel {
       return 'Span';
     }
     return 'Tower';
-  });
-
-  protected readonly hasAssignedAsset = computed(
-    () => Boolean(this.towerId()) || Boolean(this.spanId()),
-  );
-
-  protected readonly currentAssetLabel = computed(() => {
-    if (this.targetAssetType() === 'Span' || (!this.towerId() && this.spanId())) {
-      return this.spanCode() || 'Đã gắn khoảng cột';
-    }
-    return this.towerCode() || 'Đã gắn cột (chưa có mã)';
   });
 
   protected readonly activeTriggerValue = computed(() => {

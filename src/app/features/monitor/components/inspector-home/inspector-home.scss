@@ -1,1 +1,52 @@
 @use '../field-home';
+
+.inspector-context {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  margin: 0 0 16px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #f4f6f9;
+}
+
+.count-strip,
+.inspector-charts { gap: 16px; }
+
+.count-tile > div,
+.inspector-chart {
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.inspector-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+
+.inspector-chart {
+  padding: 12px 16px;
+  h2 { margin: 0 0 8px; font-size: 15px; }
+}
+
+.bar-list {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  li { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 2.5rem; gap: 8px; align-items: center; }
+  meter { width: 100%; height: 12px; accent-color: #164397; }
+  strong { text-align: right; }
+}
+
+.tower-bars li { grid-template-columns: 6rem minmax(0, 1fr) 2.5rem; }
+
+@media (max-width: 760px) {
+  .inspector-charts { grid-template-columns: minmax(0, 1fr); }
+}

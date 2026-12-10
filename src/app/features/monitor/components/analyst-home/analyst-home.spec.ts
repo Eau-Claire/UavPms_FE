@@ -13,13 +13,16 @@ import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
 import { MonitorApi } from '../../data-access/monitor-api';
 import { AnalystHome } from './analyst-home';
 
-const anomalies = Array.from({ length: 5 }, (_, i) =>
+const anomalies = Array.from({ length: 17 }, (_, i) =>
   normalizeAnomalyItem({ id: `an-${i}`, categoryName: `Ăn mòn ${i}`, towerCode: `T-0${i}`, confidenceScore: 0.9, validationStatus: 'Pending', createdAt: '2026-10-31T01:00:00Z' }),
 );
 
 async function setup(missions: readonly Mission[] = []) {
   const missionsApi = { my: vi.fn(() => of(missions)) };
-  const anomalyApi = { listPending: vi.fn().mockReturnValue(of({ items: anomalies, totalCount: 17, pageIndex: 1, pageSize: 5, totalPages: 4 })) };
+  const anomalyApi = {
+    listPending: vi.fn().mockReturnValue(of({ items: anomalies, totalCount: 17, pageIndex: 1, pageSize: 100, totalPages: 1 })),
+    listReviewed: vi.fn().mockReturnValue(of({ items: [], totalCount: 0, pageIndex: 1, pageSize: 100, totalPages: 0 })),
+  };
   const monitorApi = {
     getAlerts: vi.fn().mockReturnValue(of([])),
     getRecentDefects: vi.fn().mockReturnValue(
@@ -45,17 +48,17 @@ async function setup(missions: readonly Mission[] = []) {
 }
 
 describe('AnalystHome', () => {
-  it('shows the pending AI detections count and the top 5 with review links', async () => {
+  it('shows the pending review count and the top 7 with review links', async () => {
     const { el, anomalyApi } = await setup();
-    expect(anomalyApi.listPending).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 5 });
+    expect(anomalyApi.listPending).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 100, strictDashboard: true });
     expect(el.textContent).toContain('Chuyên viên phân tích');
 
     const pending = el.querySelector('[aria-labelledby="analyst-pending-title"]') as HTMLElement;
     expect(pending.querySelector('.group-count')?.textContent?.trim()).toBe('17');
     const links = Array.from(pending.querySelectorAll('a.action-link')).map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/ai-review/an-0', '/ai-review/an-1', '/ai-review/an-2', '/ai-review/an-3', '/ai-review/an-4']);
+    expect(links).toEqual(['/ai-review/an-0', '/ai-review/an-1', '/ai-review/an-10', '/ai-review/an-11', '/ai-review/an-12', '/ai-review/an-13', '/ai-review/an-14']);
     expect(pending.querySelector('header a')?.getAttribute('href')).toBe('/ai-review');
-    expect(pending.textContent).toContain('Còn 12 phát hiện khác');
+    expect(pending.textContent).toContain('Còn 10 phát hiện khác');
   });
 
   it('does not render removed emergency alerts panel or links', async () => {
@@ -86,15 +89,15 @@ describe('AnalystHome', () => {
     expect(el.querySelector('app-recent-defects-table')?.textContent).toContain('Tuyến 110kV A');
   });
 
-  it('renders 4 KPI tiles and empty my-missions panel when no missions are assigned', async () => {
+  it('renders four Analyst KPI tiles and empty my-missions panel when no missions are assigned', async () => {
     const { el } = await setup();
     const tiles = Array.from(el.querySelectorAll('.count-strip .count-tile'));
     expect(tiles).toHaveLength(4);
     expect(tiles.map((t) => t.querySelector('.tile-label')?.textContent?.trim())).toEqual([
-      'Phát hiện AI chờ duyệt',
-      'Nhiệm vụ của tôi',
-      'Nhiệm vụ đang vận hành',
-      'Khiếm khuyết ghi nhận hệ thống',
+      'Chờ thẩm định',
+      'Khẩn cấp chờ thẩm định',
+      'Tỷ lệ xác nhận',
+      'Tỷ lệ bác bỏ',
     ]);
     const missionPanel = el.querySelector('[aria-labelledby="analyst-missions-title"]');
     expect(missionPanel?.textContent).toContain('Bạn chưa được phân công nhiệm vụ nào.');
@@ -112,8 +115,8 @@ describe('AnalystHome', () => {
 
     const { el } = await setup(sampleMissions);
     const tileValues = Array.from(el.querySelectorAll('.count-strip .tile-value')).map((n) => n.textContent?.trim());
-    expect(tileValues[1]).toBe('6');
-    expect(tileValues[2]).toBe('4');
+    expect(tileValues[0]).toBe('17');
+    expect(el.querySelector('[data-analyst-active]')?.textContent?.trim()).toBe('Đang hoạt động: 4');
 
     const missionPanel = el.querySelector('[aria-labelledby="analyst-missions-title"]');
     expect(missionPanel?.querySelector('.group-count')?.textContent?.trim()).toBe('6');

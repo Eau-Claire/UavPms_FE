@@ -40,7 +40,7 @@ interface BoxStyle {
     .defect-frame { display: flex; justify-content: center; border-radius: 6px; background: #0f172a; }
     /* The stage shrinks to the rendered image, so box percentages are percentages of the image. */
     .defect-stage { position: relative; width: fit-content; max-width: 100%; line-height: 0; }
-    .defect-stage img { display: block; max-width: 100%; max-height: 420px; width: auto; height: auto; }
+    .defect-stage img { display: block; max-width: 100%; max-height: var(--defect-image-max-height, 420px); width: auto; height: auto; }
     .defect-box { position: absolute; border: 2px solid #ef4444; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); line-height: 1; }
     .defect-box-tag { position: absolute; top: -22px; left: -2px; padding: 3px 6px; border-radius: 3px 3px 3px 0; background: #b91c1c; color: #ffffff; font-size: 11px; font-weight: 700; white-space: nowrap; }
     .defect-caption { margin-top: 6px; color: #526b82; font-size: 12px; }

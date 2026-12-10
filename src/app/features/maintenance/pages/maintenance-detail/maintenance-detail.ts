@@ -92,6 +92,18 @@ export class MaintenanceDetail {
   protected readonly formatDateTime = formatVietnamDateTime;
 
   protected readonly ticket = signal<MaintenanceTicket | null>(null);
+  protected readonly activeDetailTab = signal<'evidence' | 'report'>('evidence');
+
+  protected onDetailTabKeydown(event: KeyboardEvent): void {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const tab = event.key === 'Home' || event.key === 'End'
+      ? (event.key === 'Home' ? 'evidence' : 'report')
+      : (this.activeDetailTab() === 'evidence' ? 'report' : 'evidence');
+    this.activeDetailTab.set(tab);
+    const tablist = (event.currentTarget as HTMLElement | null)?.closest('[role="tablist"]');
+    tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[tab === 'evidence' ? 0 : 1]?.focus();
+  }
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly notFound = signal(false);
@@ -217,6 +229,12 @@ export class MaintenanceDetail {
         this.isClosed(),
     );
   });
+
+  protected ticketDescription(ticket: MaintenanceTicket): string {
+    const description = this.cleanNote(ticket.description);
+    const category = this.cleanNote(ticket.anomaly?.categoryName || ticket.anomaly?.categoryCode);
+    return description.toLocaleLowerCase('vi') === category.toLocaleLowerCase('vi') ? '' : description;
+  }
 
   protected cleanNote(text: string | null | undefined): string {
     if (!text) return '';

@@ -65,6 +65,7 @@ export interface AnomalyItem {
   readonly severity: number | null;
   readonly severityLevel?: string | null;
   readonly isEmergency: boolean;
+  readonly dashboardUrgency?: 'unknown';
   readonly description?: string | null;
   readonly mediaUrls?: readonly AnomalyMediaItem[];
   readonly isFieldReport?: boolean;
@@ -96,6 +97,7 @@ export interface AnomalyListParams {
   readonly search?: string;
   readonly sortBy?: string;
   readonly sortOrder?: 'asc' | 'desc';
+  readonly strictDashboard?: boolean;
 }
 
 /** Tower as returned by `GET /towers`. */
@@ -245,6 +247,7 @@ export class AnomalyApi {
 
     return this.http.get<unknown>(`${this.baseUrl}/anomalies/pending`, { params: queryParams }).pipe(
         map((response) => {
+          if (params?.strictDashboard) return normalizeDashboardAnomalyPage(unwrapApiData(response));
           const page = normalizeAnomalyPage(unwrapApiData(response), pageIndex, pageSize);
           const isItemReviewed = (item: AnomalyItem): boolean => {
             if (
@@ -273,7 +276,7 @@ export class AnomalyApi {
           };
         }),
         tap((page) => {
-          if (!search) {
+          if (!search && !params?.strictDashboard) {
             this.pendingCountState.set(page.totalCount);
           }
         }),
@@ -284,7 +287,7 @@ export class AnomalyApi {
    * Lấy danh sách các phát hiện đã được thẩm định (Confirmed hoặc Rejected hoặc tất cả đã duyệt)
    */
   listReviewed(
-    status: 'ALL_REVIEWED' | 'Confirmed' | 'Rejected' = 'ALL_REVIEWED',
+    status: 'ALL_REVIEWED' | 'Confirmed' | 'Rejected' | 'Resolved' = 'ALL_REVIEWED',
     params?: AnomalyListParams,
   ): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
@@ -357,6 +360,7 @@ export class AnomalyApi {
     return this.http.get<unknown>(`${this.baseUrl}/anomalies`, { params: queryParams }).pipe(
       map((res) => {
         const raw = unwrapApiData<Record<string, unknown>>(res);
+        if (params?.strictDashboard) return normalizeDashboardAnomalyPage(raw);
         const page = normalizeAnomalyPage(raw, pageIndex, pageSize);
         for (const it of page.items) {
           this.history.cacheItem(it);
@@ -393,6 +397,7 @@ export class AnomalyApi {
     return this.http.get<unknown>(`${this.baseUrl}/anomalies`, { params: queryParams }).pipe(
       map((res) => {
         const raw = unwrapApiData<Record<string, unknown>>(res);
+        if (params?.strictDashboard) return normalizeDashboardAnomalyPage(raw);
         const page = normalizeAnomalyPage(raw, pageIndex, pageSize);
         for (const it of page.items) {
           this.history.cacheItem(it);
@@ -909,6 +914,30 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
       source['labelStatus'] === 'FullyReviewed' || source['labelStatus'] === 'Draft'
         ? source['labelStatus']
         : null,
+  };
+};
+
+const normalizeDashboardAnomalyPage = (value: unknown): AnomalyPage => {
+  const raw = record(value);
+  const { items, pageIndex, pageSize, totalCount, totalPages } = raw;
+  if (!Array.isArray(items) || typeof pageIndex !== 'number' || typeof pageSize !== 'number' ||
+      typeof totalCount !== 'number' || typeof totalPages !== 'number') {
+    throw new Error('Missing anomaly dashboard pagination');
+  }
+  return {
+    pageIndex, pageSize, totalCount, totalPages,
+    items: items.map((value) => {
+      const source = record(value);
+      if (typeof source['id'] !== 'string' || !source['id'].trim()) throw new Error('Missing anomaly ID');
+      const item = normalizeAnomalyItem(source);
+      if (item.validationStatus === 'Unknown' || !item.validationStatus) throw new Error('Missing anomaly review status');
+      // Do not use category severity fallbacks when reporting the actual emergency decision.
+      const flag = source['isEmergency'];
+      const priority = source['priority'];
+      if (typeof flag === 'boolean') return { ...item, isEmergency: flag };
+      if (priority === 'Emergency' || priority === 'High') return { ...item, isEmergency: priority === 'Emergency' };
+      return { ...item, isEmergency: false, dashboardUrgency: 'unknown' };
+    }),
   };
 };
 

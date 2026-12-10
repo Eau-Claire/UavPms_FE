@@ -5,32 +5,70 @@
     (refresh)="refresh()"
   />
 
+  <div class="role-context">
+    <p>Danh sách và kết quả thẩm định trong phạm vi được cấp quyền.</p>
+    <button class="app-btn-action" type="button" (click)="refresh()" [disabled]="loading()">Làm mới</button>
+  </div>
   <ul class="count-strip" aria-label="Tóm tắt công việc phân tích">
-    <li class="count-tile tone-amber">
-      <a routerLink="/ai-review">
-        <span class="tile-label">Phát hiện AI chờ duyệt</span>
-        <strong class="tile-value">{{ pendingTotal() }}</strong>
-      </a>
-    </li>
-    <li class="count-tile tone-blue">
-      <a routerLink="/missions">
-        <span class="tile-label">Nhiệm vụ của tôi</span>
-        <strong class="tile-value">{{ myMissionsTotal() }}</strong>
-      </a>
-    </li>
-    <li class="count-tile tone-green">
-      <a routerLink="/missions">
-        <span class="tile-label">Nhiệm vụ đang vận hành</span>
-        <strong class="tile-value">{{ activeMissionsCount() }}</strong>
-      </a>
-    </li>
-    <li class="count-tile tone-red">
-      <div>
-        <span class="tile-label">Khiếm khuyết ghi nhận hệ thống</span>
-        <strong class="tile-value">{{ recentDefectsTotal() }}</strong>
-      </div>
-    </li>
+    <li class="count-tile tone-amber"><a routerLink="/ai-review">
+      <span class="tile-label">Chờ thẩm định</span><strong class="tile-value" data-kpi="pending">{{ number(pendingTotal()) }}</strong>
+    </a></li>
+    <li class="count-tile tone-red"><a routerLink="/ai-review">
+      <span class="tile-label">Khẩn cấp chờ thẩm định</span><strong class="tile-value" data-kpi="emergency">{{ number(emergencyTotal()) }}</strong>
+    </a></li>
+    <li class="count-tile tone-green"><div>
+      <span class="tile-label">Tỷ lệ xác nhận</span><strong class="tile-value" data-kpi="confirmation">{{ percent(ratio(review()?.confirmed ?? 0, review()?.count ?? 0)) }}</strong>
+    </div></li>
+    <li class="count-tile"><div>
+      <span class="tile-label">Tỷ lệ bác bỏ</span><strong class="tile-value" data-kpi="rejection">{{ percent(ratio(review()?.rejected ?? 0, review()?.count ?? 0)) }}</strong>
+    </div></li>
   </ul>
+
+  @if (reviewed.error()) {
+    <app-data-state kind="error" [message]="reviewed.error() || ''" (retry)="reviewed.refresh()" />
+  } @else if (review(); as result) {
+    @if (result.count) {
+      <div class="dashboard-charts">
+        <section class="panel" aria-labelledby="analyst-pareto">
+          <header><h2 id="analyst-pareto">Pareto loại khiếm khuyết đã thẩm định</h2></header>
+          <p class="chart-note">Khẩn cấp / Thường / Không rõ độ khẩn · % tích lũy trên {{ number(result.count) }} hồ sơ</p>
+          <ul class="chart-rows">
+            @for (row of result.categories; track row.key) {
+              <li>
+                <div><strong>{{ row.label }}</strong><span>{{ number(row.count) }} · {{ percent(row.cumulative) }} tích lũy</span></div>
+                <div class="chart-track" aria-hidden="true">
+                  <span class="chart-red" [style.width.%]="row.emergency * 100 / result.maxCount"></span>
+                  <span class="chart-blue" [style.width.%]="row.normal * 100 / result.maxCount"></span>
+                  <span class="chart-gray" [style.width.%]="row.pendingUrgency * 100 / result.maxCount"></span>
+                </div>
+                <small>Khẩn cấp {{ number(row.emergency) }} · Thường {{ number(row.normal) }} · Không rõ {{ number(row.pendingUrgency) }}</small>
+              </li>
+            }
+          </ul>
+        </section>
+        <section class="panel" aria-labelledby="analyst-review-outcomes">
+          <header><h2 id="analyst-review-outcomes">Kết quả thẩm định theo loại</h2></header>
+          <p class="chart-note">Xác nhận gồm hồ sơ đã xử lý sau khi được xác nhận.</p>
+          <ul class="chart-rows">
+            @for (row of result.categories; track row.key) {
+              <li>
+                <div><strong>{{ row.label }}</strong><span>{{ number(row.count) }} hồ sơ</span></div>
+                <div class="chart-track" aria-hidden="true">
+                  <span class="chart-green" [style.width.%]="ratio(row.confirmed, row.count)"></span>
+                  <span class="chart-gray" [style.width.%]="ratio(row.rejected, row.count)"></span>
+                </div>
+                <small>Xác nhận {{ percent(ratio(row.confirmed, row.count)) }} · Bác bỏ {{ percent(ratio(row.rejected, row.count)) }}</small>
+              </li>
+            }
+          </ul>
+        </section>
+      </div>
+    } @else {
+      <app-data-state kind="empty" title="Chưa có hồ sơ đã thẩm định trong phạm vi này" />
+    }
+  } @else {
+    <app-data-state kind="loading" title="Đang tải kết quả thẩm định" />
+  }
 
   <div class="home-main">
     <app-field-acceptance-panel [missions]="missions" />
@@ -38,17 +76,17 @@
       <!-- Pending AI detections -->
       <section class="panel" aria-labelledby="analyst-pending-title">
         <header>
-          <h2 id="analyst-pending-title">Phát hiện AI chờ duyệt <span class="group-count">{{ pendingTotal() }}</span></h2>
+          <h2 id="analyst-pending-title">Phát hiện chờ thẩm định <span class="group-count">{{ number(pendingTotal()) }}</span></h2>
           <a routerLink="/ai-review">Duyệt ngay →</a>
         </header>
         @if (pending.loading() && !pending.value()) {
-          <app-data-state kind="loading" title="Đang tải phát hiện AI" />
-        } @else if (pending.error() && !pending.value()) {
+          <app-data-state kind="loading" title="Đang tải hàng đợi thẩm định" />
+        } @else if (pending.error()) {
           <app-data-state kind="error" [message]="pending.error() || ''" (retry)="pending.refresh()" />
         } @else if (pendingItems().length) {
           <div class="table-scroll">
             <table class="app-data-table">
-              <caption class="sr-only">Phát hiện AI chờ duyệt</caption>
+              <caption class="sr-only">Phát hiện chờ thẩm định</caption>
               <thead>
                 <tr>
                   <th>Loại khiếm khuyết</th>
@@ -67,9 +105,9 @@
                         <span class="inline-note tone-danger">Khẩn cấp</span>
                       }
                     </td>
-                    <td>{{ item.towerCode || 'Chưa gán cột' }}</td>
+                    <td>{{ item.spanCode || item.towerCode || 'Chưa gán vị trí' }}</td>
                     <td>{{ item.missionName || '—' }}</td>
-                    <td class="tabular-nums">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                    <td class="tabular-nums">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm' : '+0700' }}</td>
                     <td class="col-center">
                       <a class="app-btn-action action-link" [routerLink]="['/ai-review', item.id]" [attr.aria-label]="'Duyệt ngay phát hiện ' + (item.categoryName || '')">Duyệt ngay</a>
                     </td>
@@ -78,13 +116,13 @@
               </tbody>
             </table>
           </div>
-          @if (pendingTotal() > pendingItems().length) {
+          @if ((pendingTotal() ?? 0) > pendingItems().length) {
             <p class="panel-empty">
-              Còn {{ pendingTotal() - pendingItems().length }} phát hiện khác. <a routerLink="/ai-review">Mở danh sách duyệt</a>
+              Còn {{ (pendingTotal() ?? 0) - pendingItems().length }} phát hiện khác. <a routerLink="/ai-review">Mở danh sách duyệt</a>
             </p>
           }
         } @else {
-          <p class="panel-empty">Không còn phát hiện AI nào chờ duyệt.</p>
+          <p class="panel-empty">Không còn phát hiện nào chờ thẩm định.</p>
         }
       </section>
 
@@ -92,14 +130,15 @@
       <section class="panel" aria-labelledby="analyst-missions-title">
         <header>
           <h2 id="analyst-missions-title">
-            Nhiệm vụ của tôi <span class="group-count">{{ myMissionsTotal() }}</span>
+            Nhiệm vụ của tôi <span class="group-count">{{ number(myMissionsTotal()) }}</span>
           </h2>
           <a routerLink="/missions">Xem tất cả →</a>
         </header>
 
+        <p class="chart-note" data-analyst-active>Đang hoạt động: {{ number(activeMissionsCount()) }}</p>
         @if (missions.loading() && !missions.value()) {
           <app-data-state kind="loading" title="Đang tải nhiệm vụ của bạn" />
-        } @else if (missions.error() && !missions.value()) {
+        } @else if (missions.error()) {
           <app-data-state kind="error" [message]="missions.error() || ''" (retry)="missions.refresh()" />
         } @else if (!myMissionsPreview().length) {
           <p class="panel-empty">Bạn chưa được phân công nhiệm vụ nào.</p>
@@ -125,7 +164,7 @@
                     <td>{{ mission.regionName || '—' }}</td>
                     <td class="tabular-nums">
                       @if (missionPlannedAt(mission); as planned) {
-                        {{ planned | date: 'dd/MM/yyyy HH:mm' }}
+                        {{ planned | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
                       } @else {
                         <span>—</span>
                       }
@@ -141,9 +180,9 @@
               </tbody>
             </table>
           </div>
-          @if (myMissionsTotal() > myMissionsPreview().length) {
+          @if ((myMissionsTotal() ?? 0) > myMissionsPreview().length) {
             <p class="panel-empty">
-              Còn {{ myMissionsTotal() - myMissionsPreview().length }} nhiệm vụ khác.
+              Còn {{ (myMissionsTotal() ?? 0) - myMissionsPreview().length }} nhiệm vụ khác.
               <a routerLink="/missions">Mở danh sách nhiệm vụ</a>
             </p>
           }
@@ -154,17 +193,17 @@
     <!-- System recent defects (full-width — no horizontal clipping) -->
     <section class="panel panel-defects" aria-labelledby="analyst-defects-title">
       <header>
-        <h2 id="analyst-defects-title">Khiếm khuyết gần đây trên toàn hệ thống</h2>
+        <h2 id="analyst-defects-title">Khiếm khuyết gần đây</h2>
         <a routerLink="/inspections">Xem lịch sử kiểm tra →</a>
       </header>
-      @if (defects.value(); as page) {
+      @if (defects.error()) {
+        <app-data-state kind="error" [message]="defects.error() || ''" (retry)="defects.refresh()" />
+      } @else if (defects.value(); as page) {
         @if (page.items.length) {
           <app-recent-defects-table [data]="page" (pageChanged)="changeDefectsPage($event)" />
         } @else {
           <p class="panel-empty">Chưa có khiếm khuyết gần đây.</p>
         }
-      } @else if (defects.error()) {
-        <app-data-state kind="error" [message]="defects.error() || ''" (retry)="defects.refresh()" />
       } @else {
         <app-data-state kind="loading" title="Đang tải khiếm khuyết gần đây" />
       }

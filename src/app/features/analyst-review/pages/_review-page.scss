@@ -299,9 +299,15 @@
     }
   }
 
-  .text-unassigned {
-    color: #b45309;
-    font-weight: 500;
+  .linked-asset .prop-label {
+    flex-shrink: 0;
+  }
+
+  .linked-asset-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
   }
 
   .existing-notes-box {

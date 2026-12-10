@@ -115,13 +115,27 @@ export class MissionsApi {
   my(): Observable<readonly Mission[]> {
     return this.http
       .get<unknown>(`${this.url}/my`)
-      .pipe(map((res) => itemsValue(unwrapApiData(res)).map(normalizeMission)));
+      .pipe(map((response) => {
+        const data = unwrapApiData(response);
+        const items = Array.isArray(data) ? data : asRecord(data)?.['items'];
+        if (asRecord(response)?.['success'] === false || !Array.isArray(items) || items.some((row) => {
+          const id = asRecord(row)?.['id'];
+          return typeof id !== 'string' || !id.trim();
+        })) {
+          throw new Error('Máy chủ trả danh sách nhiệm vụ cá nhân không hợp lệ.');
+        }
+        return items.map(normalizeMission);
+      }));
   }
 
-  get(id: string): Observable<Mission> {
+  get(id: string): Observable<Mission & { readonly targetsComplete?: boolean }> {
     return this.http
       .get<unknown>(`${this.url}/${id}`)
-      .pipe(map((response) => normalizeMission(unwrapApiData(response))));
+      .pipe(map((response) => {
+        const data = unwrapApiData(response);
+        const targetsComplete = Array.isArray(asRecord(data)?.['targets']);
+        return { ...normalizeMission(data), targetsComplete };
+      }));
   }
 
   updatePriority(missionId: string, request: UpdateMissionPriorityRequest): Observable<Mission> {

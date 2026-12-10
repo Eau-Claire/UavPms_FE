@@ -1,0 +1,187 @@
+<section class="ops-page command-board" aria-label="Bảng điều hành hệ thống">
+  <header class="page-title">
+    <div>
+      <h1>Tổng quan vận hành</h1>
+      <p>Đợt kiểm tra, nhiệm vụ và bảo trì đường dây</p>
+    </div>
+    <div class="controls">
+      <label for="dashboard-region">Khu vực</label>
+      <select #regionSelect id="dashboard-region" data-dashboard-region [value]="region()"
+        [disabled]="regions().loading || !!regions().error || !regions().data?.length"
+        (change)="changeRegion(regionSelect.value)">
+        <option value="">Tất cả khu vực được xem</option>
+        @for (area of regions().data; track read(area, 'id')) {
+          <option [value]="read(area, 'id')">{{ read(area, 'name') || 'Chưa có tên' }}</option>
+        }
+      </select>
+      <button class="secondary" type="button" (click)="reloadDashboard()">Làm mới</button>
+    </div>
+  </header>
+
+  @if (regions().error) {
+    <p class="error" role="alert">{{ regions().error }}
+      <button class="link-button" type="button" (click)="loadScope()">Thử lại</button>
+    </p>
+  } @else if (!regions().loading && !regions().data?.length && !admin) {
+    <p role="status">Bạn chưa được phân khu vực đang hoạt động.</p>
+  }
+
+  <section class="alert-strip" aria-label="Chỉ số cần chú ý">
+    @for (item of priority(); track item.label) {
+      <span>{{ item.label }}: <strong [class.danger]="item.tone === 'danger' && !!item.value"
+        [class.warning]="item.tone === 'warning' && !!item.value">{{ number(item.value) }}</strong></span>
+    }
+  </section>
+
+  <div class="kpis" aria-label="Chỉ số vận hành chính">
+    @for (card of cards(); track card.key) {
+      <section class="dash-kpi-card" [attr.data-dashboard-kpi]="card.key">
+        <h2><a [routerLink]="card.path">{{ card.label }}</a></h2>
+        <strong class="kpi-number" [attr.aria-busy]="source()[card.source].loading">{{ card.value }}</strong>
+        <p>{{ card.hint }}</p>
+        @if (source()[card.source].error; as message) {
+          <div class="error" role="alert">{{ message }}
+            <button class="link-button" type="button" (click)="reload(card.source)">Thử lại</button>
+          </div>
+        } @else if ((!admin || region()) && card.value === '—' && source()[card.source].data) {
+          <p>Không có đủ dữ liệu để tính cho khu vực này.</p>
+        }
+      </section>
+    }
+  </div>
+
+  <div class="charts">
+    <section class="surface">
+      <h2>{{ admin ? 'Tiến độ theo phường / xã' : 'Tiến độ theo đường dây' }}</h2>
+      @if (!admin) {
+        <label class="project-select">Đợt kiểm tra
+          <select #projectSelect [value]="project()" (change)="selectProject(projectSelect.value)">
+            <option value="">Chọn đợt đang triển khai</option>
+            @for (row of activeProjects(); track read(row, 'id')) {
+              <option [value]="read(row, 'id')">{{ read(row, 'name') || read(row, 'projectCode') || 'Chưa có tên' }}</option>
+            }
+          </select>
+        </label>
+      }
+      @if (!admin && project() && projectTowers().error) {
+        <p class="error" role="alert">{{ projectTowers().error }}
+          <button class="link-button" type="button" (click)="selectProject(project())">Thử lại</button>
+        </p>
+      }
+      <dl class="bars progress-bars" [class.ward-progress]="admin">
+        @for (bar of chartProgress(); track $index) {
+          <div>
+            <dt>{{ bar.label }}</dt>
+            <dd>
+              @if (bar.value !== null) {
+                <span class="bar-track" aria-hidden="true"><span [style.width.%]="bar.value"></span></span>
+              }
+              <strong>{{ percent(bar.value) }}@if (bar.detail) { <span>{{ " (" + bar.detail + ")" }}</span> }</strong>
+            </dd>
+          </div>
+        } @empty {
+          <div class="chart-empty"><dt>Chưa có dữ liệu tiến độ để hiển thị</dt><dd>—</dd></div>
+        }
+      </dl>
+    </section>
+
+    <section class="surface">
+      <h2>Trạng thái nhiệm vụ</h2>
+      <dl class="bars">
+        @for (bar of missionCounts(); track bar.label) {
+          <div>
+            <dt>{{ bar.label }}</dt>
+            <dd>
+              @if (bar.value !== null) {
+                <span class="bar-track" aria-hidden="true"><span [style.width.%]="relative(bar.value, missionCounts())"></span></span>
+              }
+              <strong>{{ number(bar.value) }}</strong>
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    <section class="surface">
+      <h2>Phiếu bảo trì đang mở</h2>
+      <dl class="bars">
+        @for (bar of ticketCounts(); track bar.label) {
+          <div>
+            <dt>{{ bar.label }}</dt>
+            <dd>
+              @if (bar.value !== null) {
+                <span class="bar-track" aria-hidden="true"><span [style.width.%]="relative(bar.value, ticketCounts())"></span></span>
+              }
+              <strong>{{ number(bar.value) }}</strong>
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+  </div>
+
+  <section class="surface work-queue">
+    @if (admin) {
+      <div class="view-switch" aria-label="Nội dung tác nghiệp">
+        <button type="button" class="secondary" [attr.aria-pressed]="view() === 'queue'" (click)="setView('queue')">Việc ưu tiên</button>
+        <button type="button" class="secondary" data-dashboard-view="audit" [attr.aria-pressed]="view() === 'audit'" (click)="setView('audit')">Nhật ký quản trị</button>
+      </div>
+    }
+    @if (view() === 'audit' && admin) {
+      <div class="audit-heading">
+        <h2>Nhật ký quản trị</h2>
+        <a routerLink="/admin/audit-logs" class="app-btn-action">Xem toàn bộ nhật ký</a>
+      </div>
+      <p>Toàn hệ thống, không áp dụng bộ lọc khu vực. Đã ẩn nhật ký làm mới phiên.</p>
+      @if (audit().error; as message) {
+        <p class="error" role="alert">{{ message }}
+          <button type="button" class="link-button" (click)="loadAudit(auditPage())">Thử lại</button>
+        </p>
+      } @else if (audit().loading) {
+        <p role="status">Đang tải nhật ký…</p>
+      } @else if (audit().data; as page) {
+        <div class="table-scroll">
+          <table aria-label="Nhật ký quản trị">
+            <colgroup><col class="audit-time"><col class="audit-actor"><col class="audit-action"><col></colgroup>
+            <thead><tr><th scope="col">Thời điểm</th><th scope="col">Người thực hiện</th><th scope="col">Hành động</th><th scope="col">Đối tượng</th></tr></thead>
+            <tbody>
+              @for (row of page.items; track $index) {
+                <tr><td class="mono">{{ (read(row, 'createdAt') | date:'dd/MM/yyyy HH:mm':'+0700') || '—' }}</td>
+                  <td>{{ read(row, 'operatorEmail') || 'Hệ thống' }}</td>
+                  <td>{{ auditLabel(row, 'actionType') }}</td><td>{{ auditLabel(row, 'tableName') }}</td></tr>
+              } @empty {
+                <tr><td colspan="4">Không có nhật ký nghiệp vụ trong trang này.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (page.pages > 1) {
+          <div class="pagination">
+            <button type="button" class="secondary" [disabled]="auditPage() <= 1" (click)="loadAudit(auditPage() - 1)">Trang trước</button>
+            <span>Trang {{ number(auditPage()) }} / {{ number(page.pages) }}</span>
+            <button type="button" class="secondary" [disabled]="auditPage() >= page.pages" (click)="loadAudit(auditPage() + 1)">Trang sau</button>
+          </div>
+        }
+      }
+    } @else {
+      <h2>Hàng đợi điều phối</h2>
+      @if (source().defects.error || source().assessments.error || source().projects.error) {
+        <p>Danh sách chỉ gồm nguồn đã tải thành công.</p>
+      }
+      <div class="table-scroll">
+        <table aria-label="Việc ưu tiên">
+          <colgroup><col><col class="queue-state"><col class="queue-action"></colgroup>
+          <thead><tr><th scope="col">Hạng mục</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+          <tbody>
+            @for (row of queue(); track row.path + row.id) {
+              <tr><td>{{ row.label }}</td><td [class.danger]="row.tone === 'danger'" [class.info]="row.tone === 'info'">{{ row.state }}</td>
+                <td><a class="app-btn-action" [routerLink]="[row.path, row.id]" [attr.aria-label]="'Mở chi tiết ' + row.label">Chi tiết</a></td></tr>
+            } @empty {
+              <tr><td colspan="3">Chưa có hạng mục từ nguồn đã tải.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</section>
