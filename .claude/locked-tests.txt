@@ -167,3 +167,4 @@ src/app/features/towers/data-access/towers-api.spec.ts
 src/app/features/towers/pages/line-detail/line-detail.spec.ts
 src/app/features/towers/pages/tower-list/tower-list.spec.ts
 src/app/features/drones/pages/drone-management/drone-management.spec.ts
+# FE-REQ-208 (Human Owner, 2026-12-10): dashboard-tabs-208.spec.ts fixture Analyst bổ sung pageSize và createdAt; giữ nguyên 100% assertion.

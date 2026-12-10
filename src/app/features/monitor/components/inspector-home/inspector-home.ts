@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, from, map, mergeMap, Observable, of, switchMap, toArray } from 'rxjs';
@@ -37,6 +37,9 @@ interface MissionGroupView {
   readonly total: number;
 }
 
+const INSPECTOR_PREVIEW = 7;
+type InspectorListTab = 'flying' | 'upcoming' | 'completed';
+
 type Tone = 'info' | 'warning' | 'danger' | 'success' | 'neutral';
 
 const STATUS_TONES: Record<string, Tone> = {
@@ -53,7 +56,7 @@ const STATUS_TONES: Record<string, Tone> = {
 /** "Việc của tôi" for Inspector / Pilot: my missions grouped by what I have to do next (`GET /missions/my`). */
 @Component({
   selector: 'app-inspector-home',
-  imports: [DatePipe, RouterLink, DataState, FieldHomeHeader, FeedbackToast],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, DataState, FieldHomeHeader, FeedbackToast],
   templateUrl: './inspector-home.html',
   styleUrl: './inspector-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -160,7 +163,7 @@ export class InspectorHome {
     return ({ Healthy: 'Tốt', Warning: 'Cảnh báo', Critical: 'Nghiêm trọng' } as Record<string, string>)[status ?? ''] ?? '—';
   }
 
-  protected readonly sections = computed((): readonly MissionGroupView[] => {
+  private readonly sections = computed((): readonly MissionGroupView[] => {
     const g = this.groups();
     const sections: MissionGroupView[] = [];
     if (g.awaiting.length) {
@@ -179,14 +182,27 @@ export class InspectorHome {
       sections.push({ key: 'paused', title: 'Tạm hoãn / đình chỉ', empty: '', action: 'Xem chi tiết', items: g.paused, total: g.paused.length });
     }
     sections.push({ key: 'completed', title: 'Hoàn thành gần đây', empty: 'Chưa có nhiệm vụ hoàn thành.', action: 'Xem kết quả', items: g.completed, total: g.completedTotal });
-    let remaining = 7;
-    return sections.flatMap(section => {
-      if (remaining === 0) return [];
+    return sections;
+  });
+
+  protected readonly listTabs = computed(() => this.sections()
+    .filter((section): section is MissionGroupView & { readonly key: InspectorListTab } =>
+      section.key === 'flying' || section.key === 'upcoming' || section.key === 'completed',
+    )
+    .map((section) => ({ ...section, items: section.items.slice(0, INSPECTOR_PREVIEW) })));
+  protected readonly urgentSections = computed(() => {
+    let remaining = INSPECTOR_PREVIEW;
+    return this.sections().flatMap((section) => {
+      if (!remaining || section.key === 'flying' || section.key === 'upcoming' || section.key === 'completed') return [];
       const items = section.items.slice(0, remaining);
       remaining -= items.length;
       return [{ ...section, items }];
     });
   });
+  protected readonly selectedTab = signal<InspectorListTab | null>(null);
+  protected readonly activeTab = computed(() => this.selectedTab()
+    ?? this.listTabs().find((tab) => tab.total > 0)?.key
+    ?? 'flying');
 
   protected statusLabel(status: string): string {
     return normalizeMissionStatus(status) === 'InProgress' ? 'Đang triển khai' : missionStatusLabel(status);

@@ -19,8 +19,8 @@ function setup(component: typeof AnalystHome | typeof InspectorHome | typeof Ope
   const completed = normalizeMission({ id: 'complete', missionCode: 'MS-COMPLETE', status: 'Completed', actualCompleted: '2026-12-09T00:00:00Z', team });
   const upcoming = normalizeMission({ id: 'ready', missionCode: 'MS-READY', status: 'Ready', team });
   const flying = normalizeMission({ id: 'fly', missionCode: 'MS-FLY', status: 'InProgress', team });
-  const pending = normalizeAnomalyItem({ id: 'one', categoryName: 'Dây dẫn', validationStatus: 'Pending' });
-  const empty = { items: [], totalCount: 0, totalPages: 0, pageIndex: 1 };
+  const pending = normalizeAnomalyItem({ id: 'one', categoryName: 'Dây dẫn', validationStatus: 'Pending', createdAt: '2026-12-09T02:00:00Z' });
+  const empty = { items: [], totalCount: 0, totalPages: 0, pageIndex: 1, pageSize: 100 };
   TestBed.configureTestingModule({
     imports: [component],
     providers: [

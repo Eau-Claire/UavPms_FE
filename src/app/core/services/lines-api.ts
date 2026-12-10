@@ -47,6 +47,7 @@ export class LinesApi {
     let params = new HttpParams().set('page', filters.page).set('pageSize', filters.pageSize);
     if (filters.regionId) params = params.set('regionId', filters.regionId);
     if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.includeInactive) params = params.set('includeInactive', 'true');
     if (typeof filters.isActive === 'boolean')
       params = params.set('isActive', String(filters.isActive));
     return this.http.get<unknown>(this.linesUrl, { params }).pipe(
@@ -98,10 +99,6 @@ export class LinesApi {
     return this.http
       .put<unknown>(`${this.linesUrl}/${id}`, body)
       .pipe(map((response) => normalizeLine(unwrapApiData(response))));
-  }
-
-  delete(id: string): Observable<void> {
-    return this.http.delete<unknown>(`${this.linesUrl}/${id}`).pipe(map(() => undefined));
   }
 
   /** `PUT /lines/{id}/towers/reorder`: phải gửi đủ mọi cột active của tuyến, không trùng (`INVALID_TOWER_REORDER_LIST`). */

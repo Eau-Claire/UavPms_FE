@@ -72,13 +72,35 @@
 
   <div class="home-main">
     <app-field-acceptance-panel [missions]="missions" />
-    <div class="analyst-table-stack">
+    <div class="detail-tabs-card dashboard-lists">
+      <div class="dashboard-tab-header">
+        <div class="detail-tab-bar" role="tablist" aria-label="Danh sách thẩm định">
+          <button type="button" class="detail-tab-btn" role="tab" id="analyst-pending-tab" aria-controls="analyst-pending-panel"
+                  [class.is-active]="activeTab() === 'pending'" [attr.aria-selected]="activeTab() === 'pending'"
+                  (click)="activeTab.set('pending')">Phát hiện chờ thẩm định ({{ number(pendingTotal()) }})</button>
+          <button type="button" class="detail-tab-btn" role="tab" id="analyst-missions-tab" aria-controls="analyst-missions-panel"
+                  [class.is-active]="activeTab() === 'missions'" [attr.aria-selected]="activeTab() === 'missions'"
+                  (click)="activeTab.set('missions')">Nhiệm vụ của tôi ({{ number(myMissionsTotal()) }})</button>
+          <button type="button" class="detail-tab-btn" role="tab" id="analyst-defects-tab" aria-controls="analyst-defects-panel"
+                  [class.is-active]="activeTab() === 'defects'" [attr.aria-selected]="activeTab() === 'defects'"
+                  (click)="activeTab.set('defects')">Khiếm khuyết gần đây ({{ number(defects.error() ? null : defects.value()?.totalCount) }})</button>
+        </div>
+        @switch (activeTab()) {
+          @case ('pending') {
+            <a class="app-btn-action dashboard-tab-link" routerLink="/ai-review">Duyệt ngay →</a>
+          }
+          @case ('missions') {
+            <a class="app-btn-action dashboard-tab-link" routerLink="/missions">Xem tất cả →</a>
+          }
+          @case ('defects') {
+            <a class="app-btn-action dashboard-tab-link" routerLink="/inspections">Xem lịch sử kiểm tra →</a>
+          }
+        }
+      </div>
       <!-- Pending AI detections -->
-      <section class="panel" aria-labelledby="analyst-pending-title">
-        <header>
-          <h2 id="analyst-pending-title">Phát hiện chờ thẩm định <span class="group-count">{{ number(pendingTotal()) }}</span></h2>
-          <a routerLink="/ai-review">Duyệt ngay →</a>
-        </header>
+      <section class="panel" id="analyst-pending-panel" role="tabpanel" aria-labelledby="analyst-pending-title"
+               [hidden]="activeTab() !== 'pending'">
+        <h2 class="sr-only" id="analyst-pending-title">Phát hiện chờ thẩm định <span class="group-count">{{ number(pendingTotal()) }}</span></h2>
         @if (pending.loading() && !pending.value()) {
           <app-data-state kind="loading" title="Đang tải hàng đợi thẩm định" />
         } @else if (pending.error()) {
@@ -127,15 +149,15 @@
       </section>
 
       <!-- My assigned missions -->
-      <section class="panel" aria-labelledby="analyst-missions-title">
+      <section class="panel" id="analyst-missions-panel" role="tabpanel" aria-labelledby="analyst-missions-title"
+               [hidden]="activeTab() !== 'missions'">
         <header>
           <div class="mission-panel-heading">
-            <h2 id="analyst-missions-title">
+            <h2 class="sr-only" id="analyst-missions-title">
               Nhiệm vụ của tôi <span class="group-count">{{ number(myMissionsTotal()) }}</span>
             </h2>
             <p class="active-mission-note" data-analyst-active>Đang hoạt động: {{ number(activeMissionsCount()) }}</p>
           </div>
-          <a routerLink="/missions">Xem tất cả →</a>
         </header>
         @if (missions.loading() && !missions.value()) {
           <app-data-state kind="loading" title="Đang tải nhiệm vụ của bạn" />
@@ -189,25 +211,21 @@
           }
         }
       </section>
-    </div>
-
-    <!-- System recent defects (full-width — no horizontal clipping) -->
-    <section class="panel panel-defects" aria-labelledby="analyst-defects-title">
-      <header>
-        <h2 id="analyst-defects-title">Khiếm khuyết gần đây</h2>
-        <a routerLink="/inspections">Xem lịch sử kiểm tra →</a>
-      </header>
-      @if (defects.error()) {
-        <app-data-state kind="error" [message]="defects.error() || ''" (retry)="defects.refresh()" />
-      } @else if (defects.value(); as page) {
-        @if (page.items.length) {
-          <app-recent-defects-table [data]="page" (pageChanged)="changeDefectsPage($event)" />
+      <section class="panel panel-defects" id="analyst-defects-panel" role="tabpanel" aria-labelledby="analyst-defects-title"
+               [hidden]="activeTab() !== 'defects'">
+        <h2 class="sr-only" id="analyst-defects-title">Khiếm khuyết gần đây</h2>
+        @if (defects.error()) {
+          <app-data-state kind="error" [message]="defects.error() || ''" (retry)="defects.refresh()" />
+        } @else if (defects.value(); as page) {
+          @if (page.items.length) {
+            <app-recent-defects-table [data]="page" (pageChanged)="changeDefectsPage($event)" />
+          } @else {
+            <p class="panel-empty">Chưa có khiếm khuyết gần đây.</p>
+          }
         } @else {
-          <p class="panel-empty">Chưa có khiếm khuyết gần đây.</p>
+          <app-data-state kind="loading" title="Đang tải khiếm khuyết gần đây" />
         }
-      } @else {
-        <app-data-state kind="loading" title="Đang tải khiếm khuyết gần đây" />
-      }
-    </section>
+      </section>
+    </div>
   </div>
 </div>

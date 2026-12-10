@@ -28,7 +28,6 @@ export interface DroneListFilters {
   readonly technicalHealth?: string;
   readonly regionId?: string;
   readonly includeInactive?: boolean;
-  readonly isActive?: boolean;
 }
 
 function timestampOf(iso?: string | null): number {
@@ -131,7 +130,6 @@ export class DroneManagementApi {
     if (filters.technicalHealth) params = params.set('technicalHealth', filters.technicalHealth);
     if (filters.regionId) params = params.set('regionId', filters.regionId);
     if (filters.includeInactive) params = params.set('includeInactive', 'true');
-    if (typeof filters.isActive === 'boolean') params = params.set('isActive', String(filters.isActive));
 
     return this.http.get<unknown>(this.baseUrl, { params }).pipe(
       map((res) => {
@@ -146,9 +144,7 @@ export class DroneManagementApi {
   }
 
   setDroneStatus(droneId: string, isActive: boolean): Observable<UavRecord> {
-    return this.http
-      .patch<unknown>(`${this.baseUrl}/${droneId}/status`, { isActive })
-      .pipe(map((res) => unwrapApiData<UavRecord>(res)));
+    return this.updateDrone(droneId, { operationalStatus: isActive ? 'Available' : 'Unavailable' });
   }
 
   createDrone(payload: CreateUavRequest): Observable<UavRecord> {
@@ -157,10 +153,6 @@ export class DroneManagementApi {
 
   updateDrone(droneId: string, payload: UpdateUavRequest): Observable<UavRecord> {
     return this.http.put<unknown>(`${this.baseUrl}/${droneId}`, payload).pipe(map((res) => unwrapApiData<UavRecord>(res)));
-  }
-
-  deleteDrone(droneId: string): Observable<void> {
-    return this.http.delete<unknown>(`${this.baseUrl}/${droneId}`).pipe(map(() => void 0));
   }
 
   /** `GET /regions?type=Ward`: nạp đủ các trang để form UAV chỉ cho chọn Phường đang hoạt động. */

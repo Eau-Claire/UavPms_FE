@@ -17,9 +17,7 @@ const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 const EMPTY_PAGE: TransmissionLinePage = { items: [], pagination: { page: 1, pageSize: PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 
-type StatusFilter = '' | 'active' | 'inactive';
-
-/** `/lines`: danh sách tuyến 110kV (SystemAdmin/Manager), tạo/sửa/xóa theo `/api/v1/lines*`. */
+/** `/lines`: danh sách tuyến 110kV (SystemAdmin/Manager), tạo/sửa theo `/api/v1/lines*`. */
 @Component({
   selector: 'app-line-list',
   imports: [DecimalPipe, RouterLink, Pagination, FeedbackToast, LineFormDialog],
@@ -47,7 +45,7 @@ export class LineList implements OnDestroy {
 
   protected readonly search = signal('');
   protected readonly regionId = signal('');
-  protected readonly statusFilter = signal<StatusFilter>('');
+  protected readonly includeInactive = signal(false);
 
   protected readonly formOpen = signal(false);
   protected readonly editing = signal<TransmissionLineSummary | null>(null);
@@ -85,7 +83,7 @@ export class LineList implements OnDestroy {
         pageSize: PAGE_SIZE,
         regionId: this.regionId() || undefined,
         search: this.search().trim() || undefined,
-        isActive: this.isActiveParam(),
+        includeInactive: this.includeInactive(),
       })
       .subscribe({
         next: (page) => {
@@ -108,7 +106,7 @@ export class LineList implements OnDestroy {
 
   protected statusClass(line: TransmissionLineSummary): string {
     if (line.isActive === null) return '';
-    return line.isActive ? 'text-emerald-600 font-medium' : 'text-amber-700 font-medium';
+    return line.isActive ? 'text-emerald-600 font-medium' : 'text-slate-600 font-semibold';
   }
 
   protected onSearchEvent(event: Event): void {
@@ -123,19 +121,19 @@ export class LineList implements OnDestroy {
   }
 
   protected onStatusEvent(event: Event): void {
-    this.statusFilter.set(((event.target as HTMLSelectElement | null)?.value ?? '') as StatusFilter);
+    this.includeInactive.set((event.target as HTMLInputElement | null)?.checked ?? false);
     this.load(1);
   }
 
   protected resetFilters(): void {
     this.search.set('');
     this.regionId.set('');
-    this.statusFilter.set('');
+    this.includeInactive.set(false);
     this.load(1);
   }
 
   protected hasActiveFilters(): boolean {
-    return Boolean(this.search().trim() || this.regionId() || this.statusFilter());
+    return Boolean(this.search().trim() || this.regionId() || this.includeInactive());
   }
 
   protected openCreate(): void {
@@ -153,7 +151,7 @@ export class LineList implements OnDestroy {
     const current = this.editing();
     this.saving.set(true);
     this.formError.set('');
-    // Danh sách chỉ tạo mới; sửa/xóa nằm ở trang chi tiết (Quiet Chrome: bảng chỉ có "Chi tiết").
+    // Danh sách chỉ tạo mới; sửa và đổi trạng thái nằm ở trang chi tiết (Quiet Chrome: bảng chỉ có "Chi tiết").
     const request$ = current ? this.api.update(current.id, request) : this.api.create(request);
     request$.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: () => {
@@ -164,11 +162,5 @@ export class LineList implements OnDestroy {
       error: (error: unknown) =>
         this.formError.set(describeHttpError(error, current ? 'Không thể cập nhật đường dây.' : 'Không thể tạo đường dây.')),
     });
-  }
-
-  private isActiveParam(): boolean | undefined {
-    const status = this.statusFilter();
-    if (!status) return undefined;
-    return status === 'active';
   }
 }

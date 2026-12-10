@@ -75,7 +75,7 @@ export class TowerList implements OnDestroy {
   protected readonly search = signal('');
   protected readonly regionId = signal('');
   protected readonly lineId = signal('');
-  protected readonly statusFilter = signal<'' | 'active' | 'inactive'>('');
+  protected readonly includeInactive = signal(false);
 
   protected readonly formOpen = signal(false);
   protected readonly editing = signal<TowerSummary | null>(null);
@@ -100,16 +100,10 @@ export class TowerList implements OnDestroy {
   );
 
   protected readonly hasActiveFilters = computed(() =>
-    Boolean(this.search().trim() || this.regionId() || this.lineId() || this.statusFilter()),
+    Boolean(this.search().trim() || this.regionId() || this.lineId() || this.includeInactive()),
   );
 
-  protected readonly displayedItems = computed<readonly TowerSummary[]>(() => {
-    const items = this.result().items;
-    const status = this.statusFilter();
-    if (!status) return items;
-    const expectActive = status === 'active';
-    return items.filter((t) => (t.isActive !== false) === expectActive);
-  });
+  protected readonly displayedItems = computed(() => this.result().items);
 
   private readonly regionNames = computed(() => new Map(this.regions().map((region) => [region.id, region.name])));
 
@@ -147,7 +141,7 @@ export class TowerList implements OnDestroy {
   }
 
   private getCacheKey(targetPage: number): string {
-    return `${this.regionId()}|${this.lineId()}|${this.statusFilter()}|${this.search().trim().toLowerCase()}|${targetPage}|${this.pageSize()}`;
+    return `${this.regionId()}|${this.lineId()}|${this.includeInactive()}|${this.search().trim().toLowerCase()}|${targetPage}|${this.pageSize()}`;
   }
 
   protected towerStatusLabel(tower: TowerSummary): string {
@@ -155,7 +149,7 @@ export class TowerList implements OnDestroy {
   }
 
   protected towerStatusClass(tower: TowerSummary): string {
-    return tower.isActive === false ? 'text-amber-700 font-medium' : 'text-emerald-600 font-medium';
+    return tower.isActive === false ? 'text-slate-600 font-semibold' : 'text-emerald-600 font-medium';
   }
 
   protected regionName(tower: TowerSummary): string {
@@ -210,9 +204,6 @@ export class TowerList implements OnDestroy {
     this.fetching.set(true);
     this.loadError.set('');
 
-    const status = this.statusFilter();
-    const isActiveParam = status === 'active' ? true : status === 'inactive' ? false : undefined;
-
     this.activeLoadSub = this.api
       .list({
         page: targetPage,
@@ -220,8 +211,7 @@ export class TowerList implements OnDestroy {
         regionId: this.regionId() || undefined,
         transmissionLineId: this.lineId() || undefined,
         search: this.search().trim() || undefined,
-        includeInactive: true,
-        isActive: isActiveParam,
+        includeInactive: this.includeInactive(),
       })
       .subscribe({
         next: (data) => {
@@ -267,8 +257,8 @@ export class TowerList implements OnDestroy {
   }
 
   protected onStatusEvent(event: Event): void {
-    const target = event.target as HTMLSelectElement | null;
-    this.statusFilter.set((target?.value ?? '') as '' | 'active' | 'inactive');
+    const target = event.target as HTMLInputElement | null;
+    this.includeInactive.set(target?.checked ?? false);
     this.load(1);
   }
 
@@ -286,7 +276,7 @@ export class TowerList implements OnDestroy {
     this.search.set('');
     this.regionId.set('');
     this.lineId.set('');
-    this.statusFilter.set('');
+    this.includeInactive.set(false);
     this.load(1);
   }
 

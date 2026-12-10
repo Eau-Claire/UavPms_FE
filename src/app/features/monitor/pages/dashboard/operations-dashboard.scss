@@ -1,6 +1,8 @@
+@use '../../dashboard-tabs';
+
 :host { display: block; }
 .command-board { max-width: 1600px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; color: #0f172a; }
-.page-title, .controls, .alert-strip, .view-switch, .pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.page-title, .controls, .alert-strip, .pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .page-title { justify-content: space-between; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 20px; font-weight: 700; line-height: 1.4; }
@@ -13,7 +15,6 @@ a:hover, .link-button:hover { text-decoration: underline; }
   background: #fff; padding: 0 9px; color: #1e293b;
 }
 .secondary { cursor: pointer; }
-.secondary[aria-pressed='true'] { border-color: #164397; color: #164397; font-weight: 600; }
 .secondary:disabled { cursor: not-allowed; color: #59677a; }
 :where(a, button, select):focus-visible { outline: 2px solid #164397; outline-offset: 2px; }
 .dash-kpi-card, .surface, .alert-strip { margin: 0; min-width: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 12px 14px; }
@@ -42,13 +43,16 @@ a:hover, .link-button:hover { text-decoration: underline; }
 .error { font-size: 13px; }
 .info { color: #164397; font-weight: 600; }
 .link-button { border: 0; background: none; font: inherit; cursor: pointer; padding: 4px; }
-.work-queue { display: grid; gap: 8px; }
+.work-queue { display: grid; }
+.work-queue.detail-tabs-card { padding: 0; }
+.work-queue-panel { display: grid; gap: 8px; min-width: 0; }
+.detail-tabs-card .work-queue-panel { padding: 12px 14px; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.audit-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.audit-time { width: 24%; }
-.audit-actor { width: 32%; }
-.audit-action { width: 21%; }
+.audit-time { width: 19%; }
+.audit-actor { width: 20%; }
+.audit-action { width: 16%; }
+.audit-object { width: 16%; }
 .queue-state { width: 30%; }
 .queue-action { width: 16%; }
 table th, table td { height: 36px; text-align: start; padding: 6px 12px; border-bottom: 1px solid #d5dce6; font-size: 13px; }

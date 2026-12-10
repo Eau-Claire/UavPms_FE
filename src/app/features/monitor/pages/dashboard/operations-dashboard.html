@@ -120,18 +120,24 @@
     </section>
   </div>
 
-  <section class="surface work-queue">
+  <section class="surface work-queue" [class.detail-tabs-card]="admin">
     @if (admin) {
-      <div class="view-switch" aria-label="Nội dung tác nghiệp">
-        <button type="button" class="secondary" [attr.aria-pressed]="view() === 'queue'" (click)="setView('queue')">Việc ưu tiên</button>
-        <button type="button" class="secondary" data-dashboard-view="audit" [attr.aria-pressed]="view() === 'audit'" (click)="setView('audit')">Nhật ký quản trị</button>
+      <div class="dashboard-tab-header">
+        <div class="detail-tab-bar" role="tablist" aria-label="Nội dung tác nghiệp">
+          <button type="button" class="detail-tab-btn" role="tab" id="operations-queue-tab"
+                  aria-controls="operations-queue-panel" [class.is-active]="view() === 'queue'"
+                  [attr.aria-selected]="view() === 'queue'" (click)="setView('queue')">Việc ưu tiên</button>
+          <button type="button" class="detail-tab-btn" role="tab" id="operations-audit-tab"
+                  data-dashboard-view="audit" aria-controls="operations-audit-panel" [class.is-active]="view() === 'audit'"
+                  [attr.aria-selected]="view() === 'audit'" (click)="setView('audit')">Nhật ký quản trị</button>
+        </div>
+        @if (view() === 'audit') {
+          <a routerLink="/admin/audit-logs" class="app-btn-action dashboard-tab-link">Xem toàn bộ nhật ký →</a>
+        }
       </div>
     }
     @if (view() === 'audit' && admin) {
-      <div class="audit-heading">
-        <h2>Nhật ký quản trị</h2>
-        <a routerLink="/admin/audit-logs" class="app-btn-action">Xem toàn bộ nhật ký</a>
-      </div>
+      <div class="work-queue-panel" role="tabpanel" id="operations-audit-panel" aria-labelledby="operations-audit-tab">
       <p>Toàn hệ thống, không áp dụng bộ lọc khu vực. Đã ẩn nhật ký làm mới phiên.</p>
       @if (audit().error; as message) {
         <p class="error" role="alert">{{ message }}
@@ -142,15 +148,15 @@
       } @else if (audit().data; as page) {
         <div class="table-scroll">
           <table aria-label="Nhật ký quản trị">
-            <colgroup><col class="audit-time"><col class="audit-actor"><col class="audit-action"><col></colgroup>
-            <thead><tr><th scope="col">Thời điểm</th><th scope="col">Người thực hiện</th><th scope="col">Hành động</th><th scope="col">Đối tượng</th></tr></thead>
+            <colgroup><col class="audit-time"><col class="audit-actor"><col class="audit-action"><col class="audit-object"><col></colgroup>
+            <thead><tr><th scope="col">Thời điểm</th><th scope="col">Người thực hiện</th><th scope="col">Hành động</th><th scope="col">Đối tượng</th><th scope="col">Chi tiết thay đổi</th></tr></thead>
             <tbody>
-              @for (row of page.items; track $index) {
-                <tr><td class="mono">{{ (read(row, 'createdAt') | date:'dd/MM/yyyy HH:mm':'+0700') || '—' }}</td>
-                  <td>{{ read(row, 'operatorEmail') || 'Hệ thống' }}</td>
-                  <td>{{ auditLabel(row, 'actionType') }}</td><td>{{ auditLabel(row, 'tableName') }}</td></tr>
+              @for (row of page.items; track row.id || $index) {
+                <tr><td class="mono">{{ auditTime(row.createdAt, '—') }}</td>
+                  <td>{{ row.operatorEmail || 'Hệ thống' }}</td>
+                  <td>{{ auditAction(row.actionType) }}</td><td>{{ auditTable(row.tableName) }}</td><td>{{ auditSummary(row) }}</td></tr>
               } @empty {
-                <tr><td colspan="4">Không có nhật ký nghiệp vụ trong trang này.</td></tr>
+                <tr><td colspan="5">Không có nhật ký nghiệp vụ trong trang này.</td></tr>
               }
             </tbody>
           </table>
@@ -163,7 +169,10 @@
           </div>
         }
       }
+      </div>
     } @else {
+      <div class="work-queue-panel" id="operations-queue-panel" [attr.role]="admin ? 'tabpanel' : null"
+           [attr.aria-labelledby]="admin ? 'operations-queue-tab' : null">
       <h2>Hàng đợi điều phối</h2>
       @if (source().defects.error || source().assessments.error || source().projects.error) {
         <p>Danh sách chỉ gồm nguồn đã tải thành công.</p>
@@ -181,6 +190,7 @@
             }
           </tbody>
         </table>
+      </div>
       </div>
     }
   </section>

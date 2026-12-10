@@ -15,7 +15,10 @@
       <a class="app-btn-secondary" routerLink="/lines">Danh sách đường dây</a>
       <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
       @if (detail()) {
-        <button type="button" class="app-btn-danger" (click)="askDelete()">Xóa đường dây</button>
+        @if (detail()?.line?.isActive !== null) {
+          <button type="button" [class]="detail()?.line?.isActive ? 'app-btn-danger' : 'app-btn-secondary'"
+            [disabled]="statusBusy()" (click)="askStatusChange()">{{ statusAction() }}</button>
+        }
         <button type="button" class="app-btn-primary" (click)="openEdit()">Chỉnh sửa</button>
       }
     </div>
@@ -120,11 +123,14 @@
                 (input)="onTowerSearch($event)"
               />
             </div>
-            <span class="toolbar-label">Đổi thứ tự sẽ tạo lại khoảng cột cho các cặp cột kề mới</span>
+            <label class="toolbar-label inline-flex items-center gap-2" for="line-towers-inactive">
+              <input id="line-towers-inactive" type="checkbox" [checked]="includeInactiveTowers()" (change)="toggleInactiveTowers($event)" />
+              Hiện đã ngừng hoạt động
+            </label>
           </div>
           <div class="toolbar-actions">
             <button type="button" class="app-btn-secondary" [disabled]="!orderChanged() || reordering()" (click)="resetOrder()">Hoàn tác</button>
-            <button type="button" class="app-btn-primary" [disabled]="!orderChanged() || reordering()" (click)="saveOrder()">
+            <button type="button" class="app-btn-primary" title="Đổi thứ tự sẽ cập nhật khoảng cột giữa các cặp cột kề mới" [disabled]="!orderChanged() || reordering()" (click)="saveOrder()">
               {{ reordering() ? 'Đang lưu...' : 'Lưu thứ tự' }}
             </button>
           </div>
@@ -157,26 +163,30 @@
             <tbody>
               @for (item of pagedTowers(); track item.tower.id) {
                 <tr>
-                  <td class="col-center tabular-nums">{{ item.index + 1 }}</td>
+                  <td class="col-center tabular-nums">{{ item.index < 0 ? '—' : item.index + 1 }}</td>
                   <td><a class="detail-code-link cell-truncate" [routerLink]="['/towers', item.tower.id]">{{ item.tower.towerCode }}</a></td>
                   <td class="cell-secondary">{{ item.tower.towerType || '—' }}</td>
                   <td class="tabular-nums cell-secondary">{{ item.tower.latitude | number: '1.5-6' }}, {{ item.tower.longitude | number: '1.5-6' }}</td>
                   <td class="col-center tabular-nums">{{ item.tower.sequenceOrder ?? '—' }}</td>
                   <td class="col-center">
-                    <button
-                      type="button"
-                      class="app-btn-action"
-                      [disabled]="!!towerSearch().trim() || item.index === 0 || reordering()"
-                      [attr.aria-label]="'Đưa cột ' + item.tower.towerCode + ' lên trước'"
-                      (click)="moveTower(item.index, -1)"
-                    >Lên</button>
-                    <button
-                      type="button"
-                      class="app-btn-action"
-                      [disabled]="!!towerSearch().trim() || item.index === orderedTowers().length - 1 || reordering()"
-                      [attr.aria-label]="'Đưa cột ' + item.tower.towerCode + ' xuống sau'"
-                      (click)="moveTower(item.index, 1)"
-                    >Xuống</button>
+                    @if (item.index < 0) {
+                      <span class="text-slate-600 font-semibold">Ngừng hoạt động</span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="app-btn-action"
+                        [disabled]="!!towerSearch().trim() || item.index === 0 || reordering()"
+                        [attr.aria-label]="'Đưa cột ' + item.tower.towerCode + ' lên trước'"
+                        (click)="moveTower(item.index, -1)"
+                      >Lên</button>
+                      <button
+                        type="button"
+                        class="app-btn-action"
+                        [disabled]="!!towerSearch().trim() || item.index === orderedTowers().length - 1 || reordering()"
+                        [attr.aria-label]="'Đưa cột ' + item.tower.towerCode + ' xuống sau'"
+                        (click)="moveTower(item.index, 1)"
+                      >Xuống</button>
+                    }
                   </td>
                   <td class="col-center col-sticky-right">
                     <a class="app-btn-action" [routerLink]="['/towers', item.tower.id]" [attr.aria-label]="'Chi tiết cột ' + item.tower.towerCode">Chi tiết</a>
@@ -198,14 +208,6 @@
               (pageChanged)="goToTowerPage($event)"
             />
           </footer>
-        }
-        @if (inactiveTowers().length) {
-          <p class="line-inactive-note">
-            Cột ngừng hoạt động (không tự nối lại):
-            @for (tower of inactiveTowers(); track tower.id; let last = $last) {
-              <a [routerLink]="['/towers', tower.id]">{{ tower.towerCode }}</a>{{ last ? '' : ', ' }}
-            }
-          </p>
         }
       </div>
 
@@ -294,15 +296,15 @@
     />
   }
 
-  @if (deleteOpen() && detail(); as data) {
+  @if (statusOpen() && detail(); as data) {
     <app-tower-confirm-dialog
-      title="Xóa đường dây"
-      [message]="'Xóa đường dây ' + data.line.lineCode + '? Đường dây còn cột sẽ không xóa được.'"
-      confirmLabel="Xóa đường dây"
-      [busy]="deleteBusy()"
-      [errorMessage]="deleteError()"
-      (confirmed)="confirmDelete()"
-      (closed)="closeDelete()"
+      [title]="statusAction() + ' đường dây'"
+      [message]="statusAction() + ' đường dây ' + data.line.lineCode + '? Thông tin và lịch sử được giữ nguyên.'"
+      [confirmLabel]="statusAction()"
+      [busy]="statusBusy()"
+      [errorMessage]="statusError()"
+      (confirmed)="confirmStatusChange()"
+      (closed)="closeStatusChange()"
     />
   }
 </div>

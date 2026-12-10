@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { TowerSummary } from '../../../../models/assets.models';
@@ -42,7 +42,6 @@ interface IndexedTower {
 export class LineDetail {
   private readonly api = inject(LinesApi);
   private readonly regionsApi = inject(RegionsApi);
-  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -68,20 +67,25 @@ export class LineDetail {
   protected readonly spansLoading = signal(false);
   protected readonly spansError = signal('');
   protected readonly includeInactiveSpans = signal(false);
+  protected readonly includeInactiveTowers = signal(false);
 
   protected readonly regions = signal<readonly RegionLookup[]>([]);
   protected readonly formOpen = signal(false);
   protected readonly saving = signal(false);
   protected readonly formError = signal('');
-  protected readonly deleteOpen = signal(false);
-  protected readonly deleteBusy = signal(false);
-  protected readonly deleteError = signal('');
+  protected readonly statusOpen = signal(false);
+  protected readonly statusBusy = signal(false);
+  protected readonly statusError = signal('');
+  protected readonly statusAction = computed(() => this.detail()?.line.isActive === false ? 'Kích hoạt lại' : 'Ngừng hoạt động');
 
   protected readonly inactiveTowers = computed(() => (this.detail()?.towers ?? []).filter((tower) => tower.isActive === false));
 
   protected readonly filteredTowers = computed<readonly IndexedTower[]>(() => {
     const query = this.towerSearch().trim().toLowerCase();
     const list = this.orderedTowers().map((tower, index): IndexedTower => ({ tower, index }));
+    if (this.includeInactiveTowers()) {
+      list.push(...this.inactiveTowers().map((tower): IndexedTower => ({ tower, index: -1 })));
+    }
     if (!query) return list;
     return list.filter(({ tower }) =>
       [tower.towerCode, tower.towerType, tower.address].some((field) => (field ?? '').toLowerCase().includes(query)),
@@ -176,6 +180,11 @@ export class LineDetail {
     this.towerPage.set(Math.min(Math.max(1, page), this.towerTotalPages()));
   }
 
+  protected toggleInactiveTowers(event: Event): void {
+    this.includeInactiveTowers.set((event.target as HTMLInputElement | null)?.checked ?? false);
+    this.towerPage.set(1);
+  }
+
   protected toggleInactiveSpans(event: Event): void {
     this.includeInactiveSpans.set((event.target as HTMLInputElement | null)?.checked ?? false);
     this.loadSpans(1);
@@ -247,29 +256,40 @@ export class LineDetail {
       });
   }
 
-  protected askDelete(): void {
-    this.deleteError.set('');
-    this.deleteOpen.set(true);
+  protected askStatusChange(): void {
+    this.statusError.set('');
+    this.statusOpen.set(true);
   }
 
-  protected closeDelete(): void {
-    this.deleteOpen.set(false);
+  protected closeStatusChange(): void {
+    this.statusOpen.set(false);
   }
 
-  protected confirmDelete(): void {
-    this.deleteBusy.set(true);
-    this.deleteError.set('');
+  protected confirmStatusChange(): void {
+    const line = this.detail()?.line;
+    if (!line || this.statusBusy()) return;
+    if (!line.regionId || !line.lineCode || !line.name || line.voltageKv === null || line.isActive === null) {
+      this.statusError.set('Thiếu thông tin đường dây. Hãy tải lại trang trước khi đổi trạng thái.');
+      return;
+    }
+
+    const isActive = !line.isActive;
+    this.statusBusy.set(true);
+    this.statusError.set('');
     this.api
-      .delete(this.id())
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.deleteBusy.set(false)))
+      .update(line.id, {
+        regionId: line.regionId, lineCode: line.lineCode, name: line.name,
+        voltageKv: line.voltageKv, description: line.description, isActive,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.statusBusy.set(false)))
       .subscribe({
         next: () => {
-          this.deleteOpen.set(false);
-          this.toast.success('Đã xóa đường dây.');
-          void this.router.navigate(['/lines']);
+          this.statusOpen.set(false);
+          this.toast.success(isActive ? 'Đã kích hoạt lại đường dây.' : 'Đã ngừng hoạt động đường dây.');
+          this.load();
+          this.loadSpans(1);
         },
-        // LINE_HAS_TOWERS / RESOURCE_IN_ACTIVE_MISSION (409) hiện đúng lý do trong hộp xác nhận.
-        error: (error: unknown) => this.deleteError.set(describeHttpError(error, 'Không thể xóa đường dây.')),
+        error: (error: unknown) => this.statusError.set(describeHttpError(error, 'Không thể đổi trạng thái đường dây.')),
       });
   }
 
@@ -280,7 +300,7 @@ export class LineDetail {
 
   protected statusClass(isActive: boolean | null | undefined): string {
     if (isActive === null || isActive === undefined) return '';
-    return isActive ? 'text-emerald-600 font-medium' : 'text-amber-700 font-medium';
+    return isActive ? 'text-emerald-600 font-medium' : 'text-slate-600 font-semibold';
   }
 
   /** BE trả `towers[]` theo `SequenceOrder ASC`; chỉ cột đang hoạt động tham gia reorder. */

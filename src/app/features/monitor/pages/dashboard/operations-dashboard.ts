@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription, auditTime, forkJoin, map } from 'rxjs';
@@ -13,7 +12,10 @@ import {
   bySeverityAndAge, closingRatio, hasSeverity, isEmergency, numberLabel, OPEN_DEFECT,
   percent, progress, progressTotals, rowRegion, stillReady, textOf,
 } from '../../data-access/operations-dashboard-metrics';
-import { auditLabel, showAuditRow } from '../../data-access/operations-dashboard-audit';
+import { presentDashboardAudit } from '../../data-access/operations-dashboard-audit';
+import type { AuditRecord } from '../../../../models/audit.models';
+import { formatVietnamDateTime } from '../../../../shared/utils';
+import { auditActionLabel, auditChangeSummary, auditTableLabel } from '../../../../shared/utils/audit-presentation';
 
 const LABELS = {
   projects: 'đợt kiểm tra',
@@ -62,7 +64,7 @@ function counts(rows: DashboardRow[] | null, buckets: typeof MISSION_BUCKETS) {
 
 @Component({
   selector: 'app-operations-dashboard',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink],
   templateUrl: './operations-dashboard.html',
   styleUrl: './operations-dashboard.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,12 +84,15 @@ export class OperationsDashboard {
   protected readonly read = textOf;
   protected readonly number = numberLabel;
   protected readonly percent = percent;
-  protected readonly auditLabel = auditLabel;
+  protected readonly auditAction = auditActionLabel;
+  protected readonly auditTable = auditTableLabel;
+  protected readonly auditSummary = auditChangeSummary;
+  protected readonly auditTime = formatVietnamDateTime;
   protected readonly now = signal(Date.now());
   protected readonly source = signal<Record<Source, Load<DashboardRow[]>>>({
     projects: pending(), assessments: pending(), missions: pending(), defects: pending(), tickets: pending(),
   });
-  protected readonly audit = signal<Load<{ items: DashboardRow[]; pages: number }>>(pending());
+  protected readonly audit = signal<Load<{ items: readonly AuditRecord[]; pages: number }>>(pending());
   protected readonly auditPage = signal(1);
   protected readonly projectTowers = signal<Load<DashboardRow[]>>(pending());
 
@@ -312,7 +317,7 @@ export class OperationsDashboard {
     this.auditPage.set(page);
     this.audit.set(pending());
     const listing = this.api.audit(page).pipe(map(({ items, pages }) => ({
-      items: items.filter(showAuditRow), pages,
+      items: presentDashboardAudit(items), pages,
     })));
     this.fetch('audit', listing, (state) => this.audit.set(state), 'nhật ký quản trị');
   }

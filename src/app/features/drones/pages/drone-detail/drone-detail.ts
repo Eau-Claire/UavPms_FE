@@ -124,7 +124,14 @@ export class DroneDetail {
   protected readonly canDeleteDrone = computed(() =>
     canManageDroneFleet(this.auth.user() as MultiRolePrincipal | null),
   );
-  protected readonly isDroneActive = computed(() => this.drone()?.isActive !== false);
+  protected readonly droneActivation = computed<boolean | null>(() => {
+    const raw = this.drone()?.operationalStatus;
+    if (typeof raw !== 'string') return null;
+    const status = raw.trim().toLowerCase();
+    if (!UAV_OPERATIONAL_STATUSES.some(({ value }) => value.toLowerCase() === status)) return null;
+    return status !== 'unavailable';
+  });
+  protected readonly isDroneActive = computed(() => this.droneActivation() === true);
   protected readonly statusConfirmOpen = signal(false);
   protected readonly statusDialogError = signal('');
   protected readonly operationalStatuses = UAV_OPERATIONAL_STATUSES;
@@ -270,15 +277,15 @@ export class DroneDetail {
   }
 
   protected askToggleDroneStatus(): void {
-    if (!this.drone() || !this.canDeleteDrone()) return;
+    if (this.droneActivation() === null || !this.canDeleteDrone()) return;
     this.statusDialogError.set('');
     this.statusConfirmOpen.set(true);
   }
 
   protected confirmToggleDroneStatus(): void {
-    const current = this.drone();
-    if (!current || !this.canDeleteDrone()) return;
-    const nextActive = current.isActive === false;
+    const active = this.droneActivation();
+    if (active === null || !this.canDeleteDrone() || this.actionBusy()) return;
+    const nextActive = !active;
 
     this.actionBusy.set(true);
     this.actionError.set('');

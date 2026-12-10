@@ -145,7 +145,8 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   DUPLICATE_LINE_CODE: 'Mã tuyến đã tồn tại. Vui lòng dùng mã tuyến khác.',
   DUPLICATE_TOWER_CODE: 'Mã cột đã tồn tại trên tuyến này. Vui lòng dùng mã cột khác.',
   LINE_HAS_TOWERS:
-    'Tuyến vẫn còn cột điện nên không thể xóa hoặc đổi khu vực. Hãy chuyển hoặc xóa các cột trước.',
+    'Không thể đổi khu vực vì đường dây vẫn còn cột điện. Hãy chuyển các cột sang đường dây phù hợp trước.',
+  TOWER_IN_ACTIVE_PROJECT: 'Không thể ngừng hoạt động vì vị trí cột thuộc đợt kiểm tra đang triển khai.',
   TOWER_LINE_REGION_MISMATCH: 'Khu vực của cột điện phải trùng khu vực của tuyến đã chọn.',
   INVALID_TOWER_REORDER_LIST:
     'Danh sách thứ tự cột không hợp lệ: phải gồm đủ mọi cột đang hoạt động của tuyến và không trùng lặp.',

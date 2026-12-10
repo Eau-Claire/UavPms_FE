@@ -3,8 +3,10 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
-import { AuditFilters, AuditLogPage, AuditRecord } from '../../../models/audit.models';
-import { asRecord, readArray, readFirstString, readOptionalNumber, readString } from '../../../shared/utils';
+import { AuditFilters, AuditLogPage } from '../../../models/audit.models';
+import { asRecord, readArray, readOptionalNumber } from '../../../shared/utils';
+
+import { normalizeAuditRecord } from '../../../shared/utils/audit-presentation';
 
 @Injectable({ providedIn: 'root' })
 export class AuditApi {
@@ -46,64 +48,16 @@ const itemsValue = (value: unknown): unknown[] => {
   for (const key of ['items', 'records', 'results', 'data']) {
     if (Array.isArray(source?.[key])) return readArray(source[key]);
   }
-  return [];
+  throw new Error('Danh sách nhật ký không đúng định dạng.');
 };
 
 const normalizeAuditLogPage = (value: unknown, filters: AuditFilters): AuditLogPage => {
   const source = asRecord(value);
-  const paginationSource = asRecord(source?.['pagination']);
-  const rawItems = itemsValue(value).map(normalizeAuditRecord);
-
-  const query = filters.search?.trim().toLowerCase();
-  const items = query
-    ? rawItems.filter((it) =>
-        it.operatorEmail.toLowerCase().includes(query) ||
-        it.tableName.toLowerCase().includes(query) ||
-        it.actionType.toLowerCase().includes(query) ||
-        it.recordId.toLowerCase().includes(query) ||
-        it.ipAddress.toLowerCase().includes(query) ||
-        it.userAgent.toLowerCase().includes(query) ||
-        (it.oldValues && it.oldValues.toLowerCase().includes(query)) ||
-        (it.newValues && it.newValues.toLowerCase().includes(query))
-      )
-    : rawItems;
-
-  const totalItems =
-    query && items.length !== rawItems.length
-      ? items.length
-      : (readFirstOptionalNumber(source, ['totalItems', 'totalCount', 'count']) ?? readOptionalNumber(paginationSource, 'totalItems')) ||
-        items.length;
-  const page = (readOptionalNumber(source, 'page') ?? readOptionalNumber(paginationSource, 'page')) || filters.page;
-  const pageSize =
-    (readOptionalNumber(source, 'pageSize') ?? readOptionalNumber(paginationSource, 'pageSize')) || filters.pageSize;
-  const totalPages =
-    (readOptionalNumber(source, 'totalPages') ?? readOptionalNumber(paginationSource, 'totalPages')) ||
-    Math.max(1, Math.ceil(totalItems / pageSize));
-
-  return {
-    items,
-    pagination: {
-      page,
-      pageSize,
-      totalItems,
-      totalPages,
-    },
-  };
-};
-
-const normalizeAuditRecord = (value: unknown): AuditRecord => {
-  const source = asRecord(value);
-  return {
-    id: readString(source, 'id'),
-    userId: source?.['userId'] ? String(source['userId']) : null,
-    operatorEmail: readFirstString(source, ['operatorEmail', 'userEmail', 'email']),
-    tableName: readFirstString(source, ['tableName', 'table', 'entity', 'resource']),
-    recordId: readFirstString(source, ['recordId', 'entityId', 'id']),
-    actionType: readFirstString(source, ['actionType', 'action']),
-    oldValues: source?.['oldValues'] !== undefined && source['oldValues'] !== null ? String(source['oldValues']) : null,
-    newValues: source?.['newValues'] !== undefined && source['newValues'] !== null ? String(source['newValues']) : null,
-    ipAddress: readString(source, 'ipAddress'),
-    userAgent: readString(source, 'userAgent'),
-    createdAt: readString(source, 'createdAt'),
-  };
+  const pagination = asRecord(source?.['pagination']) ?? source;
+  const items = itemsValue(value).map(normalizeAuditRecord);
+  const totalItems = readFirstOptionalNumber(pagination, ['totalItems', 'totalCount', 'count']) ?? items.length;
+  const page = readOptionalNumber(pagination, 'page') ?? filters.page;
+  const pageSize = readOptionalNumber(pagination, 'pageSize') ?? filters.pageSize;
+  const totalPages = readOptionalNumber(pagination, 'totalPages') ?? Math.ceil(totalItems / pageSize);
+  return { items, pagination: { page, pageSize, totalItems, totalPages: Math.max(1, totalPages) } };
 };

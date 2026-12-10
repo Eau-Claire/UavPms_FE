@@ -50,3 +50,5 @@
 @media (max-width: 760px) {
   .inspector-charts { grid-template-columns: minmax(0, 1fr); }
 }
+
+.dashboard-lists > .panel > header { justify-content: flex-end; }

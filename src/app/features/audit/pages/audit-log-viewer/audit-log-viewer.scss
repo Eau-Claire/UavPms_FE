@@ -168,3 +168,8 @@
   border-top: 1px solid #f1f5f9;
   background: #f8fafc;
 }
+
+.audit-logs-table td.audit-time-cell {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

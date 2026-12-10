@@ -1,11 +1,6 @@
 @use '../field-home';
 
-.analyst-table-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-
+.dashboard-lists > #analyst-missions-panel > header { justify-content: space-between; }
 
 .panel-empty a {
   color: #10387d;
