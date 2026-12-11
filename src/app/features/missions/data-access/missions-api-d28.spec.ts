@@ -5,7 +5,7 @@ import type { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { MissionsApi } from './missions-api';
 
-type Schedule = { readonly plannedStart: string; readonly plannedEnd: string };
+interface Schedule { readonly plannedStart: string; readonly plannedEnd: string }
 type D28Api = MissionsApi & { reschedule(id: string, schedule: Schedule): Observable<unknown> };
 
 describe('D-28 reschedule contract', () => {

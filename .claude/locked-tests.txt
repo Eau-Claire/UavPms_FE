@@ -186,3 +186,5 @@ src/app/features/audit/pages/audit-log-viewer/audit-sla-86.spec.ts
 src/app/features/missions/data-access/missions-api-d28.spec.ts
 src/app/features/missions/pages/mission-create/mission-create-d28.spec.ts
 src/app/features/missions/pages/mission-detail/mission-detail-d28-state.spec.ts
+
+# FE-REQ-221 (2026-12-11): Human Owner approved the single Schedule type-to-interface lint correction in missions-api-d28.spec.ts:8; no assertion or RED commit change.

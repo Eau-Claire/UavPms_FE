@@ -76,13 +76,15 @@
                 Xác nhận nhận nhiệm vụ
               </button>
             }
-            <button
-              type="button"
-              class="app-btn-secondary"
-              [disabled]="actionBusy()"
-              (click)="openPostponeModal()">
-              Báo bận / Yêu cầu hoãn
-            </button>
+            @if (canPostponeMyAssignment()) {
+              <button
+                type="button"
+                class="app-btn-secondary"
+                [disabled]="actionBusy()"
+                (click)="openPostponeModal()">
+                Báo bận / Yêu cầu hoãn
+              </button>
+            }
           </div>
         </section>
       }

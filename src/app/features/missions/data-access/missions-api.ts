@@ -1,7 +1,9 @@
 import { dashboardCollection, dashboardId, dashboardItems } from '../../../shared/utils/dashboard-collection.util';
-import { HttpClient, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
+import { SKIP_BACKEND_FALLBACK_RETRY } from '../../../core/http/backend-fallback-interceptor';
+import type { MissionSchedule, MissionScheduleWindow } from './mission-reschedule';
 import { inject, Injectable } from '@angular/core';
-import { map, Observable, switchMap } from 'rxjs';
+import { catchError, map, Observable, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { MissionSpan } from '../../../models/projects.models';
@@ -48,6 +50,12 @@ import {
 } from '../../../models/missions.models';
 
 export { trustedMediaUrl } from '../../../shared/utils/trusted-media-url';
+
+export class MissionDispatchReadbackError extends Error {
+  constructor(cause: unknown) {
+    super('Đã gửi xác nhận nhưng chưa tải lại được nhiệm vụ.', { cause });
+  }
+}
 
 export interface MissionFilters {
   readonly page: number;
@@ -199,7 +207,34 @@ export class MissionsApi {
     return this.http.put<unknown>(`${this.url}/${id}`, request);
   }
 
-  // --- Nhiệm vụ nháp (tạo bằng `create-mission` với `saveAsDraft: true`) ---
+  reschedule(id: string, schedule: MissionSchedule): Observable<void> {
+    const body = { plannedStart: schedule.plannedStart, plannedEnd: schedule.plannedEnd };
+    const context = new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true);
+    return this.http.put<unknown>(`${this.url}/${encodeURIComponent(id)}`, body, { context }).pipe(map(response => {
+      const data = asRecord(unwrapApiData(response));
+      if (asRecord(response)?.['success'] === false || data?.['id'] !== id || data['status'] !== 'PendingAcceptance') {
+        throw new Error('Máy chủ không xác nhận đã dời lịch nhiệm vụ.');
+      }
+    }));
+  }
+
+  getScheduleWindow(assessmentId: string): Observable<MissionScheduleWindow> {
+    const url = `${environment.apiBaseUrl}/pre-mission-assessments/${encodeURIComponent(assessmentId)}`;
+    return this.http.get<unknown>(url).pipe(map(response => {
+      const data = asRecord(unwrapApiData(response));
+      if (asRecord(response)?.['success'] === false || data?.['id'] !== assessmentId) {
+        throw new Error('Không thể xác minh hồ sơ tiền bay đang gắn.');
+      }
+      return {
+        plannedStart: readOptionalString(data, 'plannedStart'),
+        plannedEnd: readOptionalString(data, 'plannedEnd'),
+        validUntil: readOptionalString(data, 'validUntil'),
+        status: readString(data, 'status'),
+      };
+    }));
+  }
+
+  // --- Nhiệm vụ nháp từ create-mission ---
 
   /** Đọc nội dung nháp để mở lại form sửa (`GET /missions/{id}/draft`). Chỉ hợp lệ khi nhiệm vụ còn `Draft`. */
   getDraft(id: string): Observable<DraftMission> {
@@ -223,11 +258,14 @@ export class MissionsApi {
    * `Draft → PendingAcceptance`, đánh dấu hồ sơ đã dùng và báo thành viên. Trượt thì nháp giữ nguyên.
    */
   dispatchDraft(id: string, confirmationDeadline?: string | null): Observable<Mission> {
+    const context = new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true);
     return this.http
       .post<unknown>(`${this.url}/${id}/dispatch`, {
         confirmationDeadline: confirmationDeadline ?? null,
-      })
-      .pipe(switchMap(() => this.get(id)));
+      }, { context })
+      .pipe(switchMap(() => this.get(id).pipe(
+        catchError(cause => throwError(() => new MissionDispatchReadbackError(cause))),
+      )));
   }
 
   /** Xóa nhiệm vụ (`DELETE /missions/{id}`). */

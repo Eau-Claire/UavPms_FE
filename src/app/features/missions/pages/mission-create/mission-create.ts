@@ -13,7 +13,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, map, switchMap } from 'rxjs';
+import { finalize, map, switchMap, throwError } from 'rxjs';
 import {
   CreateMissionFromAssessmentRequest,
   DraftMission,
@@ -35,7 +35,7 @@ import {
 } from '../../../../shared/errors/business-error-messages';
 import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotency-key';
 import { PreMissionApi } from '../../../pre-mission/data-access/pre-mission-api';
-import { isValidGuid, MissionsApi } from '../../data-access/missions-api';
+import { isValidGuid, MissionDispatchReadbackError, MissionsApi } from '../../data-access/missions-api';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
 
 const ROLE_ORDER: Record<string, number> = { INSPECTOR: 0, ANALYST: 1, TECHNICIAN: 2 };
@@ -58,7 +58,7 @@ export const MANAGER_INSTRUCTIONS_MAX = 2000;
  * đủ điều kiện của chính hồ sơ đó.
  *
  * - "Lưu bản nháp": tạo nhiệm vụ `Draft` trên server (`saveAsDraft: true`), chưa khóa lịch và chưa báo ai.
- * - "Gửi xác nhận": tạo thẳng `PendingAcceptance`.
+ * - "Tạo và gửi xác nhận": lưu Draft rồi Dispatch cùng ID; nếu lỗi vẫn giữ Draft để thử lại.
  * - `?editMissionId=`: mở lại nháp (`GET /missions/{id}/draft`), lưu bằng `PUT /draft`, gửi bằng `POST /dispatch`.
  */
 @Component({
@@ -89,6 +89,8 @@ export class MissionCreate {
   protected readonly editingMissionId = signal<string | null>(null);
   /** Nội dung nháp đã lưu trên server, có sau khi tải xong. */
   protected readonly editingDraft = signal<DraftMission | null>(null);
+  protected readonly persistedDraft = signal<{ id: string; deadline: string | null } | null>(null);
+  private sentCreatedMission = false;
   protected readonly readyAssessments = signal<readonly PreMissionAssessment[]>([]);
   protected readonly loadingList = signal(false);
   protected readonly assessment = signal<PreMissionAssessment | null>(null);
@@ -490,6 +492,12 @@ export class MissionCreate {
    * và hạn xác nhận; đủ định mức được kiểm tra khi bấm "Gửi xác nhận".
    */
   protected saveDraft(): void {
+    if (this.busy() || this.sentCreatedMission) return;
+    const saved = this.persistedDraft();
+    if (saved) {
+      void this.router.navigate(['/missions', saved.id]);
+      return;
+    }
     this.error.set('');
     const a = this.assessment();
     if (!a || !this.isAssessmentUsable()) {
@@ -561,7 +569,13 @@ export class MissionCreate {
   }
 
   protected submit(): void {
+    if (this.busy() || this.sentCreatedMission) return;
     this.error.set('');
+    const saved = this.persistedDraft();
+    if (saved) {
+      this.dispatchCreatedDraft(saved.id, saved.deadline);
+      return;
+    }
     const f = this.form.getRawValue();
 
     const a = this.assessment();
@@ -639,6 +653,7 @@ export class MissionCreate {
     const body: Omit<CreateMissionFromAssessmentRequest, 'idempotencyKey'> = {
       assessmentId: a.id,
       ...fields,
+      saveAsDraft: true,
     };
     const request: CreateMissionFromAssessmentRequest = {
       ...body,
@@ -651,27 +666,64 @@ export class MissionCreate {
     this.preMissionApi
       .createMission(request)
       .pipe(
+        switchMap((mission) => {
+          if (!mission.id || mission.status.toLowerCase() !== 'draft') {
+            return throwError(() => new Error('Phản hồi tạo bản nháp không hợp lệ.'));
+          }
+          // Từ đây ID đã tồn tại; lỗi gửi xác nhận không được gọi lại create.
+          this.persistedDraft.set({ id: mission.id, deadline });
+          this.toast.suppressTag(toastActionKey('mission-create', mission.id));
+          return this.missionsApi.dispatchDraft(mission.id, deadline);
+        }),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.setBusy(false)),
       )
       .subscribe({
-        next: (mission) => {
-          if (mission.id) this.toast.suppressTag(toastActionKey('mission-create', mission.id));
-          this.toast.action('mission-create', mission.id);
-          if (mission.id) {
-            void this.router.navigate(['/missions', mission.id], {
-              queryParams: { created: 'true' },
-            });
-          } else {
-            void this.router.navigate(['/missions']);
-          }
+        next: () => {
+          const saved = this.persistedDraft();
+          if (saved) this.finishCreatedDispatch(saved.id);
         },
-        error: (err: unknown) =>
-          this.showMissionSaveError(
-            err,
-            'Không thể tạo nhiệm vụ từ hồ sơ đánh giá. Vui lòng thử lại.',
-          ),
+        error: (err: unknown) => this.showCreateOrDispatchError(err),
       });
+  }
+
+  private dispatchCreatedDraft(id: string, deadline: string | null): void {
+    this.setBusy(true);
+    this.missionsApi
+      .dispatchDraft(id, deadline)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.setBusy(false)),
+      )
+      .subscribe({
+        next: () => this.finishCreatedDispatch(id),
+        error: (err: unknown) => this.showCreateOrDispatchError(err),
+      });
+  }
+
+  private finishCreatedDispatch(id: string): void {
+    this.sentCreatedMission = true;
+    this.toast.action('mission-create', id);
+    void this.router.navigate(['/missions', id], { queryParams: { created: 'true' } });
+  }
+
+  private openAfterDispatchReadbackError(id: string, error: unknown): boolean {
+    if (!(error instanceof MissionDispatchReadbackError)) return false;
+    this.sentCreatedMission = true;
+    this.toast.warning(error.message + ' Vui lòng tải lại trang chi tiết.');
+    void this.router.navigate(['/missions', id]);
+    return true;
+  }
+
+  private showCreateOrDispatchError(err: unknown): void {
+    const saved = this.persistedDraft();
+    if (saved) {
+      if (this.openAfterDispatchReadbackError(saved.id, err)) return;
+      this.showMissionSaveError(err, 'Không thể gửi xác nhận. Vui lòng thử lại trên nhiệm vụ đã tạo.');
+      void this.router.navigate(['/missions', saved.id]);
+      return;
+    }
+    this.showMissionSaveError(err, 'Không thể tạo nhiệm vụ từ hồ sơ đánh giá. Vui lòng thử lại.');
   }
 
   /**
@@ -692,11 +744,10 @@ export class MissionCreate {
           this.toast.success('Đã gửi xác nhận nhiệm vụ tới các thành viên.');
           void this.router.navigate(['/missions', draftId]);
         },
-        error: (err: unknown) =>
-          this.showMissionSaveError(
-            err,
-            'Không thể gửi xác nhận nhiệm vụ bản nháp. Vui lòng thử lại.',
-          ),
+        error: (err: unknown) => {
+          if (this.openAfterDispatchReadbackError(draftId, err)) return;
+          this.showMissionSaveError(err, 'Không thể gửi xác nhận nhiệm vụ bản nháp. Vui lòng thử lại.');
+        },
       });
   }
 

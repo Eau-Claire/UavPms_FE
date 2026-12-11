@@ -4,6 +4,7 @@ import { renderMissionSpanRoute } from '../../../../shared/gis/span-route';
 import { DatePipe } from '@angular/common';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { MISSION_CONFIRMATIONS, MissionConfirmKey } from '../../data-access/mission-confirmations';
+import { missionAcceptanceReopened } from '../../data-access/mission-reschedule';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -68,6 +69,7 @@ import {
   formatMissionFlightCrew,
   haversineDistanceMeters,
   isConfirmationDeadlineExpired,
+  missionCanBePostponed,
   missionPriorityLabel,
   towerInspectionStatusLabel,
 } from '../../data-access/mission-access';
@@ -300,8 +302,11 @@ export class MissionInspector {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((notification) => {
         const m = this.mission();
-        if (m && notification.referenceId && notification.referenceId === m.id)
-          this.reloadMission(m.id);
+        if (!m || notification.referenceId !== m.id) return;
+        if (notification.type === 'MISSION_DISPATCH' && normalizeMissionStatus(m.status) === 'Postponed') {
+          this.localCheckedInUsers.set({});
+        }
+        this.reloadMission(m.id);
       });
 
     this.api
@@ -331,7 +336,8 @@ export class MissionInspector {
   private showAuthorizedMission(mission: Mission): boolean {
     const user = this.currentUser();
     if (canViewMission(mission, user?.role, user?.id)) {
-      if (this.mission()?.id && this.mission()?.id !== mission.id) {
+      const previous = this.mission();
+      if ((previous && previous.id !== mission.id) || missionAcceptanceReopened(previous, mission)) {
         this.localCheckedInUsers.set({});
       }
       const knownCheckIns = this.localCheckedInUsers();
@@ -524,7 +530,13 @@ export class MissionInspector {
       });
   }
 
+  protected canPostponeMyAssignment(): boolean {
+    return missionCanBePostponed(this.mission()) && this.state() === 'awaiting'
+      && this.myAssignment()?.status === 'Active';
+  }
+
   protected openPostponeModal(): void {
+    if (!this.canPostponeMyAssignment() || this.actionBusy()) return;
     this.postponeReason.set('');
     this.showPostponeModal.set(true);
   }
@@ -537,7 +549,7 @@ export class MissionInspector {
     const m = this.mission();
     const reason = this.postponeReason().trim();
     const assign = this.myAssignment();
-    if (!m || !assign || !reason || this.state() !== 'awaiting' || this.actionBusy()) return;
+    if (!m || !assign || !reason || !this.canPostponeMyAssignment() || this.actionBusy()) return;
 
     this.actionBusy.set(true);
     const role = assign.assignmentRole;

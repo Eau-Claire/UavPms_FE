@@ -189,6 +189,9 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   EARLY_CLOSE_REASON_REQUIRED: 'Dự án chưa kiểm tra đủ 100% cột: vui lòng nhập lý do đóng sớm (10–500 ký tự).',
 
   // --- Xung đột dữ liệu (409) ---
+  PLANNED_WINDOW_REQUIRED: 'Vui lòng nhập đủ giờ bắt đầu và giờ kết thúc dự kiến.',
+  MIXED_MISSION_UPDATE: 'Không thể đổi thông tin khác cùng lúc với dời lịch.',
+  MISSION_WINDOW_OUTSIDE_ASSESSMENT: 'Lịch mới phải nằm trong khung giờ của hồ sơ tiền bay.',
   RESOURCE_BOOKING_CONFLICT:
     'Nhân sự hoặc UAV đã bị đặt lịch trùng khung giờ. Vui lòng chọn nguồn lực khác hoặc đánh giá lại.',
   DUPLICATE_CHECK_IN: 'Bạn đã check-in nhiệm vụ này rồi.',

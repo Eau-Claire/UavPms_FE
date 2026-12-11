@@ -149,6 +149,19 @@ const RESPONSE_OPEN_STATUSES = ['PendingAcceptance', 'Assigned', 'Confirmed', 'P
 /** `POST /missions/{id}/postpone` (the whole mission) is Manager/SystemAdmin only; members use `/assignments/postpone`. */
 export const canPostponeWholeMission = (role: RoleInput): boolean => isManagerRole(role);
 
+export function missionCanBePostponed(
+  mission: Pick<Mission, 'status' | 'actualStart'> | null | undefined,
+): boolean {
+  return normalizeMissionStatus(mission?.status) === 'PendingAcceptance' && mission?.actualStart == null;
+}
+
+/** BE exposes StartedAt as actualStart in the Mission detail response. */
+export function missionHasStarted(
+  mission: Pick<Mission, 'actualStart'> | null | undefined,
+): boolean {
+  return !!mission?.actualStart && Number.isFinite(Date.parse(mission.actualStart));
+}
+
 /** Statuses from which `POST /missions/{id}/start` is accepted. */
 const STARTABLE_STATUSES = ['Ready', 'Assigned', 'Preparing', 'Confirmed'];
 
