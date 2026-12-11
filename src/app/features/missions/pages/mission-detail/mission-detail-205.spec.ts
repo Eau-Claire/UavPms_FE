@@ -18,7 +18,7 @@ describe('FE-REQ-205 mission completion and cancellation', () => {
       actionBusy: signal(false),
       cancelReason: signal(''),
       completionBlocker: signal(null),
-      canOperateFlight: () => true,
+      canCompleteFlight: () => true,
       isManager: () => manager,
       api: { complete, cancelMissionWithReason },
       destroyRef: { destroyed: false, onDestroy: () => () => undefined } satisfies DestroyRef,

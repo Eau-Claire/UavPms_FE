@@ -173,3 +173,8 @@ src/app/features/drones/pages/drone-management/drone-management.spec.ts
 src/app/features/monitor/pages/dashboard/unified-dashboard-219.spec.ts
 
 # FE-REQ-219 C-07 supersede (Human Owner, 2026-12-10): 5 files in acceptance.md only; update layout/queue/metric selectors and 48h SLA; retain scope, lazy audit, API, no invented data and source error assertions.
+
+# FE-REQ-220 D-27 (2026-12-11): Human Owner duyệt đúng fixture canOperateFlight -> canCompleteFlight ở mission-detail-205.spec.ts, không đổi assertion nghiệp vụ.
+# RED trên b042489: 13/17 fail (thiếu selector đa role/gate scope; Complete dùng gate cũ, chưa phân loại 403 và tự đặt Completed); 4 ca lỗi không báo success đã pass.
+src/app/core/auth/auth-d27.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-d27.spec.ts
