@@ -178,3 +178,6 @@ src/app/features/monitor/pages/dashboard/unified-dashboard-219.spec.ts
 # RED trên b042489: 13/17 fail (thiếu selector đa role/gate scope; Complete dùng gate cũ, chưa phân loại 403 và tự đặt Completed); 4 ca lỗi không báo success đã pass.
 src/app/core/auth/auth-d27.spec.ts
 src/app/features/missions/pages/mission-detail/mission-detail-d27.spec.ts
+
+# FE #86 (2026-12-11): 5/5 RED đúng lý do thiếu lookup SLA; khóa test mới, không tạo commit theo yêu cầu Owner.
+src/app/features/audit/pages/audit-log-viewer/audit-sla-86.spec.ts
