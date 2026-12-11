@@ -43,9 +43,26 @@ export const canViewAllMissions = isManagerRole;
 /** Remind, suspend, resume, cancel, reassign, priority, drone and scope endpoints: SystemAdmin and Manager. */
 export const canManageMission = (role: RoleInput): boolean => isManagerRole(role);
 
-/** Start/complete flight, media, flight log, incidents, communications: SystemAdmin, Manager and Inspector. */
+/** Quyền thao tác hiện hành; Complete có gate riêng theo D-27. */
 export const canOperateFlight = (role: RoleInput): boolean =>
   isManagerRole(role) || isInspectorRole(role);
+
+export function canCompleteMission(
+  mission: Pick<Mission, 'status' | 'regionId' | 'team'> | null,
+  userId: string | undefined,
+  roles: readonly string[],
+  directRegionIds: readonly string[],
+): boolean {
+  if (!mission || !userId || normalizeMissionStatus(mission.status) !== 'InProgress') return false;
+  if (roles.some(isAdminRole)) return true;
+  if (!roles.some(isInspectorRole) || !mission.regionId || !directRegionIds.includes(mission.regionId)) {
+    return false;
+  }
+  return mission.team?.some((slot) =>
+    slot.userId === userId && slot.assignmentRole === 'INSPECTOR' && slot.status === 'Active' &&
+    slot.responseStatus !== 'REPLACED' && slot.responseStatus !== 'CANCELLED',
+  ) ?? false;
+}
 
 /** `POST /missions/{id}/media` mở cho SystemAdmin, Manager, Inspector và Analyst thuộc nhiệm vụ. */
 export const canUploadMissionMedia = (role: RoleInput): boolean =>

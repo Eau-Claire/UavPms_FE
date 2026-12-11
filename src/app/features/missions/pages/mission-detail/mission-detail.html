@@ -361,27 +361,28 @@
                     }
                   }
 
-                  @if (mission.status === 'InProgress') {
-                    <button
-                      type="button"
-                      class="app-btn-primary"
-                      [disabled]="actionBusy() || !!completionBlocker()"
-                      [attr.aria-describedby]="
-                        completionBlocker() ? 'complete-mission-reason' : null
-                      "
-                      (click)="askConfirm('complete')"
+                }
+
+                @if (canCompleteFlight()) {
+                  <button
+                    type="button"
+                    class="app-btn-primary"
+                    [disabled]="actionBusy() || !!completionBlocker()"
+                    [attr.aria-describedby]="
+                      completionBlocker() ? 'complete-mission-reason' : null
+                    "
+                    (click)="askConfirm('complete')"
+                  >
+                    Hoàn thành nhiệm vụ
+                  </button>
+                  @if (completionBlocker(); as reason) {
+                    <p
+                      id="complete-mission-reason"
+                      class="action-blocker-reason"
+                      aria-live="polite"
                     >
-                      Hoàn thành nhiệm vụ
-                    </button>
-                    @if (completionBlocker(); as reason) {
-                      <p
-                        id="complete-mission-reason"
-                        class="action-blocker-reason"
-                        aria-live="polite"
-                      >
-                        {{ reason }}
-                      </p>
-                    }
+                      {{ reason }}
+                    </p>
                   }
                 }
 
@@ -473,7 +474,7 @@
         }
         @if (isInProgressOverdue() && (isManager() || canOperateFlight())) {
           <ng-container
-            [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng vào Hoàn thành nhiệm vụ hoặc Hủy nhiệm vụ.'"
+            [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng kiểm tra các thao tác được phép.'"
             toastTone="warning"
           />
         }

@@ -70,7 +70,9 @@ import {
 import { extractImageExifMetadata } from '../../data-access/exif-gps';
 import { UsersApi } from '../../../users/data-access/users-api';
 import { Auth } from '../../../../core/auth/auth';
+import type { AuthSession } from '../../../../models/auth.models';
 import {
+  isAdminRole,
   isAnalystRole,
   isInspectorRole,
   isManagerRole,
@@ -94,6 +96,7 @@ import {
   cleanMissionDisplayName,
   defaultMissionTab,
   missionMemberUpdateMessage,
+  canCompleteMission,
   findMyAssignment,
   findTowerOneForCheckIn,
   formatMissionApprover,
@@ -474,13 +477,34 @@ export class MissionDetail {
     return !this.hasCheckedIn() && canCheckInMission(this.mission(), this.userRole(), uid);
   });
 
-  /** Start/complete flight: managers, or an Inspector who is on this mission's team. */
+  /** Giữ gate Start hiện hành; Complete kiểm quyền riêng. */
   protected readonly canOperateFlight = computed(() => {
     if (this.isManager()) return true;
     if (!this.isFlightCrew()) return false;
     const m = this.mission();
     const userId = this.auth.user()?.id;
     return !!userId && (!!this.myAssignment() || m?.assignedToUserId === userId);
+  });
+  private readonly completionAcceptedMissionId = signal<string | null>(null);
+  private readonly completionScope = signal<{ session: AuthSession; regionIds: readonly string[] } | null>(null);
+  private readonly completionRoles = computed(() => this.auth.roles?.() ?? []);
+  private readonly scopeReaderId = computed(() => {
+    const roles = this.completionRoles();
+    if (roles.some(isAdminRole) || !roles.some(isInspectorRole)) return null;
+    const mission = this.mission();
+    if (!mission || normalizeMissionStatus(mission.status) !== 'InProgress') return null;
+    return this.auth.user()?.id ?? null;
+  });
+  protected readonly canCompleteFlight = computed(() => {
+    const mission = this.mission();
+    const userId = this.auth.user()?.id;
+    const scope = this.completionScope();
+    if (!mission || this.completionAcceptedMissionId() === mission.id) return false;
+    // Phiên đổi thì quyền cũ hết hiệu lực ngay, không chờ effect chạy.
+    const regionIds = scope && scope.session.user.id === userId && scope.session === this.auth.session()
+      ? scope.regionIds
+      : [];
+    return canCompleteMission(mission, userId, this.completionRoles(), regionIds);
   });
   /**
    * Why "Bắt đầu nhiệm vụ" is disabled (required members still pending, too early, no UAV), or `null` when it may be sent.
@@ -490,7 +514,7 @@ export class MissionDetail {
     missionStartBlocker(this.mission(), this.currentTime()),
   );
   /** The command console is for managers and the flight crew; Analyst/Technician only see the read-only summary. */
-  protected readonly showCommandConsole = computed(() => this.isManager() || this.isFlightCrew());
+  protected readonly showCommandConsole = computed(() => this.isManager() || this.isFlightCrew() || this.canCompleteFlight());
   protected readonly consoleTitle = computed(() => roleLabel(this.userRole()));
   /** Role sent with a new activity message (the backend re-checks it). */
   protected readonly senderRole = computed(() =>
@@ -887,12 +911,7 @@ export class MissionDetail {
     if (snapshot === null) return 'Đang kiểm tra trạng thái tệp khảo sát.';
     if (snapshot.files?.some((file) => file.aiProcessingStatus === 'Completed' ||
       file.reviewStatus === 'Clean' || file.reviewStatus === 'HasAnomalies')) return null;
-    const hasV3State = new Set((snapshot.files ?? [])
-      .filter((file) => file.aiProcessingStatus && file.reviewStatus)
-      .map((file) => file.id));
-    for (const [id, status] of snapshot.statuses) {
-      if (!hasV3State.has(id) && this.canShowNormalResult(status)) return null;
-    }
+
     if (snapshot.hasIncompleteRows)
       return 'Máy chủ chưa trả đủ trạng thái phân tích của tệp khảo sát.';
     if (!snapshot.statuses.size) return 'Cần tải ảnh hoặc video khảo sát trước khi hoàn thành.';
@@ -1001,9 +1020,12 @@ export class MissionDetail {
     }, 0);
   });
 
-  protected readonly isTelemetryActive = computed(
-    () => normalizeMissionStatus(this.mission()?.status) === 'InProgress',
-  );
+  protected readonly isTelemetryActive = computed(() => {
+    const mission = this.mission();
+    // BE đã chấp nhận Complete: dừng MQTT cả khi GET trạng thái mới chưa xong.
+    return !!mission && mission.id !== this.completionAcceptedMissionId() &&
+      normalizeMissionStatus(mission.status) === 'InProgress';
+  });
 
   /** Mã và id UAV của nhiệm vụ. Computed để reload nhiệm vụ (cùng UAV) không làm tải lại / kết nối lại. */
   private readonly telemetryDroneCode = computed(() => (this.mission()?.droneCode ?? '').trim());
@@ -1203,6 +1225,26 @@ export class MissionDetail {
   };
 
   constructor() {
+    effect((onCleanup) => {
+      const userId = this.scopeReaderId();
+      this.completionScope.set(null);
+      if (!userId) return;
+      const session = this.auth.session();
+      if (session?.user.id !== userId) return;
+      const isCurrentScopeRequest = () =>
+        this.auth.session() === session && this.scopeReaderId() === userId;
+      const request = this.usersApi.getGeographicScopes(userId).subscribe({
+        next: (scope) => {
+          if (!isCurrentScopeRequest() || scope.userId !== userId) return;
+          this.completionScope.set({ session, regionIds: scope.regions.map((region) => region.regionId) });
+        },
+        error: (err: unknown) => {
+          if (!isCurrentScopeRequest()) return;
+          this.toast.error(this.errorMessage(err, 'Không thể kiểm tra quyền hoàn thành nhiệm vụ.'));
+        },
+      });
+      onCleanup(() => request.unsubscribe());
+    });
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     const tab = this.route.snapshot.queryParamMap.get('tab');
     const requestedTab = this.isTab(tab) ? tab : null;
@@ -1327,7 +1369,7 @@ export class MissionDetail {
   }
 
   private showAuthorizedMission(mission: Mission): boolean {
-    if (canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
+    if (this.completionRoles().some(isAdminRole) || canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
       if (this.mission()?.id && this.mission()?.id !== mission.id) {
         this.localCheckedInUsers.set({});
       }
@@ -2614,7 +2656,7 @@ export class MissionDetail {
       !currentMission ||
       normalizeMissionStatus(currentMission.status) !== 'InProgress' ||
       this.actionBusy() ||
-      !this.canOperateFlight()
+      !this.canCompleteFlight()
     )
       return;
     const blocker = this.completionBlocker();
@@ -2632,14 +2674,18 @@ export class MissionDetail {
       )
       .subscribe({
         next: () => {
-          // Sau khi máy chủ chấp nhận, khóa thao tác lặp trong lúc tải lại giờ hoàn thành thật.
-          this.mission.update((current) => (current ? { ...current, status: 'Completed' } : null));
-          this.reloadMission(currentMission.id);
-          this.loadActivities(currentMission.id);
+          // Chặn gửi lặp khi BE đã nhận, nhưng chỉ hiển thị trạng thái và cột thật từ GET.
+          this.completionAcceptedMissionId.set(currentMission.id);
           this.toast.success('Đã hoàn thành nhiệm vụ.');
+          this.reloadMission(currentMission.id, 'Đã hoàn thành nhiệm vụ, nhưng chưa tải lại được dữ liệu. Vui lòng tải lại trang.');
+          this.loadActivities(currentMission.id);
         },
         error: (err: unknown) => {
           const { status, code } = readBackendError(err);
+          if (status === 403) {
+            this.toast.error('Bạn không có quyền hoàn thành nhiệm vụ này.');
+            return;
+          }
           if (status === 409 && code === 'MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW') {
             this.toast.error('Cần ít nhất một tệp đã phân tích AI hoặc được thẩm định trước khi hoàn thành nhiệm vụ.');
             return;
@@ -3995,7 +4041,7 @@ export class MissionDetail {
   }
 
   /** Reloads the mission and its member list (surfaces real backend error if reload fails). */
-  private reloadMission(missionId: string): void {
+  private reloadMission(missionId: string, afterCompletionError?: string): void {
     this.api
       .get(missionId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -4008,11 +4054,12 @@ export class MissionDetail {
           }
         },
         error: (err: unknown) => {
+          if (afterCompletionError) this.toast.error(afterCompletionError);
           if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403)) {
             this.showMissionLoadError(err);
             return;
           }
-          this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
+          if (!afterCompletionError) this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
         },
       });
   }
