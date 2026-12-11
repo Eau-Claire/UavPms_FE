@@ -188,3 +188,6 @@ src/app/features/missions/pages/mission-create/mission-create-d28.spec.ts
 src/app/features/missions/pages/mission-detail/mission-detail-d28-state.spec.ts
 
 # FE-REQ-221 (2026-12-11): Human Owner approved the single Schedule type-to-interface lint correction in missions-api-d28.spec.ts:8; no assertion or RED commit change.
+
+# FE-REQ-222 (2026-12-12): BE-REQ-218 (#196/#84) RED 2/4 fail đúng lý do (thiếu MISSION_ORIGINAL_MEDIA_CLOSED trong BUSINESS_ERROR_MESSAGES và uploadFiles 409 chưa tải lại Mission).
+src/app/features/missions/pages/mission-detail/mission-detail-218.spec.ts
