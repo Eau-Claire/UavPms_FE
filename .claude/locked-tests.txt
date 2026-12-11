@@ -181,3 +181,8 @@ src/app/features/missions/pages/mission-detail/mission-detail-d27.spec.ts
 
 # FE #86 (2026-12-11): 5/5 RED đúng lý do thiếu lookup SLA; khóa test mới, không tạo commit theo yêu cầu Owner.
 src/app/features/audit/pages/audit-log-viewer/audit-sla-86.spec.ts
+
+# FE-REQ-221 D-28: 25 RED failures (2 API, 2 Create, 21 state); 6 baseline cases already pass. Existing locks untouched.
+src/app/features/missions/data-access/missions-api-d28.spec.ts
+src/app/features/missions/pages/mission-create/mission-create-d28.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-d28-state.spec.ts
