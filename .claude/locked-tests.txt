@@ -191,3 +191,7 @@ src/app/features/missions/pages/mission-detail/mission-detail-d28-state.spec.ts
 
 # FE-REQ-222 (2026-12-12): BE-REQ-218 (#196/#84) RED 2/4 fail đúng lý do (thiếu MISSION_ORIGINAL_MEDIA_CLOSED trong BUSINESS_ERROR_MESSAGES và uploadFiles 409 chưa tải lại Mission).
 src/app/features/missions/pages/mission-detail/mission-detail-218.spec.ts
+
+# FE-REQ-223 (2026-12-12): BE-REQ-219 (#199/#85) RED 12/14 fail đúng lý do (ẩn nút Xác nhận và early-return khi quá hạn, sai Quá hạn 0 phút tại ranh giới ở Inspector, Invalid DatePipe khi timestamp hỏng, acceptMemberAssignment chưa reload khi 400/403/409).
+src/app/features/missions/pages/mission-detail/mission-detail-219.spec.ts
+src/app/features/missions/pages/mission-inspector/mission-inspector-219.spec.ts
