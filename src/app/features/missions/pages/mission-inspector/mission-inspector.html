@@ -49,7 +49,7 @@
                 <h2 id="acceptance-title">Yêu cầu tiếp nhận vai trò: {{ currentRoleTitle() }}</h2>
                 @if (confirmationDeadlineDate(); as deadline) {
                   <span class="deadline-tag tabular-nums" [class.overdue]="isDeadlineOverdue()">
-                    {{ deadlineRemainingText() }} · Hạn chót {{ deadline | date:'HH:mm dd/MM/yyyy' }}
+                    {{ deadlineRemainingText() }} · Hạn chót {{ deadline | date:'HH:mm dd/MM/yyyy':'+0700' }}
                   </span>
                 }
               </div>
@@ -67,15 +67,13 @@
           </div>
 
           <div class="hero-actions">
-            @if (!isDeadlineOverdue()) {
-              <button
-                type="button"
-                class="app-btn-primary"
-                [disabled]="actionBusy()"
-                (click)="askConfirm('accept')">
-                Xác nhận nhận nhiệm vụ
-              </button>
-            }
+            <button
+              type="button"
+              class="app-btn-primary"
+              [disabled]="actionBusy()"
+              (click)="askConfirm('accept')">
+              Xác nhận nhận nhiệm vụ
+            </button>
             @if (canPostponeMyAssignment()) {
               <button
                 type="button"

@@ -223,14 +223,14 @@
                   @if (isDeadlineOverdue()) {
                     <span class="text-rose-600 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} · Hạn chót
-                      {{ deadline | date: 'HH:mm dd/MM/yyyy' }}
+                      {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }}
                     </span>
                   } @else if (
                     mission.status === 'PendingAcceptance' || mission.status === 'Draft'
                   ) {
                     <span class="text-amber-700 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} (Trước
-                      {{ deadline | date: 'HH:mm dd/MM/yyyy' }})
+                      {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }})
                     </span>
                   } @else if (isManager() && mission.status === 'Assigned') {
                     <span class="text-emerald-600 font-medium"

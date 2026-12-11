@@ -1441,7 +1441,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       (button) => button.textContent?.trim() === label,
     );
 
-  it('shows the member their own acceptance only and hides it at the deadline', () => {
+  it('shows the member their own acceptance only and keeps it available after the advisory deadline', () => {
     const team = [
       assignment('a-self', 'user-1', 'PENDING'),
       { ...assignment('a-other', 'other-user', 'ACCEPTED'), assignmentRole: 'ANALYST' as const },
@@ -1463,7 +1463,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       team,
       confirmationDeadline: '2000-01-01T00:00:00Z',
     });
-    expect(buttonWithLabel(overdue, 'Xác nhận nhận nhiệm vụ')).toBeUndefined();
+    expect(buttonWithLabel(overdue, 'Xác nhận nhận nhiệm vụ')).toBeTruthy();
     expect(overdue.textContent).toContain('Quá hạn');
     expect(overdue.textContent).not.toContain('Quá hạn Quá hạn');
   });

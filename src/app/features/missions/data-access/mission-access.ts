@@ -137,8 +137,16 @@ export const canCheckInMission = (
       member.responseStatus !== 'CANCELLED',
   );
 
-export const isConfirmationDeadlineExpired = (mission: Mission | null, now: number): boolean =>
-  Boolean(mission?.confirmationDeadline && now >= Date.parse(mission.confirmationDeadline));
+export const parseValidDate = (value: string | null | undefined): Date | null => {
+  if (!value) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed) : null;
+};
+
+export const isConfirmationDeadlineExpired = (mission: Mission | null, now: number): boolean => {
+  const deadline = parseValidDate(mission?.confirmationDeadline);
+  return deadline !== null && now >= deadline.getTime();
+};
 
 /**
  * Mission statuses in which a member can still accept or ask to postpone their assignment. The backend answers

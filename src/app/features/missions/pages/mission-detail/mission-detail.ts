@@ -109,6 +109,7 @@ import {
   isTowerInspected,
   missionCanBePostponed,
   missionHasStarted,
+  parseValidDate,
   missionStartBlocker,
   maintenanceStatusLabel,
   maintenanceStatusTone,
@@ -770,10 +771,9 @@ export class MissionDetail {
       && active.responseStatus !== 'POSTPONED';
   }
 
-  /** Nhận nhiệm vụ và báo hoãn được kiểm quyền riêng. */
+  /** Nhận nhiệm vụ và báo hoãn được kiểm quyền riêng (ConfirmationDeadline chỉ là mốc nhắc). */
   protected canRespondTo(member: MissionAssignment): boolean {
     return (
-      !this.isDeadlineOverdue() &&
       normalizeMissionStatus(this.mission()?.status) === 'PendingAcceptance' &&
       isAwaitingMyResponse(this.mission(), member) &&
       member.responseStatus !== 'POSTPONED'
@@ -784,11 +784,9 @@ export class MissionDetail {
     return !this.resourceLocked() && member.responseStatus === 'POSTPONED' && this.isManager();
   }
 
-  protected readonly confirmationDeadlineDate = computed(() => {
-    const m = this.mission();
-    if (!m) return null;
-    return m.confirmationDeadline ? new Date(m.confirmationDeadline) : null;
-  });
+  protected readonly confirmationDeadlineDate = computed(() =>
+    parseValidDate(this.mission()?.confirmationDeadline),
+  );
 
   protected readonly isDeadlineOverdue = computed(
     () =>
@@ -2556,10 +2554,6 @@ export class MissionDetail {
   protected acceptMemberAssignment(assignment: MissionAssignment): void {
     const currentMission = this.mission();
     if (!currentMission || this.actionBusy()) return;
-    if (isConfirmationDeadlineExpired(currentMission, Date.now())) {
-      this.toast.warning('Đã quá hạn xác nhận nhiệm vụ.');
-      return;
-    }
     if (!this.canAcceptMemberAssignment(assignment) || !this.canRespondTo(assignment)) {
       this.toast.warning('Bạn không thể xác nhận phân công này.');
       return;
@@ -2577,7 +2571,13 @@ export class MissionDetail {
           this.mission.set(updated);
           this.toast.success('Bạn đã xác nhận nhiệm vụ.');
         },
-        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
+        error: (err: unknown) => {
+          this.toast.error(this.errorMessage(err));
+          const { status } = readBackendError(err);
+          if (status === 400 || status === 403 || status === 404 || status === 409) {
+            this.reloadMission(currentMission.id);
+          }
+        },
       });
   }
 

@@ -71,6 +71,7 @@ import {
   isConfirmationDeadlineExpired,
   missionCanBePostponed,
   missionPriorityLabel,
+  parseValidDate,
   towerInspectionStatusLabel,
 } from '../../data-access/mission-access';
 import {
@@ -184,14 +185,14 @@ export class MissionInspector {
     );
   });
 
-  protected readonly confirmationDeadlineDate = computed(() => {
-    const m = this.mission();
-    if (!m) return null;
-    return m.confirmationDeadline ? new Date(m.confirmationDeadline) : null;
-  });
+  protected readonly confirmationDeadlineDate = computed(() =>
+    parseValidDate(this.mission()?.confirmationDeadline),
+  );
 
-  protected readonly isDeadlineOverdue = computed(() =>
-    isConfirmationDeadlineExpired(this.mission(), this.currentTime()),
+  protected readonly isDeadlineOverdue = computed(
+    () =>
+      normalizeMissionStatus(this.mission()?.status) === 'PendingAcceptance' &&
+      isConfirmationDeadlineExpired(this.mission(), this.currentTime()),
   );
 
   protected readonly deadlineRemainingText = computed(() => {
@@ -199,7 +200,7 @@ export class MissionInspector {
     if (!deadline) return null;
     const now = this.currentTime();
     const diffMs = deadline.getTime() - now;
-    const isPast = diffMs < 0;
+    const isPast = diffMs <= 0;
     const absDiffMs = Math.abs(diffMs);
     const hours = Math.floor(absDiffMs / (1000 * 60 * 60));
     const minutes = Math.floor((absDiffMs % (1000 * 60 * 60)) / (1000 * 60));
@@ -383,10 +384,6 @@ export class MissionInspector {
     const m = this.mission();
     const assign = this.myAssignment();
     if (!m || !assign || this.state() !== 'awaiting' || this.actionBusy()) return;
-    if (isConfirmationDeadlineExpired(m, Date.now())) {
-      this.toast.warning('Đã quá hạn xác nhận nhiệm vụ.');
-      return;
-    }
     this.actionBusy.set(true);
 
     this.api
@@ -401,18 +398,18 @@ export class MissionInspector {
         error: (err: unknown) => {
           this.actionBusy.set(false);
           this.toast.error(describeHttpError(err, 'Lỗi khi gửi xác nhận. Vui lòng thử lại.'));
-          this.reloadAfterConflict(m.id, err);
+          this.reloadAfterConflict(m.id, err, 'accept');
         },
       });
   }
 
   /**
-   * After `409 INVALID_MISSION_STATE` (the mission left PendingAcceptance/Assigned/Preparing/Ready) or
-   * `403 USER_NOT_ASSIGNED` (removed from the team), reload so the page shows the current state.
+   * Accept cũng tải lại khi backend báo dữ liệu không hợp lệ hoặc nhiệm vụ đã mất.
    */
-  private reloadAfterConflict(missionId: string, err: unknown): void {
+  private reloadAfterConflict(missionId: string, err: unknown, operation: 'accept' | 'postpone'): void {
     const { status } = readBackendError(err);
-    if (status !== 409 && status !== 403) return;
+    const isAcceptanceDataError = operation === 'accept' && (status === 400 || status === 404);
+    if (status !== 409 && status !== 403 && !isAcceptanceDataError) return;
     this.reloadMission(missionId);
   }
 
@@ -571,7 +568,7 @@ export class MissionInspector {
           this.toast.error(
             describeHttpError(err, 'Không thể gửi yêu cầu dời lịch. Vui lòng thử lại.'),
           );
-          this.reloadAfterConflict(m.id, err);
+          this.reloadAfterConflict(m.id, err, 'postpone');
         },
       });
   }
