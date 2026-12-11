@@ -117,6 +117,7 @@ import {
 } from '../../data-access/mission-access';
 import {
   describeHttpError,
+  isStaleDataError,
   readBackendError,
 } from '../../../../shared/errors/business-error-messages';
 import { formatVietnamDateTime, formatVietnamDateTimeLocalInput } from '../../../../shared/utils/date-format.util';
@@ -2353,9 +2354,16 @@ export class MissionDetail {
             item.accepted || item.progress === 100 ? item : { ...item, status: 'Tải lên lỗi' };
           this.processingQueue.update((items) => items.map(markFailed));
           this.mediaQueue.update((items) => items.filter((item) => !item.accepted).map(markFailed));
+          const { status, code } = readBackendError(error);
           const message = this.errorMessage(error, 'Không thể tải tệp lên. Vui lòng thử lại.');
           this.uploadMessage.set(message);
           this.toast.error(message);
+          if (
+            (status === 409 && code === 'MISSION_ORIGINAL_MEDIA_CLOSED') ||
+            isStaleDataError(error)
+          ) {
+            this.reloadMission(missionId);
+          }
         },
       });
   }

@@ -197,6 +197,8 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   DUPLICATE_CHECK_IN: 'Bạn đã check-in nhiệm vụ này rồi.',
   DUPLICATE_RESOURCE: 'Bản ghi đã tồn tại.',
   CONCURRENCY_CONFLICT: 'Dữ liệu vừa được thay đổi bởi thao tác khác. Vui lòng tải lại và thử lại.',
+  MISSION_ORIGINAL_MEDIA_CLOSED:
+    'Nhiệm vụ đã hoàn thành nên không thể tải thêm ảnh hoặc video gốc. Các thao tác xem, cắt khung hình và thẩm định vẫn hoạt động.',
   ANOMALY_NOT_IN_REVIEW: 'Sự cố này đã được thẩm định.',
   ANOMALY_ALREADY_VALIDATED: 'Sự cố này đã được thẩm định và chỉ có thể xem.',
 };
