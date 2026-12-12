@@ -90,11 +90,19 @@
                       type="text"
                       class="inline-edit-input"
                       [attr.aria-label]="'Giá trị tham số ' + item.key"
+                      [attr.aria-invalid]="inlineEditError() ? 'true' : null"
+                      [attr.aria-describedby]="editingDescriptionIds()"
                       [value]="editValue()"
                       (input)="onEditInput($event)"
                       (keydown.enter)="saveEdit()"
                       (keydown.escape)="cancelEdit()"
                     />
+                    @if (editingBounds()) {
+                      <div id="setting-value-hint" class="cell-unit">{{ editingBounds() }}</div>
+                    }
+                    @if (inlineEditError(); as message) {
+                      <div id="setting-value-error" class="text-rose-600" role="alert">{{ message }}</div>
+                    }
                   } @else if (item.value !== '') {
                     <strong class="cell-primary">{{ item.value }}</strong>
                     @if (item.unit) {

@@ -171,4 +171,94 @@ describe('SystemSettingsPage', () => {
     expect(toast.toasts().some((item) => item.type === 'error' && item.message.includes('CheckInRadiusMeters'))).toBe(true);
     expect((fixture.nativeElement as HTMLElement).querySelector('.inline-edit-input')).not.toBeNull();
   });
+
+  for (const { key, type, hint, low, minimum, maximum, high } of [
+    { key: 'Assessment:ValidityHours', type: 'Int', hint: '1–168 giờ', low: '0', minimum: '1', maximum: '168', high: '169' },
+    { key: 'Assessment:ReserveBatteryPercent', type: 'Double', hint: 'Lớn hơn 0% và nhỏ hơn 100%', low: '0', minimum: '0.1', maximum: '99.9', high: '100' },
+  ]) {
+    it('shows verified bounds and refuses invalid draft values for ' + key, () => {
+      fixture.detectChanges();
+      http.expectOne(primaryUrl).flush({ data: [{ key, dataType: type, value: '20' }] });
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      host.querySelector<HTMLButtonElement>('tbody button')!.click();
+      fixture.detectChanges();
+      const input = host.querySelector<HTMLInputElement>('.inline-edit-input')!;
+      const setValue = (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      expect(host.querySelector('#setting-value-hint')?.textContent).toContain(hint);
+      for (const value of [low, high]) {
+        setValue(value);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(host.querySelector('#setting-value-error')?.textContent).toBeTruthy();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        http.expectNone(primaryUrl + '/' + encodeURIComponent(key));
+      }
+      for (const value of [minimum, maximum]) {
+        setValue(value);
+        expect(input.getAttribute('aria-invalid')).not.toBe('true');
+        expect(host.querySelector('#setting-value-error')).toBeNull();
+      }
+    });
+  }
+
+  it('keeps the draft and saved MF01 values when the backend refuses the PUT', () => {
+    fixture.detectChanges();
+    const key = 'Assessment:ValidityHours';
+    http.expectOne(primaryUrl).flush({ data: [{ key, dataType: 'Int', value: '24' }] });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('tbody button')!.click();
+    fixture.detectChanges();
+    const input = host.querySelector<HTMLInputElement>('.inline-edit-input')!;
+    input.value = '48';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const put = http.expectOne(primaryUrl + '/' + encodeURIComponent(key));
+    expect(put.request.body).toEqual({ value: '48' });
+    const message = 'Giá trị đã bị máy chủ từ chối.';
+    put.flush({ message }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(host.querySelector('#setting-value-error')?.textContent).toContain(message);
+    expect(input.value).toBe('48');
+    expect(toast.toasts().some(item => item.type === 'success')).toBe(false);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('tbody strong.cell-primary')?.textContent).toContain('24');
+  });
+
+
+  it('does not show a delayed error on a different setting row', () => {
+    fixture.detectChanges();
+    const validity = 'Assessment:ValidityHours';
+    const reserve = 'Assessment:ReserveBatteryPercent';
+    http.expectOne(primaryUrl).flush({ data: [
+      { key: validity, dataType: 'Int', value: '24' },
+      { key: reserve, dataType: 'Double', value: '20' },
+    ] });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const rows = host.querySelectorAll('tbody tr');
+    rows[0].querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    const input = host.querySelector<HTMLInputElement>('.inline-edit-input')!;
+    input.value = '48';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const put = http.expectOne(primaryUrl + '/' + encodeURIComponent(validity));
+
+    rows[1].querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    put.flush({ message: 'Giá trị không được máy chủ chấp nhận.' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(host.querySelector<HTMLInputElement>('.inline-edit-input')?.value).toBe('20');
+    expect(host.querySelector('#setting-value-error')).toBeNull();
+    expect(toast.toasts().some(item => item.type === 'error')).toBe(true);
+  });
 });

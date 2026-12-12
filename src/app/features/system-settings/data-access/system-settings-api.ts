@@ -35,6 +35,20 @@ interface CanonicalSettingMeta {
 }
 
 const CANONICAL_SETTING_META: Readonly<Record<string, CanonicalSettingMeta>> = {
+  assessmentvalidityhours: {
+    group: 'PreMission',
+    unit: 'giờ',
+    dataType: 'Int',
+    category: 'Mission',
+    description: 'Hiệu lực hồ sơ MF01 từ 1 đến 168 giờ',
+  },
+  assessmentreservebatterypercent: {
+    group: 'PreMission',
+    unit: '%',
+    dataType: 'Double',
+    category: 'Mission',
+    description: 'Tỷ lệ pin dự phòng khi ước tính chuyến bay MF01',
+  },
   checkinradiusmeters: {
     group: 'CheckIn',
     unit: 'm',
@@ -229,6 +243,12 @@ export function isInternalSecretSettingKey(key: string): boolean {
   return INTERNAL_SECRET_KEY_PATTERN.test(trimmed) || INTERNAL_SECRET_KEY_PATTERN.test(compact);
 }
 
+export function mf01SettingBounds(key: string): string {
+  if (key === 'Assessment:ValidityHours') return '1–168 giờ';
+  if (key === 'Assessment:ReserveBatteryPercent') return 'Lớn hơn 0% và nhỏ hơn 100%';
+  return '';
+}
+
 export function validateSystemSettingValue(
   item: Pick<SystemSettingItem, 'key' | 'dataType'>,
   rawValue: string,
@@ -243,6 +263,17 @@ export function validateSystemSettingValue(
       return `Tham số ${item.key} chỉ chấp nhận true hoặc false.`;
     }
     return null;
+  }
+
+  const numericValue = Number(trimmed);
+  if (item.key === 'Assessment:ValidityHours') {
+    const validHours = /^[+-]?\d+$/.test(trimmed) && numericValue >= 1 && numericValue <= 168;
+    return validHours ? null : 'Hiệu lực MF01 phải là số nguyên từ 1 đến 168 giờ.';
+  }
+  if (item.key === 'Assessment:ReserveBatteryPercent') {
+    const isDecimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed);
+    const validPercent = isDecimal && numericValue > 0 && numericValue < 100;
+    return validPercent ? null : 'Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.';
   }
 
   const suffixKey = normalizeSettingSuffix(item.key);

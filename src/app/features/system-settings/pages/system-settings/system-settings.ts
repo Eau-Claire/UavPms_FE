@@ -7,6 +7,7 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { hasAnyRoleFamily } from '../../../../shared/utils';
 import {
+  mf01SettingBounds,
   SYSTEM_SETTING_GROUP_LABELS,
   SystemSettingGroup,
   SystemSettingsApi,
@@ -38,6 +39,18 @@ export class SystemSettingsPage implements OnInit {
   protected readonly searchQuery = signal('');
   protected readonly editingItem = signal<SystemSettingViewItem | null>(null);
   protected readonly editValue = signal('');
+  private readonly saveError = signal('');
+  protected readonly editingBounds = computed(() => mf01SettingBounds(this.editingItem()?.key ?? ''));
+  protected readonly inlineEditError = computed(() => {
+    const item = this.editingItem();
+    if (!item || !this.editingBounds()) return '';
+    return this.saveError() || validateSystemSettingValue(item, this.editValue()) || '';
+  });
+
+  protected readonly editingDescriptionIds = computed(() => {
+    if (this.inlineEditError()) return 'setting-value-hint setting-value-error';
+    return this.editingBounds() ? 'setting-value-hint' : null;
+  });
 
   protected readonly categories: readonly { key: SystemSettingGroup; label: string }[] = [
     { key: 'ALL', label: 'Tất cả tham số' },
@@ -99,6 +112,7 @@ export class SystemSettingsPage implements OnInit {
     const target = event.target;
     if (target instanceof HTMLInputElement) {
       this.editValue.set(target.value);
+      this.saveError.set('');
     }
   }
 
@@ -106,11 +120,13 @@ export class SystemSettingsPage implements OnInit {
     if (!this.canEdit()) return;
     this.editingItem.set(item);
     this.editValue.set(item.value);
+    this.saveError.set('');
   }
 
   protected cancelEdit(): void {
     this.editingItem.set(null);
     this.editValue.set('');
+    this.saveError.set('');
   }
 
   protected saveEdit(): void {
@@ -133,6 +149,7 @@ export class SystemSettingsPage implements OnInit {
       return;
     }
 
+    this.saveError.set('');
     this.savingKey.set(item.key);
     this.api
       .update(item.key, nextVal)
@@ -142,15 +159,22 @@ export class SystemSettingsPage implements OnInit {
       )
       .subscribe({
         next: (updated) => {
+          if (mf01SettingBounds(item.key) && (!updated || updated.value === '')) {
+            const msg = 'Không đọc được giá trị đã lưu. Vui lòng tải lại cấu hình.';
+            if (this.editingItem() === item) this.saveError.set(msg);
+            this.toast.error(msg);
+            return;
+          }
           const savedValue = updated && updated.value !== '' ? updated.value : nextVal;
           this.settings.update((list) =>
             list.map((s) => (s.key === item.key ? { ...s, value: savedValue } : s)),
           );
-          this.cancelEdit();
+          if (this.editingItem() === item) this.cancelEdit();
           this.toast.success(`Đã cập nhật tham số ${item.key}.`);
         },
         error: (err: unknown) => {
           const msg = describeHttpError(err, `Không thể cập nhật tham số ${item.key}.`);
+          if (mf01SettingBounds(item.key) && this.editingItem() === item) this.saveError.set(msg);
           this.toast.error(msg);
         },
       });
