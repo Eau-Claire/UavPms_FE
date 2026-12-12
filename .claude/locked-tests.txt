@@ -198,3 +198,8 @@ src/app/features/missions/pages/mission-inspector/mission-inspector-219.spec.ts
 
 # BE-REQ-220 / FE #86 (2026-12-12): RED 8/12 on MF01 metadata and numeric validation.
 src/app/features/system-settings/data-access/system-settings-mf01.spec.ts
+
+# FE-REQ-224 (2026-12-12, Tier 1, synced to BE e72eee7): RED verified 3/3 suites (9/9 tests fail on missing presigned URL detection, refresh guard, video currentTime restore, and 401/403 retry halt).
+src/app/shared/utils/signed-media-refresh.spec.ts
+src/app/features/analyst-review/pages/detection-review/mission-media-review-signed-refresh.spec.ts
+src/app/features/maintenance/pages/maintenance-detail/maintenance-detail-signed-refresh.spec.ts
