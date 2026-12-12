@@ -23,6 +23,7 @@ import {
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { statusColorClass } from '../../../../shared/status/status';
+import { SignedMediaRefreshGuard, isAuthDeniedStatus } from '../../../../shared/utils/signed-media-refresh';
 import {
   formatVietnamDate,
   formatVietnamDateTime,
@@ -76,6 +77,7 @@ export class MaintenanceDetail {
   private joinedTicketId = '';
   private joinedMissionId = '';
   private readonly request$ = new Subject<string>();
+  private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
 
   /** Route parameter (bound through withComponentInputBinding). */
   readonly id = input.required<string>();
@@ -300,6 +302,7 @@ export class MaintenanceDetail {
         this.notice.set(null);
         this.actionError.set('');
         this.accessDenied.set(false);
+        this.mediaRefreshGuard.reset();
         this.technicianTicketCounts.set(new Map());
         this.joinMissionRealtimeGroup('');
         this.load(id);
@@ -365,7 +368,40 @@ export class MaintenanceDetail {
   }
 
   protected load(id = this.id()): void {
+    this.mediaRefreshGuard.reset();
     this.request$.next(id);
+  }
+
+  protected onProofImageError(key: string, fileUrl: string | undefined): void {
+    const ticketId = this.ticket()?.id ?? this.id();
+    if (!ticketId || !this.mediaRefreshGuard.beginRefresh(key, fileUrl)) return;
+    this.api
+      .get(ticketId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.mediaRefreshGuard.completeRefresh(key)),
+      )
+      .subscribe({
+        next: (fresh) => {
+          if (this.id() === ticketId) {
+            this.actionError.set('');
+            this.ticket.set(fresh);
+          }
+        },
+        error: (err: unknown) => {
+          const status = maintenanceErrorStatus(err);
+          if (isAuthDeniedStatus(err) || status === 401 || status === 403) {
+            this.mediaRefreshGuard.markDenied();
+            const message = maintenanceErrorMessage(err, 'Không có quyền xem ảnh minh chứng.');
+            this.actionError.set(message);
+            this.error.set(message);
+            this.toast.error(message);
+            if (status === 403 && this.isTechnician()) {
+              this.accessDenied.set(true);
+            }
+          }
+        },
+      });
   }
 
   protected openStartConfirm(): void {

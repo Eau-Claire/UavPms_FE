@@ -1225,6 +1225,8 @@
                             muted
                             preload="metadata"
                             aria-label="Video khảo sát đã tải lên"
+                            (error)="onSavedMediaError(file.id, file.fileUrl, $event)"
+                            (loadedmetadata)="onSavedVideoMetadata($event, file.id)"
                           ></video>
                         } @else if (file.fileUrl && file.kind === 'image') {
                           <img
@@ -1232,6 +1234,7 @@
                             alt="Ảnh khảo sát đã tải lên"
                             loading="lazy"
                             decoding="async"
+                            (error)="onSavedMediaError(file.id, file.fileUrl, $event)"
                           />
                         } @else {
                           <span class="mission-saved-media-nopreview">Không có bản xem trước</span>

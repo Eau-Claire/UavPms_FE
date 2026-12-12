@@ -41,6 +41,7 @@ import {
   statusLabel as globalStatusLabel,
 } from '../../../../shared/status/status';
 import { parseGpsCoordinates } from '../../../../shared/utils';
+import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
 import {
   InspectionObjective,
   Mission,
@@ -926,6 +927,8 @@ export class MissionDetail {
   protected readonly detections = signal<readonly MissionDetectionView[]>([]);
   private readonly mediaReviewStatuses = signal<ReadonlyMap<string, string>>(new Map());
   private readonly persistedMediaReview = signal<MissionMediaReviewSnapshot | null>(null);
+  private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
+  private readonly savedVideoResume = new Map<string, VideoResumeState>();
 
   /**
    * Tệp đã lưu trên máy chủ của nhiệm vụ, để tải lại trang vẫn thấy ảnh/video đã tải lên và trạng thái phân tích.
@@ -3508,6 +3511,7 @@ export class MissionDetail {
         error: (err: unknown) => {
           this.detectionsRefreshBlocked =
             err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
+          if (this.detectionsRefreshBlocked) this.mediaRefreshGuard.markDenied();
           this.resultPage.set(1);
           this.detections.set([]);
           this.selectedDetection.set(null);
@@ -3570,6 +3574,7 @@ export class MissionDetail {
           const message = this.errorMessage(err, 'Không thể tải trạng thái phân tích từng tệp.');
           this.mediaStatusPollBlocked =
             err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
+          if (this.mediaStatusPollBlocked) this.mediaRefreshGuard.markDenied();
           if (message !== this.mediaStatusLoadError()) this.toast.error(message);
           this.mediaStatusLoadError.set(message);
         },
@@ -4302,8 +4307,53 @@ export class MissionDetail {
     return formatVietnamDateTime(iso);
   }
 
+  protected onSavedMediaError(fileId: string, fileUrl: string | null, event: Event): void {
+    const missionId = this.mission()?.id;
+    if (!missionId || !this.mediaRefreshGuard.beginRefresh('saved:' + fileId, fileUrl)) return;
+    const target = event.target;
+    if (target instanceof HTMLVideoElement) {
+      const resume = captureVideoResumeState(target);
+      if (resume) this.savedVideoResume.set(fileId, resume);
+    }
+    this.api
+      .getMissionMediaReviewStatuses(missionId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.mediaRefreshGuard.completeRefresh('saved:' + fileId)),
+      )
+      .subscribe({
+        next: (snapshot) => {
+          this.persistedMediaReview.set(snapshot);
+          this.mediaReviewStatuses.set(snapshot.statuses);
+          this.mediaStatusLoadError.set('');
+        },
+        error: (err: unknown) => {
+          this.savedVideoResume.delete(fileId);
+          if (isAuthDeniedStatus(err)) {
+            this.mediaStatusPollBlocked = true;
+            this.mediaRefreshGuard.markDenied();
+          }
+          this.mediaStatusLoadError.set(this.errorMessage(err, 'Không làm mới được liên kết tư liệu.'));
+        },
+      });
+  }
+
+  protected onSavedVideoMetadata(event: Event, fileId: string): void {
+    const state = this.savedVideoResume.get(fileId);
+    if (!state || !(event.target instanceof HTMLVideoElement)) return;
+    this.savedVideoResume.delete(fileId);
+    restoreVideoResumeState(event.target, state);
+  }
+
   protected handleDefectImageError(event: Event): void {
     if (!(event.target instanceof HTMLImageElement)) return;
+    const src = event.target.getAttribute('src') ?? '';
+    const missionId = this.mission()?.id;
+    if (missionId && this.mediaRefreshGuard.beginRefresh('defect:' + src, src)) {
+      this.mediaRefreshGuard.completeRefresh('defect:' + src);
+      this.loadDetections(missionId, true);
+      return;
+    }
     event.target.removeAttribute('src');
     event.target.alt = 'Không tải được ảnh gốc';
   }

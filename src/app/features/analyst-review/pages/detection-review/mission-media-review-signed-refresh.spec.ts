@@ -18,7 +18,7 @@ describe('FE-REQ-224 mission-media-review signed URL refresh & video resume', ()
   const imgSig2 =
     'https://uav-minio.duckdns.org/uav-media/img.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=img2';
 
-  function setup(responses: Array<() => ReturnType<MissionMediaReviewApi['list']>>) {
+  function setup(responses: (() => ReturnType<MissionMediaReviewApi['list']>)[]) {
     let callIdx = 0;
     const api = {
       list: vi.fn(() => {

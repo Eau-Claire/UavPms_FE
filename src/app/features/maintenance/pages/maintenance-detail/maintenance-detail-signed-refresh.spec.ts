@@ -38,7 +38,7 @@ describe('FE-REQ-224 maintenance-detail signed proof refresh', () => {
     };
   }
 
-  function setup(responses: Array<() => ReturnType<MaintenanceApi['get']>>) {
+  function setup(responses: (() => ReturnType<MaintenanceApi['get']>)[]) {
     let idx = 0;
     const api = {
       get: vi.fn(() => responses[Math.min(idx++, responses.length - 1)]()),

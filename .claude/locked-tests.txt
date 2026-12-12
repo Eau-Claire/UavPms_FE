@@ -203,3 +203,4 @@ src/app/features/system-settings/data-access/system-settings-mf01.spec.ts
 src/app/shared/utils/signed-media-refresh.spec.ts
 src/app/features/analyst-review/pages/detection-review/mission-media-review-signed-refresh.spec.ts
 src/app/features/maintenance/pages/maintenance-detail/maintenance-detail-signed-refresh.spec.ts
+# FE-REQ-224 C-07 (OWNER-APPROVAL-FE89-LINT-20261212): Human Owner approved ONLY 2 @typescript-eslint/array-type lines in locked 903305c tests (mission-media-review-signed-refresh.spec.ts:21 and maintenance-detail-signed-refresh.spec.ts:41, Array<() => ...> -> (() => ...)[]); all fixtures and assertions preserved.

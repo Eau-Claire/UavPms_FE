@@ -26,6 +26,7 @@ import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
 import { AnomalyTowerAssignmentPanel } from '../../components/anomaly-tower-assignment/anomaly-tower-assignment';
 import { AnomalyHistoryService } from '../../data-access/anomaly-history.service';
+import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
 import {
   AnalysisRunInfo,
   AnomalyApi,
@@ -102,6 +103,8 @@ export class DetectionReview {
   protected readonly activeMediaIndex = signal(0);
   private readonly navMissionId = signal('');
   private loadedTargetsMissionKey = '';
+  private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
+  private pendingVideoResume: VideoResumeState | null = null;
 
   // Queue controls
   protected readonly queueIds = signal<string[]>([]);
@@ -221,6 +224,8 @@ export class DetectionReview {
         void this.router.navigate(['/ai-review'], { replaceUrl: true });
         return;
       }
+      this.mediaRefreshGuard.reset();
+      this.pendingVideoResume = null;
       this.detectionId.set(id);
       this.detection.set(null);
       this.activeMediaIndex.set(0);
@@ -408,7 +413,69 @@ export class DetectionReview {
 
   protected onImageError(event: Event): void {
     const img = event.target as HTMLImageElement;
-    img.src = '/images/defect-preview-frame.png';
+    const src = img.getAttribute('src') ?? img.src;
+    const key = 'img:' + (this.activeMediaItem()?.id ?? this.detectionId());
+    this.refreshAnomalyMedia(key, src, () => {
+      if (!src.endsWith('/images/defect-preview-frame.png')) {
+        img.src = '/images/defect-preview-frame.png';
+      }
+    });
+  }
+
+  protected onActiveVideoError(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLVideoElement)) return;
+    const src = target.getAttribute('src') ?? target.src;
+    const resume = captureVideoResumeState(target);
+    if (resume) this.pendingVideoResume = resume;
+    const key = 'video:' + (this.activeMediaItem()?.id ?? this.detectionId());
+    this.refreshAnomalyMedia(key, src, () => {
+      this.pendingVideoResume = null;
+    });
+  }
+
+  protected onActiveVideoLoadedMetadata(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLVideoElement) || !this.pendingVideoResume) return;
+    const state = this.pendingVideoResume;
+    this.pendingVideoResume = null;
+    restoreVideoResumeState(target, state);
+  }
+
+  private refreshAnomalyMedia(key: string, failedUrl: string, onExhausted: () => void): void {
+    const currentId = this.detectionId();
+    if (!currentId || !this.mediaRefreshGuard.beginRefresh(key, failedUrl)) {
+      onExhausted();
+      return;
+    }
+    this.api
+      .getAnomalyById(currentId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.mediaRefreshGuard.completeRefresh(key)),
+      )
+      .subscribe({
+        next: (item) => {
+          if (this.detectionId() !== currentId) return;
+          if (item) {
+            this.error.set('');
+            this.detection.set(item);
+          } else {
+            onExhausted();
+          }
+        },
+        error: (err: unknown) => {
+          if (isAuthDeniedStatus(err)) {
+            this.mediaRefreshGuard.markDenied();
+            this.pendingVideoResume = null;
+            const message = anomalyErrorMessage(err, 'Không có quyền truy cập tư liệu sự cố.');
+            this.error.set(message);
+            this.toast.error(message);
+            return;
+          }
+          onExhausted();
+        },
+      });
   }
 
   protected onWheelZoom(event: WheelEvent): void {
