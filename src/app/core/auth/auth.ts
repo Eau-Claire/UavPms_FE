@@ -26,6 +26,20 @@ export class Auth {
   readonly refreshing = this.refreshingState.asReadonly();
   readonly lastLogoutReason = this.lastLogoutReasonState.asReadonly();
   readonly user = computed(() => this.sessionState()?.user ?? null);
+  readonly roles = computed<readonly string[]>(() => {
+    const token = this.sessionState()?.tokens.accessToken;
+    if (!token || !this.isAuthenticated()) return [];
+    const payload = this.readRolePayload(token);
+    if (!payload) return [];
+    const claims = [
+      payload['role'],
+      payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'],
+      payload['roles'],
+    ].flatMap((claim) => Array.isArray(claim) ? claim : [claim]);
+    return [...new Set(claims.filter((claim): claim is string =>
+      typeof claim === 'string' && claim.trim().length > 0,
+    ).map((claim) => claim.trim()))];
+  });
   readonly isAuthenticated = computed(() => {
     const accessToken = this.sessionState()?.tokens.accessToken;
     return Boolean(accessToken) && !this.isJwtExpired(accessToken!);
@@ -418,7 +432,7 @@ export class Auth {
     return { accessToken, refreshToken };
   }
 
-  private parseRoleFromToken(token: string): UserRole | undefined {
+  private readRolePayload(token: string): Record<string, unknown> | undefined {
     try {
       const parts = token.split('.');
       if (parts.length < 2) return undefined;
@@ -429,7 +443,18 @@ export class Auth {
           .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
           .join(''),
       );
-      const payload = JSON.parse(jsonPayload) as Record<string, unknown>;
+      const payload: unknown = JSON.parse(jsonPayload);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
+      return payload as Record<string, unknown>;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private parseRoleFromToken(token: string): UserRole | undefined {
+    try {
+      const payload = this.readRolePayload(token);
+      if (!payload) return undefined;
       const roleClaim =
         payload['role'] ??
         payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ??

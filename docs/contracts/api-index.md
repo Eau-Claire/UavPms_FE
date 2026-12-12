@@ -1,7 +1,7 @@
 # API Index (generated — KHÔNG sửa tay)
 
 > Sinh bởi `node scripts/sync/generate-api-index.mjs` từ `docs/contracts/openapi.json` (OpenAPI 3.0.1, `UAV PMS API` 1.0.0). Path bỏ tiền tố `/api/v1`.
-> **148 path / 189 operation.** Thiếu response schema 200: **116/189**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **128/189**.
+> **147 path / 188 operation.** Thiếu response schema 200: **105/188**; thiếu đủ `400/401/403/404` trong `[ProducesResponseType]`: **111/188**.
 > Luật: tra bảng này **trước** khi thêm/sửa endpoint. Route trong mục Cảnh báo là legacy — cấm gọi thêm hoặc nhân bản.
 
 ## Cảnh báo Route Trùng Lặp / Legacy (Cấm gọi thêm hoặc nhân bản)
@@ -18,24 +18,23 @@
 | W-08 | Bí danh method — `/missions/{id}/priority` | `PATCH /missions/{id}/priority`<br>`PUT /missions/{id}/priority` | Giữ 1 method chuẩn (PUT cho cập nhật, POST cho hành động); method còn lại là legacy. |
 | W-09 | Cùng request schema `identity_RefreshTokenRequest` trên nhiều route | `POST /auth/refresh-token`<br>`POST /auth/validate-session` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
 | W-10 | Cùng request schema `operations_PostponeAssignmentRequest` trên nhiều route | `POST /missions/{id}/assignments/postpone`<br>`POST /missions/{id}/postpone` | Kiểm tra có phải 2 tên cho 1 hành động; nếu đúng, giữ 1 route. |
-| W-11 | Schema `operations_DroneTelemetryDto` dùng snake_case (16 field: drone_id, flight_mode, alt_relative_m, alt_msl_m…) | `GET /drones/{droneCode}/telemetry/latest` | Vi phạm `C-05` camelCase. Không thêm field snake_case mới; đổi tên cần mục HANDOFF + FE cùng đợt. |
-| W-12 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (17 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
+| W-11 | Phân trang lệch chuẩn: `pageIndex` (3 route) vs `page` (17 route) | `GET /anomalies`<br>`GET /anomalies/pending`<br>`GET /maintenance/tickets` | Chuẩn `page`/`pageSize` 1-based (`C-05`). Route mới cấm dùng `pageIndex`. |
 
 ## Bảng tra cứu
 
 | Method | Path | Tag | Request Schema | Response Schema | Notes |
 |---|---|---|---|---|---|
-| GET | `/ai-analysis/{id}` | AIAnalysis | — | — |  |
-| POST | `/ai-analysis/upload` | AIAnalysis | multipart(files, file, missionId, towerId, analysisType, preferredModel, notes) | — | W-03 |
-| GET | `/missions/{missionId}/ai-analysis/detections` | AIAnalysis | — | — | W-02 |
+| GET | `/ai-analysis/{id}` | AIAnalysis | — | aiinspection_ApiResponse |  |
+| POST | `/ai-analysis/upload` | AIAnalysis | multipart(files, file, missionId, towerId, analysisType, preferredModel, notes) | aiinspection_ApiResponse | W-03 |
+| GET | `/missions/{missionId}/ai-analysis/detections` | AIAnalysis | — | aiinspection_ApiResponse | W-02 |
 | PUT | `/missions/{missionId}/ai-analysis/detections/{detectionId}/review` | AIAnalysis | aiinspection_ReviewMissionAiDetectionRequest | — | W-02 |
 | POST | `/missions/{missionId}/ai-analysis/from-media/{mediaId}` | AIAnalysis | — | — | q: analysisType,preferredModel,notes |
-| GET | `/anomalies` | Anomalies | — | aiinspection_ApiResponse | W-02; W-12; q: pageIndex,pageSize,status,search |
+| GET | `/anomalies` | Anomalies | — | aiinspection_ApiResponse | W-02; W-11; q: pageIndex,pageSize,status,search |
 | GET | `/anomalies/{id}` | Anomalies | — | aiinspection_ApiResponse | W-02 |
 | PUT | `/anomalies/{id}/tower` | Anomalies | aiinspection_AssignAnomalyTowerRequest | aiinspection_ApiResponse | W-02 |
 | GET | `/anomalies/{id}/tower-suggestions` | Anomalies | — | aiinspection_ApiResponse | W-02; q: radiusMeters,limit |
 | PUT | `/anomalies/{id}/validate` | Anomalies | aiinspection_AnomalyValidateRequestDto | aiinspection_ApiResponse | W-02 |
-| GET | `/anomalies/pending` | Anomalies | — | aiinspection_ApiResponse | W-02; W-12; q: pageIndex,pageSize,search |
+| GET | `/anomalies/pending` | Anomalies | — | aiinspection_ApiResponse | W-02; W-11; q: pageIndex,pageSize,search |
 | GET | `/audit-logs` | Audit | — | — | q: page,pageSize,search,tableName,actionType |
 | POST | `/auth/login` | Auth | identity_LoginRequest | — |  |
 | POST | `/auth/otp/send` | Auth | identity_SendOtpRequest | — |  |
@@ -46,7 +45,6 @@
 | GET | `/defect-categories` | DefectCategories | — | aiinspection_ApiResponse |  |
 | GET | `/drones` | Drones | — | — | q: search,operationalStatus,status,technicalHealth,regionId,availableOnly,detailed,includeInactive |
 | POST | `/drones` | Drones | operations_CreateUavRequest | operations_UavDetailsDto |  |
-| GET | `/drones/{droneCode}/telemetry/latest` | Drones | — | operations_DroneTelemetryDto | W-11 |
 | DELETE | `/drones/{droneId}/flight-controller` | Drones | — | — |  |
 | GET | `/drones/{droneId}/flight-controller` | Drones | — | operations_FlightControllerBindingDto |  |
 | POST | `/drones/{droneId}/flight-controller` | Drones | operations_PairFlightControllerRequest | operations_FlightControllerBindingDto |  |
@@ -71,8 +69,8 @@
 | GET | `/flight-controllers/{uid}/drone` | FlightControllers | — | operations_FlightControllerResolveResponseDto |  |
 | GET | `/gis/infrastructure` | Gis | — | operations_ApiResponse | q: administrativeAreaId |
 | GET | `/inspections/mission/{missionId}` | Inspection | — | operations_ApiResponse |  |
-| GET | `/inspections/report/{id}` | Inspection | — | — |  |
-| POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | — | W-03 |
+| GET | `/inspections/report/{id}` | Inspection | — | operations_ApiResponse |  |
+| POST | `/inspections/upload` | Inspection | multipart(missionId, capturedAt, latitude, longitude, file) | operations_ApiResponse | W-03 |
 | GET | `/projects` | InspectionProject | — | operations_ApiResponse | q: page,pageSize,regionId,status,search |
 | POST | `/projects` | InspectionProject | operations_CreateInspectionProjectRequest | operations_ApiResponse |  |
 | GET | `/projects/{id}` | InspectionProject | — | operations_ApiResponse |  |
@@ -82,7 +80,7 @@
 | POST | `/projects/{id}/complete` | InspectionProject | operations_CompleteInspectionProjectRequest | operations_ApiResponse |  |
 | GET | `/projects/{id}/makeup-towers` | InspectionProject | — | operations_ApiResponse | q: page,pageSize |
 | PUT | `/projects/{id}/towers` | InspectionProject | operations_UpdateProjectTowersRequest | operations_ApiResponse |  |
-| GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-12; q: page,pageIndex,pageSize,status,priority,search |
+| GET | `/maintenance/tickets` | MaintenanceTicket | — | operations_ApiResponse | W-11; q: page,pageIndex,pageSize,status,priority,search |
 | POST | `/maintenance/tickets` | MaintenanceTicket | operations_CreateMaintenanceTicketRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/{id}` | MaintenanceTicket | — | operations_ApiResponse |  |
 | PUT | `/maintenance/tickets/{id}/assign` | MaintenanceTicket | operations_AssignTechnicianRequest | operations_ApiResponse |  |
@@ -92,10 +90,10 @@
 | PUT | `/maintenance/tickets/{id}/status` | MaintenanceTicket | operations_UpdateTicketStatusRequest | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/my` | MaintenanceTicket | — | operations_ApiResponse |  |
 | GET | `/maintenance/tickets/technicians` | MaintenanceTicket | — | operations_ApiResponse | q: ticketId |
-| GET | `/missions` | Mission | — | — | q: page,pageSize,search,status,priority,sortBy,sortDescending |
+| GET | `/missions` | Mission | — | operations_ApiResponse | q: page,pageSize,search,status,priority,sortBy,sortDescending |
 | DELETE | `/missions/{id}` | Mission | — | — |  |
-| GET | `/missions/{id}` | Mission | — | — |  |
-| PUT | `/missions/{id}` | Mission | operations_UpdateMissionRequest | — |  |
+| GET | `/missions/{id}` | Mission | — | operations_ApiResponse |  |
+| PUT | `/missions/{id}` | Mission | operations_MissionUpdateRequestBody | operations_ApiResponse |  |
 | GET | `/missions/{id}/activities` | Mission | — | — |  |
 | POST | `/missions/{id}/activities` | Mission | operations_CreateMissionActivityRequest | — |  |
 | GET | `/missions/{id}/assignments` | Mission | — | — |  |
@@ -122,7 +120,7 @@
 | GET | `/missions/{id}/incidents` | Mission | — | — |  |
 | POST | `/missions/{id}/incidents` | Mission | operations_SubmitIncidentReportRequest | — |  |
 | GET | `/missions/{id}/maintenance-tasks` | Mission | — | — |  |
-| POST | `/missions/{id}/media` | Mission | multipart(capturedAt, latitude, longitude, file) | — | W-03 |
+| POST | `/missions/{id}/media` | Mission | multipart(capturedAt, latitude, longitude, file) | operations_ApiResponse | W-03 |
 | POST | `/missions/{id}/postpone` | Mission | operations_PostponeAssignmentRequest | — | W-10 |
 | PATCH | `/missions/{id}/priority` | Mission | operations_UpdateMissionPriorityRequest | — | W-08 |
 | PUT | `/missions/{id}/priority` | Mission | operations_UpdateMissionPriorityRequest | — | W-08 |
@@ -131,12 +129,12 @@
 | POST | `/missions/{id}/scope/resolve` | Mission | operations_MissionScopeRequest | — |  |
 | POST | `/missions/{id}/start` | Mission | — | — |  |
 | POST | `/missions/{id}/suspend` | Mission | operations_SuspendMissionRequest | — |  |
-| PUT | `/missions/{id}/targets/{towerId}/inspection` | Mission | operations_RecordTargetProgressRequest | — |  |
+| PUT | `/missions/{id}/targets/{towerId}/inspection` | Mission | operations_RecordTargetProgressRequest | operations_ApiResponse |  |
 | PUT | `/missions/{id}/towers` | Mission | operations_MissionAssetsRequest | — |  |
 | POST | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |
 | PUT | `/missions/{missionId}/detections/{detectionId}/review` | Mission | operations_ReviewDetectionRequest | — | W-02 |
 | POST | `/missions/check-resource-conflicts` | Mission | operations_CheckResourceConflictsRequest | — |  |
-| GET | `/missions/my` | Mission | — | — |  |
+| GET | `/missions/my` | Mission | — | operations_ApiResponse |  |
 | POST | `/missions/{missionId}/media/{mediaId}/captured-frames` | MissionMediaReview | multipart(file, timestampSeconds) | aiinspection_ApiResponse |  |
 | POST | `/missions/{missionId}/media/{mediaId}/manual-anomalies` | MissionMediaReview | aiinspection_CreateManualAnomalyRequest | aiinspection_ApiResponse |  |
 | POST | `/missions/{missionId}/media/{mediaId}/mark-clean` | MissionMediaReview | — | aiinspection_ApiResponse |  |

@@ -173,3 +173,28 @@ src/app/features/drones/pages/drone-management/drone-management.spec.ts
 src/app/features/monitor/pages/dashboard/unified-dashboard-219.spec.ts
 
 # FE-REQ-219 C-07 supersede (Human Owner, 2026-12-10): 5 files in acceptance.md only; update layout/queue/metric selectors and 48h SLA; retain scope, lazy audit, API, no invented data and source error assertions.
+
+# FE-REQ-220 D-27 (2026-12-11): Human Owner duyệt đúng fixture canOperateFlight -> canCompleteFlight ở mission-detail-205.spec.ts, không đổi assertion nghiệp vụ.
+# RED trên b042489: 13/17 fail (thiếu selector đa role/gate scope; Complete dùng gate cũ, chưa phân loại 403 và tự đặt Completed); 4 ca lỗi không báo success đã pass.
+src/app/core/auth/auth-d27.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-d27.spec.ts
+
+# FE #86 (2026-12-11): 5/5 RED đúng lý do thiếu lookup SLA; khóa test mới, không tạo commit theo yêu cầu Owner.
+src/app/features/audit/pages/audit-log-viewer/audit-sla-86.spec.ts
+
+# FE-REQ-221 D-28: 25 RED failures (2 API, 2 Create, 21 state); 6 baseline cases already pass. Existing locks untouched.
+src/app/features/missions/data-access/missions-api-d28.spec.ts
+src/app/features/missions/pages/mission-create/mission-create-d28.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-d28-state.spec.ts
+
+# FE-REQ-221 (2026-12-11): Human Owner approved the single Schedule type-to-interface lint correction in missions-api-d28.spec.ts:8; no assertion or RED commit change.
+
+# FE-REQ-222 (2026-12-12): BE-REQ-218 (#196/#84) RED 2/4 fail đúng lý do (thiếu MISSION_ORIGINAL_MEDIA_CLOSED trong BUSINESS_ERROR_MESSAGES và uploadFiles 409 chưa tải lại Mission).
+src/app/features/missions/pages/mission-detail/mission-detail-218.spec.ts
+
+# FE-REQ-223 (2026-12-12): BE-REQ-219 (#199/#85) RED 12/14 fail đúng lý do (ẩn nút Xác nhận và early-return khi quá hạn, sai Quá hạn 0 phút tại ranh giới ở Inspector, Invalid DatePipe khi timestamp hỏng, acceptMemberAssignment chưa reload khi 400/403/409).
+src/app/features/missions/pages/mission-detail/mission-detail-219.spec.ts
+src/app/features/missions/pages/mission-inspector/mission-inspector-219.spec.ts
+
+# BE-REQ-220 / FE #86 (2026-12-12): RED 8/12 on MF01 metadata and numeric validation.
+src/app/features/system-settings/data-access/system-settings-mf01.spec.ts

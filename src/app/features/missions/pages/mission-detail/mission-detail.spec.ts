@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { Signal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, map, of, throwError } from 'rxjs';
@@ -1279,6 +1279,12 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     mediaStatuses: ReadonlyMap<string, string> = new Map(),
     hasIncompleteRows = false,
     savedFiles: readonly MissionSavedMedia[] = [],
+    sessionRoles: readonly string[] = [role],
+    directRegionIds: readonly string[] = [],
+    scopeRefresh?: {
+      accessToken: Signal<string>;
+      load: UsersApi['getGeographicScopes'];
+    },
   ) => {
     const authUser: AuthUser = {
       id: 'user-1',
@@ -1290,6 +1296,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const activeMission: Mission = {
       ...mission([assignment('a-self', authUser.id, 'ACCEPTED')]),
       status: 'InProgress',
+      regionId: 'r1',
       ...missionOverrides,
     };
 
@@ -1308,11 +1315,23 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
         },
         {
           provide: Auth,
-          useValue: { user: signal(authUser) },
+          useValue: {
+            user: signal(authUser),
+            roles: signal(sessionRoles),
+            session: computed(() => ({
+              user: authUser,
+              tokens: { accessToken: scopeRefresh?.accessToken() ?? 'initial', refreshToken: 'fixture' },
+            })),
+          },
         },
         {
           provide: UsersApi,
-          useValue: { getAll: () => of([]), getAssignable: () => of([]) },
+          useValue: {
+            getAll: () => of([]), getAssignable: () => of([]),
+            getGeographicScopes: scopeRefresh?.load ?? ((userId: string) => of({
+              userId, regions: directRegionIds.map((regionId) => ({ regionId })),
+            })),
+          },
         },
         {
           provide: NotificationsRealtime,
@@ -1342,7 +1361,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
             getMissionDetections: () => of(detections),
             getMissionMediaReviewStatuses: () =>
               of({ statuses: mediaStatuses, hasIncompleteRows, files: savedFiles }),
-            complete: () => of(null),
+            complete: () => of({ success: true }),
             getMissionMaintenanceTasks: () => of(tasks),
             getMissionActivities: () => of([]),
           },
@@ -1422,7 +1441,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       (button) => button.textContent?.trim() === label,
     );
 
-  it('shows the member their own acceptance only and hides it at the deadline', () => {
+  it('shows the member their own acceptance only and keeps it available after the advisory deadline', () => {
     const team = [
       assignment('a-self', 'user-1', 'PENDING'),
       { ...assignment('a-other', 'other-user', 'ACCEPTED'), assignmentRole: 'ANALYST' as const },
@@ -1444,7 +1463,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       team,
       confirmationDeadline: '2000-01-01T00:00:00Z',
     });
-    expect(buttonWithLabel(overdue, 'Xác nhận nhận nhiệm vụ')).toBeUndefined();
+    expect(buttonWithLabel(overdue, 'Xác nhận nhận nhiệm vụ')).toBeTruthy();
     expect(overdue.textContent).toContain('Quá hạn');
     expect(overdue.textContent).not.toContain('Quá hạn Quá hạn');
   });
@@ -1539,11 +1558,95 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(analystButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(true);
   });
 
-  it.each([new Map(), new Map([['m1', 'pending']])])(
+  const reviewedEvidence: readonly MissionSavedMedia[] = [{
+    id: 'm1', kind: 'video', fileUrl: null, validationStatus: 'pendingreview',
+    aiProcessingStatus: 'Failed', reviewStatus: 'Clean',
+    capturedAt: null, createdAt: null, detectedCount: 0,
+  }];
+
+  it.each([
+    ['Manager', ['Manager'], ['r1'], false],
+    ['Manager', ['Manager', 'Inspector'], ['r1'], true],
+    ['Manager', ['Manager', 'Inspector'], ['r2'], false],
+    ['Inspector', ['Inspector'], [], false],
+    ['Inspector', ['Inspector'], ['r1'], true],
+    ['Admin', ['SystemAdmin'], [], true],
+  ] as const)('D-27 renders Complete per JWT and direct scope: %s %j %j', (role, roles, scopes, expected) => {
+    const host = setupResultsFixture(role, [], [], {}, 'overview', new Map(), false, reviewedEvidence, roles, scopes);
+    const complete = buttonWithLabel(host, 'Hoàn thành nhiệm vụ');
+    expect(Boolean(complete)).toBe(expected);
+    if (expected) expect(complete?.disabled).toBe(false);
+  });
+
+  type ScopeResponse = ReturnType<UsersApi['getGeographicScopes']> extends Observable<infer T> ? T : never;
+
+  function setupCompletionScopeRefresh() {
+    const accessToken = signal('initial');
+    const responses: Subject<ScopeResponse>[] = [];
+    const load = vi.fn<UsersApi['getGeographicScopes']>(() => {
+      const response = new Subject<ScopeResponse>();
+      responses.push(response);
+      return response;
+    });
+    const host = setupResultsFixture(
+      'Inspector', [], [], {}, 'overview', new Map(), false, reviewedEvidence,
+      ['Inspector'], [], { accessToken, load },
+    );
+    const button = () => buttonWithLabel(host, 'Hoàn thành nhiệm vụ');
+    const grant: ScopeResponse = {
+      userId: 'user-1',
+      regions: [{ regionId: 'r1', name: 'Phường 1', code: 'P1', type: 'Ward' }],
+    };
+    return { accessToken, button, grant, load, responses };
+  }
+
+  it('D-27 refreshes Complete scope for the same Inspector and fails closed while awaiting it', () => {
+    const { accessToken, button, grant, load, responses } = setupCompletionScopeRefresh();
+    responses[0].next(grant);
+    fixture.detectChanges();
+    expect(button()?.disabled).toBe(false);
+
+    accessToken.set('revocation');
+    fixture.detectChanges();
+    expect(button()).toBeUndefined();
+    expect(load.mock.calls).toEqual([['user-1'], ['user-1']]);
+    responses[1].next({ ...grant, regions: [] });
+    fixture.detectChanges();
+    expect(button()).toBeUndefined();
+
+    accessToken.set('new-grant');
+    fixture.detectChanges();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(button()).toBeUndefined();
+    responses[2].next(grant);
+    fixture.detectChanges();
+    expect(button()?.disabled).toBe(false);
+  });
+
+  it('D-27 discards a stale self-scope response across an Inspector session change', () => {
+    const { accessToken, button, grant, load, responses } = setupCompletionScopeRefresh();
+    const previousResponse = responses[0];
+    expect(previousResponse.observed).toBe(true);
+    const view = fixture.componentInstance as unknown as { canCompleteFlight: () => boolean };
+
+    accessToken.set('renewed');
+    previousResponse.next(grant);
+    expect(view.canCompleteFlight()).toBe(false);
+    fixture.detectChanges();
+
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(previousResponse.observed).toBe(false);
+    responses[1].next({ ...grant, regions: [] });
+    previousResponse.next(grant);
+    fixture.detectChanges();
+    expect(button()).toBeUndefined();
+  });
+
+  it.each([new Map(), new Map([['m1', 'pending']]), new Map([['m1', 'pendingreview']])])(
     'blocks completion without analyzed media (%j)',
     (statuses) => {
       const host = setupResultsFixture(
-        'Manager',
+        'Admin',
         [],
         [],
         { status: 'InProgress' },
@@ -1556,12 +1659,14 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
 
   it('confirms completion with analyzed media and zero defects, and stays open on backdrop click', () => {
     const host = setupResultsFixture(
-      'Manager',
+      'Admin',
       [],
       [],
       { status: 'InProgress' },
       'overview',
       new Map([['m1', 'pendingreview']]),
+      false,
+      reviewedEvidence,
     );
     expect(buttonWithLabel(host, 'Hoàn tất chuyến bay')).toBeUndefined();
     buttonWithLabel(host, 'Hoàn thành nhiệm vụ')!.click();
@@ -1598,12 +1703,14 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
 
   it('completes once with analyzed media and keeps the backend completion timestamp', () => {
     const host = setupResultsFixture(
-      'Manager',
+      'Admin',
       [],
       [],
       { status: 'InProgress' },
       'overview',
       new Map([['m1', 'pendingreview']]),
+      false,
+      reviewedEvidence,
     );
     const api = TestBed.inject(MissionsApi);
     const refetch = new Subject<Mission>();
@@ -1618,6 +1725,9 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
 
     expect(finish).toHaveBeenCalledExactlyOnceWith('mission-1');
     expect(buttonWithLabel(host, 'Hoàn thành nhiệm vụ')).toBeUndefined();
+    const view = fixture.componentInstance as unknown as { mission: () => Mission; isTelemetryActive: () => boolean };
+    expect(view.mission().status).toBe('InProgress');
+    expect(view.isTelemetryActive()).toBe(false);
     const actualCompleted = '2026-12-05T08:20:00Z';
     refetch.next({ ...mission([]), status: 'Completed', actualCompleted });
     refetch.complete();

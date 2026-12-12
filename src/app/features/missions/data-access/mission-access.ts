@@ -43,9 +43,26 @@ export const canViewAllMissions = isManagerRole;
 /** Remind, suspend, resume, cancel, reassign, priority, drone and scope endpoints: SystemAdmin and Manager. */
 export const canManageMission = (role: RoleInput): boolean => isManagerRole(role);
 
-/** Start/complete flight, media, flight log, incidents, communications: SystemAdmin, Manager and Inspector. */
+/** Quyền thao tác hiện hành; Complete có gate riêng theo D-27. */
 export const canOperateFlight = (role: RoleInput): boolean =>
   isManagerRole(role) || isInspectorRole(role);
+
+export function canCompleteMission(
+  mission: Pick<Mission, 'status' | 'regionId' | 'team'> | null,
+  userId: string | undefined,
+  roles: readonly string[],
+  directRegionIds: readonly string[],
+): boolean {
+  if (!mission || !userId || normalizeMissionStatus(mission.status) !== 'InProgress') return false;
+  if (roles.some(isAdminRole)) return true;
+  if (!roles.some(isInspectorRole) || !mission.regionId || !directRegionIds.includes(mission.regionId)) {
+    return false;
+  }
+  return mission.team?.some((slot) =>
+    slot.userId === userId && slot.assignmentRole === 'INSPECTOR' && slot.status === 'Active' &&
+    slot.responseStatus !== 'REPLACED' && slot.responseStatus !== 'CANCELLED',
+  ) ?? false;
+}
 
 /** `POST /missions/{id}/media` mở cho SystemAdmin, Manager, Inspector và Analyst thuộc nhiệm vụ. */
 export const canUploadMissionMedia = (role: RoleInput): boolean =>
@@ -120,8 +137,16 @@ export const canCheckInMission = (
       member.responseStatus !== 'CANCELLED',
   );
 
-export const isConfirmationDeadlineExpired = (mission: Mission | null, now: number): boolean =>
-  Boolean(mission?.confirmationDeadline && now >= Date.parse(mission.confirmationDeadline));
+export const parseValidDate = (value: string | null | undefined): Date | null => {
+  if (!value) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed) : null;
+};
+
+export const isConfirmationDeadlineExpired = (mission: Mission | null, now: number): boolean => {
+  const deadline = parseValidDate(mission?.confirmationDeadline);
+  return deadline !== null && now >= deadline.getTime();
+};
 
 /**
  * Mission statuses in which a member can still accept or ask to postpone their assignment. The backend answers
@@ -131,6 +156,19 @@ const RESPONSE_OPEN_STATUSES = ['PendingAcceptance', 'Assigned', 'Confirmed', 'P
 
 /** `POST /missions/{id}/postpone` (the whole mission) is Manager/SystemAdmin only; members use `/assignments/postpone`. */
 export const canPostponeWholeMission = (role: RoleInput): boolean => isManagerRole(role);
+
+export function missionCanBePostponed(
+  mission: Pick<Mission, 'status' | 'actualStart'> | null | undefined,
+): boolean {
+  return normalizeMissionStatus(mission?.status) === 'PendingAcceptance' && mission?.actualStart == null;
+}
+
+/** BE exposes StartedAt as actualStart in the Mission detail response. */
+export function missionHasStarted(
+  mission: Pick<Mission, 'actualStart'> | null | undefined,
+): boolean {
+  return !!mission?.actualStart && Number.isFinite(Date.parse(mission.actualStart));
+}
 
 /** Statuses from which `POST /missions/{id}/start` is accepted. */
 const STARTABLE_STATUSES = ['Ready', 'Assigned', 'Preparing', 'Confirmed'];

@@ -167,7 +167,7 @@ describe('MissionCreate', () => {
     createMission = vi
       .fn()
       .mockReturnValue(
-        of({ id: 'mission-1', missionCode: 'MS-1', title: 'x', status: 'PendingAcceptance' }),
+        of({ id: 'mission-1', missionCode: 'MS-1', title: 'x', status: 'Draft' }),
       );
     reEvaluate = vi.fn(() => of(assessment));
     getResourceReadiness = vi.fn();

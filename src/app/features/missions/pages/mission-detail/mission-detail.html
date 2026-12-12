@@ -49,6 +49,9 @@
         </p>
       </div>
       <div class="head-actions mission-live-actions">
+        @if (canReschedule()) {
+          <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
+        }
         @if (canOpenMediaReview(mission.status)) {
           <a class="app-btn-secondary" [routerLink]="['/ai-review', 'mission', mission.id]">Thẩm định tư liệu</a>
         }
@@ -83,6 +86,42 @@
         <a routerLink="/missions" class="app-btn-secondary"> Danh sách nhiệm vụ </a>
       </div>
     </header>
+
+    @if (reconfirmingSchedule() && mission.status === 'PendingAcceptance') {
+      <p role="status">Lịch đã thay đổi. Đang chờ các thành viên xác nhận lại.</p>
+    }
+    @if (showReschedule() && canReschedule()) {
+      <section class="evn-panel" aria-labelledby="reschedule-title">
+        <header class="panel-header">
+          <h2 id="reschedule-title">Dời lịch nhiệm vụ</h2>
+        </header>
+        <div class="panel-body form-body-stack">
+          @if (scheduleLoading()) {
+            <p role="status">Đang kiểm tra khung giờ hồ sơ tiền bay…</p>
+          }
+          @if (scheduleWindow(); as window) {
+            <p>Khung hồ sơ tiền bay: {{ window.plannedStart | date:'dd/MM/yyyy HH:mm':'UTC+7' }}
+              đến {{ window.plannedEnd | date:'dd/MM/yyyy HH:mm':'UTC+7' }} (giờ Việt Nam)</p>
+          }
+          <div class="dispatch-summary-grid">
+            <label for="reschedule-start">Bắt đầu mới (UTC+7)
+              <input id="reschedule-start" type="datetime-local" [ngModel]="scheduleStart()"
+                (ngModelChange)="scheduleStart.set($event)" [disabled]="actionBusy()" />
+            </label>
+            <label for="reschedule-end">Kết thúc mới (UTC+7)
+              <input id="reschedule-end" type="datetime-local" [ngModel]="scheduleEnd()"
+                (ngModelChange)="scheduleEnd.set($event)" [disabled]="actionBusy()" />
+            </label>
+          </div>
+          @if (scheduleIssue()) {
+            <p role="alert">{{ scheduleIssue() }}</p>
+          }
+          <button type="button" class="app-btn-secondary" [disabled]="actionBusy()" (click)="closeReschedule()">Hủy</button>
+          <button type="button" class="app-btn-primary" [disabled]="actionBusy() || !scheduleWindow()"
+            (click)="submitReschedule()">Lưu và gửi xác nhận lại</button>
+        </div>
+      </section>
+    }
 
     <!-- Mission Detail Navigation Tabs -->
     <nav class="mission-detail-tabs" aria-label="Các phần của nhiệm vụ">
@@ -184,14 +223,14 @@
                   @if (isDeadlineOverdue()) {
                     <span class="text-rose-600 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} · Hạn chót
-                      {{ deadline | date: 'HH:mm dd/MM/yyyy' }}
+                      {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }}
                     </span>
                   } @else if (
                     mission.status === 'PendingAcceptance' || mission.status === 'Draft'
                   ) {
                     <span class="text-amber-700 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} (Trước
-                      {{ deadline | date: 'HH:mm dd/MM/yyyy' }})
+                      {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }})
                     </span>
                   } @else if (isManager() && mission.status === 'Assigned') {
                     <span class="text-emerald-600 font-medium"
@@ -287,27 +326,37 @@
                       </div>
                     }
 
-                    @if (canRespondTo(member)) {
-                      @if (canAcceptMemberAssignment(member)) {
-                        <div class="member-decision-actions">
-                          <button
-                            type="button"
-                            class="btn-member-accept"
-                            [disabled]="actionBusy()"
-                            (click)="askConfirm('accept', member)"
-                          >
-                            Xác nhận nhận nhiệm vụ
-                          </button>
-                        </div>
-                      }
+                    @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
+                      <div class="member-decision-actions">
+                        <button
+                          type="button"
+                          class="btn-member-accept"
+                          [disabled]="actionBusy()"
+                          (click)="askConfirm('accept', member)"
+                        >
+                          Xác nhận nhận nhiệm vụ
+                        </button>
+                      </div>
+                    }
+                    @if (canPostponeMemberAssignment(member)) {
+                      <div class="member-decision-actions">
+                        <button
+                          type="button"
+                          class="app-btn-secondary"
+                          [disabled]="actionBusy()"
+                          (click)="openPostponeModal(member)"
+                        >
+                          Báo hoãn phân công
+                        </button>
+                      </div>
                     }
                   </div>
                 }
               </div>
-              @if (resourceLocked()) {
+              @if (isManager() && (mission.status === 'Confirmed' || mission.status === 'Ready')) {
                 <p class="field-hint" role="note">
-                  Nguồn lực và lịch bay đã cố định sau khi giao. Để thay đổi UAV hoặc nhân sự, vui
-                  lòng Hủy nhiệm vụ và tạo mới.
+                  Nhiệm vụ đã được xác nhận. Nếu cần đổi lịch bay, UAV hoặc nhân sự, hãy hủy nhiệm vụ
+                  và tạo nhiệm vụ mới từ hồ sơ đánh giá phù hợp.
                 </p>
               }
             </div>
@@ -361,27 +410,28 @@
                     }
                   }
 
-                  @if (mission.status === 'InProgress') {
-                    <button
-                      type="button"
-                      class="app-btn-primary"
-                      [disabled]="actionBusy() || !!completionBlocker()"
-                      [attr.aria-describedby]="
-                        completionBlocker() ? 'complete-mission-reason' : null
-                      "
-                      (click)="askConfirm('complete')"
+                }
+
+                @if (canCompleteFlight()) {
+                  <button
+                    type="button"
+                    class="app-btn-primary"
+                    [disabled]="actionBusy() || !!completionBlocker()"
+                    [attr.aria-describedby]="
+                      completionBlocker() ? 'complete-mission-reason' : null
+                    "
+                    (click)="askConfirm('complete')"
+                  >
+                    Hoàn thành nhiệm vụ
+                  </button>
+                  @if (completionBlocker(); as reason) {
+                    <p
+                      id="complete-mission-reason"
+                      class="action-blocker-reason"
+                      aria-live="polite"
                     >
-                      Hoàn thành nhiệm vụ
-                    </button>
-                    @if (completionBlocker(); as reason) {
-                      <p
-                        id="complete-mission-reason"
-                        class="action-blocker-reason"
-                        aria-live="polite"
-                      >
-                        {{ reason }}
-                      </p>
-                    }
+                      {{ reason }}
+                    </p>
                   }
                 }
 
@@ -416,7 +466,18 @@
                     </button>
                   }
 
-                  @if (mission.status === 'Suspended') {
+                  @if (canPostponeManagedMission()) {
+                    <button
+                      type="button"
+                      class="app-btn-secondary"
+                      [disabled]="actionBusy()"
+                      (click)="openPostponeModal()"
+                    >
+                      Hoãn nhiệm vụ
+                    </button>
+                  }
+
+                  @if (canResumeFlight()) {
                     <button
                       type="button"
                       class="app-btn-primary"
@@ -425,7 +486,7 @@
                     >
                       Khôi phục bay
                     </button>
-                  } @else if (canCancelOrAdjustMission(mission.status)) {
+                  } @else if (canSuspendFlight()) {
                     <button
                       type="button"
                       class="app-btn-secondary"
@@ -436,7 +497,7 @@
                     </button>
                   }
 
-                  @if (canCancelOrAdjustMission(mission.status)) {
+                  @if (canAdjustPriority()) {
                     <button
                       type="button"
                       class="app-btn-secondary"
@@ -445,7 +506,9 @@
                     >
                       Điều chỉnh ưu tiên
                     </button>
+                  }
 
+                  @if (canCancelOrAdjustMission(mission.status)) {
                     <button
                       type="button"
                       class="app-btn-danger app-btn-danger-outline"
@@ -473,7 +536,7 @@
         }
         @if (isInProgressOverdue() && (isManager() || canOperateFlight())) {
           <ng-container
-            [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng vào Hoàn thành nhiệm vụ hoặc Hủy nhiệm vụ.'"
+            [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng kiểm tra các thao tác được phép.'"
             toastTone="warning"
           />
         }
@@ -2173,7 +2236,7 @@
       </section>
     }
 
-    <!-- MODAL 1: POSTPONE MISSION (Inspector requests postponement) -->
+    <!-- MODAL 1: Manager hoãn nhiệm vụ hoặc thành viên báo hoãn phân công -->
     @if (showPostponeModal()) {
       <div class="modal-overlay" tabindex="-1" (keydown.escape)="closePostponeModal()">
         <div
@@ -2183,7 +2246,9 @@
           aria-labelledby="postpone-modal-title"
         >
           <div class="modal-header">
-            <h3 id="postpone-modal-title">Yêu cầu Hoãn / Điều chỉnh Nhiệm vụ</h3>
+            <h3 id="postpone-modal-title">
+              {{ selectedAssignmentToPostpone() ? 'Báo hoãn phân công' : 'Hoãn nhiệm vụ' }}
+            </h3>
             <button
               type="button"
               class="btn-modal-close"
@@ -2206,9 +2271,7 @@
               </div>
             }
             <p class="modal-desc">
-              Vui lòng nêu rõ lý do xin hoãn để Quản lý vận hành có căn cứ phê duyệt hoặc điều
-              chuyển nhân sự khác (ví dụ: thời tiết cực đoan, pin UAV gặp sự cố, trùng lịch kiểm tra
-              đột xuất...).
+              Vui lòng nêu lý do hoãn, chẳng hạn thời tiết xấu hoặc trùng lịch kiểm tra.
             </p>
             <div class="form-field-group">
               <label for="postponeReasonInput"

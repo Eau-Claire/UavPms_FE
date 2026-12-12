@@ -30,6 +30,7 @@ import {
 import { formatVietnamDateTimeWithSeconds } from '../../../../shared/utils';
 import { readBackendError } from '../../../../shared/errors/business-error-messages';
 import { AuditApi } from '../../data-access/audit-api';
+import { isSettingUpdate, settingUpdateSummary } from './audit-sla-change';
 
 export interface FieldDiff {
   readonly key: string;
@@ -85,7 +86,10 @@ export class AuditLogViewer {
   protected readonly filteredRecords = computed(() => mergeAuditPage(this.records()));
   protected readonly actionLabel = auditActionLabel;
   protected readonly tableLabel = auditTableLabel;
-  protected readonly changeSummary = auditChangeSummary;
+  private readonly emergencySlaId = signal<string | null>(null);
+  private slaLookupStarted = false;
+  protected readonly changeSummary = (row: AuditRecord): string =>
+    isSettingUpdate(row) ? settingUpdateSummary(row, this.emergencySlaId()) : auditChangeSummary(row);
   protected readonly formatTime = formatVietnamDateTimeWithSeconds;
 
   protected readonly currentDiff = computed<readonly FieldDiff[]>(() => {
@@ -124,6 +128,7 @@ export class AuditLogViewer {
         next: (result) => {
           this.records.set(result.items);
           this.pagination.set(result.pagination);
+          this.lookupEmergencySlaId(result.items);
         },
         error: (err: unknown) => {
           this.records.set([]);
@@ -134,6 +139,18 @@ export class AuditLogViewer {
           }
           this.error.set('Không thể tải nhật ký hệ thống. Vui lòng thử lại.');
         },
+      });
+  }
+
+  private lookupEmergencySlaId(items: readonly AuditRecord[]): void {
+    if (this.slaLookupStarted || !items.some(isSettingUpdate)) return;
+    this.slaLookupStarted = true;
+    // Lịch sử vẫn xem được khi chỉ phần nhận diện tham số không tải được.
+    this.api.getEmergencySlaSettingId()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (id) => this.emergencySlaId.set(id),
+        error: () => this.emergencySlaId.set(null),
       });
   }
 

@@ -1,17 +1,30 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
+import { SKIP_BACKEND_FALLBACK_RETRY } from '../../../core/http/backend-fallback-interceptor';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { AuditFilters, AuditLogPage } from '../../../models/audit.models';
-import { asRecord, readArray, readOptionalNumber } from '../../../shared/utils';
+import { asRecord, readArray, readOptionalNumber, readOptionalString } from '../../../shared/utils';
 
 import { normalizeAuditRecord } from '../../../shared/utils/audit-presentation';
+
+const EMERGENCY_SLA_SETTING_KEY = 'Maintenance:EmergencySlaDays';
 
 @Injectable({ providedIn: 'root' })
 export class AuditApi {
   private readonly http = inject(HttpClient);
   private readonly url = `${environment.apiBaseUrl}/audit-logs`;
+
+  getEmergencySlaSettingId(): Observable<string | null> {
+    const context = new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true);
+    const url = `${environment.apiBaseUrl}/system-settings/${encodeURIComponent(EMERGENCY_SLA_SETTING_KEY)}`;
+    return this.http.get<unknown>(url, { context }).pipe(map((response) => {
+      const setting = asRecord(unwrapApiData(response));
+      if (readOptionalString(setting, 'key') !== EMERGENCY_SLA_SETTING_KEY) return null;
+      return readOptionalString(setting, 'id');
+    }));
+  }
 
   list(filters: AuditFilters): Observable<AuditLogPage> {
     let params = new HttpParams()

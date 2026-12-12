@@ -485,8 +485,7 @@
 
       <footer class="workspace-footer">
         <p class="footer-left">
-          Lưu bản nháp để tiếp tục chỉnh sửa sau (chưa khóa lịch, chưa thông báo cho ai), hoặc bấm
-          Gửi xác nhận để gửi yêu cầu tiếp nhận cho đội bay.
+          Lưu bản nháp để chỉnh sửa sau (chưa khóa lịch, chưa thông báo), hoặc gửi yêu cầu xác nhận cho đội bay.
         </p>
         <div class="footer-right">
           @if (editingMissionId(); as mid) {
@@ -505,9 +504,17 @@
           <button
             type="submit"
             class="app-btn-primary"
-            [disabled]="busy() || !isAssessmentUsable()"
+            [disabled]="busy() || (!persistedDraft() && !isAssessmentUsable())"
           >
-            {{ busy() ? 'Đang xử lý...' : 'Gửi xác nhận' }}
+            @if (busy()) {
+              Đang xử lý...
+            } @else if (persistedDraft()) {
+              Thử gửi xác nhận lại
+            } @else if (editingMissionId()) {
+              Gửi xác nhận
+            } @else {
+              Tạo và gửi xác nhận
+            }
           </button>
         </div>
       </footer>

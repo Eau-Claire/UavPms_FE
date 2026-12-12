@@ -62,7 +62,7 @@ import {
   NotificationsRealtime,
 } from '../../../notifications/data-access/notifications-realtime';
 import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
-import { MissionsApi } from '../../data-access/missions-api';
+import { MissionDispatchReadbackError, MissionsApi } from '../../data-access/missions-api';
 import {
   DroneTelemetry,
   MissionTelemetryService,
@@ -70,7 +70,9 @@ import {
 import { extractImageExifMetadata } from '../../data-access/exif-gps';
 import { UsersApi } from '../../../users/data-access/users-api';
 import { Auth } from '../../../../core/auth/auth';
+import type { AuthSession } from '../../../../models/auth.models';
 import {
+  isAdminRole,
   isAnalystRole,
   isInspectorRole,
   isManagerRole,
@@ -94,6 +96,7 @@ import {
   cleanMissionDisplayName,
   defaultMissionTab,
   missionMemberUpdateMessage,
+  canCompleteMission,
   findMyAssignment,
   findTowerOneForCheckIn,
   formatMissionApprover,
@@ -104,6 +107,9 @@ import {
   isAwaitingMyResponse,
   isConfirmationDeadlineExpired,
   isTowerInspected,
+  missionCanBePostponed,
+  missionHasStarted,
+  parseValidDate,
   missionStartBlocker,
   maintenanceStatusLabel,
   maintenanceStatusTone,
@@ -112,9 +118,12 @@ import {
 } from '../../data-access/mission-access';
 import {
   describeHttpError,
+  isStaleDataError,
   readBackendError,
 } from '../../../../shared/errors/business-error-messages';
-import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
+import { formatVietnamDateTime, formatVietnamDateTimeLocalInput } from '../../../../shared/utils/date-format.util';
+import { canRescheduleMission, missionAcceptanceReopened, validateMissionSchedule } from '../../data-access/mission-reschedule';
+import type { MissionScheduleWindow } from '../../data-access/mission-reschedule';
 
 export { cleanMissionDisplayName, formatMissionApprover, formatMissionFlightCrew };
 
@@ -458,6 +467,29 @@ export class MissionDetail {
     const normalized = normalizeMissionStatus(status);
     return normalized !== 'Cancelled' && normalized !== 'Completed';
   }
+
+  protected canPostponeManagedMission(): boolean {
+    return this.isManager() && missionCanBePostponed(this.mission());
+  }
+
+  protected canSuspendFlight(): boolean {
+    const mission = this.mission();
+    return this.isManager() && normalizeMissionStatus(mission?.status) === 'InProgress'
+      && missionHasStarted(mission);
+  }
+
+  protected canResumeFlight(): boolean {
+    const mission = this.mission();
+    return this.isManager() && normalizeMissionStatus(mission?.status) === 'Suspended'
+      && missionHasStarted(mission);
+  }
+
+  protected canAdjustPriority(): boolean {
+    const mission = this.mission();
+    if (!mission || !this.isManager() || !this.canCancelOrAdjustMission(mission.status)) return false;
+    // Bản ghi tạm đình chỉ từ trước Start chỉ được phép hủy.
+    return normalizeMissionStatus(mission.status) !== 'Suspended' || missionHasStarted(mission);
+  }
   /** Lưu mốc check-in theo userId trên phiên hiện tại để tránh mất nút ẩn nếu /assignments chưa kịp trả checkedInAt. */
   private readonly localCheckedInUsers = signal<Readonly<Record<string, string>>>({});
 
@@ -474,13 +506,50 @@ export class MissionDetail {
     return !this.hasCheckedIn() && canCheckInMission(this.mission(), this.userRole(), uid);
   });
 
-  /** Start/complete flight: managers, or an Inspector who is on this mission's team. */
+  /** Giữ gate Start hiện hành; Complete kiểm quyền riêng. */
   protected readonly canOperateFlight = computed(() => {
     if (this.isManager()) return true;
     if (!this.isFlightCrew()) return false;
     const m = this.mission();
     const userId = this.auth.user()?.id;
     return !!userId && (!!this.myAssignment() || m?.assignedToUserId === userId);
+  });
+  protected readonly showReschedule = signal(false);
+  protected readonly scheduleWindow = signal<MissionScheduleWindow | null>(null);
+  protected readonly scheduleStart = signal('');
+  protected readonly scheduleEnd = signal('');
+  protected readonly scheduleIssue = signal('');
+  protected readonly scheduleLoading = signal(false);
+  protected readonly reconfirmingSchedule = signal(false);
+  protected readonly canReschedule = computed(() => {
+    const scope = this.completionScope();
+    const directRegions = scope && scope.session === this.auth.session() ? scope.regionIds : [];
+    return canRescheduleMission(this.mission(), this.completionRoles(), directRegions);
+  });
+  private readonly completionAcceptedMissionId = signal<string | null>(null);
+  private readonly completionScope = signal<{ session: AuthSession; regionIds: readonly string[] } | null>(null);
+  private readonly completionRoles = computed(() => this.auth.roles?.() ?? []);
+  private readonly scopeReaderId = computed(() => {
+    const roles = this.completionRoles();
+    if (roles.some(isAdminRole)) return null;
+    const mission = this.mission();
+    if (!mission) return null;
+    const status = normalizeMissionStatus(mission.status);
+    const needsCompletionScope = status === 'InProgress' && roles.some(isInspectorRole);
+    const needsSchedulingScope = status === 'Postponed' && !mission.actualStart && roles.some(isManagerRole);
+    if (!needsCompletionScope && !needsSchedulingScope) return null;
+    return this.auth.user()?.id ?? null;
+  });
+  protected readonly canCompleteFlight = computed(() => {
+    const mission = this.mission();
+    const userId = this.auth.user()?.id;
+    const scope = this.completionScope();
+    if (!mission || this.completionAcceptedMissionId() === mission.id) return false;
+    // Phiên đổi thì quyền cũ hết hiệu lực ngay, không chờ effect chạy.
+    const regionIds = scope && scope.session.user.id === userId && scope.session === this.auth.session()
+      ? scope.regionIds
+      : [];
+    return canCompleteMission(mission, userId, this.completionRoles(), regionIds);
   });
   /**
    * Why "Bắt đầu nhiệm vụ" is disabled (required members still pending, too early, no UAV), or `null` when it may be sent.
@@ -490,7 +559,7 @@ export class MissionDetail {
     missionStartBlocker(this.mission(), this.currentTime()),
   );
   /** The command console is for managers and the flight crew; Analyst/Technician only see the read-only summary. */
-  protected readonly showCommandConsole = computed(() => this.isManager() || this.isFlightCrew());
+  protected readonly showCommandConsole = computed(() => this.isManager() || this.isFlightCrew() || this.canCompleteFlight());
   protected readonly consoleTitle = computed(() => roleLabel(this.userRole()));
   /** Role sent with a new activity message (the backend re-checks it). */
   protected readonly senderRole = computed(() =>
@@ -695,13 +764,16 @@ export class MissionDetail {
   }
 
   protected canPostponeMemberAssignment(member: MissionAssignment): boolean {
-    return this.canAcceptMemberAssignment(member);
+    const mission = this.mission();
+    const active = mission?.team?.find((slot) => slot.id === member.id);
+    return !!active && active.status === 'Active' && missionCanBePostponed(mission)
+      && this.canAcceptMemberAssignment(active) && isAwaitingMyResponse(mission, active)
+      && active.responseStatus !== 'POSTPONED';
   }
 
-  /** Accept/postpone are open only in PendingAcceptance/Assigned/Preparing/Ready (`409 INVALID_MISSION_STATE`). */
+  /** Nhận nhiệm vụ và báo hoãn được kiểm quyền riêng (ConfirmationDeadline chỉ là mốc nhắc). */
   protected canRespondTo(member: MissionAssignment): boolean {
     return (
-      !this.isDeadlineOverdue() &&
       normalizeMissionStatus(this.mission()?.status) === 'PendingAcceptance' &&
       isAwaitingMyResponse(this.mission(), member) &&
       member.responseStatus !== 'POSTPONED'
@@ -712,11 +784,9 @@ export class MissionDetail {
     return !this.resourceLocked() && member.responseStatus === 'POSTPONED' && this.isManager();
   }
 
-  protected readonly confirmationDeadlineDate = computed(() => {
-    const m = this.mission();
-    if (!m) return null;
-    return m.confirmationDeadline ? new Date(m.confirmationDeadline) : null;
-  });
+  protected readonly confirmationDeadlineDate = computed(() =>
+    parseValidDate(this.mission()?.confirmationDeadline),
+  );
 
   protected readonly isDeadlineOverdue = computed(
     () =>
@@ -887,12 +957,7 @@ export class MissionDetail {
     if (snapshot === null) return 'Đang kiểm tra trạng thái tệp khảo sát.';
     if (snapshot.files?.some((file) => file.aiProcessingStatus === 'Completed' ||
       file.reviewStatus === 'Clean' || file.reviewStatus === 'HasAnomalies')) return null;
-    const hasV3State = new Set((snapshot.files ?? [])
-      .filter((file) => file.aiProcessingStatus && file.reviewStatus)
-      .map((file) => file.id));
-    for (const [id, status] of snapshot.statuses) {
-      if (!hasV3State.has(id) && this.canShowNormalResult(status)) return null;
-    }
+
     if (snapshot.hasIncompleteRows)
       return 'Máy chủ chưa trả đủ trạng thái phân tích của tệp khảo sát.';
     if (!snapshot.statuses.size) return 'Cần tải ảnh hoặc video khảo sát trước khi hoàn thành.';
@@ -1001,9 +1066,12 @@ export class MissionDetail {
     }, 0);
   });
 
-  protected readonly isTelemetryActive = computed(
-    () => normalizeMissionStatus(this.mission()?.status) === 'InProgress',
-  );
+  protected readonly isTelemetryActive = computed(() => {
+    const mission = this.mission();
+    // BE đã chấp nhận Complete: dừng MQTT cả khi GET trạng thái mới chưa xong.
+    return !!mission && mission.id !== this.completionAcceptedMissionId() &&
+      normalizeMissionStatus(mission.status) === 'InProgress';
+  });
 
   /** Mã và id UAV của nhiệm vụ. Computed để reload nhiệm vụ (cùng UAV) không làm tải lại / kết nối lại. */
   private readonly telemetryDroneCode = computed(() => (this.mission()?.droneCode ?? '').trim());
@@ -1203,6 +1271,34 @@ export class MissionDetail {
   };
 
   constructor() {
+    effect(() => {
+      this.auth.session?.();
+      untracked(() => {
+        this.showReschedule.set(false);
+        this.scheduleWindow.set(null);
+        this.scheduleIssue.set('');
+      });
+    });
+    effect((onCleanup) => {
+      const userId = this.scopeReaderId();
+      this.completionScope.set(null);
+      if (!userId) return;
+      const session = this.auth.session();
+      if (session?.user.id !== userId) return;
+      const isCurrentScopeRequest = () =>
+        this.auth.session() === session && this.scopeReaderId() === userId;
+      const request = this.usersApi.getGeographicScopes(userId).subscribe({
+        next: (scope) => {
+          if (!isCurrentScopeRequest() || scope.userId !== userId) return;
+          this.completionScope.set({ session, regionIds: scope.regions.map((region) => region.regionId) });
+        },
+        error: (err: unknown) => {
+          if (!isCurrentScopeRequest()) return;
+          this.toast.error(this.errorMessage(err, 'Không thể xác minh quyền khu vực của nhiệm vụ.'));
+        },
+      });
+      onCleanup(() => request.unsubscribe());
+    });
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     const tab = this.route.snapshot.queryParamMap.get('tab');
     const requestedTab = this.isTab(tab) ? tab : null;
@@ -1327,9 +1423,15 @@ export class MissionDetail {
   }
 
   private showAuthorizedMission(mission: Mission): boolean {
-    if (canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
-      if (this.mission()?.id && this.mission()?.id !== mission.id) {
+    if (this.completionRoles().some(isManagerRole) || canViewMission(mission, this.userRole(), this.auth.user()?.id)) {
+      const previous = this.mission();
+      if (previous && previous.id !== mission.id) {
         this.localCheckedInUsers.set({});
+        this.reconfirmingSchedule.set(false);
+      }
+      if (missionAcceptanceReopened(previous, mission)) {
+        this.localCheckedInUsers.set({});
+        this.reconfirmingSchedule.set(normalizeMissionStatus(mission.status) === 'PendingAcceptance');
       }
       const knownCheckIns = this.localCheckedInUsers();
       const mergedTeam = mission.team?.map((member) => ({
@@ -1343,6 +1445,72 @@ export class MissionDetail {
     this.mission.set(null);
     this.error.set('Bạn không có quyền xem nhiệm vụ này.');
     return false;
+  }
+
+
+  protected openReschedule(): void {
+    const mission = this.mission();
+    if (!this.canReschedule() || !mission?.sourceAssessmentId || this.actionBusy() || this.scheduleLoading()) return;
+    const session = this.auth.session();
+    this.scheduleStart.set(formatVietnamDateTimeLocalInput(mission.plannedStart));
+    this.scheduleEnd.set(formatVietnamDateTimeLocalInput(mission.plannedEnd));
+    this.scheduleIssue.set('');
+    this.scheduleWindow.set(null);
+    this.showReschedule.set(true);
+    this.scheduleLoading.set(true);
+    this.api.getScheduleWindow(mission.sourceAssessmentId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.scheduleLoading.set(false)),
+    ).subscribe({
+      next: (window) => {
+        if (this.scheduleRequestCurrent(mission.id, session) && this.showReschedule()) {
+          this.scheduleWindow.set(window);
+        }
+      },
+      error: (error: unknown) => {
+        if (this.scheduleRequestCurrent(mission.id, session)) {
+          this.scheduleIssue.set(this.errorMessage(error, 'Không thể kiểm tra khung giờ hồ sơ tiền bay.'));
+        }
+      },
+    });
+  }
+
+  protected closeReschedule(): void {
+    if (!this.actionBusy()) this.showReschedule.set(false);
+  }
+
+  protected submitReschedule(): void {
+    const mission = this.mission();
+    const window = this.scheduleWindow();
+    if (!this.canReschedule() || !mission || !window || this.actionBusy()) return;
+    const choice = validateMissionSchedule(this.scheduleStart(), this.scheduleEnd(), window, Date.now());
+    if ('error' in choice) {
+      this.scheduleIssue.set(choice.error);
+      return;
+    }
+    const session = this.auth.session();
+    this.scheduleIssue.set('');
+    this.actionBusy.set(true);
+    this.api.reschedule(mission.id, choice.schedule).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.actionBusy.set(false)),
+    ).subscribe({
+      next: () => {
+        if (!this.scheduleRequestCurrent(mission.id, session)) return;
+        this.localCheckedInUsers.set({});
+        this.showReschedule.set(false);
+        this.reconfirmingSchedule.set(true);
+        this.reloadMission(mission.id, 'Đã dời lịch nhưng chưa tải lại được nhiệm vụ. Vui lòng tải lại trang.');
+        this.toast.success('Đã dời lịch và gửi lại yêu cầu xác nhận.');
+      },
+      error: (error: unknown) => {
+        if (this.scheduleRequestCurrent(mission.id, session)) this.scheduleIssue.set(this.errorMessage(error));
+      },
+    });
+  }
+
+  private scheduleRequestCurrent(missionId: string, session: AuthSession | null): boolean {
+    return this.mission()?.id === missionId && this.auth.session() === session;
   }
 
   private showMissionLoadError(error: unknown): void {
@@ -2184,9 +2352,16 @@ export class MissionDetail {
             item.accepted || item.progress === 100 ? item : { ...item, status: 'Tải lên lỗi' };
           this.processingQueue.update((items) => items.map(markFailed));
           this.mediaQueue.update((items) => items.filter((item) => !item.accepted).map(markFailed));
+          const { status, code } = readBackendError(error);
           const message = this.errorMessage(error, 'Không thể tải tệp lên. Vui lòng thử lại.');
           this.uploadMessage.set(message);
           this.toast.error(message);
+          if (
+            (status === 409 && code === 'MISSION_ORIGINAL_MEDIA_CLOSED') ||
+            isStaleDataError(error)
+          ) {
+            this.reloadMission(missionId);
+          }
         },
       });
   }
@@ -2379,10 +2554,6 @@ export class MissionDetail {
   protected acceptMemberAssignment(assignment: MissionAssignment): void {
     const currentMission = this.mission();
     if (!currentMission || this.actionBusy()) return;
-    if (isConfirmationDeadlineExpired(currentMission, Date.now())) {
-      this.toast.warning('Đã quá hạn xác nhận nhiệm vụ.');
-      return;
-    }
     if (!this.canAcceptMemberAssignment(assignment) || !this.canRespondTo(assignment)) {
       this.toast.warning('Bạn không thể xác nhận phân công này.');
       return;
@@ -2400,15 +2571,18 @@ export class MissionDetail {
           this.mission.set(updated);
           this.toast.success('Bạn đã xác nhận nhiệm vụ.');
         },
-        error: (err: unknown) => this.toast.error(this.errorMessage(err)),
+        error: (err: unknown) => {
+          this.toast.error(this.errorMessage(err));
+          const { status } = readBackendError(err);
+          if (status === 400 || status === 403 || status === 404 || status === 409) {
+            this.reloadMission(currentMission.id);
+          }
+        },
       });
   }
 
   protected openPostponeModal(assignment?: MissionAssignment): void {
-    if (assignment && !this.canPostponeMemberAssignment(assignment)) {
-      this.toast.warning('Bạn chỉ có thể báo hoãn phân công của mình.');
-      return;
-    }
+    if (!this.canSubmitPostpone(assignment ?? null) || this.actionBusy()) return;
     this.selectedAssignmentToPostpone.set(assignment ?? null);
     this.postponeReason.set('');
     this.showPostponeModal.set(true);
@@ -2422,14 +2596,15 @@ export class MissionDetail {
   protected submitPostpone(): void {
     const currentMission = this.mission();
     const reason = this.postponeReason().trim();
-    if (!currentMission || !reason) return;
+    const assignment = this.selectedAssignmentToPostpone();
+    if (!currentMission || !reason || this.actionBusy() || !this.canSubmitPostpone(assignment)) return;
     this.actionBusy.set(true);
 
-    const assignment = this.selectedAssignmentToPostpone();
-    const role = assignment?.assignmentRole || 'INSPECTOR';
-
-    this.api
-      .postponeAssignment(currentMission.id, reason)
+    // Hoãn toàn bộ nhiệm vụ và báo hoãn phân công là hai thao tác khác nhau.
+    const request = assignment
+      ? this.api.postponeAssignment(currentMission.id, reason)
+      : this.api.postponeMission(currentMission.id, reason);
+    request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.actionBusy.set(false)),
@@ -2437,13 +2612,17 @@ export class MissionDetail {
       .subscribe({
         next: (updated) => {
           this.mission.set(updated);
-          this.showPostponeModal.set(false);
-          this.toast.success(
-            `Đã gửi yêu cầu hoãn vai trò ${assignmentRoleLabel(role)} tới Quản lý.`,
-          );
+          this.closePostponeModal();
+          this.toast.success(assignment
+            ? `Đã gửi yêu cầu hoãn vai trò ${assignmentRoleLabel(assignment.assignmentRole)} tới Quản lý.`
+            : 'Đã hoãn nhiệm vụ.');
         },
         error: (err: unknown) => this.toast.error(this.errorMessage(err)),
       });
+  }
+
+  private canSubmitPostpone(assignment: MissionAssignment | null): boolean {
+    return assignment ? this.canPostponeMemberAssignment(assignment) : this.canPostponeManagedMission();
   }
 
   protected async checkInFlight(): Promise<void> {
@@ -2614,7 +2793,7 @@ export class MissionDetail {
       !currentMission ||
       normalizeMissionStatus(currentMission.status) !== 'InProgress' ||
       this.actionBusy() ||
-      !this.canOperateFlight()
+      !this.canCompleteFlight()
     )
       return;
     const blocker = this.completionBlocker();
@@ -2632,14 +2811,18 @@ export class MissionDetail {
       )
       .subscribe({
         next: () => {
-          // Sau khi máy chủ chấp nhận, khóa thao tác lặp trong lúc tải lại giờ hoàn thành thật.
-          this.mission.update((current) => (current ? { ...current, status: 'Completed' } : null));
-          this.reloadMission(currentMission.id);
-          this.loadActivities(currentMission.id);
+          // Chặn gửi lặp khi BE đã nhận, nhưng chỉ hiển thị trạng thái và cột thật từ GET.
+          this.completionAcceptedMissionId.set(currentMission.id);
           this.toast.success('Đã hoàn thành nhiệm vụ.');
+          this.reloadMission(currentMission.id, 'Đã hoàn thành nhiệm vụ, nhưng chưa tải lại được dữ liệu. Vui lòng tải lại trang.');
+          this.loadActivities(currentMission.id);
         },
         error: (err: unknown) => {
           const { status, code } = readBackendError(err);
+          if (status === 403) {
+            this.toast.error('Bạn không có quyền hoàn thành nhiệm vụ này.');
+            return;
+          }
           if (status === 409 && code === 'MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW') {
             this.toast.error('Cần ít nhất một tệp đã phân tích AI hoặc được thẩm định trước khi hoàn thành nhiệm vụ.');
             return;
@@ -2650,6 +2833,7 @@ export class MissionDetail {
   }
 
   protected openReassignModal(assignment: MissionAssignment): void {
+    if (!this.canReassignMember(assignment) || this.actionBusy()) return;
     this.selectedAssignmentToReassign.set(assignment);
     this.reassignReason.set('');
     const pool = this.reassignCandidatePool();
@@ -2669,6 +2853,7 @@ export class MissionDetail {
     const newUserId = this.reassignNewUserId();
     const reason = this.reassignReason().trim();
     if (!currentMission || !assignment || !newUserId || this.actionBusy()) return;
+    if (isMissionResourceLocked(currentMission.status) || !this.canReassignMember(assignment)) return;
 
     this.actionBusy.set(true);
     this.api
@@ -2705,6 +2890,7 @@ export class MissionDetail {
   }
 
   protected openSuspendModal(): void {
+    if (!this.canSuspendFlight() || this.actionBusy()) return;
     this.suspendReason.set('');
     this.showSuspendModal.set(true);
   }
@@ -2716,7 +2902,7 @@ export class MissionDetail {
   protected submitSuspend(): void {
     const currentMission = this.mission();
     const reason = this.suspendReason().trim();
-    if (!currentMission || !reason) return;
+    if (!currentMission || !reason || !this.canSuspendFlight() || this.actionBusy()) return;
     this.actionBusy.set(true);
 
     this.api
@@ -2737,7 +2923,7 @@ export class MissionDetail {
 
   protected resumeMission(): void {
     const currentMission = this.mission();
-    if (!currentMission) return;
+    if (!currentMission || !this.canResumeFlight() || this.actionBusy()) return;
     this.actionBusy.set(true);
 
     this.api
@@ -2816,8 +3002,14 @@ export class MissionDetail {
           this.mission.set(updated);
           this.toast.success('Đã xác nhận bản nháp và gửi yêu cầu tiếp nhận tới đội ngũ.');
         },
-        error: (err: unknown) =>
-          this.toast.error(this.errorMessage(err, 'Không thể xác nhận và gửi tiếp nhận nhiệm vụ.')),
+        error: (err: unknown) => {
+          if (err instanceof MissionDispatchReadbackError) {
+            this.toast.warning(err.message);
+            this.reloadMission(currentMission.id);
+            return;
+          }
+          this.toast.error(this.errorMessage(err, 'Không thể xác nhận và gửi tiếp nhận nhiệm vụ.'));
+        },
       });
   }
 
@@ -3001,7 +3193,7 @@ export class MissionDetail {
 
   protected openPriorityModal(): void {
     const m = this.mission();
-    if (!m) return;
+    if (!m || !this.canAdjustPriority() || this.actionBusy()) return;
     this.editPriority.set(m.priority || 'NORMAL');
     this.editObjective.set(m.objective || 'PERIODIC_INSPECTION');
     this.editEmergencyReason.set(m.emergencyReason || '');
@@ -3024,7 +3216,7 @@ export class MissionDetail {
 
   protected submitPriorityUpdate(): void {
     const currentMission = this.mission();
-    if (!currentMission) return;
+    if (!currentMission || !this.canAdjustPriority() || this.actionBusy()) return;
     const p = this.editPriority();
     const reason = this.editEmergencyReason().trim();
 
@@ -3995,7 +4187,7 @@ export class MissionDetail {
   }
 
   /** Reloads the mission and its member list (surfaces real backend error if reload fails). */
-  private reloadMission(missionId: string): void {
+  private reloadMission(missionId: string, afterCompletionError?: string): void {
     this.api
       .get(missionId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -4008,11 +4200,12 @@ export class MissionDetail {
           }
         },
         error: (err: unknown) => {
+          if (afterCompletionError) this.toast.error(afterCompletionError);
           if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403)) {
             this.showMissionLoadError(err);
             return;
           }
-          this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
+          if (!afterCompletionError) this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
         },
       });
   }
