@@ -195,3 +195,6 @@ src/app/features/missions/pages/mission-detail/mission-detail-218.spec.ts
 # FE-REQ-223 (2026-12-12): BE-REQ-219 (#199/#85) RED 12/14 fail đúng lý do (ẩn nút Xác nhận và early-return khi quá hạn, sai Quá hạn 0 phút tại ranh giới ở Inspector, Invalid DatePipe khi timestamp hỏng, acceptMemberAssignment chưa reload khi 400/403/409).
 src/app/features/missions/pages/mission-detail/mission-detail-219.spec.ts
 src/app/features/missions/pages/mission-inspector/mission-inspector-219.spec.ts
+
+# BE-REQ-220 / FE #86 (2026-12-12): RED 8/12 on MF01 metadata and numeric validation.
+src/app/features/system-settings/data-access/system-settings-mf01.spec.ts
