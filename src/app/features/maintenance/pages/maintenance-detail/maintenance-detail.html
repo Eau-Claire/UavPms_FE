@@ -161,6 +161,7 @@
                     [alt]="
                       'Ảnh khuyết tật ' + (anomaly.categoryName || '') + ' của phiếu ' + data.ticketCode
                     "
+                    (imageFailed)="onProofImageError('defect:' + data.id, $event)"
                   />
                   <dl class="md-meta md-meta-compact md-defect-meta">
                     <div>
@@ -213,6 +214,7 @@
                             loading="lazy"
                             width="220"
                             height="165"
+                            (error)="onProofImageError('proof:' + proof.id, proof.fileUrl)"
                           />
                         </a>
                         <figcaption>

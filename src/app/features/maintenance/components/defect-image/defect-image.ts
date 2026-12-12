@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { MaintenanceBoundingBox } from '../../../../models/maintenance.models';
 
 interface BoxStyle {
@@ -16,7 +16,7 @@ interface BoxStyle {
       <figure class="defect-figure">
         <div class="defect-frame">
           <div class="defect-stage">
-            <img [src]="src()" [alt]="alt()" (load)="onLoad($event)" (error)="failed.set(true)" />
+            <img [src]="src()" [alt]="alt()" (load)="onLoad($event)" (error)="onError()" />
             @if (boxStyle(); as box) {
               <span class="defect-box" [style.left]="box.left" [style.top]="box.top" [style.width]="box.width" [style.height]="box.height" aria-hidden="true">
                 @if (label()) { <span class="defect-box-tag">{{ label() }}</span> }
@@ -54,8 +54,16 @@ export class DefectImage {
   readonly alt = input('Ảnh khuyết tật');
   readonly label = input('');
   readonly box = input<MaintenanceBoundingBox | undefined>();
+  readonly imageFailed = output<string>();
 
   protected readonly failed = signal(false);
+
+  constructor() {
+    effect(() => {
+      this.src();
+      this.failed.set(false);
+    });
+  }
   private readonly natural = signal<{ readonly width: number; readonly height: number } | null>(null);
 
   /** Normalized boxes are already percentages; pixel boxes need the image's natural size first. */
@@ -72,6 +80,12 @@ export class DefectImage {
     const image = event.target as HTMLImageElement;
     this.failed.set(false);
     this.natural.set({ width: image.naturalWidth, height: image.naturalHeight });
+  }
+
+  protected onError(): void {
+    this.failed.set(true);
+    const currentSrc = this.src();
+    if (currentSrc) this.imageFailed.emit(currentSrc);
   }
 }
 

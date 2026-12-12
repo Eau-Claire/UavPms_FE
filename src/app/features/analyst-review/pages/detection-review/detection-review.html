@@ -34,6 +34,9 @@
       <p>Đang tải hình ảnh và dữ liệu kiểm tra...</p>
     </div>
   } @else if (detection(); as item) {
+    @if (error(); as mediaErr) {
+      <p class="review-error-banner mb-3 rounded border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700" role="alert">{{ mediaErr }}</p>
+    }
     <div class="review-detail-layout">
       <!-- CỘT TRÁI: KHUNG HÌNH ẢNH LỚN VÀ RỘNG RÃI -->
       <section class="inspection-viewport-card" aria-label="Khung hiển thị hình ảnh kiểm tra">
@@ -71,6 +74,8 @@
                 class="review-video-player"
                 [src]="activeMedia.url"
                 controls
+                (error)="onActiveVideoError($event)"
+                (loadedmetadata)="onActiveVideoLoadedMetadata($event)"
               ></video>
             } @else {
               <div class="image-canvas-wrapper" [style.transform]="'scale(' + zoomLevel() + ')'">
@@ -152,7 +157,7 @@
                 @if (media.mediaType === 'video') {
                   <span class="media-thumb-video">Video {{ i + 1 }}</span>
                 } @else {
-                  <img [src]="media.thumbnailUrl || media.url" [alt]="'Ảnh minh chứng ' + (i + 1)" />
+                  <img [src]="media.thumbnailUrl || media.url" [alt]="'Ảnh minh chứng ' + (i + 1)" (error)="onImageError($event)" />
                 }
               </button>
             }

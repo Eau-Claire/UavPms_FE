@@ -40,7 +40,8 @@
         @if (media.kind === 'video' && media.fileUrl) {
           <div class="media-stage">
             <video #video [src]="media.fileUrl" controls playsinline preload="metadata" crossorigin="anonymous"
-                   aria-label="Video khảo sát" (error)="videoLoadFailed()"></video>
+                   aria-label="Video khảo sát" (error)="onMediaError($event, media.id, media.fileUrl)"
+                   (loadedmetadata)="onVideoMetadata($event, media.id)"></video>
           </div>
           @if (canReview()) {
             <div class="media-player-tools">
@@ -51,7 +52,8 @@
         } @else {
           <div class="media-stage">
             @if (media.kind === 'image' && media.fileUrl) {
-              <img [src]="media.fileUrl" [alt]="mediaLabel(media)">
+              <img [src]="media.fileUrl" [alt]="mediaLabel(media)"
+                   (error)="onMediaError($event, media.id, media.fileUrl)">
             } @else { <p>Không có bản xem trước.</p> }
           </div>
         }
@@ -70,7 +72,10 @@
                         [attr.aria-label]="'Mở khung hình ' + (index + 1) + ' · ' + frameTimeLabel(frame)"
                         [attr.aria-pressed]="media.id === frame.id" [disabled]="busy() || lookupLoading()"
                         (click)="selectMedia(frame.id)">
-                  @if (frame.fileUrl) { <img [src]="frame.fileUrl" alt="" loading="lazy"> }
+                  @if (frame.fileUrl) {
+                    <img [src]="frame.fileUrl" alt="" loading="lazy"
+                         (error)="onMediaError($event, frame.id, frame.fileUrl)">
+                  }
                   @else { <span class="media-no-thumbnail" aria-hidden="true">—</span> }
                   <span class="media-number">{{ frameTimeLabel(frame) }}</span>
                 </button>

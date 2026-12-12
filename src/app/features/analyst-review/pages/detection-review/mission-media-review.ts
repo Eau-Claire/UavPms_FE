@@ -7,6 +7,13 @@ import { finalize, forkJoin, Observable } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { roleFamily } from '../../../../core/auth/roles';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
+import {
+  SignedMediaRefreshGuard,
+  VideoResumeState,
+  captureVideoResumeState,
+  isAuthDeniedStatus,
+  restoreVideoResumeState,
+} from '../../../../shared/utils/signed-media-refresh';
 import { AnomalyApi } from '../../data-access/anomaly-api';
 import { MissionMediaReviewApi, ReviewMedia } from '../../data-access/mission-media-review-api';
 
@@ -48,6 +55,8 @@ export class MissionMediaReview {
   private readonly auth = inject(Auth);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
+  private readonly pendingVideoResume = new Map<string, VideoResumeState>();
   protected readonly missionId = inject(ActivatedRoute).snapshot.paramMap.get('missionId') ?? '';
   protected readonly canReview = computed(() => ['analyst', 'admin'].includes(roleFamily(this.auth.user()?.role)));
   protected readonly rows = signal<readonly ReviewMedia[] | null>(null);
@@ -96,25 +105,32 @@ export class MissionMediaReview {
 
   protected load(): void {
     if (!this.missionId || this.loading()) return;
+    this.mediaRefreshGuard.reset();
+    this.pendingVideoResume.clear();
     this.loading.set(true);
     this.listError.set('');
     this.api.list(this.missionId).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.loading.set(false)),
     ).subscribe({
-      next: (rows) => {
-        // Refresh the metadata without moving a new frame in front of the active video.
-        const current = this.selectedMedia();
-        const previousOrder = new Map((this.rows() ?? []).map((file, index) => [file.id, index]));
-        const tail = previousOrder.size;
-        this.rows.set([...rows].sort((a, b) => (previousOrder.get(a.id) ?? tail) - (previousOrder.get(b.id) ?? tail)));
-        const updated = rows.find((file) => file.id === current?.id);
-        if (!updated) return;
-        this.selectedId.set(updated.id);
-        if (!this.matchesFilter(updated, this.activeFilter())) this.activeFilter.set('all');
+      next: (rows) => this.applyLoadedRows(rows),
+      error: (err: unknown) => {
+        if (isAuthDeniedStatus(err)) this.mediaRefreshGuard.markDenied();
+        this.listError.set(this.httpMessage(err, 'Không tải được tệp khảo sát.'));
       },
-      error: (err: unknown) => this.listError.set(this.httpMessage(err, 'Không tải được tệp khảo sát.')),
     });
+  }
+
+  private applyLoadedRows(rows: readonly ReviewMedia[]): void {
+    // Refresh the metadata without moving a new frame in front of the active video.
+    const current = this.selectedMedia();
+    const previousOrder = new Map((this.rows() ?? []).map((file, index) => [file.id, index]));
+    const tail = previousOrder.size;
+    this.rows.set([...rows].sort((a, b) => (previousOrder.get(a.id) ?? tail) - (previousOrder.get(b.id) ?? tail)));
+    const updated = rows.find((file) => file.id === current?.id);
+    if (!updated) return;
+    this.selectedId.set(updated.id);
+    if (!this.matchesFilter(updated, this.activeFilter())) this.activeFilter.set('all');
   }
 
   protected setFilter(filter: MediaFilter): void {
@@ -168,6 +184,43 @@ export class MissionMediaReview {
   protected markClean(mediaId: string): void {
     if (!this.canReview() || this.busy()) return;
     this.write(this.api.markClean(this.missionId, mediaId), 'Đã đánh dấu đạt.');
+  }
+
+  protected onMediaError(event: Event, mediaId: string, url: string | null): void {
+    const target = event.target;
+    const isVideo = target instanceof HTMLVideoElement || (target instanceof HTMLElement && target.tagName === 'VIDEO');
+    if (this.missionId && this.mediaRefreshGuard.beginRefresh(mediaId, url)) {
+      if (isVideo && target instanceof HTMLVideoElement) {
+        const resume = captureVideoResumeState(target);
+        if (resume) this.pendingVideoResume.set(mediaId, resume);
+      }
+      this.refreshExpiredMedia(mediaId, isVideo);
+      return;
+    }
+    if (isVideo && !this.mediaRefreshGuard.denied) {
+      this.videoLoadFailed();
+    }
+  }
+
+  protected onVideoMetadata(event: Event, mediaId: string): void {
+    const resume = this.pendingVideoResume.get(mediaId);
+    if (!resume || !(event.target instanceof HTMLVideoElement)) return;
+    this.pendingVideoResume.delete(mediaId);
+    restoreVideoResumeState(event.target, resume);
+  }
+
+  private refreshExpiredMedia(mediaId: string, isVideo: boolean): void {
+    this.api.list(this.missionId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.mediaRefreshGuard.completeRefresh(mediaId)),
+    ).subscribe({
+      next: (rows) => this.applyLoadedRows(rows),
+      error: (err: unknown) => {
+        if (isVideo) this.pendingVideoResume.delete(mediaId);
+        if (isAuthDeniedStatus(err)) this.mediaRefreshGuard.markDenied();
+        this.actionError.set(this.httpMessage(err, 'Không tải lại được liên kết tư liệu.'));
+      },
+    });
   }
 
   protected videoLoadFailed(): void {
