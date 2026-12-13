@@ -181,13 +181,13 @@ export class OperationsDashboard {
       return {
         id: textOf(row, 'id'),
         label: textOf(row, 'name') || textOf(row, 'projectCode') || 'Đợt kiểm tra',
-        value: total?.value == null ? '—' : percent(total.value) + ' (' + numberLabel(total.inspected) + '/' + numberLabel(total.scope) + ' cột)',
+        value: total?.value == null ? '—' : percent(total.value) + ' (' + numberLabel(total.completed) + '/' + numberLabel(total.eligible) + ' nhiệm vụ)',
         segments: value == null ? [] : [{ value }],
       };
     }).sort((a, b) => (a.segments[0]?.value ?? Infinity) - (b.segments[0]?.value ?? Infinity) || a.label.localeCompare(b.label, 'vi'));
     return {
-      id: 'progress', label: 'Tiến độ cột theo đợt đang mở', max: 100, bars: bars.slice(0, PREVIEW_SIZE),
-      detail: totals?.value == null ? '—' : 'Tổng: ' + percent(totals.value) + ' (' + numberLabel(totals.inspected) + '/' + numberLabel(totals.scope) + ' cột)',
+      id: 'progress', label: 'Tiến độ nhiệm vụ theo đợt đang mở', max: 100, bars: bars.slice(0, PREVIEW_SIZE),
+      detail: totals?.value == null ? '—' : 'Tổng: ' + percent(totals.value) + ' (' + numberLabel(totals.completed) + '/' + numberLabel(totals.eligible) + ' nhiệm vụ)',
     };
   }
 

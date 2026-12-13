@@ -36,12 +36,6 @@ export interface InspectionProjectSummary {
   readonly missionProgressPercent: number | null;
   readonly canComplete: boolean;
   readonly requiresScopeReductionReason: boolean;
-  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
-  readonly totalScopeTowerCount?: number | null;
-  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
-  readonly inspectedTowerCount?: number | null;
-  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
-  readonly progressPercent?: number | null;
   readonly activeMissionCount: number | null;
   readonly createdAt: string | null;
   readonly updatedAt: string | null;
@@ -55,10 +49,6 @@ export interface ProjectTower {
   readonly transmissionLineCode: string | null;
   readonly sequenceOrder: number | null;
   readonly towerType: string | null;
-  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
-  readonly isInspected?: boolean | null;
-  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
-  readonly lastConfirmedAt?: string | null;
 }
 
 /** Mirrors BE `ProjectMissionSummaryDto`. */

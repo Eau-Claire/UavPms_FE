@@ -194,7 +194,6 @@ export class MissionsApi {
     id: string,
     request: {
       title?: string;
-      routeData?: string;
       assignedToUserId?: string;
       droneCode?: string;
       status?: string;
@@ -729,7 +728,6 @@ export const normalizeMission = (source: unknown): Mission => {
     id,
     missionCode: readString(r, 'missionCode', id),
     title: readString(r, 'title'),
-    routeData: readString(r, 'routeData'),
     assignedToUserId: readFirstString(r, ['assignedToUserId', 'inspectorId']),
     assignedToFullName: assignedToFullName || undefined,
     assignedToUsername:

@@ -57,7 +57,6 @@ const mission = (team: readonly MissionAssignment[]): Mission => ({
   id: 'mission-1',
   missionCode: 'MS-001',
   title: 'Kiểm tra tuyến',
-  routeData: '',
   assignedToUserId: 'u-1',
   assignedToUsername: 'Inspector A',
   droneCode: 'UAV-01',
@@ -239,7 +238,6 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     };
     const emptyRouteMission: Mission = {
       ...mission([]),
-      routeData: '',
       droneCode: '',
       assignedToUsername: '',
       managerUsername: '',

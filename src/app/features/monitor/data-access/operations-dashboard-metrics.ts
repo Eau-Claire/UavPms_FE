@@ -11,17 +11,17 @@ export const hasSeverity = (row: DashboardRow) => typeof row['isEmergency'] === 
   || ['Emergency', 'High', 'Normal'].includes(textOf(row, 'priority'));
 
 export function progressTotals(rows: readonly DashboardRow[]) {
-  let inspected = 0;
-  let scope = 0;
+  let completed = 0;
+  let eligible = 0;
   for (const row of rows) {
-    const done = readOptionalNumber(row, 'inspectedTowerCount');
-    const total = readOptionalNumber(row, 'totalScopeTowerCount');
+    const done = readOptionalNumber(row, 'completedMissionCount');
+    const total = readOptionalNumber(row, 'eligibleMissionCount');
     if (done === null || total === null || !Number.isSafeInteger(done) || !Number.isSafeInteger(total)
       || done < 0 || total < done) return null;
-    inspected += done;
-    scope += total;
+    completed += done;
+    eligible += total;
   }
-  return { inspected, scope, value: scope ? (100 * inspected) / scope : null };
+  return { completed, eligible, value: eligible ? (100 * completed) / eligible : null };
 }
 
 export function progress(rows: readonly DashboardRow[]): number | null {

@@ -93,9 +93,9 @@
                 <td><span class="cell-secondary cell-truncate">{{ project.regionName || '—' }}</span></td>
                 <td class="tabular-nums cell-secondary">{{ formatDate(project.startDate) }} – {{ formatDate(project.endDate) }}</td>
                 <td class="col-center tabular-nums">
-                  @if (project.progressPercent !== null) {
-                    {{ project.progressPercent | number: '1.0-1' }}%
-                    <span class="cell-secondary">({{ project.inspectedTowerCount ?? '—' }}/{{ project.totalScopeTowerCount ?? '—' }})</span>
+                  @if (project.missionProgressPercent !== null) {
+                    {{ project.missionProgressPercent | number: '1.0-1' }}%
+                    <span class="cell-secondary">({{ project.completedMissionCount ?? '—' }}/{{ project.eligibleMissionCount ?? '—' }})</span>
                   } @else {
                     —
                   }

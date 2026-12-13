@@ -586,12 +586,6 @@
               </dd>
             </div>
           }
-          @if ((mission.routeData || '').trim(); as route) {
-            <div>
-              <dt>Tuyến đường dây</dt>
-              <dd>{{ route }}</dd>
-            </div>
-          }
           <div>
             <dt>Phương tiện UAV</dt>
             <dd>{{ displayValue(mission.droneCode) }}</dd>

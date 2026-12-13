@@ -29,7 +29,6 @@ const pendingMission = {
   id: 'm1',
   missionCode: 'MS-001',
   title: 'Tuyến A',
-  routeData: '',
   regionName: 'Khu vực Hải Phòng',
   assignedToUserId: '',
   assignedToUsername: '',
