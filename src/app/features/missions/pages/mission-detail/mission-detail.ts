@@ -1,6 +1,6 @@
 import { LinesApi } from '../../../../core/services/lines-api';
 import { SpanSummary } from '../../../../models/lines.models';
-import { renderMissionSpanRoute } from '../../../../shared/gis/span-route';
+import { renderMissionSpanRoute, renderSpanRoute, selectedSpans } from '../../../../shared/gis/span-route';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import {
@@ -1682,20 +1682,69 @@ export class MissionDetail {
     const mission = this.mission();
     const snapshots = mission?.spans ?? [];
     const spanId = snapshots.find((span) => span.spanId)?.spanId;
-    const key = spanId && mission ? mission.id + ':' + spanId : '';
+    const validTargets = this.targetsWithCoordinates();
+    const positions = new Map(validTargets.map((tower) =>
+      [tower.towerId, [tower.longitude!, tower.latitude!] as const]));
+
+    if (spanId) {
+      const key = mission ? `${mission.id}:${spanId}` : '';
+      if (key !== this.spanContextKey) {
+        this.spanContextKey = key;
+        this.spanContextSub?.unsubscribe();
+        this.spanContext = [];
+        this.loadMissionSpanContext(spanId);
+      }
+      renderMissionSpanRoute(this.map, snapshots, this.spanContext, positions);
+      return;
+    }
+
+    if (validTargets.length < 2) {
+      this.spanContextKey = '';
+      this.spanContextSub?.unsubscribe();
+      this.spanContextSub = undefined;
+      this.spanContext = [];
+      renderSpanRoute(this.map, [], [], positions);
+      return;
+    }
+
+    const targetIds = validTargets.map((tower) => tower.towerId);
+    const key = `${mission?.id ?? ''}:targets:${targetIds.join(',')}`;
     if (key !== this.spanContextKey) {
       this.spanContextKey = key;
       this.spanContextSub?.unsubscribe();
       this.spanContext = [];
-      if (spanId) this.loadMissionSpanContext(spanId);
+      this.loadTargetLineSpans(targetIds[0]);
     }
-    const positions = new Map(this.targetsWithCoordinates().map((tower) =>
-      [tower.towerId, [tower.longitude!, tower.latitude!] as const]));
-    renderMissionSpanRoute(this.map, snapshots, this.spanContext, positions);
+    const activeSpans = this.spanContext.filter((span) => span.isActive !== false);
+    const missionSpans = selectedSpans(activeSpans, targetIds);
+    renderSpanRoute(this.map, activeSpans, missionSpans, positions);
+  }
+
+  private resolveLinesApi(): LinesApi | null {
+    try {
+      return this.spanInjector.get(LinesApi);
+    } catch {
+      return null;
+    }
   }
 
   private loadMissionSpanContext(spanId: string): void {
-    this.spanContextSub = this.spanInjector.get(LinesApi).getMissionSpanContext(spanId).subscribe({
+    const linesApi = this.resolveLinesApi();
+    if (!linesApi) return;
+    this.spanContextSub = linesApi.getMissionSpanContext(spanId).subscribe({
+      next: (spans) => {
+        this.spanContext = spans;
+        this.drawMissionSpans();
+      },
+      error: (err: unknown) =>
+        this.toast.error(describeHttpError(err, 'Không thể tải các khoảng cột của đường dây.')),
+    });
+  }
+
+  private loadTargetLineSpans(towerId: string): void {
+    const linesApi = this.resolveLinesApi();
+    if (!linesApi) return;
+    this.spanContextSub = linesApi.getSpansForTowerLine(towerId).subscribe({
       next: (spans) => {
         this.spanContext = spans;
         this.drawMissionSpans();
@@ -2010,6 +2059,10 @@ export class MissionDetail {
       this.mapInitTimer = null;
     }
     this.clearMapResizeTimers();
+    this.spanContextSub?.unsubscribe();
+    this.spanContextSub = undefined;
+    this.spanContextKey = '';
+    this.spanContext = [];
     this.mapResizeObserver?.disconnect();
     this.mapResizeObserver = null;
     this.targetMarkers.forEach((m) => m.remove());

@@ -125,8 +125,19 @@ export class LinesApi {
   }
 
   /** Tra tuyến của cột mục tiêu qua `GET /towers/{towerId}` rồi đọc khoảng cột hoạt động của tuyến. */
-  getSpansForTowerLine(_towerId: string): Observable<readonly SpanSummary[]> {
-    return of([]);
+  getSpansForTowerLine(towerId: string): Observable<readonly SpanSummary[]> {
+    const cleanId = towerId.trim();
+    if (!cleanId) return of([]);
+    return this.http
+      .get<unknown>(`${environment.apiBaseUrl}/towers/${encodeURIComponent(cleanId)}`)
+      .pipe(
+        switchMap((response) => {
+          const tower = asRecord(unwrapApiData(response));
+          const lineId = readOptionalString(tower, 'transmissionLineId');
+          if (!lineId) return of([]);
+          return this.listAllSpans(lineId, false);
+        }),
+      );
   }
 
   getSpan(id: string): Observable<SpanSummary> {
