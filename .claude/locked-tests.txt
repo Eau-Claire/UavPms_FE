@@ -233,3 +233,6 @@ src/app/features/reports/pages/reports-page/typography-table-standards-242.spec.
 
 # FE-REQ-243 (Bu DUYỆT FROZEN 2026-12-13, Q-243 PA-a): RED 3/3 fail đúng lý do nghiệp vụ (LinesApi.getSpansForTowerLine là stub rỗng và drawMissionSpans chưa gọi theo target towers khi mission.spans rỗng; 0 lỗi compile).
 src/app/features/missions/pages/mission-detail/mission-detail-243-spans.spec.ts
+
+# FE-REQ-244 (Bu DUYỆT FROZEN 2026-12-13, Q-244 PA-A): RED 4/5 fail đúng lý do nghiệp vụ (InspectorHome Unknown -> — & thiếu droneId gây lỗi toàn đội, AnalystHome bỏ sót Completed pending media & còn thanh Không xác định=0, TechnicianHome chưa đọc span.spanCode; 0 lỗi compile).
+src/app/features/monitor/pages/dashboard/dashboard-5roles-244.spec.ts
