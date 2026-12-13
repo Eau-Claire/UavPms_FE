@@ -230,3 +230,6 @@ src/app/features/missions/pages/mission-detail/mission-detail-241.spec.ts
 
 # FE-REQ-242 (Bu DUYỆT FROZEN 2026-12-13): RED 4/4 fail đúng lý do nghiệp vụ (ReportsPage thiếu cột Thao tác Chi tiết & class .col-*; AssessmentList/ProjectList/ProjectDetail/RegionDetail thiếu class .col-date/.col-num/.col-status/.col-action và colgroup hẹp; RegionManagement còn .font-mono; 0 lỗi compile).
 src/app/features/reports/pages/reports-page/typography-table-standards-242.spec.ts
+
+# FE-REQ-243 (Bu DUYỆT FROZEN 2026-12-13, Q-243 PA-a): RED 3/3 fail đúng lý do nghiệp vụ (LinesApi.getSpansForTowerLine là stub rỗng và drawMissionSpans chưa gọi theo target towers khi mission.spans rỗng; 0 lỗi compile).
+src/app/features/missions/pages/mission-detail/mission-detail-243-spans.spec.ts
