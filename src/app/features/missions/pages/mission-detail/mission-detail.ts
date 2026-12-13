@@ -3944,14 +3944,14 @@ export class MissionDetail {
     ) {
       // Inspector check-in / bắt đầu / hoàn thành: cập nhật ngay trạng thái rồi lấy lại dữ liệu thật
       // (checkedInAt, đủ xác nhận...) để nút Check-in / Bắt đầu nhiệm vụ hiện đúng lúc, không cần F5.
-      const impliedStatus =
-        event.type === 'CHECKED_IN'
-          ? 'Ready'
-          : event.type === 'STARTED'
-            ? 'InProgress'
-            : event.type === 'COMPLETED'
-              ? 'Completed'
-              : null;
+      let impliedStatus: 'Ready' | 'InProgress' | 'Completed' | null = null;
+      if (event.type === 'CHECKED_IN') {
+        impliedStatus = 'Ready';
+      } else if (event.type === 'STARTED') {
+        impliedStatus = 'InProgress';
+      } else if (event.type === 'COMPLETED') {
+        impliedStatus = 'Completed';
+      }
       const nextStatus = event.status ? normalizeMissionStatus(event.status) : impliedStatus;
       if (nextStatus) {
         this.mission.update((curr) => (curr ? { ...curr, status: nextStatus } : null));
