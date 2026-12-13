@@ -502,8 +502,9 @@ export class MissionCreate {
   }
 
   protected toggleDraftTower(towerId: string): void {
-    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy())
+    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy()) {
       return;
+    }
     const orderedIds = this.assessmentOrderedTowers().map((tower) => tower.towerId);
     const result = toggleContiguousTower(orderedIds, this.selectedDraftTowerIds(), towerId);
     this.draftTowerError.set(result.error);
@@ -511,15 +512,17 @@ export class MissionCreate {
   }
 
   protected selectAllDraftTowers(): void {
-    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy())
+    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy()) {
       return;
+    }
     this.draftTowerError.set('');
     this.selectedDraftTowerIds.set(this.assessmentOrderedTowers().map((tower) => tower.towerId));
   }
 
   protected clearDraftTowers(): void {
-    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy())
+    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy()) {
       return;
+    }
     this.draftTowerError.set('');
     this.selectedDraftTowerIds.set([]);
   }
