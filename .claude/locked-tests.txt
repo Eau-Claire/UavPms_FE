@@ -210,3 +210,9 @@ src/app/features/maintenance/pages/maintenance-detail/maintenance-detail-signed-
 src/app/core/services/projects-api-d40.spec.ts
 src/app/features/projects/pages/project-form/project-form-d40.spec.ts
 src/app/features/projects/pages/project-detail/project-detail-d40.spec.ts
+
+# FE-REQ-237 C-07 (Human Owner DUYỆT FROZEN FE-REQ-237 + Q1/Q2/Q3, 2026-12-13, BE 661d265): RED 17/23 fail đúng lý do nghiệp vụ (0 lỗi compile; 0 test khóa cũ bị sửa).
+src/app/features/pre-mission/pages/assessment-create/assessment-create-d40.spec.ts
+src/app/features/missions/pages/mission-create/mission-draft-towers-d40.spec.ts
+# FE-REQ-237 FIX (2026-12-13): RED 5/5 fail đúng lý do nghiệp vụ (B-1, missing status, 409 INVALID_MISSION_STATE sau PUT /towers).
+src/app/features/missions/pages/mission-create/mission-draft-towers-fix-d40.spec.ts
