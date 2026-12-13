@@ -11,3 +11,9 @@
 | B-08 | FE-REQ-207 bản chốt (mục E/F) | Khi BE-REQ-210 trả trạng thái phiếu bảo trì theo lỗi: dòng `Xử lý` trong popover và chip `Chưa xử lý` đổi sang trạng thái phiếu thay trạng thái thẩm định. |
 | B-09 | FE-REQ-207 bản chốt (mục K) | Gom kiểu nút nhóm `.review-view-toggle` (detection-list) về style segmented chung dùng cho chip `/gis`. |
 | B-10 | FE-REQ-207 bản chốt, Control Tower 2026-12-07 | Dọn helper thẻ chi tiết cũ trong `gis-hierarchy.ts` (`summarizeScope`, `pageItems`, `HISTORY_PAGE_SIZE`, `GisScopeSummary`, `GisLineSummary`, `GisPage`): drawer đã bỏ, chỉ còn test khóa cũ dùng — xóa cùng các assertion đó ở một pha RED sau. |
+| B-11 | Control Tower PR #2, Human Owner Bu 2026-12-13 | Toast `MissionCreated` hiện ở tab/màn khác gây hiểu lầm cho người dùng: xem lại điều kiện hiện toast theo ngữ cảnh màn đang mở. |
+| B-12 | Control Tower PR #2, Human Owner Bu 2026-12-13 | Luồng OTP (đăng nhập thiết bị mới) chưa Browser UAT live trên stack cô lập; UAT D-40 dùng trusted device seed sẵn. |
+| B-13 | JUDGE FE-REQ-238, Human Owner Bu 2026-12-13 | Ghi chú không chặn của JUDGE 238 không được lưu lại: khôi phục hoặc soát lại `reloadMission()` trong `mission-detail.ts`, ghi kết quả vào đây. |
+| B-14 | Control Tower PR #2, Human Owner Bu 2026-12-13 | Thiếu test cho luồng SignalR (`/hubs/notifications`) và luồng AI xử lý ảnh; bổ sung test đơn vị/E2E đúng phạm vi. |
+| B-15 | CI PR #2 `npm audit`, Human Owner Bu 2026-12-13 | Nâng `@angular/*` (≤ 21.2.19, high) và `maplibre-gl` (< 5.24.1, critical XSS sanitizer); kiểm `ip-address`, `ws`. Chạy lại `verify:all` + kiểm GIS local (C-01). |
+| B-16 | Review PR #2 mục #2, Human Owner Bu 2026-12-13 | `mission-create.ts` (`mission.boundaryWkt ?? ''`) tự đặt chuỗi rỗng khi BE trả `null` rồi gửi lại ở `PUT /missions/{id}/towers` (C-03); giữ `null` và sửa kiểu `MissionTowersRequest.boundaryWkt` thành `string \| null` theo contract. |
