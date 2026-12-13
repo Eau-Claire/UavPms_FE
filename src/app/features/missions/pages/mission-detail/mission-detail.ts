@@ -528,6 +528,11 @@ export class MissionDetail {
     return canRescheduleMission(this.mission(), this.completionRoles(), directRegions);
   });
   private readonly completionAcceptedMissionId = signal<string | null>(null);
+  private missionReloadInFlight: {
+    missionId: string;
+    afterCompletionError?: string;
+    completionReadback: boolean;
+  } | null = null;
   private readonly completionScope = signal<{ session: AuthSession; regionIds: readonly string[] } | null>(null);
   private readonly completionRoles = computed(() => this.auth.roles?.() ?? []);
   private readonly scopeReaderId = computed(() => {
@@ -3956,7 +3961,7 @@ export class MissionDetail {
       if (nextStatus) {
         this.mission.update((curr) => (curr ? { ...curr, status: nextStatus } : null));
       }
-      this.reloadMission(currentMission.id);
+      this.reloadMission(currentMission.id, undefined, event.type === 'COMPLETED');
       this.loadAssignmentsOverview(currentMission.id);
       if (event.type === 'CHECKED_IN') this.showMemberUpdateToast(event);
     } else if (event.type === 'COMMUNICATION') {
@@ -4192,10 +4197,35 @@ export class MissionDetail {
   }
 
   /** Reloads the mission and its member list (surfaces real backend error if reload fails). */
-  private reloadMission(missionId: string, afterCompletionError?: string): void {
+  private reloadMission(missionId: string, afterCompletionError?: string, completedEvent = false): void {
+    const pendingReload = this.missionReloadInFlight;
+    // POST Complete vừa được BE nhận (completeFlight đặt completionAcceptedMissionId trước khi gọi).
+    const fromCompletePost =
+      afterCompletionError !== undefined && this.completionAcceptedMissionId() === missionId;
+    const completionReadback = completedEvent || fromCompletePost;
+    // Chỉ gộp POST Complete với event COMPLETED: GET mở bởi event khác có thể đọc trước khi BE ghi Complete.
+    const canShare =
+      completionReadback && pendingReload?.completionReadback === true && pendingReload.missionId === missionId;
+    if (canShare) {
+      // POST Complete có thể đến sau event; giữ thông báo lỗi của thao tác người dùng.
+      if (afterCompletionError) {
+        pendingReload.afterCompletionError = afterCompletionError;
+      }
+      return;
+    }
+
+    const reload = { missionId, afterCompletionError, completionReadback };
+    this.missionReloadInFlight = reload;
     this.api
       .get(missionId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          if (this.missionReloadInFlight === reload) {
+            this.missionReloadInFlight = null;
+          }
+        }),
+      )
       .subscribe({
         next: (mission) => {
           if (!this.showAuthorizedMission(mission)) return;
@@ -4205,12 +4235,12 @@ export class MissionDetail {
           }
         },
         error: (err: unknown) => {
-          if (afterCompletionError) this.toast.error(afterCompletionError);
+          if (reload.afterCompletionError) this.toast.error(reload.afterCompletionError);
           if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403)) {
             this.showMissionLoadError(err);
             return;
           }
-          if (!afterCompletionError) this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
+          if (!reload.afterCompletionError) this.toast.error(this.errorMessage(err, 'Không thể tải lại thông tin nhiệm vụ.'));
         },
       });
   }
