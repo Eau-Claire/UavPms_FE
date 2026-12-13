@@ -293,7 +293,7 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
       initialTab: 'overview',
     });
     expect(withoutDirectory.host.textContent).not.toContain('mgr@evn.vn');
-    const approverDd = [...withoutDirectory.host.querySelectorAll('.mission-tech-summary div')]
+    const approverDd = [...withoutDirectory.host.querySelectorAll('.mission-telemetry-panel div')]
       .find((d) => d.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt')
       ?.querySelector('dd');
     expect(approverDd?.textContent?.trim()).toBe('—');
@@ -316,7 +316,7 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
       ],
       initialTab: 'overview',
     });
-    const resolvedDd = [...withDirectory.host.querySelectorAll('.mission-tech-summary div')]
+    const resolvedDd = [...withDirectory.host.querySelectorAll('.mission-telemetry-panel div')]
       .find((d) => d.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt')
       ?.querySelector('dd');
     expect(resolvedDd?.textContent?.trim()).toBe('Trần Văn Duyệt');
