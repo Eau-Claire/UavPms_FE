@@ -10,7 +10,10 @@ describe('NotificationsApi', () => {
   let api: NotificationsApi;
   let http: HttpTestingController;
   const baseUrl = `${environment.apiBaseUrl}/notifications`;
-  const matchHistory = (req: { url: string }) => req.url.startsWith(`${baseUrl}/history`);
+  const legacyHistoryUrl = `${baseUrl}/history`;
+  // FE-REQ-239: lịch sử chỉ đọc qua route chuẩn GET /notifications (HANDOFF D-06/D-39).
+  const matchHistory = (req: { method: string; url: string }) => req.method === 'GET' && req.url === baseUrl;
+  const matchLegacyHistory = (req: { url: string }) => req.url.startsWith(legacyHistoryUrl);
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
@@ -33,6 +36,8 @@ describe('NotificationsApi', () => {
     const request = http.expectOne(matchHistory);
     expect(request.request.method).toBe('GET');
     expect(request.request.params.get('userId')).toBe('user-1');
+    expect(request.request.params.get('limit')).toBe('50');
+    http.expectNone(matchLegacyHistory);
     request.flush({ data: [{ id: 'n1', title: 'Mission updated', body: 'Review flight plan', type: 'Mission', isRead: false, createdAt: '2026-06-26T01:00:00Z' }] });
 
     expect(result).toEqual([{ id: 'n1', title: 'Mission updated', body: 'Review flight plan', type: 'Mission', isRead: false, createdAt: '2026-06-26T01:00:00Z', userId: undefined, referenceType: undefined, referenceId: undefined }]);
@@ -45,6 +50,8 @@ describe('NotificationsApi', () => {
     const request = http.expectOne(matchHistory);
     expect(request.request.method).toBe('GET');
     expect(request.request.params.has('userId')).toBe(false);
+    expect(request.request.params.get('limit')).toBe('50');
+    http.expectNone(matchLegacyHistory);
     request.flush({ data: [] });
 
     expect(result).toEqual([]);
@@ -170,9 +177,13 @@ describe('NotificationsApi', () => {
     ]);
   });
 
-  it.each([403, 500])('propagates HTTP %i error on getHistory without fallback or swallowing', (status) => {
+  it.each([401, 403, 404, 500])('propagates HTTP %i error on getHistory without fallback or swallowing', (status) => {
     let receivedStatus: number | undefined;
+    let emitted = false;
     api.getHistory().subscribe({
+      next: () => {
+        emitted = true;
+      },
       error: (err: { status?: number }) => {
         receivedStatus = err.status;
       },
@@ -180,9 +191,11 @@ describe('NotificationsApi', () => {
 
     const request = http.expectOne(matchHistory);
     request.flush({ message: 'Error' }, { status, statusText: 'Err' });
-    http.expectNone(baseUrl);
+    http.expectNone(matchHistory);
+    http.expectNone(matchLegacyHistory);
 
     expect(receivedStatus).toBe(status);
+    expect(emitted).toBe(false);
   });
 
   it('returns empty history for non-array wrapper values', () => {
