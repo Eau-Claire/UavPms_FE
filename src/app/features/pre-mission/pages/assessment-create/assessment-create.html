@@ -196,10 +196,12 @@
               <select id="assessment-line" name="line" [disabled]="!!editId" [value]="selectedLineId()" (change)="onLineSelect($event)">
                 <option value="">Chọn Đường dây…</option>
                 @for (line of scopeLines(); track line.id) {
-                  <option [value]="line.id" [selected]="line.id === selectedLineId()">{{ line.code || '—' }}</option>
+                  <option [value]="line.id" [selected]="line.id === selectedLineId()">{{ line.label }}</option>
                 }
               </select>
             </div>
+          } @else if (projectLines().length === 0) {
+            <p class="error-msg" role="alert">Đợt kiểm tra chưa được gán đường dây. Vui lòng gán đường dây trước khi tiếp tục.</p>
           } @else {
             <p class="muted">Đợt kiểm tra chưa có Vị trí cột thuộc Đường dây.</p>
           }

@@ -193,6 +193,10 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   ASSESSMENT_PROJECT_REGION_MISMATCH: 'Khu vực của hồ sơ đánh giá phải trùng khu vực của dự án.',
   ASSESSMENT_OUTSIDE_PROJECT_DATES: 'Thời gian bay dự kiến nằm ngoài khung thời gian của dự án.',
   TOWER_OUTSIDE_PROJECT_SCOPE: 'Có cột điện nằm ngoài phạm vi của dự án.',
+  TOWER_OUTSIDE_PROJECT_LINE:
+    'Toàn bộ cột được chọn phải là cột đang hoạt động thuộc đường dây của đợt kiểm tra.',
+  TOWERS_NOT_CONTIGUOUS:
+    'Các vị trí cột được chọn phải liên tiếp nhau trên cùng một đường dây.',
   EARLY_CLOSE_REASON_REQUIRED: 'Dự án chưa kiểm tra đủ 100% cột: vui lòng nhập lý do đóng sớm (10–500 ký tự).',
 
   // --- Xung đột dữ liệu (409) ---

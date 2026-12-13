@@ -18,7 +18,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { finalize, map, Observable, of, Subscription, switchMap } from 'rxjs';
-import { InspectionProjectSummary, ProjectTower } from '../../../../models/projects.models';
+import { InspectionProjectSummary, ProjectLineSummary, ProjectTower } from '../../../../models/projects.models';
 import { AssessmentTowerOption, PreMissionAssessment } from '../../../../models/pre-mission.models';
 import { LinesApi } from '../../../../core/services/lines-api';
 import { SpanSummary } from '../../../../models/lines.models';
@@ -39,10 +39,13 @@ import {
   resolveLocalMapMode,
 } from '../../../../shared/gis/local-gis';
 import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotency-key';
+import {
+  CONTIGUOUS_TOWER_RANGE_ERROR,
+  isContiguousTowerRange,
+  toggleContiguousTower,
+} from '../../../../shared/utils';
 import { formatVietnamDate, formatVietnamDateTimeLocalInput, parseVietnamDateTimeToIso } from '../../../../shared/utils/date-format.util';
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
-
-const CONTIGUOUS_ROUTE_ERROR = 'Chỉ được chọn các vị trí cột liên tiếp nhau trên đường dây.';
 
 const QUOTA_FIELDS = ['inspectorCount', 'analystCount', 'technicianCount', 'maxDronesLimit'] as const;
 type QuotaField = typeof QUOTA_FIELDS[number];
@@ -200,6 +203,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   private towersSub: Subscription | null = null;
   private copiedTowerIds: readonly string[] = [];
   private readonly projectTowers = signal<readonly ProjectTower[]>([]);
+  protected readonly projectLines = signal<readonly ProjectLineSummary[]>([]);
 
   protected readonly currentMapType = signal<LocalMapMode>('pmtiles');
   protected readonly spanLoadError = signal('');
@@ -287,17 +291,34 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
 
   protected readonly scopeLines = computed(() => {
     const available = new Set(this.towers().map((tower) => tower.id));
-    const lines = new Map<string, { code: string | null; towerIds: string[] }>();
-    const ordered = [...this.projectTowers()].sort((a, b) =>
-      (a.sequenceOrder ?? Infinity) - (b.sequenceOrder ?? Infinity));
+    const towersByLine = new Map<string, { code: string | null; towerIds: string[] }>();
+    const ordered = [...this.projectTowers()].sort(
+      (a, b) => (a.sequenceOrder ?? Infinity) - (b.sequenceOrder ?? Infinity),
+    );
     for (const tower of ordered) {
       const id = tower.transmissionLineId;
       if (!id || !available.has(tower.towerId)) continue;
-      const line = lines.get(id) ?? { code: tower.transmissionLineCode, towerIds: [] };
+      const line = towersByLine.get(id) ?? { code: tower.transmissionLineCode, towerIds: [] };
       line.towerIds.push(tower.towerId);
-      lines.set(id, line);
+      towersByLine.set(id, line);
     }
-    return [...lines.entries()].map(([id, line]) => ({ id, ...line }));
+
+    const declaredLines = this.projectLines();
+    if (declaredLines.length > 0) {
+      return declaredLines.map((line) => ({
+        id: line.id,
+        code: line.lineCode,
+        label: line.name ? `${line.lineCode} — ${line.name}` : line.lineCode,
+        towerIds: towersByLine.get(line.id)?.towerIds ?? [],
+      }));
+    }
+
+    return [...towersByLine.entries()].map(([id, line]) => ({
+      id,
+      code: line.code,
+      label: line.code || '—',
+      towerIds: line.towerIds,
+    }));
   });
 
   /** Dự án của hồ sơ đang sửa (chỉ đọc); thiếu dữ liệu thì hiện `—`, không bịa. */
@@ -433,24 +454,12 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   protected toggleTower(id: string): void {
     if (this.editId) return;
     const order = this.lineTowers().map((tower) => tower.id);
-    const index = order.indexOf(id);
-    if (index < 0) return;
-    const ids = this.selectedTowerIds();
-    this.routeSelectionError.set('');
-    const first = order.indexOf(ids[0] ?? '');
-    const last = order.indexOf(ids.at(-1) ?? '');
-    if (ids.includes(id)) {
-      if (index > first && index < last) {
-        this.routeSelectionError.set(CONTIGUOUS_ROUTE_ERROR);
-        return;
-      }
-      this.selectedTowerIds.set(ids.filter((selected) => selected !== id));
-    } else {
-      const from = first < 0 ? index : Math.min(index, first);
-      const to = Math.max(index, last);
-      this.selectedTowerIds.set(order.slice(from, to + 1));
+    const result = toggleContiguousTower(order, this.selectedTowerIds(), id);
+    this.routeSelectionError.set(result.error);
+    if (result.nextIds !== this.selectedTowerIds()) {
+      this.selectedTowerIds.set(result.nextIds);
+      this.renderMap(false);
     }
-    this.renderMap(false);
   }
 
   protected onLineSelect(event: Event): void {
@@ -482,9 +491,10 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
   }
 
   private hasContiguousRoute(towerIds: readonly string[]): boolean {
-    const order = this.lineTowers().map((tower) => tower.id);
-    const first = order.indexOf(towerIds[0]);
-    return first >= 0 && towerIds.every((id, offset) => order[first + offset] === id);
+    return isContiguousTowerRange(
+      this.lineTowers().map((tower) => tower.id),
+      towerIds,
+    );
   }
 
   protected normalizeQuota(name: QuotaField): void {
@@ -532,7 +542,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       return;
     }
     if (!this.editId && !this.hasContiguousRoute(towerIds)) {
-      this.routeSelectionError.set(CONTIGUOUS_ROUTE_ERROR);
+      this.routeSelectionError.set(CONTIGUOUS_TOWER_RANGE_ERROR);
       return;
     }
     const raw = this.form.getRawValue();
@@ -675,6 +685,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
     this.towersSub = null;
     this.towers.set([]);
     this.projectTowers.set([]);
+    this.projectLines.set([]);
     this.selectedLineId.set('');
     this.selectedTowerIds.set([]);
     this.towerScopeError.set('');
@@ -739,6 +750,7 @@ export class AssessmentCreate implements AfterViewInit, OnDestroy {
       switchMap(({ project, towers }) => {
         this.form.controls.regionId.setValue(project.regionId);
         if (this.editId) this.editProject.set(project);
+        this.projectLines.set(project.transmissionLines ?? []);
         this.projectTowers.set(towers);
         if (!towers.length) return of([]);
         // Chỉ dùng cột được BE gán vào đợt, kể cả khi nhiều đợt dùng chung Khu vực.

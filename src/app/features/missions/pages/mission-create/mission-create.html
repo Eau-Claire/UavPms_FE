@@ -118,7 +118,85 @@
           </div>
         </dl>
 
-        @if (a.towers.length) {
+        @if (editingMissionId()) {
+          <div class="draft-towers-section">
+            <div class="draft-towers-head">
+              <span class="prop-label">
+                Dải cột kiểm tra ({{ selectedDraftTowerIds().length }}/{{ assessmentOrderedTowers().length }})
+              </span>
+              <div class="draft-towers-actions">
+                <button
+                  type="button"
+                  class="app-btn-secondary btn-sm"
+                  [disabled]="
+                    isDraftLocked() ||
+                    !draftTargetsVerified() ||
+                    busy() ||
+                    !assessmentOrderedTowers().length
+                  "
+                  (click)="selectAllDraftTowers()"
+                >
+                  Chọn tất cả
+                </button>
+                <button
+                  type="button"
+                  class="app-btn-secondary btn-sm"
+                  [disabled]="
+                    isDraftLocked() ||
+                    !draftTargetsVerified() ||
+                    busy() ||
+                    !selectedDraftTowerIds().length
+                  "
+                  (click)="clearDraftTowers()"
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+            </div>
+            @if (isDraftLocked()) {
+              <p class="field-error" role="alert">
+                {{ draftLockedMessage() }}
+              </p>
+            }
+            <ul class="draft-tower-list" aria-label="Chọn dải cột cho nhiệm vụ bản nháp">
+              @for (t of assessmentOrderedTowers(); track t.towerId) {
+                <li>
+                  <label class="draft-tower-item" [class.selected]="isDraftTowerSelected(t.towerId)">
+                    <input
+                      type="checkbox"
+                      [attr.data-draft-tower-id]="t.towerId"
+                      [disabled]="isDraftLocked() || !draftTargetsVerified() || busy()"
+                      [checked]="isDraftTowerSelected(t.towerId)"
+                      (change)="onDraftTowerCheckbox(t.towerId, $event)"
+                    />
+                    @if (getDraftTowerSequence(t.towerId); as seq) {
+                      <span class="tower-seq-badge tabular-nums">#{{ seq }}</span>
+                    }
+                    <span class="tower-code">{{ t.towerCode || t.towerId }}</span>
+                    @if (t.towerType) {
+                      <span class="tower-meta">{{ t.towerType }}</span>
+                    }
+                  </label>
+                </li>
+              }
+            </ul>
+            @if (draftTowerError()) {
+              <p class="field-error" role="alert">
+                {{ draftTowerError() }}
+                @if (!draftTargetsVerified()) {
+                  <button
+                    type="button"
+                    class="app-btn-secondary btn-sm"
+                    [disabled]="loadingAssessment() || busy()"
+                    (click)="reloadDraftForEdit()"
+                  >
+                    Tải lại
+                  </button>
+                }
+              </p>
+            }
+          </div>
+        } @else if (a.towers.length) {
           <div class="tower-chips" aria-label="Danh sách cột trong phạm vi">
             @for (t of a.towers; track t.id) {
               <span class="tower-chip">{{ t.sequence }}. {{ t.towerCode || t.towerId }}</span>
