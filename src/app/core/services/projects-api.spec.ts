@@ -164,13 +164,7 @@ describe('ProjectsApi (FE-REQ-202, BE-REQ-202)', () => {
     req.flush({ success: true, data: projectDto });
   });
 
-  it('PUT /projects/{id}/towers sends both arrays; complete sends earlyCloseReason only when given', () => {
-    api.updateTowers('p1', { transmissionLineIds: ['l2'], towerIds: ['t1'] }).subscribe();
-    const towers = http.expectOne(`${url}/p1/towers`);
-    expect(towers.request.method).toBe('PUT');
-    expect(towers.request.body).toEqual({ transmissionLineIds: ['l2'], towerIds: ['t1'] });
-    towers.flush({ success: true, data: { ...projectDto, towers: [], missions: [] } });
-
+  it('complete sends earlyCloseReason only when given', () => {
     api.complete('p1', '  Hết ngân sách đợt này  ').subscribe();
     const early = http.expectOne(`${url}/p1/complete`);
     expect(early.request.body).toEqual({ earlyCloseReason: 'Hết ngân sách đợt này' });

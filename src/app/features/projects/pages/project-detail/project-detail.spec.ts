@@ -103,20 +103,13 @@ describe('ProjectDetail (FE-REQ-202)', () => {
     expect(text()).toContain('MS-1');
   });
 
-  it('FR-014 shows Chưa kiểm tra in the makeup table', async () => {
-    api.makeupTowers.mockReturnValue(of({
-      ...emptyMakeup, pagination: { ...emptyMakeup.pagination, totalItems: 1 },
-      items: [{ towerId: 't1', towerCode: 'C1', lastStatus: 'Pending' }],
-    }));
+  it('FR-014 removes the makeup table tab and does not call makeupTowers', async () => {
     await setup();
     const root = fixture.nativeElement as HTMLElement;
-    const makeupTab = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) =>
-      tab.textContent?.includes('Cột chờ bay bù'),
-    );
-    makeupTab?.click();
-    fixture.detectChanges();
-    const row = root.querySelector<HTMLTableRowElement>('[aria-labelledby="project-makeup-title"] tbody tr');
-    expect(row?.cells?.[3]?.textContent?.trim()).toBe('Chưa kiểm tra');
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((tab) => tab.textContent ?? '');
+    expect(tabs.some((tabText) => tabText.includes('Cột chờ bay bù'))).toBe(false);
+    expect(root.querySelector('[aria-labelledby="project-makeup-title"]')).toBeNull();
+    expect(api.makeupTowers).not.toHaveBeenCalled();
   });
 
   it('shows the mapped 409 PROJECT_HAS_ACTIVE_MISSIONS when cancel is rejected', async () => {
