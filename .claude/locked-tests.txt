@@ -210,6 +210,7 @@ src/app/features/maintenance/pages/maintenance-detail/maintenance-detail-signed-
 src/app/core/services/projects-api-d40.spec.ts
 src/app/features/projects/pages/project-form/project-form-d40.spec.ts
 src/app/features/projects/pages/project-detail/project-detail-d40.spec.ts
+# FE-REQ-236 C-07 (OWNER-APPROVAL-PR2-REVIEW-20261213): Human Owner Bu duyệt bổ sung ĐÚNG 1 dòng thêm trong CODE c3d56bb vào file khóa cf172e6: project-form-d40.spec.ts:295 `vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);` (stub điều hướng của test). Không assertion/fixture nào đổi.
 
 # FE-REQ-237 C-07 (Human Owner DUYỆT FROZEN FE-REQ-237 + Q1/Q2/Q3, 2026-12-13, BE 661d265): RED 17/23 fail đúng lý do nghiệp vụ (0 lỗi compile; 0 test khóa cũ bị sửa).
 src/app/features/pre-mission/pages/assessment-create/assessment-create-d40.spec.ts
@@ -219,3 +220,6 @@ src/app/features/missions/pages/mission-create/mission-draft-towers-fix-d40.spec
 
 # FE-REQ-238 (Bu DUYỆT FROZEN 2026-12-13): RED 3/5 fail vì GET trùng khi POST Complete gặp event COMPLETED và toast lỗi đọc lại lặp; 0 lỗi compile.
 src/app/features/missions/pages/mission-detail/mission-complete-reload-238.spec.ts
+
+# FE-REQ-239 (Bu DUYỆT FROZEN 2026-12-13): RED 24/29 fail đúng lý do — getHistory gửi GET /notifications/history thay vì GET /notifications (gồm 401/403/404/500); 0 lỗi compile.
+src/app/features/notifications/data-access/notifications-api.spec.ts

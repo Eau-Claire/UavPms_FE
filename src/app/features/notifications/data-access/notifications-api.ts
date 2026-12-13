@@ -1,6 +1,6 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, map, throwError } from 'rxjs';
+import { map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { AppNotification } from '../../../models/notification.models';
@@ -33,14 +33,8 @@ export class NotificationsApi {
     if (userId) {
       params = params.set('userId', userId);
     }
-    return this.http.get<unknown>(`${this.baseUrl}/history`, { params }).pipe(
-      // Chỉ fallback sang /notifications khi route /history trả 404; giữ nguyên mọi lỗi 401/403/5xx để UI báo thật.
-      catchError((err: unknown) => {
-        if (err instanceof HttpErrorResponse && err.status === 404) {
-          return this.http.get<unknown>(this.baseUrl, { params });
-        }
-        return throwError(() => err);
-      }),
+    // Route chuẩn duy nhất (HANDOFF D-06/D-39): BE đã gỡ /history; mọi lỗi đi thẳng lên UI, không fallback.
+    return this.http.get<unknown>(this.baseUrl, { params }).pipe(
       map((response) => normalizeArray(unwrapApiData(response)).map((item) => normalizeNotification(item))),
     );
   }
