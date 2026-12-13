@@ -30,9 +30,8 @@
         <div class="header-title-row">
           <h1 class="header-mission-title">{{ headerInfo().displayTitle }}</h1>
           <span
-            [class]="statusColorClass(mission.status)"
+            [class]="statusColorClass(mission.status) + ' mission-header-status'"
             [style.color]="isMissionCompleted(mission.status) ? '#15803d' : null"
-            style="font-weight: 600; background: transparent; border: none; padding: 0"
             >{{ statusLabel(mission.status) }}</span
           >
           @if (mission.priority; as priority) {
@@ -217,7 +216,7 @@
                 <span class="meta-label">Phương tiện UAV:</span>
                 <strong class="meta-value">{{ mission.droneCode || 'Chưa gán' }}</strong>
               </div>
-              @if (confirmationDeadlineDate(); as deadline) {
+              @if (mission.status === 'PendingAcceptance' && confirmationDeadlineDate(); as deadline) {
                 <div class="meta-item">
                   <span class="meta-label">Hạn chót xác nhận:</span>
                   @if (isDeadlineOverdue()) {
@@ -225,21 +224,11 @@
                       {{ deadlineTimeRemaining() }} · Hạn chót
                       {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }}
                     </span>
-                  } @else if (
-                    mission.status === 'PendingAcceptance' || mission.status === 'Draft'
-                  ) {
+                  } @else {
                     <span class="text-amber-700 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} (Trước
                       {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }})
                     </span>
-                  } @else if (isManager() && mission.status === 'Assigned') {
-                    <span class="text-emerald-600 font-medium"
-                      >Toàn đội đã tiếp nhận · Sẵn sàng bay</span
-                    >
-                  } @else if (isManager() && mission.status === 'Postponed') {
-                    <span class="text-amber-700 font-medium">Có thành viên yêu cầu hoãn</span>
-                  } @else if (mission.status === 'Suspended') {
-                    <span class="text-rose-600 font-medium">Đang tạm đình chỉ bay</span>
                   }
                 </div>
               }
@@ -247,112 +236,139 @@
 
             <!-- Multi-Role Team Progress & Member Matrix -->
             <div class="multi-role-team-matrix">
-              @if (isManager()) {
-                <div class="team-matrix-header">
-                  <div class="team-matrix-title">
-                    <strong>Đội ngũ thực hiện</strong>
-                    <span class="confirmed-ratio tabular-nums">
-                      Đã xác nhận:
+              @if (showFullTeamAcceptance()) {
+                @if (isManager()) {
+                  <div class="team-matrix-header">
+                    <div class="team-matrix-title">
+                      <strong>Đội ngũ thực hiện</strong>
+                      <span class="confirmed-ratio tabular-nums">
+                        Đã xác nhận:
+                        <strong
+                          >{{ acceptanceProgress().accepted }}/{{
+                            acceptanceProgress().total
+                          }}</strong
+                        >
+                      </span>
+                    </div>
+                    <div class="team-matrix-status">
+                      @if (allRolesConfirmed()) {
+                        <span class="text-emerald-600 font-medium">Đã xác nhận đủ</span>
+                      } @else if (postponedMember()) {
+                        <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
+                      } @else {
+                        <span class="text-sky-600 font-medium">Đang chờ tiếp nhận</span>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- Progress bar -->
+                  <div
+                    class="matrix-progress-track"
+                    role="progressbar"
+                    aria-label="Tiến độ xác nhận của đội"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    [attr.aria-valuenow]="confirmationProgressPct()"
+                  >
+                    <div
+                      class="matrix-progress-fill"
+                      [style.width.%]="confirmationProgressPct()"
+                    ></div>
+                  </div>
+                }
+
+                <!-- Member cards list -->
+                <div class="matrix-members-grid">
+                  @for (
+                    member of visibleConfirmationMembers();
+                    track member.id || member.assignmentRole
+                  ) {
+                    <div class="matrix-member-card">
+                      <div class="member-card-top">
+                        <span class="member-role-badge">
+                          {{ roleText(member.assignmentRole) }}
+                        </span>
+                        <span class="member-status-text">
+                          @switch (member.responseStatus) {
+                            @case ('ACCEPTED') {
+                              {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
+                            }
+                            @case ('POSTPONED') {
+                              Báo hoãn
+                            }
+                            @default {
+                              Chờ xác nhận
+                            }
+                          }
+                        </span>
+                      </div>
+
+                      <div class="member-name">
+                        {{ getMemberDisplayName(member) }}
+                      </div>
+
+                      @if (member.responseReason) {
+                        <p class="member-reason">“{{ member.responseReason }}”</p>
+                      }
+                      @if (member.respondedAt) {
+                        <div class="member-time">
+                          Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
+                        </div>
+                      }
+
+                      @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
+                        <div class="member-decision-actions">
+                          <button
+                            type="button"
+                            class="btn-member-accept"
+                            [disabled]="actionBusy()"
+                            (click)="askConfirm('accept', member)"
+                          >
+                            Xác nhận nhận nhiệm vụ
+                          </button>
+                        </div>
+                      }
+                      @if (canPostponeMemberAssignment(member)) {
+                        <div class="member-decision-actions">
+                          <button
+                            type="button"
+                            class="app-btn-secondary"
+                            [disabled]="actionBusy()"
+                            (click)="openPostponeModal(member)"
+                          >
+                            Báo hoãn phân công
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="team-compact-summary">
+                  <span class="confirmed-ratio tabular-nums">
+                    @if (acceptanceProgress().total > 0) {
+                      Đội ngũ:
                       <strong
                         >{{ acceptanceProgress().accepted }}/{{
                           acceptanceProgress().total
-                        }}</strong
+                        }}
+                        đã xác nhận</strong
                       >
-                    </span>
-                  </div>
-                  <div class="team-matrix-status">
-                    @if (allRolesConfirmed()) {
-                      <span class="text-emerald-600 font-medium">Đã xác nhận đủ</span>
-                    } @else if (postponedMember()) {
-                      <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
                     } @else {
-                      <span class="text-sky-600 font-medium">Đang chờ tiếp nhận</span>
+                      Đội ngũ: <strong>—</strong>
                     }
-                  </div>
-                </div>
-
-                <!-- Progress bar -->
-                <div
-                  class="matrix-progress-track"
-                  role="progressbar"
-                  aria-label="Tiến độ xác nhận của đội"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="confirmationProgressPct()"
-                >
-                  <div
-                    class="matrix-progress-fill"
-                    [style.width.%]="confirmationProgressPct()"
-                  ></div>
+                  </span>
+                  @if (isWaitingInspectorCheckIn()) {
+                    <span class="summary-sep" aria-hidden="true">·</span>
+                    <span class="checkin-pending-status tabular-nums">
+                      Chờ Inspector check-in ({{ inspectorCheckInProgress().checkedIn }}/{{
+                        inspectorCheckInProgress().total
+                      }}
+                      đã check-in)
+                    </span>
+                  }
                 </div>
               }
-
-              <!-- Member cards list -->
-              <div class="matrix-members-grid">
-                @for (
-                  member of visibleConfirmationMembers();
-                  track member.id || member.assignmentRole
-                ) {
-                  <div class="matrix-member-card">
-                    <div class="member-card-top">
-                      <span class="member-role-badge">
-                        {{ roleText(member.assignmentRole) }}
-                      </span>
-                      <span class="member-status-text">
-                        @switch (member.responseStatus) {
-                          @case ('ACCEPTED') {
-                            {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
-                          }
-                          @case ('POSTPONED') {
-                            Báo hoãn
-                          }
-                          @default {
-                            Chờ xác nhận
-                          }
-                        }
-                      </span>
-                    </div>
-
-                    <div class="member-name">
-                      {{ getMemberDisplayName(member) }}
-                    </div>
-
-                    @if (member.responseReason) {
-                      <p class="member-reason">“{{ member.responseReason }}”</p>
-                    }
-                    @if (member.respondedAt) {
-                      <div class="member-time">
-                        Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
-                      </div>
-                    }
-
-                    @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
-                      <div class="member-decision-actions">
-                        <button
-                          type="button"
-                          class="btn-member-accept"
-                          [disabled]="actionBusy()"
-                          (click)="askConfirm('accept', member)"
-                        >
-                          Xác nhận nhận nhiệm vụ
-                        </button>
-                      </div>
-                    }
-                    @if (canPostponeMemberAssignment(member)) {
-                      <div class="member-decision-actions">
-                        <button
-                          type="button"
-                          class="app-btn-secondary"
-                          [disabled]="actionBusy()"
-                          (click)="openPostponeModal(member)"
-                        >
-                          Báo hoãn phân công
-                        </button>
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
               @if (isManager() && (mission.status === 'Confirmed' || mission.status === 'Ready')) {
                 <p class="field-hint" role="note">
                   Nhiệm vụ đã được xác nhận. Nếu cần đổi lịch bay, UAV hoặc nhân sự, hãy hủy nhiệm vụ

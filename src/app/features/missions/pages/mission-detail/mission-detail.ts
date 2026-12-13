@@ -442,7 +442,10 @@ export class MissionDetail {
   private readonly closedUploadTabEffect = effect(() => {
     if (!this.mission() || this.showUploadTabs()) return;
     const tab = untracked(() => this.activeTab());
-    if (tab === 'upload' || tab === 'processing') this.activeTab.set('overview');
+    if (tab === 'upload' || tab === 'processing') {
+      this.activeTab.set('overview');
+      this.syncTabToUrl('overview');
+    }
   });
   /** Detection decisions are editable by SystemAdmin and the assigned Analyst. */
   protected readonly canReview = computed(() => canReviewDetections(this.userRole()));
@@ -669,7 +672,31 @@ export class MissionDetail {
     isMissionResourceLocked(this.mission()?.status),
   );
 
+  protected readonly showFullTeamAcceptance = computed<boolean>(() => {
+    const status = normalizeMissionStatus(this.mission()?.status);
+    return status === 'PendingAcceptance' || status === 'Postponed';
+  });
+
+  protected readonly isWaitingInspectorCheckIn = computed<boolean>(
+    () => normalizeMissionStatus(this.mission()?.status) === 'Confirmed',
+  );
+
+  protected readonly inspectorCheckInProgress = computed(() => {
+    const m = this.mission();
+    if (!m) return { checkedIn: 0, total: 0 };
+    const inspectors = activeMissionAssignments(m).filter(
+      (member) => activitySenderKind(member.assignmentRole) === 'INSPECTOR',
+    );
+    const local = this.localCheckedInUsers();
+    const checkedIn = inspectors.filter((member) =>
+      Boolean(member.checkedInAt || local[member.userId]),
+    ).length;
+    return { checkedIn, total: inspectors.length };
+  });
+
   protected readonly allRolesConfirmed = computed<boolean>(() => {
+    const progress = this.acceptanceProgress();
+    if (progress.total > 0) return progress.accepted >= progress.total;
     return this.mission()?.allConfirmed ?? false;
   });
 
@@ -851,7 +878,11 @@ export class MissionDetail {
   });
   protected readonly approverManagerDisplay = computed(() => {
     const m = this.mission();
-    return m ? formatMissionApprover(m) : '';
+    if (!m) return '';
+    const matched = m.managerId
+      ? this.availableUsers().find((u) => u.id === m.managerId || u.username === m.managerId)
+      : undefined;
+    return formatMissionApprover(m, matched?.fullName);
   });
   protected readonly targetsWithCoordinates = computed(() =>
     filterValidCoordinates(this.mission()?.targets ?? [], (target) => ({
@@ -1311,6 +1342,14 @@ export class MissionDetail {
     const tab = this.route.snapshot.queryParamMap.get('tab');
     const requestedTab = this.isTab(tab) ? tab : null;
     if (requestedTab) this.activeTab.set(this.allowedTab(requestedTab));
+    this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const nextRaw = params.get('tab');
+      if (!this.isTab(nextRaw)) return;
+      const nextTab = this.allowedTab(nextRaw);
+      if (nextTab !== this.activeTab()) {
+        this.activeTab.set(nextTab);
+      }
+    });
 
     // GET /users is SystemAdmin only and GET /users/assignable is SystemAdmin/Manager: other roles use the
     // names that come with the mission's assignments instead of calling an endpoint that would return 403.
@@ -1417,6 +1456,7 @@ export class MissionDetail {
               ? 'overview'
               : this.allowedTab(defaultMissionTab(this.userRole(), mission.status));
           this.activeTab.set(targetTab);
+          this.syncTabToUrl(targetTab);
           this.selectedTargetId.set(mission.targets[0]?.towerId ?? '');
           this.loadAssignmentsOverview(mission.id);
           this.loadDetections(mission.id);
@@ -1534,12 +1574,39 @@ export class MissionDetail {
     return tab;
   }
 
+  private syncTabToUrl(tab: MissionDetailTab): void {
+    const currentUrlTab = this.route?.snapshot?.queryParamMap?.get('tab') ?? null;
+    if (currentUrlTab === tab) return;
+    try {
+      void this.router
+        ?.navigate([], {
+          relativeTo: this.route,
+          queryParams: { tab },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        ?.catch?.(() => undefined);
+    } catch {
+      // Bỏ qua nếu ActivatedRoute chỉ là mock tối giản trong unit test.
+    }
+  }
+
+  private resetContentScrollTop(): void {
+    if (typeof document === 'undefined') return;
+    const scroller = document.querySelector<HTMLElement>('.app-content');
+    if (scroller) scroller.scrollTop = 0;
+  }
+
   protected setTab(tab: MissionDetailTab): void {
     if (this.allowedTab(tab) !== tab) {
       this.activeTab.set('overview');
+      this.syncTabToUrl('overview');
+      this.resetContentScrollTop();
       return;
     }
     this.activeTab.set(tab);
+    this.syncTabToUrl(tab);
+    this.resetContentScrollTop();
     const missionId = this.mission()?.id;
     if (!missionId) return;
 

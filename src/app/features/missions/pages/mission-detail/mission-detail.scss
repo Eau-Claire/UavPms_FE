@@ -56,6 +56,26 @@
   font-size: 20px;
   font-weight: 700;
 }
+.mission-header-status {
+  font-size: 14px;
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  padding: 0;
+  white-space: nowrap;
+}
+.team-compact-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary, #475569);
+}
+.checkin-pending-status {
+  color: var(--color-status-warning, #b45309);
+  font-weight: 600;
+}
 .header-sep {
   color: #cbd5e1;
 }
