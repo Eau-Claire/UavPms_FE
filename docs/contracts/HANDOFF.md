@@ -24,6 +24,7 @@
 | D-04 | BE | Phân trang `pageIndex` ở `/anomalies`, `/anomalies/pending`, `/maintenance/tickets` (W-12) | Chuẩn `page`/`pageSize` 1-based; giữ alias tới khi FE đổi |
 | D-05 | BE | 153/162 op thiếu response schema; 162/162 thiếu đủ `[ProducesResponseType]` 400/401/403/404 | **Đã chốt:** bổ sung dần khi sửa endpoint (luật `be-api-contract`) |
 | D-06 | FE | Route legacy W-01..W-10 (UAV inspection, detections, upload, notifications/history, consume, reassign không `{assignmentId}`, method alias) | FE chỉ gọi route chuẩn trong `api-index.md`; BE gỡ legacy khi FE xác nhận |
+| D-06a | FE | FE-REQ-239 (2026-12-13): FE không còn gọi `GET /notifications/history`, chỉ dùng `GET /notifications` (`userId`, `limit`). | BE: bản sao `rbac-matrix.md:114` vẫn liệt kê `/history` (cũ, sau D-39) — cập nhật ở BE. |
 | D-07 | BE | `SystemAdmin` nhận `403 TICKET_WORK_REQUIRES_TECHNICIAN` ở start, gửi nghiệm thu, proof, materials *(phần ghi vật tư đã superseded bởi D-23)* | **Đã chốt:** giữ 403 (ngoại lệ C-02, `rbac-matrix.md` R2) — constitution/spec đã áp 2026-12-06. |
 | D-08 | BE | FR-006 khóa mission sau dispatch; FR-012 AI upload chưa đọc EXIF; HC-04 bằng chứng NFR telemetry ≤10 s / offline >30 s | Theo `specs/RTM.md` |
 | D-09 | BE | DB còn `EmergencyAlerts`, `AlertEscalations`, `IncidentReports`, `InspectionSchedules`, `DroneTelemetry` (không ghi) | Migration drop qua GitHub Actions khi được duyệt (`ERD_v2_2_TARGET_SCHEMA.md`) |
