@@ -63,7 +63,7 @@
     }
 
     .panel-subinfo {
-      font-size: 11px;
+      font-size: 12px;
       color: #475569;
     }
   }
@@ -115,7 +115,7 @@ fieldset {
 }
 
 .field-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #1e293b;
 
@@ -126,14 +126,14 @@ fieldset {
 
 .field-error {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: #7f1d1d;
 }
 
 .field-hint,
 .muted {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: #475569;
 }
 
@@ -183,7 +183,7 @@ fieldset {
   }
 
   .prop-label {
-    font-size: 10.5px;
+    font-size: 12px;
     color: #475569;
   }
 
@@ -207,7 +207,7 @@ fieldset {
     border: 1px solid #cbd5e1;
     background: #f8fafc;
     border-radius: 2px;
-    font-size: 11px;
+    font-size: 12px;
     color: #0f172a;
   }
 }
@@ -249,7 +249,7 @@ fieldset {
 
   .candidate-meta {
     color: #475569;
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 
@@ -259,7 +259,7 @@ fieldset {
   padding: 0;
   color: #0f172a;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -277,7 +277,7 @@ fieldset {
 
   .footer-left {
     margin: 0;
-    font-size: 11px;
+    font-size: 12px;
     color: #475569;
   }
 
@@ -288,7 +288,7 @@ fieldset {
 }
 .candidate-row .required-toggle {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #0f172a;
 }
@@ -313,7 +313,7 @@ fieldset {
 }
 
 .role-quota-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
@@ -355,7 +355,7 @@ fieldset {
   .dropdown-chevron {
     flex-shrink: 0;
     color: #475569;
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 
@@ -421,14 +421,14 @@ fieldset {
 
   .candidate-meta {
     flex-shrink: 0;
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 
 .dropdown-empty {
   margin: 0;
   padding: 6px 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: #475569;
 }
 
@@ -446,7 +446,7 @@ fieldset {
   border: 1px solid #cbd5e1;
   background: #f1f5f9;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   color: #0f172a;
 
@@ -517,14 +517,16 @@ fieldset {
   }
 
   .tower-seq-badge {
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
     font-weight: 700;
     color: #164397;
   }
 
   .tower-code {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
     color: #0f172a;
   }
 

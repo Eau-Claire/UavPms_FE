@@ -518,8 +518,16 @@
     white-space: nowrap;
   }
 
-  .col-center {
+  .col-center,
+  .col-status,
+  .col-action {
     text-align: center;
+  }
+
+  .col-date,
+  .col-num {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
 
   .col-right {

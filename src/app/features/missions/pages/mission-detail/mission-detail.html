@@ -875,7 +875,7 @@
                           </div>
                           <div>
                             <dt>Độ phân giải</dt>
-                            <dd class="font-mono">{{ current.resolution }}</dd>
+                            <dd class="tabular-nums">{{ current.resolution }}</dd>
                           </div>
                           @if (current.kind === 'video') {
                             <div>
@@ -884,7 +884,7 @@
                             </div>
                             <div>
                               <dt>Thời lượng</dt>
-                              <dd class="font-mono font-bold">{{ current.duration }}</dd>
+                              <dd class="tabular-nums font-bold">{{ current.duration }}</dd>
                             </div>
                           }
                           <div>
@@ -1051,7 +1051,7 @@
                         media.gpsLng !== null &&
                         media.gpsLng !== undefined
                       ) {
-                        <span class="font-mono gps-coords-text"
+                        <span class="gps-coords-text"
                           >{{ media.gpsLat | number: '1.4-5' }},
                           {{ media.gpsLng | number: '1.4-5' }}</span
                         >
@@ -1065,7 +1065,7 @@
                       }
                     </div>
                     <span role="cell">{{ media.size }}</span>
-                    <span role="cell" class="font-mono">{{ media.resolution }}</span>
+                    <span role="cell" class="tabular-nums">{{ media.resolution }}</span>
                     <span
                       role="cell"
                       [class]="
@@ -1078,7 +1078,7 @@
                       "
                       ><i></i>{{ media.status }}</span
                     >
-                    <span role="cell" class="font-bold uppercase font-mono">{{ media.kind }}</span>
+                    <span role="cell" class="font-bold uppercase tabular-nums">{{ media.kind }}</span>
                   </div>
                 } @empty {
                   <div class="queue-row" role="row">
@@ -1657,7 +1657,7 @@
                                 }
                               </span>
                               @if (isVideoDetection(item)) {
-                                <span class="card-video-pill font-mono">{{
+                                <span class="card-video-pill tabular-nums">{{
                                   item.timestampLabel
                                 }}</span>
                               }
@@ -1830,7 +1830,7 @@
                     </div>
                     <div>
                       <span>Vĩ độ (Lat)</span>
-                      <p class="font-mono tabular-nums">
+                      <p class="coord-mono">
                         {{
                           selected.latitude !== null ? (selected.latitude | number: '1.6-6') : '—'
                         }}
@@ -1838,7 +1838,7 @@
                     </div>
                     <div>
                       <span>Kinh độ (Lng)</span>
-                      <p class="font-mono tabular-nums">
+                      <p class="coord-mono">
                         {{
                           selected.longitude !== null ? (selected.longitude | number: '1.6-6') : '—'
                         }}
@@ -1846,14 +1846,14 @@
                     </div>
                     <div>
                       <span>Thời điểm phát hiện</span>
-                      <p class="font-mono tabular-nums">
+                      <p class="tabular-nums">
                         {{ formatDetectedAt(selected.detectedAt) }}
                       </p>
                     </div>
                     @if (formatDetectionVideoTime(selected); as videoTs) {
                       <div>
                         <span>Thời điểm trong video</span>
-                        <p class="font-mono tabular-nums">{{ videoTs }}</p>
+                        <p class="tabular-nums">{{ videoTs }}</p>
                       </div>
                     }
                     <div class="field-wide">

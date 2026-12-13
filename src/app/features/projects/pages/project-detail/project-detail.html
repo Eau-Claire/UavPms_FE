@@ -184,7 +184,7 @@
                 <thead>
                   <tr>
                     <th scope="col">Đường dây</th>
-                    <th scope="col" class="col-right">Thứ tự</th>
+                    <th scope="col" class="col-num">Thứ tự</th>
                     <th scope="col">Mã cột</th>
                     <th scope="col">Loại cột</th>
                   </tr>
@@ -193,7 +193,7 @@
                   @for (tower of pagedTowers(); track tower.towerId) {
                     <tr>
                       <td class="cell-secondary mono-value tabular-nums">{{ tower.transmissionLineCode || '—' }}</td>
-                      <td class="col-right mono-value tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                      <td class="col-num mono-value">{{ tower.sequenceOrder ?? '—' }}</td>
                       <td><a class="code-link" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode || '—' }}</a></td>
                       <td class="cell-secondary" [title]="tower.towerType || ''">{{ tower.towerType || '—' }}</td>
                     </tr>
@@ -245,9 +245,9 @@
                   <tr>
                     <th scope="col">Mã nhiệm vụ</th>
                     <th scope="col">Tiêu đề</th>
-                    <th scope="col">Thời gian dự kiến</th>
-                    <th scope="col">Trạng thái</th>
-                    <th scope="col" class="col-right col-sticky-right">Thao tác</th>
+                    <th scope="col" class="col-date">Thời gian dự kiến</th>
+                    <th scope="col" class="col-status">Trạng thái</th>
+                    <th scope="col" class="col-action col-sticky-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -255,9 +255,9 @@
                     <tr>
                       <td><a class="code-link" [routerLink]="['/missions', mission.id]">{{ mission.missionCode || '—' }}</a></td>
                       <td class="cell-secondary" [title]="mission.title || ''">{{ mission.title || '—' }}</td>
-                      <td class="mono-value tabular-nums cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
-                      <td><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
-                      <td class="col-right col-sticky-right">
+                      <td class="col-date cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
+                      <td class="col-status"><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
+                      <td class="col-action col-sticky-right">
                         <a class="app-btn-action" [routerLink]="['/missions', mission.id]" [attr.aria-label]="'Chi tiết nhiệm vụ ' + mission.missionCode">Chi tiết</a>
                       </td>
                     </tr>
