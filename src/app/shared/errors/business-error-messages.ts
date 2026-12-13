@@ -163,7 +163,8 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   REGION_PARENT_REQUIRED: 'Khu vực cấp Phường cần gắn với một Thành phố/Tỉnh đang hoạt động.',
   REGION_PARENT_INVALID: 'Khu vực cấp cha không hợp lệ hoặc đã ngừng hoạt động.',
 
-  // --- V3 Dự án kiểm tra (BE-REQ-202) ---
+  // --- V3 Dự án kiểm tra (BE-REQ-202, BE-REQ-230 / D-40) ---
+  VALIDATION_ERROR: 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại thông tin đã nhập.',
   PROJECT_REQUIRED: 'Vui lòng chọn dự án kiểm tra cho hồ sơ đánh giá.',
   PROJECT_NOT_ACTIVE: 'Dự án kiểm tra chưa được kích hoạt hoặc đã đóng/hủy, không thể lập đánh giá hay nhiệm vụ.',
   PROJECT_DATE_RANGE_CONFLICT:
@@ -174,13 +175,19 @@ export const BUSINESS_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   DUPLICATE_PROJECT_CODE: 'Mã dự án đã tồn tại. Vui lòng dùng mã khác.',
   PROJECT_HAS_ACTIVE_MISSIONS:
     'Dự án còn nhiệm vụ đã điều phối chưa kết thúc nên chưa thể đóng hoặc hủy.',
-  PROJECT_REGION_LOCKED: 'Không thể đổi khu vực của dự án khi dự án đã kích hoạt hoặc đã có cột/hồ sơ/nhiệm vụ.',
+  PROJECT_REGION_LOCKED:
+    'Không thể đổi khu vực của đợt kiểm tra khi đợt đã kích hoạt hoặc đã có hồ sơ đánh giá/nhiệm vụ liên kết.',
+  PROJECT_LINE_LOCKED: 'Đợt kiểm tra đang triển khai chỉ được thêm tuyến mới, không thể bỏ tuyến đã gắn.',
   INVALID_PROJECT_STATE: 'Trạng thái hiện tại của dự án không cho phép thao tác này.',
   TOWER_HAS_INSPECTION_RESULT: 'Không thể bỏ cột đã có kết quả kiểm tra khỏi dự án.',
   TOWER_IN_ACTIVE_ASSESSMENT_OR_MISSION:
     'Không thể bỏ cột đang nằm trong hồ sơ đánh giá hoặc nhiệm vụ chưa kết thúc của dự án.',
   INVALID_PROJECT_DATES: 'Ngày kết thúc dự án phải sau ngày bắt đầu.',
-  PROJECT_SCOPE_REQUIRED: 'Dự án cần ít nhất một cột điện trong phạm vi trước khi kích hoạt.',
+  PROJECT_SCOPE_REQUIRED:
+    'Các đường dây của đợt kiểm tra cần có ít nhất một vị trí cột đang hoạt động trước khi kích hoạt.',
+  PROJECT_LINE_INACTIVE: 'Có đường dây đã ngừng hoạt động, không thể gắn vào đợt kiểm tra.',
+  PROJECT_LINE_REGION_MISMATCH: 'Có đường dây không thuộc khu vực của đợt kiểm tra.',
+  PROJECT_LINE_REQUIRED: 'Đợt kiểm tra chưa được gán đường dây. Vui lòng gán đường dây trước khi tiếp tục.',
   PROJECT_TOWER_REGION_MISMATCH: 'Có cột điện không thuộc khu vực của dự án.',
   PROJECT_TOWER_INACTIVE: 'Có cột điện đang ngừng hoạt động nên không thể đưa vào dự án.',
   ASSESSMENT_PROJECT_REGION_MISMATCH: 'Khu vực của hồ sơ đánh giá phải trùng khu vực của dự án.',

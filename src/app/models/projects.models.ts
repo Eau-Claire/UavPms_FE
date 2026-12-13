@@ -4,6 +4,13 @@ import { SpanGeometry } from './lines.models';
 /** Vòng đời dự án kiểm tra (BE-REQ-202 `InspectionProjectStatus`). */
 export type InspectionProjectStatus = 'Draft' | 'Active' | 'Completed' | 'Cancelled';
 
+/** Tuyến dây gắn với đợt kiểm tra (`ProjectLineDto`, D-40 / BE-REQ-230). */
+export interface ProjectLineSummary {
+  readonly id: string;
+  readonly lineCode: string;
+  readonly name: string;
+}
+
 /** Mirrors BE `InspectionProjectDto`. Trường thiếu giữ `null`, không tự điền. */
 export interface InspectionProjectSummary {
   readonly id: string;
@@ -12,6 +19,7 @@ export interface InspectionProjectSummary {
   readonly description: string | null;
   readonly regionId: string;
   readonly regionName: string | null;
+  readonly transmissionLines?: readonly ProjectLineSummary[];
   readonly managerId: string | null;
   readonly managerName: string | null;
   /** Chuỗi trạng thái thật từ BE (không đoán `Draft` khi thiếu). */
@@ -58,19 +66,6 @@ export interface InspectionProjectDetail {
   readonly missions: readonly ProjectMissionSummary[];
 }
 
-/** Mirrors BE `ProjectMakeupTowerDto` (`GET /projects/{id}/makeup-towers`). */
-export interface ProjectMakeupTower {
-  readonly towerId: string;
-  readonly towerCode: string;
-  readonly transmissionLineCode: string | null;
-  readonly sequenceOrder: number | null;
-  readonly towerType: string | null;
-  readonly lastStatus: string;
-  readonly lastSkippedReason: string | null;
-  readonly lastSkippedMissionCode: string | null;
-  readonly lastSkippedAt: string | null;
-}
-
 export interface ProjectFilters {
   readonly page: number;
   readonly pageSize: number;
@@ -84,6 +79,20 @@ export interface ProjectPage {
   readonly pagination: PaginationMeta;
 }
 
+/** @deprecated Gỡ ở D-33/D-40; giữ type cho test khóa hiện hành. */
+export interface ProjectMakeupTower {
+  readonly towerId: string;
+  readonly towerCode: string;
+  readonly transmissionLineCode: string | null;
+  readonly sequenceOrder: number | null;
+  readonly towerType: string | null;
+  readonly lastStatus: string;
+  readonly lastSkippedReason: string | null;
+  readonly lastSkippedMissionCode: string | null;
+  readonly lastSkippedAt: string | null;
+}
+
+/** @deprecated Gỡ ở D-33/D-40; giữ type cho test khóa hiện hành. */
 export interface ProjectMakeupPage {
   readonly items: readonly ProjectMakeupTower[];
   readonly pagination: PaginationMeta;
@@ -95,6 +104,7 @@ export interface ProjectUpsertRequest {
   readonly name: string;
   readonly description?: string;
   readonly regionId: string;
+  readonly transmissionLineIds?: readonly string[] | null;
   readonly startDate: string;
   readonly endDate: string;
 }
@@ -102,13 +112,6 @@ export interface ProjectUpsertRequest {
 /** Body of `POST /projects` (`CreateInspectionProjectRequest`). */
 export interface ProjectCreateRequest extends ProjectUpsertRequest {
   readonly transmissionLineIds?: readonly string[];
-  readonly towerIds?: readonly string[];
-}
-
-/** Body of `PUT /projects/{id}/towers` (`UpdateProjectTowersRequest`). */
-export interface ProjectTowersRequest {
-  readonly transmissionLineIds?: readonly string[];
-  readonly towerIds?: readonly string[];
 }
 
 /** Khoảng cột snapshot lúc Dispatch (`MissionSpanDto`, `GET /missions/{id}` → `spans[]`). */

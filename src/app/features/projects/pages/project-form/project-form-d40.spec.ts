@@ -292,6 +292,7 @@ describe('ProjectForm D-40 (FE-REQ-236)', () => {
     TestBed.resetTestingModule();
     projectsApi.get.mockReturnValue(of(makeDetail('Active', { lineIds: [], withTowers: false })));
     const legacyRoot = await setup('p1');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     expect(legacyRoot.querySelector<HTMLInputElement>('input[data-line-id="l1"]')!.disabled).toBe(false);
     toggleLine(legacyRoot, 'l1', true);
     legacyRoot.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();

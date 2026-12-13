@@ -7,8 +7,6 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import {
   InspectionProjectDetail,
   InspectionProjectSummary,
-  ProjectMakeupPage,
-  ProjectMakeupTower,
   ProjectMissionSummary,
   ProjectTower,
 } from '../../../../models/projects.models';
@@ -28,21 +26,18 @@ import {
 import { ProjectsApi } from '../../data-access/projects-api';
 
 const PAGE_SIZE = 10;
-const MAKEUP_PAGE_SIZE = 10;
 const HTTP_NOT_FOUND = 404;
 const FULL_PROGRESS_PERCENT = 100;
-const EMPTY_MAKEUP: ProjectMakeupPage = { items: [], pagination: { page: 1, pageSize: MAKEUP_PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 
 type PendingAction = 'complete' | 'cancel' | null;
-type DetailTab = 'towers' | 'missions' | 'makeup';
+type DetailTab = 'towers' | 'missions';
 type TowerStatusFilter = 'all' | 'uninspected' | 'inspected';
 type TowerSortKey = 'line-asc' | 'line-desc' | 'seq-asc' | 'seq-desc';
 
-const TAB_ORDER: readonly DetailTab[] = ['towers', 'missions', 'makeup'];
+const TAB_ORDER: readonly DetailTab[] = ['towers', 'missions'];
 const TAB_LABEL_IDS: Readonly<Record<DetailTab, string>> = {
   towers: 'project-towers-title',
   missions: 'project-missions-title',
-  makeup: 'project-makeup-title',
 };
 
 interface LineSortable {
@@ -102,19 +97,10 @@ export class ProjectDetail {
   protected readonly statusLabel = projectStatusLabel;
   protected readonly statusClass = projectStatusToneClass;
   protected readonly missionStatusLabel = statusLabel;
-  protected makeupStatusLabel(status: string): string {
-    if (status.trim().toUpperCase() === 'PENDING') return 'Chưa kiểm tra';
-    return statusLabel(status);
-  }
-  protected makeupStatusClass(status: string): string {
-    if (status.trim().toUpperCase() === 'PENDING') return 'app-badge tone-neutral';
-    return statusColorClass(status);
-  }
   protected readonly missionStatusClass = statusColorClass;
   protected readonly formatDate = (value: string | null): string => formatVietnamDate(value, '—');
   protected readonly formatDateTime = (value: string | null): string => formatVietnamDateTime(value, '—');
   protected readonly pageSize = PAGE_SIZE;
-  protected readonly makeupPageSize = MAKEUP_PAGE_SIZE;
 
   protected readonly detail = signal<InspectionProjectDetail | null>(null);
   protected readonly loading = signal(true);
@@ -124,9 +110,6 @@ export class ProjectDetail {
   protected readonly pendingAction = signal<PendingAction>(null);
   protected readonly actionBusy = signal(false);
   protected readonly actionError = signal('');
-
-  protected readonly makeup = signal<ProjectMakeupPage>(EMPTY_MAKEUP);
-  protected readonly makeupError = signal('');
 
   protected readonly activeTab = signal<DetailTab>('towers');
   protected readonly activeTabLabelId = computed(() => TAB_LABEL_IDS[this.activeTab()]);
@@ -139,13 +122,36 @@ export class ProjectDetail {
   protected readonly missionSearch = signal('');
   protected readonly missionPage = signal(1);
 
-  protected readonly makeupSearch = signal('');
-  protected readonly makeupSort = signal<TowerSortKey>('line-asc');
-
   protected readonly status = computed(() => this.detail()?.project.status ?? '');
   protected readonly canEdit = computed(() => canEditProject(this.status()));
   protected readonly canComplete = computed(() => canCompleteProject(this.status()));
   protected readonly canCancel = computed(() => canCancelProject(this.status()));
+  protected readonly assignedLines = computed(() => {
+    const detail = this.detail();
+    if (!detail) return [] as readonly { id: string; label: string }[];
+    if (detail.project.transmissionLines?.length) {
+      return detail.project.transmissionLines.map((line) => ({
+        id: line.id,
+        label: line.name ? `${line.lineCode} — ${line.name}` : line.lineCode,
+      }));
+    }
+    const seen = new Set<string>();
+    const fallback: { id: string; label: string }[] = [];
+    for (const tower of detail.towers) {
+      if (!tower.transmissionLineId || seen.has(tower.transmissionLineId)) continue;
+      seen.add(tower.transmissionLineId);
+      fallback.push({
+        id: tower.transmissionLineId,
+        label: tower.transmissionLineCode ?? tower.transmissionLineId,
+      });
+    }
+    return fallback;
+  });
+  protected readonly needsLegacyLineAssignment = computed(() => {
+    const detail = this.detail();
+    if (!detail || !canEditProject(detail.project.status)) return false;
+    return this.assignedLines().length === 0;
+  });
   /** Chưa đủ 100% (hoặc BE chưa trả tiến độ) → bắt buộc lý do đóng sớm. */
   protected readonly needsEarlyCloseReason = computed(() => (this.detail()?.project.progressPercent ?? 0) < FULL_PROGRESS_PERCENT);
 
@@ -173,22 +179,12 @@ export class ProjectDetail {
   protected readonly effectiveMissionPage = computed(() => Math.min(this.missionPage(), this.missionTotalPages()));
   protected readonly pagedMissions = computed(() => paginateSlice(this.filteredMissions(), this.effectiveMissionPage(), PAGE_SIZE));
 
-  protected readonly filteredMakeupItems = computed<readonly ProjectMakeupTower[]>(() => {
-    const items = this.makeup().items;
-    const query = this.makeupSearch().trim().toLowerCase();
-    const sortKey = this.makeupSort();
-    return items
-      .filter((tower) => matchesQueryFields([tower.towerCode, tower.transmissionLineCode, tower.lastSkippedMissionCode], query))
-      .sort((a, b) => compareLineAndSequence(a, b, sortKey));
-  });
-
   constructor() {
     effect(() => {
       const id = this.id();
       untracked(() => {
         this.resetTabFilters();
         this.load(id);
-        this.loadMakeup(1);
       });
     });
   }
@@ -215,17 +211,6 @@ export class ProjectDetail {
           }
           this.error.set(describeHttpError(error, 'Không thể tải chi tiết đợt kiểm tra.'));
         },
-      });
-  }
-
-  protected loadMakeup(page = this.makeup().pagination.page): void {
-    this.makeupError.set('');
-    this.api
-      .makeupTowers(this.id(), page, MAKEUP_PAGE_SIZE)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (result) => this.makeup.set(result),
-        error: (error: unknown) => this.makeupError.set(describeHttpError(error, 'Không thể tải danh sách cột chờ bay bù.')),
       });
   }
 
@@ -272,14 +257,6 @@ export class ProjectDetail {
     this.missionPage.set(page);
   }
 
-  protected onMakeupSearch(event: Event): void {
-    this.makeupSearch.set((event.target as HTMLInputElement | null)?.value ?? '');
-  }
-
-  protected onMakeupSortChange(event: Event): void {
-    this.makeupSort.set(((event.target as HTMLSelectElement | null)?.value ?? 'line-asc') as TowerSortKey);
-  }
-
   protected openEdit(): void {
     void this.router.navigate(['/projects', this.id(), 'edit']);
   }
@@ -320,8 +297,6 @@ export class ProjectDetail {
     this.towerPage.set(1);
     this.missionSearch.set('');
     this.missionPage.set(1);
-    this.makeupSearch.set('');
-    this.makeupSort.set('line-asc');
   }
 
   private runAction(request$: Observable<InspectionProjectSummary>, success: string, fallback: string): void {

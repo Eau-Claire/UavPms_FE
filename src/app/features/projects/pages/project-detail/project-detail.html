@@ -89,6 +89,23 @@
       </div>
       <div class="meta-full-section">
         <div class="meta-item">
+          <span class="meta-label">Đường dây ({{ assignedLines().length }})</span>
+          <span class="meta-val">
+            @if (assignedLines().length > 0) {
+              @for (line of assignedLines(); track line.id; let last = $last) {
+                <span class="mono-value">{{ line.label }}</span>@if (!last) {<span> · </span>}
+              }
+            } @else {
+              <span>Chưa gán đường dây</span>
+            }
+            @if (needsLegacyLineAssignment()) {
+              <button type="button" class="app-btn-secondary btn-sm" (click)="openEdit()">
+                Gán đường dây
+              </button>
+            }
+          </span>
+        </div>
+        <div class="meta-item">
           <span class="meta-label">Mô tả</span>
           <span class="meta-val meta-desc-text">{{ data.project.description || '—' }}</span>
         </div>
@@ -128,19 +145,6 @@
           (keydown)="onTabKeydown($event)"
         >
           Nhiệm vụ thuộc đợt kiểm tra (<span class="tabular-nums">{{ data.missions.length }}</span>)
-        </button>
-        <button
-          id="project-makeup-title"
-          type="button"
-          role="tab"
-          class="detail-tab"
-          [class.is-active]="activeTab() === 'makeup'"
-          [attr.aria-selected]="activeTab() === 'makeup'"
-          aria-controls="project-detail-tabpanel"
-          (click)="selectTab('makeup')"
-          (keydown)="onTabKeydown($event)"
-        >
-          Cột chờ bay bù (<span class="tabular-nums">{{ makeup().pagination.totalItems }}</span>)
         </button>
       </div>
 
@@ -288,86 +292,6 @@
                 />
               } @else {
                 <span class="pagination-empty-note tabular-nums">0 nhiệm vụ</span>
-              }
-            </footer>
-          }
-
-          @case ('makeup') {
-            <div class="tab-toolbar">
-              <div class="toolbar-search">
-                <input
-                  id="project-makeup-search"
-                  type="search"
-                  aria-label="Tìm theo mã cột, đường dây hoặc nhiệm vụ"
-                  placeholder="Tìm theo mã cột, đường dây hoặc nhiệm vụ"
-                  autocomplete="off"
-                  [value]="makeupSearch()"
-                  (input)="onMakeupSearch($event)"
-                />
-              </div>
-              <label class="toolbar-field" for="project-makeup-sort">
-                <span class="toolbar-label">Sắp xếp</span>
-                <select id="project-makeup-sort" [value]="makeupSort()" (change)="onMakeupSortChange($event)">
-                  <option value="line-asc">Đường dây A → Z</option>
-                  <option value="line-desc">Đường dây Z → A</option>
-                  <option value="seq-asc">Thứ tự tăng dần</option>
-                  <option value="seq-desc">Thứ tự giảm dần</option>
-                </select>
-              </label>
-            </div>
-            @if (makeupError()) {
-              <div class="tab-inline-alert" role="alert">
-                <span class="line-inline-error">{{ makeupError() }}</span>
-                <button type="button" class="app-btn-action" (click)="loadMakeup()">Thử lại</button>
-              </div>
-            }
-            <div class="app-table-scroll tab-table-scroll">
-              <table class="app-data-table">
-                <colgroup>
-                  <col style="width: 175px" />
-                  <col style="width: 84px" />
-                  <col style="width: 185px" />
-                  <col style="width: 145px" />
-                  <col style="width: auto" />
-                  <col style="width: 165px" />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th scope="col">Đường dây</th>
-                    <th scope="col" class="col-right">Thứ tự</th>
-                    <th scope="col">Mã cột</th>
-                    <th scope="col">Tình trạng</th>
-                    <th scope="col">Lý do bỏ qua gần nhất</th>
-                    <th scope="col">Nhiệm vụ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (tower of filteredMakeupItems(); track tower.towerId) {
-                    <tr>
-                      <td class="cell-secondary mono-value tabular-nums">{{ tower.transmissionLineCode || '—' }}</td>
-                      <td class="col-right mono-value tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
-                      <td><a class="code-link" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode || '—' }}</a></td>
-                      <td><span [class]="makeupStatusClass(tower.lastStatus)">{{ makeupStatusLabel(tower.lastStatus) }}</span></td>
-                      <td class="cell-secondary" [title]="tower.lastSkippedReason || ''">{{ tower.lastSkippedReason || '—' }}</td>
-                      <td class="cell-secondary mono-value tabular-nums">{{ tower.lastSkippedMissionCode || '—' }}</td>
-                    </tr>
-                  } @empty {
-                    <tr><td colspan="6" class="app-empty-cell">{{ makeup().items.length ? 'Không có cột phù hợp.' : 'Không có cột chờ bay bù.' }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            <footer class="app-pagination-footer tab-pagination-footer">
-              @if (makeup().pagination.totalItems > 0) {
-                <app-pagination
-                  [page]="makeup().pagination.page"
-                  [totalPages]="makeup().pagination.totalPages"
-                  [totalCount]="makeup().pagination.totalItems"
-                  [pageSize]="makeupPageSize"
-                  (pageChanged)="loadMakeup($event)"
-                />
-              } @else {
-                <span class="pagination-empty-note tabular-nums">0 cột chờ bay bù</span>
               }
             </footer>
           }
