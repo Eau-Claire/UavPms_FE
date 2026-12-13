@@ -99,7 +99,7 @@ export class ProjectDetail {
   protected readonly missionStatusLabel = statusLabel;
   protected readonly missionStatusClass = statusColorClass;
   protected readonly formatDate = (value: string | null): string => formatVietnamDate(value, '—');
-  protected readonly formatDateTime = (value: string | null): string => formatVietnamDateTime(value, '—');
+  protected readonly formatDateTime = (value: string | null | undefined): string => formatVietnamDateTime(value, '—');
   protected readonly pageSize = PAGE_SIZE;
 
   protected readonly detail = signal<InspectionProjectDetail | null>(null);
@@ -279,13 +279,13 @@ export class ProjectDetail {
     this.runAction(this.api.cancel(this.id(), reason), 'Đã hủy đợt kiểm tra.', 'Không thể hủy đợt kiểm tra.');
   }
 
-  protected inspectedLabel(isInspected: boolean | null): string {
-    if (isInspected === null) return '—';
+  protected inspectedLabel(isInspected: boolean | null | undefined): string {
+    if (isInspected == null) return '—';
     return isInspected ? 'Đã kiểm tra' : 'Chưa kiểm tra';
   }
 
-  protected inspectedClass(isInspected: boolean | null): string {
-    if (isInspected === null) return 'app-badge tone-neutral';
+  protected inspectedClass(isInspected: boolean | null | undefined): string {
+    if (isInspected == null) return 'app-badge tone-neutral';
     return isInspected ? 'app-badge tone-success' : 'app-badge tone-neutral';
   }
 

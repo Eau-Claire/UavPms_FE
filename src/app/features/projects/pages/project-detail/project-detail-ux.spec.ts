@@ -18,8 +18,6 @@ const makeTowers = (count: number) =>
       transmissionLineCode: isLineB ? 'LN-HCM-TDUC-172' : 'LN-HCM-TDUC-171',
       sequenceOrder: seq,
       towerType: 'Cột thép néo góc',
-      isInspected: seq % 3 === 0,
-      lastConfirmedAt: seq % 3 === 0 ? '2026-12-05T03:30:00Z' : null,
     };
   });
 
@@ -57,9 +55,14 @@ const makeDetail = (
     endDate: '2026-12-31T16:59:59Z',
     earlyCloseReason: null,
     closedAt: null,
-    totalScopeTowerCount: 14,
-    inspectedTowerCount: 0,
-    progressPercent: 0,
+    towerCount: 14,
+    completedMissionCount: 0,
+    eligibleMissionCount: 1,
+    draftMissionCount: 0,
+    cancelledMissionCount: 0,
+    missionProgressPercent: 0,
+    canComplete: true,
+    requiresScopeReductionReason: true,
     activeMissionCount: 1,
     createdAt: null,
     updatedAt: null,
@@ -201,14 +204,6 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     fixture.detectChanges();
     expect(root.querySelectorAll('[aria-labelledby="project-towers-title"] tbody tr')).toHaveLength(2);
 
-    const statusSelect = root.querySelector<HTMLSelectElement>('#project-tower-status-filter')!;
-    statusSelect.value = 'inspected';
-    statusSelect.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(root.querySelectorAll('[aria-labelledby="project-towers-title"] tbody tr')).toHaveLength(4);
-
-    statusSelect.value = 'all';
-    statusSelect.dispatchEvent(new Event('change'));
     const towerSearch = root.querySelector<HTMLInputElement>('#project-tower-search')!;
     towerSearch.value = 'T12';
     towerSearch.dispatchEvent(new Event('input'));

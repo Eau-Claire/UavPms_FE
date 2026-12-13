@@ -128,7 +128,7 @@ describe('ProjectsApi D-40 (FE-REQ-236)', () => {
       { id: 'l1', lineCode: 'LN-HCM-TDUC-171', name: 'Đường dây 171' },
       { id: 'l2', lineCode: 'LN-HCM-TDUC-172', name: 'Đường dây 172' },
     ]);
-    expect(parsed['totalScopeTowerCount']).toBe(5);
+    expect(parsed['towerCount']).toBe(5);
 
     const minimal = normalizeProject({
       id: 'p-legacy',
@@ -138,7 +138,7 @@ describe('ProjectsApi D-40 (FE-REQ-236)', () => {
       status: 'Active',
     }) as unknown as Record<string, unknown>;
     expect(minimal['transmissionLines']).toEqual([]);
-    expect(minimal['totalScopeTowerCount']).toBeNull();
+    expect(minimal['towerCount']).toBeNull();
   });
 
   it('FR-003: removes legacy updateTowers and makeupTowers methods from ProjectsApi', () => {

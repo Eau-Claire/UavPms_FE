@@ -28,9 +28,20 @@ export interface InspectionProjectSummary {
   readonly endDate: string | null;
   readonly earlyCloseReason: string | null;
   readonly closedAt: string | null;
-  readonly totalScopeTowerCount: number | null;
-  readonly inspectedTowerCount: number | null;
-  readonly progressPercent: number | null;
+  readonly towerCount: number | null;
+  readonly completedMissionCount: number | null;
+  readonly eligibleMissionCount: number | null;
+  readonly draftMissionCount: number | null;
+  readonly cancelledMissionCount: number | null;
+  readonly missionProgressPercent: number | null;
+  readonly canComplete: boolean;
+  readonly requiresScopeReductionReason: boolean;
+  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
+  readonly totalScopeTowerCount?: number | null;
+  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
+  readonly inspectedTowerCount?: number | null;
+  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
+  readonly progressPercent?: number | null;
   readonly activeMissionCount: number | null;
   readonly createdAt: string | null;
   readonly updatedAt: string | null;
@@ -44,8 +55,10 @@ export interface ProjectTower {
   readonly transmissionLineCode: string | null;
   readonly sequenceOrder: number | null;
   readonly towerType: string | null;
-  readonly isInspected: boolean | null;
-  readonly lastConfirmedAt: string | null;
+  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
+  readonly isInspected?: boolean | null;
+  /** @deprecated Gỡ ở D-34; giữ tạm trong pha TEST, xóa hoàn toàn ở CODE. */
+  readonly lastConfirmedAt?: string | null;
 }
 
 /** Mirrors BE `ProjectMissionSummaryDto`. */

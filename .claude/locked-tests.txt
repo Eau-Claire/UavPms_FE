@@ -220,3 +220,6 @@ src/app/features/missions/pages/mission-create/mission-draft-towers-fix-d40.spec
 
 # FE-REQ-238 (Bu DUYỆT FROZEN 2026-12-13): RED 3/5 fail vì GET trùng khi POST Complete gặp event COMPLETED và toast lỗi đọc lại lặp; 0 lỗi compile.
 src/app/features/missions/pages/mission-detail/mission-complete-reload-238.spec.ts
+
+# FE-REQ-240 (Bu DUYỆT FROZEN 2026-12-13): RED 6/7 fail đúng lý do nghiệp vụ (parser còn D-34/stub null, UI ProjectList/RegionDetail/ProjectDetail/Dashboard chưa chuyển tiến độ nhiệm vụ, MissionsApi còn routeData; 0 lỗi compile). Supersede đúng 10 vị trí D-34 đã duyệt trong acceptance.md §2.
+src/app/features/projects/pages/project-detail/project-mission-progress-240.spec.ts
