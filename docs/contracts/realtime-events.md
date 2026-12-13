@@ -30,9 +30,9 @@
 |---|---|---|---|
 | `NotificationReceived` | Mỗi thông báo đã lưu DB (1 event / người nhận) | `id, type, title, body, referenceType, referenceId, priority, createdAt, isRead` | Toast/chuông; **dedupe theo `id`** |
 | `AiAnalysisStatusChanged` | Run AI `Pending` / `Completed` / `Failed` (gửi người upload) | `requestId, batchId, missionId, mediaId, mediaType, status, savedDetections, errorCode, errorMessage, createdAt, completedAt` | `Completed` → gọi lại detections; `Failed` → hiện `errorMessage` |
-| `MissionLifecycleEvent` | Đổi trạng thái mission, `CHECKED_IN`, `TARGET_PROGRESS`, `OVERDUE` | `missionId, type, status, …` | Tải lại màn mission (không toast riêng) |
+| `MissionLifecycleEvent` | Đổi trạng thái mission, `CHECKED_IN`, `OVERDUE` | `missionId, type, status, …` | Tải lại màn mission (không toast riêng) |
 | `AssessmentRealtimeEvent` | Đổi hồ sơ MF01 | `assessmentId, regionId, type, status` | Tải lại danh sách/chi tiết |
-| `MaintenanceTicketEvent` | `MaintenanceTicketCreated\|Assigned\|StatusChanged\|MaintenanceProofUploaded\|MaintenanceMaterialLogged\|MaintenanceDueDateChanged\|MaintenanceTicketClosed` | `ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp` | Gọi `GET /maintenance/tickets/{id}` |
+| `MaintenanceTicketEvent` | `MaintenanceTicketCreated\|Assigned\|StatusChanged\|MaintenanceProofUploaded\|MaintenanceDueDateChanged\|MaintenanceTicketClosed` | `ticketId, ticketCode, type, status, missionId, managerId, technicianId, timestamp` | Gọi `GET /maintenance/tickets/{id}` |
 
 Dự trữ (chưa phát): `NotificationUpdated`, `NotificationDeleted`, `UnreadCountChanged`.
 
@@ -44,21 +44,14 @@ Dự trữ (chưa phát): `NotificationUpdated`, `NotificationDeleted`, `UnreadC
 - Handler phụ thuộc `IRealtimeNotificationService`, không gọi thẳng `IHubContext`.
 - Log không chứa JWT, email người nhận, tọa độ thô (`C-03`).
 
-## 2. MQTT Telemetry (OperationsService) — RAM-only
+## 2. MQTT Telemetry (FE ↔ EMQX) — RAM-only
 
 | Mục | Quy tắc |
 |---|---|
-| Nguồn | Phần cứng UAV / Mission Planner thật publish MQTT (topic mặc định `drone/+/telemetry`, TLS 8883, cấu hình `Mqtt:*`, secret qua env) |
-| Lưu trữ | **Chỉ RAM** (`InMemoryDroneLiveStateService`, TTL `Mqtt:LiveStateTtlSeconds`). **Cấm** `INSERT/UPDATE` bảng `DroneTelemetry`; cấm script/simulator phát dữ liệu giả |
-| Độ trễ | ≤ **10 giây** từ thiết bị tới màn hình |
-| Offline | Không có gói > `Mqtt:OfflineTimeoutSeconds` (30 s) → coi là mất tín hiệu |
-| Vòng đời FE | **Chỉ kết nối** khi đang ở màn tổng quan nhiệm vụ **và** mission có trạng thái thật `InProgress`. **Ngắt + xóa cache bộ nhớ** khi rời màn hoặc mission `Completed` (hoặc `Cancelled`/`Suspended`) |
-| Kênh FE (chốt demo 2026-12-06) | FE nối **thẳng** broker qua **WSS**, subscribe `drone/{droneCode}/telemetry` (không qua BE/SignalR). Điều kiện: broker ACL chỉ cho đọc topic của mission user được xem; credential ngắn hạn, **không** nhúng secret trong bundle FE (biến build không giấu được). Broker không giới hạn được quyền → chuyển sang BE bridge |
-| Quyền | `rbac-matrix.md` R5: Admin; Manager trong vùng; Inspector được giao + vùng. Mất quyền → ngắt ≤ 30 s |
-| REST đọc nhanh | `GET /drones/{droneCode}/telemetry/latest` (từ RAM; `404` = chưa có tín hiệu từ lúc service khởi động) |
-| Không còn | `GET /missions/{id}/telemetry` (đã gỡ); lịch sử bay xem ở flight log |
+| Nguồn | UAV / Mission Planner phát MQTT; Angular nhận trực tiếp từ EMQX Cloud bằng WSS, topic `drone/{droneCode}/telemetry`. Không qua Gateway, OperationsService hay SignalR. |
+| Lưu trữ | FE giữ phiên live trong RAM; không lưu từng gói vào DB. Bảng `DroneTelemetry` đã DROP (BE-REQ-226). |
+| Vòng đời | Chỉ kết nối ở màn nhiệm vụ khi `InProgress`, ngắt và xóa cache khi rời màn hoặc rời trạng thái. Mục tiêu độ trễ ≤ 10 giây; mất tín hiệu sau 30 giây không có gói. |
+| Phân quyền | C-04/R5 yêu cầu ACL đúng topic theo nhiệm vụ và thông tin xác thực ngắn hạn, không nhúng secret dùng chung vào FE. Kiểm chứng broker là backlog; slice này không xác nhận ACL hay thu hồi quyền đã được kiểm chứng. |
+| Nhật ký bay | FE gửi bản tóm tắt qua `POST /missions/{id}/flight-log`; đọc qua `GET /missions/{id}/flight-logs`. Hoàn thành nhiệm vụ không tự tạo log hoặc cập nhật snapshot UAV từ MQTT. |
 
-### Delta hiện trạng code (xem `HANDOFF.md`)
-
-- Code vẫn còn SignalR **`/hubs/telemetry`** (`TelemetryHub`: `TelemetryUpdated`, `DroneOnline`, `DroneOffline`) + route Ocelot → **legacy theo C-04**, không thêm tính năng mới. **Chưa gỡ** tới khi kiểm thử xong luồng WSS + broker ACL (HANDOFF D-02).
-- `DroneTelemetryDto` đang `snake_case` (`api-index.md` W-11) — giữ nguyên đến đợt đổi tên có HANDOFF.
+Đã gỡ `/hubs/telemetry` và `GET /drones/{droneCode}/telemetry/latest`. SignalR chỉ còn phục vụ thông báo qua `/hubs/notifications`.

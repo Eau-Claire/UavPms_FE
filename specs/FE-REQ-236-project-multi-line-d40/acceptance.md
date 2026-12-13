@@ -1,0 +1,24 @@
+# FE-REQ-236 — Acceptance FROZEN
+
+**Approved by/date** Human Owner (2026-12-13, `DUYỆT FROZEN FE-REQ-236` + Q1/Q2/Q3).
+
+| FR/HC | Assertion được duyệt | File đích |
+|---|---|---|
+| FR-001 | Ẩn tuyến ngừng hoạt động (`isActive: false`); cho chọn 1 hoặc nhiều tuyến cùng vùng; đổi vùng xóa lựa chọn cũ; `POST /projects` gửi `transmissionLineIds[]`, không gửi `towerIds` hay `transmissionLineId`. | `projects-api-d40.spec.ts`, `project-form-d40.spec.ts`, `e2e/d40-project-multi-line.spec.ts` |
+| FR-002 | Đọc tập tuyến ban đầu từ `transmissionLines[]`; `Draft` đổi tập tuyến qua `PUT`; giữ nguyên gửi `transmissionLineIds: null` (không gửi `[]`); `Active` khóa tuyến cũ và cho thêm tuyến mới gửi đủ `[l1, l2]` qua `PUT`; đợt 0 tuyến thêm tuyến thành công; `Completed`/`Cancelled` chỉ đọc. | `projects-api-d40.spec.ts`, `project-form-d40.spec.ts`, `e2e/d40-project-multi-line.spec.ts` |
+| FR-003 | Chi tiết đợt hiển thị nhiều tuyến trong `transmissionLines[]`, cột scope chỉ đọc; đợt 0 tuyến `Draft`/`Active` hiện `"Gán đường dây"` (ẩn khi đóng/hủy); còn 2 tab, không còn tab bay bù và không gọi `PUT /projects/{id}/towers` hay `GET /projects/{id}/makeup-towers`; kích hoạt tuyến thiếu cột hiện `PROJECT_SCOPE_REQUIRED`. | `projects-api-d40.spec.ts`, `project-detail-d40.spec.ts`, `project-form-d40.spec.ts` |
+| FR-004, HC-02 | `400 VALIDATION_ERROR`, `PROJECT_LINE_INACTIVE`, `PROJECT_LINE_REGION_MISMATCH`, `PROJECT_SCOPE_REQUIRED`, `401`, `403`, `404`, `409 PROJECT_LINE_LOCKED`, `409 PROJECT_REGION_LOCKED`, `500` hiển thị lỗi rõ, giữ form và không báo thành công. | `projects-api-d40.spec.ts`, `project-form-d40.spec.ts`, `e2e/d40-project-multi-line.spec.ts` |
+
+## 7 test khóa được Owner duyệt thay thế (Q3)
+
+| File khóa | Tên test (`line` trên `8ef3a9a`) | Kỳ vọng cũ | Kỳ vọng mới được duyệt (`D-40`) |
+|---|---|---|---|
+| `src/app/features/projects/pages/project-form/project-form.spec.ts` | `:351` `FR-003 + FR-004: edit mode disables region when Active or has towers/missions, skips updateTowers when scope unchanged` | Kiểm `projectsApi.updateTowers` không gọi khi sửa metadata Active. | Gửi `PUT /projects/p1` với `transmissionLineIds: null` (giữ nguyên tập tuyến, không gửi `[]`), không gọi `updateTowers`; giữ khóa vùng & navigate. |
+| `src/app/features/projects/pages/project-form/project-form.spec.ts` | `:373` `FR-004: edit mode sends changed line scope and surfaces 409 TOWER_LOCKED_IN_PROJECT` | Draft có `towers` khóa vùng; chọn thêm `l2` gọi `updateTowers(['l1','l2'])` và hiện `409 TOWER_LOCKED_IN_PROJECT`. | Draft không khóa vùng khi chưa có mission; đổi tập tuyến sang `['l1','l2']` qua `PUT /projects/p1` (`transmissionLineIds: ['l1','l2']`), không gọi `updateTowers`; khi `PUT` trả `409 PROJECT_REGION_LOCKED` hiện lỗi và giữ form. |
+| `src/app/features/projects/pages/project-form/project-form.spec.ts` | `:404` `FR-012 locks persisted Active fields and lines while allowing new lines` | Active khóa `l1`, cho tick thêm `l2`, gửi `updateTowers({ transmissionLineIds: ['l2'], towerIds: ['t1'] })`. | Giữ nguyên khóa `#project-code`, `#project-region`, `#project-start`, `[data-line-id="l1"]` và cho tick thêm `l2`; gửi `PUT /projects/p1` với `transmissionLineIds: ['l1', 'l2']` (đủ tuyến cũ + mới, không gọi `updateTowers`, không gửi `towerIds`). |
+| `src/app/features/projects/pages/project-detail/project-detail.spec.ts` | `:106` `FR-014 shows Chưa kiểm tra in the makeup table` | Mock `api.makeupTowers`, bấm tab `'Cột chờ bay bù'`, kiểm tra ô cột 4. | Không còn tab `'Cột chờ bay bù'` và không gọi `makeupTowers`. (Giữ nguyên `:131`, `:139`.) |
+| `src/app/features/projects/pages/project-detail/project-detail-ux.spec.ts` | `:174` `V2-04: groups 3 tables into 3 horizontal tabs, defaults to Tab 1, and renders only the active tab table` | Gọi `api.makeupTowers('p1', 1, 10)`, `tabs` có 3 tab gồm `'Cột chờ bay bù'`. | Còn 2 tab ngang (`Phạm vi cột`, `Nhiệm vụ thuộc đợt kiểm tra`), mặc định Tab 1, không có tab bay bù và không gọi `makeupTowers`. |
+| `src/app/features/projects/pages/project-detail/project-detail-ux.spec.ts` | `:261` `V2-04: keeps makeup table pagination footer mounted even when totalItems is 0` | Bấm tab `'Cột chờ bay bù'`, kiểm tra footer phân trang panel bay bù. | Không có panel/tab bay bù; footer phân trang của Tab 1/Tab 2 vẫn giữ nguyên khi danh sách rỗng. |
+| `src/app/features/projects/pages/project-detail/project-detail-ux.spec.ts` | `:269` `V2-04: supports Tab 3 search and sort on makeup towers` | Mock `api.makeupTowers`, kiểm tra `#project-makeup-sort` & `#project-makeup-search`. | Gỡ kỳ vọng Tab 3 bay bù; không tồn tại `#project-makeup-sort`, `#project-makeup-search` và không gọi `makeupTowers`. |
+
+**Gate HC-03**: Chạy RED có lý do nghiệp vụ trước khi khóa; giữ nguyên toàn bộ assertions ngoài 7 test được duyệt; kiểm targeted, `verify:all`, production build, Playwright fixture, Browser UAT live (tách riêng, ghi ca chưa chạy nếu thiếu stack) và JUDGE độc lập trước commit CODE local.

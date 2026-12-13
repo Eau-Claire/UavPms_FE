@@ -180,11 +180,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   protected readonly regionLocked = computed(() => {
     const detail = this.editDetail();
     if (!detail) return false;
-    return (
-      detail.project.status === 'Active' ||
-      detail.towers.length > 0 ||
-      detail.missions.length > 0
-    );
+    return detail.project.status === 'Active' || detail.missions.length > 0;
   });
 
   protected readonly activeProject = computed(() => {
@@ -204,7 +200,7 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
     const regionId = this.regionId() || this.editDetail()?.project.regionId || '';
     if (!regionId) return [];
     return this.lines()
-      .filter((line) => line.regionId === regionId)
+      .filter((line) => line.regionId === regionId && line.isActive !== false)
       .sort((a, b) => a.lineCode.localeCompare(b.lineCode, 'vi', { numeric: true }));
   });
 
@@ -358,9 +354,6 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
           tap((created) => {
             this.savedDraftId.set(created.id);
             this.initialLineIds = new Set(selectedLines);
-            if ((created.totalScopeTowerCount ?? 0) > 0) {
-              this.form.controls.regionId.disable({ emitEvent: false });
-            }
           }),
           map((created) => created.id),
         );
@@ -387,16 +380,13 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
   }
 
   private saveExisting(projectId: string, basePayload: ProjectUpsertRequest) {
-    const activeDetail = this.activeProject() ? this.editDetail() : null;
-    const transmissionLineIds = this.selectedLineIds().filter((id) => !this.lineLocked(id));
-    const scope = activeDetail
-      ? { transmissionLineIds, towerIds: activeDetail.towers.map((tower) => tower.towerId) }
-      : { transmissionLineIds };
     const lineIds = this.selectedLineSet();
     const scopeChanged = !setsEqual(this.initialLineIds, lineIds);
-    return this.api.update(projectId, basePayload).pipe(
-      switchMap(() => scopeChanged ? this.api.updateTowers(projectId, scope) : of(null)),
-      tap(() => { this.initialLineIds = new Set(lineIds); }),
+    const transmissionLineIds = scopeChanged ? [...this.selectedLineIds()] : null;
+    return this.api.update(projectId, { ...basePayload, transmissionLineIds }).pipe(
+      tap(() => {
+        if (scopeChanged) this.initialLineIds = new Set(lineIds);
+      }),
       map(() => projectId),
     );
   }
@@ -472,8 +462,11 @@ export class ProjectForm implements AfterViewInit, OnDestroy {
           } else {
             this.form.controls.regionId.enable({ emitEvent: false });
           }
-          const lineIds = detail.towers.map((tower) => tower.transmissionLineId);
-          this.initialLineIds = new Set(lineIds.filter((id): id is string => Boolean(id)));
+          const dtoLineIds = (detail.project.transmissionLines ?? []).map((line) => line.id);
+          const fallbackLineIds = detail.towers
+            .map((tower) => tower.transmissionLineId)
+            .filter((lineId): lineId is string => Boolean(lineId));
+          this.initialLineIds = new Set(dtoLineIds.length > 0 ? dtoLineIds : fallbackLineIds);
           this.selectedLineIds.set([...this.initialLineIds]);
           this.loadRegionScope(detail.project.regionId);
         },

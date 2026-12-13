@@ -194,7 +194,20 @@ describe('MissionCreate', () => {
         },
         {
           provide: MissionsApi,
-          useValue: { getDraft, updateDraft, dispatchDraft },
+          useValue: {
+            get: vi.fn(() =>
+              of({
+                id: EDIT_MISSION_ID,
+                status: 'Draft',
+                boundaryWkt: '',
+                targets: assessment.towers,
+              }),
+            ),
+            confirmTowers: vi.fn(() => of(null)),
+            getDraft,
+            updateDraft,
+            dispatchDraft,
+          },
         },
         provideNzIcons([
           ArrowLeftOutline,

@@ -9,12 +9,10 @@ import {
   InspectionProjectSummary,
   ProjectCreateRequest,
   ProjectFilters,
-  ProjectMakeupPage,
-  ProjectMakeupTower,
+  ProjectLineSummary,
   ProjectMissionSummary,
   ProjectPage,
   ProjectTower,
-  ProjectTowersRequest,
   ProjectUpsertRequest,
 } from '../../models/projects.models';
 import {
@@ -90,7 +88,6 @@ export class ProjectsApi {
       ...(request.transmissionLineIds?.length
         ? { transmissionLineIds: [...request.transmissionLineIds] }
         : {}),
-      ...(request.towerIds?.length ? { towerIds: [...request.towerIds] } : {}),
     };
     return this.http
       .post<unknown>(this.url, body)
@@ -98,19 +95,19 @@ export class ProjectsApi {
   }
 
   update(id: string, request: ProjectUpsertRequest): Observable<InspectionProjectSummary> {
-    return this.http
-      .put<unknown>(`${this.url}/${id}`, buildProjectBody(request))
-      .pipe(map((response) => normalizeProject(unwrapApiData(response))));
-  }
-
-  updateTowers(id: string, request: ProjectTowersRequest): Observable<InspectionProjectDetail> {
     const body = {
-      transmissionLineIds: [...(request.transmissionLineIds ?? [])],
-      ...(request.towerIds !== undefined ? { towerIds: [...request.towerIds] } : {}),
+      ...buildProjectBody(request),
+      ...(request.transmissionLineIds !== undefined
+        ? {
+            transmissionLineIds: request.transmissionLineIds
+              ? [...request.transmissionLineIds]
+              : null,
+          }
+        : {}),
     };
     return this.http
-      .put<unknown>(`${this.url}/${id}/towers`, body)
-      .pipe(map((response) => normalizeProjectDetail(unwrapApiData(response))));
+      .put<unknown>(`${this.url}/${id}`, body)
+      .pipe(map((response) => normalizeProject(unwrapApiData(response))));
   }
 
   activate(id: string): Observable<InspectionProjectSummary> {
@@ -133,23 +130,11 @@ export class ProjectsApi {
       .post<unknown>(`${this.url}/${id}/cancel`, trimmed ? { reason: trimmed } : {})
       .pipe(map((response) => normalizeProject(unwrapApiData(response))));
   }
-
-  makeupTowers(id: string, page: number, pageSize: number): Observable<ProjectMakeupPage> {
-    const params = new HttpParams().set('page', page).set('pageSize', pageSize);
-    return this.http.get<unknown>(`${this.url}/${id}/makeup-towers`, { params }).pipe(
-      map((response) => {
-        const data = asRecord(unwrapApiData(response));
-        const items = readArray(data?.['items']).map(normalizeMakeupTower);
-        return {
-          items,
-          pagination: readPaginationMeta(data?.['pagination'], page, pageSize, items.length),
-        };
-      }),
-    );
-  }
 }
 
-const buildProjectBody = (request: ProjectUpsertRequest): ProjectUpsertRequest => ({
+const buildProjectBody = (
+  request: ProjectUpsertRequest,
+): Omit<ProjectUpsertRequest, 'transmissionLineIds'> => ({
   projectCode: request.projectCode.trim(),
   name: request.name.trim(),
   description: request.description?.trim() || undefined,
@@ -158,8 +143,20 @@ const buildProjectBody = (request: ProjectUpsertRequest): ProjectUpsertRequest =
   endDate: request.endDate,
 });
 
+const normalizeProjectLine = (value: unknown): ProjectLineSummary => {
+  const source = asRecord(value);
+  return {
+    id: readString(source, 'id'),
+    lineCode: readString(source, 'lineCode'),
+    name: readString(source, 'name'),
+  };
+};
+
 export const normalizeProject = (value: unknown): InspectionProjectSummary => {
   const source = asRecord(value);
+  const transmissionLines = readArray(source?.['transmissionLines'])
+    .map(normalizeProjectLine)
+    .filter((line) => Boolean(line.id));
   return {
     id: readString(source, 'id'),
     projectCode: readString(source, 'projectCode'),
@@ -167,6 +164,7 @@ export const normalizeProject = (value: unknown): InspectionProjectSummary => {
     description: readOptionalString(source, 'description'),
     regionId: readString(source, 'regionId'),
     regionName: readOptionalString(source, 'regionName'),
+    transmissionLines,
     managerId: readOptionalString(source, 'managerId'),
     managerName: readOptionalString(source, 'managerName'),
     status: readString(source, 'status'),
@@ -174,7 +172,8 @@ export const normalizeProject = (value: unknown): InspectionProjectSummary => {
     endDate: readOptionalString(source, 'endDate'),
     earlyCloseReason: readOptionalString(source, 'earlyCloseReason'),
     closedAt: readOptionalString(source, 'closedAt'),
-    totalScopeTowerCount: readOptionalNumber(source, 'totalScopeTowerCount'),
+    totalScopeTowerCount:
+      readOptionalNumber(source, 'towerCount') ?? readOptionalNumber(source, 'totalScopeTowerCount'),
     inspectedTowerCount: readOptionalNumber(source, 'inspectedTowerCount'),
     progressPercent: readOptionalNumber(source, 'progressPercent'),
     activeMissionCount: readOptionalNumber(source, 'activeMissionCount'),
@@ -216,20 +215,5 @@ const normalizeProjectDetail = (value: unknown): InspectionProjectDetail => {
     project: normalizeProject(value),
     towers: readArray(source?.['towers']).map(normalizeProjectTower),
     missions: readArray(source?.['missions']).map(normalizeProjectMission),
-  };
-};
-
-const normalizeMakeupTower = (value: unknown): ProjectMakeupTower => {
-  const source = asRecord(value);
-  return {
-    towerId: readString(source, 'towerId'),
-    towerCode: readString(source, 'towerCode'),
-    transmissionLineCode: readOptionalString(source, 'transmissionLineCode'),
-    sequenceOrder: readOptionalNumber(source, 'sequenceOrder'),
-    towerType: readOptionalString(source, 'towerType'),
-    lastStatus: readString(source, 'lastStatus'),
-    lastSkippedReason: readOptionalString(source, 'lastSkippedReason'),
-    lastSkippedMissionCode: readOptionalString(source, 'lastSkippedMissionCode'),
-    lastSkippedAt: readOptionalString(source, 'lastSkippedAt'),
   };
 };

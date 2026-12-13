@@ -1735,6 +1735,36 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(detail.mission().actualCompleted).toBe(actualCompleted);
   });
 
+  it('keeps completion accepted when the readback fails after a successful POST', () => {
+    const host = setupResultsFixture(
+      'Admin', [], [], { status: 'InProgress' }, 'overview',
+      new Map([['m1', 'pendingreview']]), false, reviewedEvidence,
+    );
+    const api = TestBed.inject(MissionsApi);
+    vi.spyOn(api, 'get').mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+
+    buttonWithLabel(host, 'Hoàn thành nhiệm vụ')!.click();
+    fixture.detectChanges();
+    const dialog = host.querySelector('app-tower-confirm-dialog');
+    (dialog?.querySelector('footer button:last-child') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const view = fixture.componentInstance as unknown as {
+      mission: () => Mission;
+      isTelemetryActive: () => boolean;
+    };
+    const messages = TestBed.inject(ToastService).toasts().map((item) => item.message);
+    expect(messages).toContain('Đã hoàn thành nhiệm vụ.');
+    expect(messages).toContain(
+      'Đã hoàn thành nhiệm vụ, nhưng chưa tải lại được dữ liệu. Vui lòng tải lại trang.',
+    );
+    expect(view.mission().status).toBe('InProgress');
+    expect(view.isTelemetryActive()).toBe(false);
+    expect(buttonWithLabel(host, 'Hoàn thành nhiệm vụ')).toBeUndefined();
+  });
+
   it('does not claim a clean survey when some media is missing its status', () => {
     const host = setupResultsFixture(
       'Manager',

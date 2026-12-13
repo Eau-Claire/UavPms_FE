@@ -13,7 +13,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, map, switchMap, throwError } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
 import {
   CreateMissionFromAssessmentRequest,
   DraftMission,
@@ -37,6 +37,19 @@ import { IdempotencyKeyTracker } from '../../../../shared/idempotency/idempotenc
 import { PreMissionApi } from '../../../pre-mission/data-access/pre-mission-api';
 import { isValidGuid, MissionDispatchReadbackError, MissionsApi } from '../../data-access/missions-api';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import {
+  CONTIGUOUS_TOWER_RANGE_ERROR,
+  isContiguousTowerRange,
+  normalizeContiguousSelection,
+  sameTowerSequence,
+  toggleContiguousTower,
+} from '../../../../shared/utils';
+
+class PartialDraftSaveError extends Error {
+  constructor(override readonly cause: unknown) {
+    super('PartialDraftSaveError');
+  }
+}
 
 const ROLE_ORDER: Record<string, number> = { INSPECTOR: 0, ANALYST: 1, TECHNICIAN: 2 };
 type PersonnelRoleKey = 'INSPECTOR' | 'ANALYST' | 'TECHNICIAN';
@@ -89,6 +102,12 @@ export class MissionCreate {
   protected readonly editingMissionId = signal<string | null>(null);
   /** Nội dung nháp đã lưu trên server, có sau khi tải xong. */
   protected readonly editingDraft = signal<DraftMission | null>(null);
+  protected readonly draftBoundaryWkt = signal('');
+  protected readonly savedDraftTowerIds = signal<readonly string[]>([]);
+  protected readonly selectedDraftTowerIds = signal<readonly string[]>([]);
+  protected readonly draftTowerError = signal('');
+  protected readonly draftTargetsVerified = signal(true);
+  protected readonly draftMissionStatus = signal<string>('Draft');
   protected readonly persistedDraft = signal<{ id: string; deadline: string | null } | null>(null);
   private sentCreatedMission = false;
   protected readonly readyAssessments = signal<readonly PreMissionAssessment[]>([]);
@@ -132,6 +151,17 @@ export class MissionCreate {
     managerInstructions: ['', [Validators.maxLength(MANAGER_INSTRUCTIONS_MAX)]],
   });
 
+  protected readonly isDraftLocked = computed(
+    () => Boolean(this.editingMissionId()) && this.draftMissionStatus().toUpperCase() !== 'DRAFT',
+  );
+  protected readonly draftLockedMessage = computed(() =>
+    this.draftMissionStatus().trim()
+      ? 'Nhiệm vụ không còn ở trạng thái bản nháp nên không thể sửa dải cột.'
+      : 'Chưa xác minh được trạng thái nhiệm vụ nên đã khóa chỉnh sửa.',
+  );
+  protected readonly assessmentOrderedTowers = computed(() =>
+    [...(this.assessment()?.towers ?? [])].sort((a, b) => a.sequence - b.sequence),
+  );
   protected readonly isAssessmentUsable = computed(() => {
     const a = this.assessment();
     if (!a) return false;
@@ -139,7 +169,14 @@ export class MissionCreate {
     // Hồ sơ đã có nháp thì BE trả `completedMissionId` = id nháp; đang sửa chính nháp đó thì hồ sơ vẫn dùng được.
     const usedByAnotherMission =
       Boolean(a.completedMissionId) && a.completedMissionId !== this.editingMissionId();
-    return isReadyStatus && !usedByAnotherMission && !isExpired(a);
+    const targetsReady = !this.editingMissionId() || this.draftTargetsVerified();
+    return (
+      isReadyStatus &&
+      !usedByAnotherMission &&
+      !isExpired(a) &&
+      !this.isDraftLocked() &&
+      targetsReady
+    );
   });
 
   /** Cấu hình định mức nhân sự và giới hạn UAV được thiết lập từ hồ sơ (FindingsJson). */
@@ -450,6 +487,52 @@ export class MissionCreate {
     return this.maxDronesLimit() > 1 && this.selectedDroneIds().length >= this.maxDronesLimit();
   }
 
+  protected isDraftTowerSelected(towerId: string): boolean {
+    return this.selectedDraftTowerIds().includes(towerId);
+  }
+
+  protected getDraftTowerSequence(towerId: string): number | null {
+    const idx = this.selectedDraftTowerIds().indexOf(towerId);
+    return idx >= 0 ? idx + 1 : null;
+  }
+
+  protected onDraftTowerCheckbox(towerId: string, event: Event): void {
+    this.toggleDraftTower(towerId);
+    (event.target as HTMLInputElement).checked = this.isDraftTowerSelected(towerId);
+  }
+
+  protected toggleDraftTower(towerId: string): void {
+    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy()) {
+      return;
+    }
+    const orderedIds = this.assessmentOrderedTowers().map((tower) => tower.towerId);
+    const result = toggleContiguousTower(orderedIds, this.selectedDraftTowerIds(), towerId);
+    this.draftTowerError.set(result.error);
+    this.selectedDraftTowerIds.set(result.nextIds);
+  }
+
+  protected selectAllDraftTowers(): void {
+    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy()) {
+      return;
+    }
+    this.draftTowerError.set('');
+    this.selectedDraftTowerIds.set(this.assessmentOrderedTowers().map((tower) => tower.towerId));
+  }
+
+  protected clearDraftTowers(): void {
+    if (!this.editingMissionId() || this.isDraftLocked() || !this.draftTargetsVerified() || this.busy()) {
+      return;
+    }
+    this.draftTowerError.set('');
+    this.selectedDraftTowerIds.set([]);
+  }
+
+  protected reloadDraftForEdit(): void {
+    const missionId = this.editingMissionId();
+    if (!missionId || this.busy() || this.loadingAssessment()) return;
+    this.loadDraftForEdit(missionId);
+  }
+
   protected isDefectSelected(key: string): boolean {
     return this.selectedPriorityDefects().includes(key);
   }
@@ -499,6 +582,10 @@ export class MissionCreate {
       return;
     }
     this.error.set('');
+    if (this.editingMissionId() && !this.draftTargetsVerified()) {
+      this.showSubmitError('Chưa tải được dải cột của nhiệm vụ.');
+      return;
+    }
     const a = this.assessment();
     if (!a || !this.isAssessmentUsable()) {
       this.showSubmitError('Vui lòng chọn hồ sơ đánh giá tiền khả thi ở trạng thái Sẵn sàng.');
@@ -520,21 +607,8 @@ export class MissionCreate {
 
     const draftId = this.editingMissionId();
     if (draftId) {
-      this.setBusy(true);
-      this.missionsApi
-        .updateDraft(draftId, fields)
-        .pipe(
-          takeUntilDestroyed(this.destroyRef),
-          finalize(() => this.setBusy(false)),
-        )
-        .subscribe({
-          next: (draft) => {
-            this.editingDraft.set(draft);
-            this.toast.success('Đã lưu bản nháp nhiệm vụ.');
-          },
-          error: (err: unknown) =>
-            this.showMissionSaveError(err, 'Không thể lưu bản nháp nhiệm vụ.'),
-        });
+      if (!this.validateDraftTowerRange()) return;
+      this.persistDraftChanges(draftId, fields, false);
       return;
     }
 
@@ -571,6 +645,10 @@ export class MissionCreate {
   protected submit(): void {
     if (this.busy() || this.sentCreatedMission) return;
     this.error.set('');
+    if (this.editingMissionId() && !this.draftTargetsVerified()) {
+      this.showSubmitError('Chưa tải được dải cột của nhiệm vụ.');
+      return;
+    }
     const saved = this.persistedDraft();
     if (saved) {
       this.dispatchCreatedDraft(saved.id, saved.deadline);
@@ -646,7 +724,8 @@ export class MissionCreate {
 
     const draftId = this.editingMissionId();
     if (draftId) {
-      this.saveAndDispatchDraft(draftId, fields);
+      if (!this.validateDraftTowerRange()) return;
+      this.persistDraftChanges(draftId, fields, true);
       return;
     }
 
@@ -727,28 +806,104 @@ export class MissionCreate {
   }
 
   /**
-   * Gửi xác nhận nháp đang sửa: lưu lựa chọn hiện tại (`PUT /draft`) rồi `POST /dispatch`. BE kiểm tra lại đủ
-   * định mức và khóa lịch; nếu trượt thì nháp vẫn giữ phần vừa lưu để sửa tiếp.
+   * Lưu nháp đang sửa theo thứ tự Q2: `PUT /towers` (khi dải đổi) → `PUT /draft` → `POST /dispatch` (nếu gửi xác nhận).
+   * Nếu `PUT /towers` thành công mà `PUT /draft` lỗi, cập nhật dải đã lưu và giữ metadata để lần thử lại không gửi thừa `PUT /towers`.
    */
-  private saveAndDispatchDraft(draftId: string, fields: UpdateDraftMissionRequest): void {
+  private persistDraftChanges(
+    draftId: string,
+    fields: UpdateDraftMissionRequest,
+    dispatchAfter: boolean,
+  ): void {
+    const selectedIds = [...this.selectedDraftTowerIds()];
+    const needsTowerUpdate = !sameTowerSequence(selectedIds, this.savedDraftTowerIds());
     this.setBusy(true);
-    this.missionsApi
-      .updateDraft(draftId, fields)
+
+    const towerStep$ = needsTowerUpdate
+      ? this.missionsApi
+          .confirmTowers(draftId, {
+            boundaryWkt: this.draftBoundaryWkt(),
+            towerIds: selectedIds,
+          })
+          .pipe(tap(() => this.savedDraftTowerIds.set(selectedIds)))
+      : of(null);
+
+    towerStep$
       .pipe(
-        switchMap(() => this.missionsApi.dispatchDraft(draftId, fields.confirmationDeadline)),
+        switchMap(() =>
+          this.missionsApi.updateDraft(draftId, fields).pipe(
+            catchError((draftErr: unknown) =>
+              needsTowerUpdate
+                ? throwError(() => new PartialDraftSaveError(draftErr))
+                : throwError(() => draftErr),
+            ),
+          ),
+        ),
+        switchMap((savedDraft) => {
+          this.editingDraft.set(savedDraft);
+          if (!dispatchAfter) return of({ dispatched: false as const });
+          return this.missionsApi
+            .dispatchDraft(draftId, fields.confirmationDeadline)
+            .pipe(map(() => ({ dispatched: true as const })));
+        }),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.setBusy(false)),
       )
       .subscribe({
-        next: () => {
-          this.toast.success('Đã gửi xác nhận nhiệm vụ tới các thành viên.');
-          void this.router.navigate(['/missions', draftId]);
+        next: ({ dispatched }) => {
+          if (dispatched) {
+            this.toast.success('Đã gửi xác nhận nhiệm vụ tới các thành viên.');
+            void this.router.navigate(['/missions', draftId]);
+            return;
+          }
+          this.toast.success('Đã lưu bản nháp nhiệm vụ.');
         },
         error: (err: unknown) => {
-          if (this.openAfterDispatchReadbackError(draftId, err)) return;
-          this.showMissionSaveError(err, 'Không thể gửi xác nhận nhiệm vụ bản nháp. Vui lòng thử lại.');
+          if (err instanceof PartialDraftSaveError) {
+            const causeCode = readBackendError(err.cause).code;
+            const detail = describeHttpError(err.cause, 'Không thể lưu thông tin bản nháp.');
+            if (causeCode === 'MISSION_LOCKED_AFTER_DISPATCH' || causeCode === 'INVALID_MISSION_STATE') {
+              this.draftMissionStatus.set('Locked');
+              this.showSubmitError(
+                `Phạm vi dải cột đã được lưu, nhưng nhiệm vụ không còn ở trạng thái bản nháp nên không thể lưu thông tin nháp hoặc gửi xác nhận: ${detail}`,
+              );
+              return;
+            }
+            this.showSubmitError(
+              `Phạm vi dải cột đã được lưu, nhưng thông tin bản nháp chưa lưu: ${detail} Vui lòng thử lưu lại.`,
+            );
+            return;
+          }
+          const code = readBackendError(err).code;
+          if (code === 'MISSION_LOCKED_AFTER_DISPATCH' || code === 'INVALID_MISSION_STATE') {
+            this.draftMissionStatus.set('Locked');
+          }
+          if (dispatchAfter && this.openAfterDispatchReadbackError(draftId, err)) return;
+          this.showMissionSaveError(
+            err,
+            dispatchAfter
+              ? 'Không thể gửi xác nhận nhiệm vụ bản nháp. Vui lòng thử lại.'
+              : 'Không thể lưu bản nháp nhiệm vụ.',
+          );
         },
       });
+  }
+
+  private validateDraftTowerRange(): boolean {
+    const orderedIds = this.assessmentOrderedTowers().map((tower) => tower.towerId);
+    const selectedIds = this.selectedDraftTowerIds();
+    if (!selectedIds.length) {
+      const msg = 'Vui lòng chọn ít nhất một cột điện trong phạm vi nhiệm vụ.';
+      this.draftTowerError.set(msg);
+      this.showSubmitError(msg);
+      return false;
+    }
+    if (!isContiguousTowerRange(orderedIds, selectedIds)) {
+      this.draftTowerError.set(CONTIGUOUS_TOWER_RANGE_ERROR);
+      this.showSubmitError(CONTIGUOUS_TOWER_RANGE_ERROR);
+      return false;
+    }
+    this.draftTowerError.set('');
+    return true;
   }
 
   /** Trường nhiệm vụ dùng chung cho tạo mới, lưu nháp và gửi xác nhận nháp. */
@@ -877,7 +1032,7 @@ export class MissionCreate {
     }
   }
 
-  /** Mở lại nháp: đọc nội dung nháp rồi tải hồ sơ gắn với nháp để có danh sách ứng viên. */
+  /** Mở lại nháp: đọc nội dung nháp, phạm vi cột hiện tại của nhiệm vụ và hồ sơ gắn với nháp. */
   private loadDraftForEdit(missionId: string): void {
     this.loadingAssessment.set(true);
     this.syncAssessmentSelectDisabled();
@@ -885,9 +1040,10 @@ export class MissionCreate {
       .getDraft(missionId)
       .pipe(
         switchMap((draft) =>
-          this.preMissionApi
-            .get(draft.assessmentId)
-            .pipe(map((assessment) => ({ draft, assessment }))),
+          forkJoin({
+            assessment: this.preMissionApi.get(draft.assessmentId),
+            mission: this.missionsApi.get(missionId),
+          }).pipe(map(({ assessment, mission }) => ({ draft, assessment, mission }))),
         ),
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -896,11 +1052,50 @@ export class MissionCreate {
         }),
       )
       .subscribe({
-        next: ({ draft, assessment }) => {
+        next: ({ draft, assessment, mission }) => {
           this.editingDraft.set(draft);
           this.assessment.set(assessment);
+          this.draftBoundaryWkt.set(mission.boundaryWkt ?? '');
+          const missionStatus = (mission.status ?? '').trim();
+          this.draftMissionStatus.set(missionStatus);
+
+          const orderedAllIds = [...assessment.towers]
+            .sort((a, b) => a.sequence - b.sequence)
+            .map((tower) => tower.towerId);
+          const rawTargets = Array.isArray(mission.targets) ? mission.targets : [];
+          const rawTargetIds = [...rawTargets]
+            .sort((a, b) => (a.sequence ?? Infinity) - (b.sequence ?? Infinity))
+            .map((target) => target.towerId)
+            .filter((id) => Boolean(id));
+          const normalized = normalizeContiguousSelection(orderedAllIds, rawTargetIds);
+          const targetsValid =
+            mission.targetsComplete !== false &&
+            rawTargets.length > 0 &&
+            rawTargetIds.length === rawTargets.length &&
+            normalized.length === rawTargetIds.length &&
+            isContiguousTowerRange(orderedAllIds, normalized);
+
+          if (!targetsValid) {
+            this.draftTargetsVerified.set(false);
+            this.savedDraftTowerIds.set([]);
+            this.selectedDraftTowerIds.set([]);
+            this.draftTowerError.set('Chưa tải được dải cột của nhiệm vụ');
+          } else {
+            this.draftTargetsVerified.set(true);
+            this.draftTowerError.set('');
+            this.savedDraftTowerIds.set(normalized);
+            this.selectedDraftTowerIds.set(normalized);
+          }
+
           this.form.controls.assessmentId.setValue(assessment.id, { emitEvent: false });
           this.applyDraftToForm(draft);
+          if (!missionStatus) {
+            this.showSubmitError('Chưa xác minh được trạng thái nhiệm vụ nên đã khóa chỉnh sửa.');
+          } else if (missionStatus.toUpperCase() !== 'DRAFT') {
+            this.error.set('Nhiệm vụ không còn ở trạng thái bản nháp nên không thể chỉnh sửa.');
+          } else if (!targetsValid) {
+            this.showSubmitError('Chưa tải được dải cột của nhiệm vụ.');
+          }
         },
         error: (err: unknown) => {
           // BE trả INVALID_MISSION_STATE khi nhiệm vụ không còn là nháp (đã gửi xác nhận).

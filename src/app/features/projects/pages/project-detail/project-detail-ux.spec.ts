@@ -171,34 +171,15 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     expect(fullSection?.textContent).toContain('Đã hoàn thành kiểm tra sớm hơn dự kiến');
   });
 
-  it('V2-04: groups 3 tables into 3 horizontal tabs, defaults to Tab 1, and renders only the active tab table', async () => {
-    api.makeupTowers.mockReturnValue(
-      of({
-        items: [
-          {
-            towerId: 't1',
-            towerCode: 'HCM-TNP-171-T01',
-            transmissionLineCode: 'LN-HCM-TDUC-171',
-            sequenceOrder: 1,
-            towerType: 'Cột thép',
-            lastStatus: 'Pending',
-            lastSkippedReason: 'Mưa lớn',
-            lastSkippedMissionCode: 'MS-2026-01',
-            lastSkippedAt: null,
-          },
-        ],
-        pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 },
-      }),
-    );
+  it('V2-04: groups 2 tables into 2 horizontal tabs, defaults to Tab 1, and renders only the active tab table', async () => {
     const root = await setup();
-    expect(api.makeupTowers).toHaveBeenCalledWith('p1', 1, 10);
+    expect(api.makeupTowers).not.toHaveBeenCalled();
 
     const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(2);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[0].textContent).toContain('Phạm vi cột (1)');
     expect(tabs[1].textContent).toContain('Nhiệm vụ thuộc đợt kiểm tra (1)');
-    expect(tabs[2].textContent).toContain('Cột chờ bay bù (1)');
 
     expect(root.querySelectorAll('table.app-data-table')).toHaveLength(1);
     expect(root.querySelector('[aria-labelledby="project-towers-title"] colgroup')).not.toBeNull();
@@ -208,11 +189,6 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     clickTab(root, 'Nhiệm vụ thuộc đợt kiểm tra');
     expect(root.querySelectorAll('table.app-data-table')).toHaveLength(1);
     expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody a.code-link')?.getAttribute('href')).toBe('/missions/m1');
-
-    clickTab(root, 'Cột chờ bay bù');
-    expect(root.querySelectorAll('table.app-data-table')).toHaveLength(1);
-    expect(root.querySelector('[aria-labelledby="project-makeup-title"] tbody a.code-link')?.getAttribute('href')).toBe('/towers/t1');
-    expect(root.querySelector('.tab-panel-card footer.app-pagination-footer')).not.toBeNull();
   });
 
   it('V2-04: paginates Tab 1 and Tab 2 with pageSize = 10 and supports Tab 1 search/filter/sort + Tab 2 search', async () => {
@@ -258,60 +234,19 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody a.code-link')?.textContent?.trim()).toBe('MS-2026-11');
   });
 
-  it('V2-04: keeps makeup table pagination footer mounted even when totalItems is 0', async () => {
+  it('V2-04: keeps active tab pagination footer mounted when empty and omits makeup panel', async () => {
+    api.get.mockReturnValue(of(makeDetail('Draft', {}, 0, 0)));
     const root = await setup();
-    clickTab(root, 'Cột chờ bay bù');
-    const makeupPanel = root.querySelector('[aria-labelledby="project-makeup-title"]')!;
-    expect(makeupPanel).not.toBeNull();
+    expect(root.querySelector('[aria-labelledby="project-makeup-title"]')).toBeNull();
+    expect(root.querySelector('.tab-panel-card footer.app-pagination-footer')).not.toBeNull();
+    clickTab(root, 'Nhiệm vụ thuộc đợt kiểm tra');
     expect(root.querySelector('.tab-panel-card footer.app-pagination-footer')).not.toBeNull();
   });
 
-  it('V2-04: supports Tab 3 search and sort on makeup towers', async () => {
-    api.makeupTowers.mockReturnValue(
-      of({
-        items: [
-          {
-            towerId: 't1',
-            towerCode: 'HCM-TNP-171-T01',
-            transmissionLineCode: 'LN-HCM-TDUC-171',
-            sequenceOrder: 1,
-            towerType: 'Cột thép',
-            lastStatus: 'Pending',
-            lastSkippedReason: 'Mưa lớn',
-            lastSkippedMissionCode: 'MS-2026-01',
-            lastSkippedAt: null,
-          },
-          {
-            towerId: 't2',
-            towerCode: 'HCM-TNP-172-T02',
-            transmissionLineCode: 'LN-HCM-TDUC-172',
-            sequenceOrder: 2,
-            towerType: 'Cột thép',
-            lastStatus: 'Pending',
-            lastSkippedReason: 'Gió mạnh',
-            lastSkippedMissionCode: 'MS-2026-02',
-            lastSkippedAt: null,
-          },
-        ],
-        pagination: { page: 1, pageSize: 10, totalItems: 2, totalPages: 1 },
-      }),
-    );
+  it('V2-04: removes Tab 3 makeup search and sort controls', async () => {
     const root = await setup();
-    clickTab(root, 'Cột chờ bay bù');
-
-    const sortSelect = root.querySelector<HTMLSelectElement>('#project-makeup-sort')!;
-    expect(sortSelect).not.toBeNull();
-    sortSelect.value = 'seq-desc';
-    sortSelect.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(root.querySelector('[aria-labelledby="project-makeup-title"] tbody a.code-link')?.textContent?.trim()).toBe('HCM-TNP-172-T02');
-
-    const searchInput = root.querySelector<HTMLInputElement>('#project-makeup-search')!;
-    expect(searchInput).not.toBeNull();
-    searchInput.value = 'MS-2026-01';
-    searchInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(root.querySelectorAll('[aria-labelledby="project-makeup-title"] tbody tr')).toHaveLength(1);
-    expect(root.querySelector('[aria-labelledby="project-makeup-title"] tbody a.code-link')?.textContent?.trim()).toBe('HCM-TNP-171-T01');
+    expect(root.querySelector('#project-makeup-sort')).toBeNull();
+    expect(root.querySelector('#project-makeup-search')).toBeNull();
+    expect(api.makeupTowers).not.toHaveBeenCalled();
   });
 });

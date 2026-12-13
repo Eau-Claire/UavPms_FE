@@ -348,7 +348,7 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     expect(root.textContent).toContain(businessErrorMessage('PROJECT_DATE_RANGE_CONFLICT')!);
   });
 
-  it('FR-003 + FR-004: edit mode disables region when Active or has towers/missions, skips updateTowers when scope unchanged', async () => {
+  it('FR-003 + FR-004: edit mode disables region when Active or has missions, sends transmissionLineIds: null when scope unchanged', async () => {
     projectsApi.get.mockReturnValue(of(projectDetail('Active', { towerIds: ['t1'], hasMission: true })));
     const root = await setup('p1');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -364,27 +364,28 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
 
     expect(projectsApi.update).toHaveBeenCalledWith(
       'p1',
-      expect.objectContaining({ name: 'Đợt kiểm tra Khu CNC (Cập nhật)', regionId: 'r1' }),
+      expect.objectContaining({
+        name: 'Đợt kiểm tra Khu CNC (Cập nhật)',
+        regionId: 'r1',
+        transmissionLineIds: null,
+      }),
     );
     expect(projectsApi.updateTowers).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/projects', 'p1']);
   });
 
-  it('FR-004: edit mode sends changed line scope and surfaces 409 TOWER_LOCKED_IN_PROJECT', async () => {
+  it('FR-004: edit mode sends changed line scope via PUT and surfaces 409 PROJECT_REGION_LOCKED', async () => {
     projectsApi.get.mockReturnValue(of(projectDetail('Draft', { towerIds: ['t1', 't2'] })));
-    projectsApi.updateTowers.mockReturnValueOnce(
+    projectsApi.update.mockReturnValueOnce(
       throwError(
         () =>
           new HttpErrorResponse({
             status: 409,
-            error: { errorCode: 'TOWER_LOCKED_IN_PROJECT', message: 'raw' },
+            error: { errorCode: 'PROJECT_REGION_LOCKED', message: 'raw' },
           }),
       ),
     );
     const root = await setup('p1');
-
-    // Draft với towers.length > 0 cũng phải khóa Khu vực theo rule PROJECT_REGION_LOCKED.
-    expect(root.querySelector<HTMLSelectElement>('#project-region')!.disabled).toBe(true);
 
     const lineCheckbox = root.querySelector<HTMLInputElement>('input[data-line-id="l2"]')!;
     lineCheckbox.checked = true;
@@ -394,14 +395,15 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     fixture.detectChanges();
 
-    expect(projectsApi.update).toHaveBeenCalledTimes(1);
-    expect(projectsApi.updateTowers).toHaveBeenCalledWith('p1', {
-      transmissionLineIds: ['l1', 'l2'],
-    });
-    expect(root.textContent).toContain(businessErrorMessage('TOWER_LOCKED_IN_PROJECT')!);
+    expect(projectsApi.update).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ transmissionLineIds: ['l1', 'l2'] }),
+    );
+    expect(projectsApi.updateTowers).not.toHaveBeenCalled();
+    expect(root.textContent).toContain(businessErrorMessage('PROJECT_REGION_LOCKED')!);
   });
 
-  it('FR-012 locks persisted Active fields and lines while allowing new lines', async () => {
+  it('FR-012 locks persisted Active fields and lines while allowing new lines via PUT', async () => {
     projectsApi.get.mockReturnValue(of(projectDetail('Active', { towerIds: ['t1'] })));
     const root = await setup('p1');
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -411,9 +413,12 @@ describe('ProjectForm (FE-REQ-211-project-create-edit-page)', () => {
     root.querySelector<HTMLInputElement>('[data-line-id="l2"]')!.click();
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-    expect(projectsApi.updateTowers).toHaveBeenCalledWith('p1', {
-      transmissionLineIds: ['l2'], towerIds: ['t1'],
-    });
+    expect(projectsApi.update).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ transmissionLineIds: ['l1', 'l2'] }),
+    );
+    expect(projectsApi.update.mock.calls[0][1]).not.toHaveProperty('towerIds');
+    expect(projectsApi.updateTowers).not.toHaveBeenCalled();
   });
 
   it('FR-013 rejects a shorter Active window entered manually', async () => {

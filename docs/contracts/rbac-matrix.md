@@ -29,7 +29,7 @@
 | Danh mục Drone | Drone thuộc vùng được gán | `DroneScope` |
 | Dự án kiểm tra (`/projects*`) | Chỉ `SystemAdmin` và `Manager` có vùng trực tiếp của dự án (`Inspector`/`Analyst`/`Technician` → `403`, chỉ thấy `projectCode`/`projectName` read-only trên MF01/Mission DTO). Ghi/sửa ngoài vùng → `403 REGION_OUTSIDE_MANAGER_SCOPE`; đọc ID ngoài vùng → `404` | `GeographicAccessFilter.ApplyToProjects`, `InspectionProjectService`, `InspectionProjectController` |
 | Pre-Mission (MF01) | Đọc: mọi role có vùng của hồ sơ. Ghi: `SystemAdmin`, `Manager` của vùng. V3 `POST` bắt buộc `projectId` (`Active`, đúng vùng, trong khung ngày & phạm vi cột Dự án). Hạn ≤ 7 ngày | `PreMissionAssessmentService` |
-| Tạo nhiệm vụ / gỡ người | Đủ `INSPECTOR`, `ANALYST`, `TECHNICIAN` bắt buộc; không gỡ người bắt buộc cuối cùng. `create-mission` luôn lưu nháp; Dispatch kiểm cột đang bị mission đã điều phối khác **cùng Dự án** giữ (`409 TOWER_LOCKED_IN_PROJECT`) và snapshot `MissionSpans`; `PUT /missions/{id}/towers` khóa khi `Status != Draft` (`409 MISSION_LOCKED_AFTER_DISPATCH`) | `PreMissionAssessmentService`, `MissionLifecycleService` |
+| Tạo nhiệm vụ / gỡ người | Đủ `INSPECTOR`, `ANALYST`, `TECHNICIAN` bắt buộc; không gỡ người bắt buộc cuối cùng. `create-mission` luôn lưu nháp; Dispatch kiểm cột đang bị mission đã điều phối khác **cùng Dự án** giữ (`409 TOWER_LOCKED_IN_PROJECT`); cột MF01/nhiệm vụ phải thuộc tuyến dự án và liền nhau (`400 TOWER_OUTSIDE_PROJECT_LINE` / `TOWERS_NOT_CONTIGUOUS`, BE-REQ-226); `PUT /missions/{id}/towers` khóa khi `Status != Draft` (`409 MISSION_LOCKED_AFTER_DISPATCH`) | `PreMissionAssessmentService`, `MissionLifecycleService` |
 | Check-in | Chỉ `Inspector` được giao; GPS ≤ `Mission:CheckInGeofenceRadiusMeters` (mặc định 100 m) quanh cột `sequence = 1` | `MissionLifecycleService.CheckInAsync` |
 | Bay (`start`) | Chỉ từ `Ready`; `Inspector` đã check-in hoặc `SystemAdmin` | `MissionLifecycleService` |
 | Tiến độ từng cột | `SystemAdmin`; `Inspector` được giao đã Accept; chỉ khi `InProgress`; bỏ qua cần lý do 5–500 ký tự | `RecordTargetProgressAsync` |
@@ -49,7 +49,7 @@
 | Check-in / bay | `CHECK_IN_INSPECTOR_ONLY`, `CHECK_IN_GPS_REQUIRED`, `CHECK_IN_TARGET_REQUIRED`, `CHECK_IN_TARGET_GEOMETRY_REQUIRED`, `CHECKIN_OUTSIDE_GEOFENCE`, `START_REQUIRES_CHECKED_IN_INSPECTOR`, `ASSESSMENT_EXPIRED`, `TARGET_PROGRESS_INSPECTOR_ONLY`, `INVALID_TARGET_STATUS`, `MISSION_COMPLETE_REQUIRES_MEDIA_OR_REVIEW` |
 | Nhân sự nhiệm vụ | `MISSING_REQUIRED_ROLE`, `INVALID_ASSIGNMENT_ROLE`, `DRONE_COUNT_MISMATCH`, `MF01_DRONE_IDS_NOT_ALLOWED` |
 | AI / defect | `MISSION_REQUIRED`, `MISSION_NOT_EXECUTING_OR_COMPLETED`, `MISSION_CANCELLED`, `MISSION_ORIGINAL_MEDIA_CLOSED` (409), `REJECT_REASON_REQUIRED`, `ANOMALY_REVIEW_FINALIZED`, `ANOMALY_SUPERSEDED`, `AI_RUN_ACTIVE`, `AI_RETRY_ONLY_FAILED`, `MEDIA_REVIEW_NOT_REQUIRED`, `AI_TIMEOUT`, `FIELD_REPORT_ROLE_REQUIRED`, `REGION_OUTSIDE_SCOPE`, `ASSET_REGION_MISMATCH`, `ASSET_XOR_REQUIRED`, `INVALID_TARGET_ASSET_TYPE`, `INVALID_DESCRIPTION_LENGTH`, `INVALID_SEVERITY`, `INVALID_CATEGORY`, `ASSET_INACTIVE`, `FILES_REQUIRED`, `TOO_MANY_FILES`, `FILE_TOO_LARGE`, `INVALID_MEDIA_FILE`, `SOURCE_TICKET_REGION_MISMATCH` |
-| Bảo trì | `TICKET_WORK_REQUIRES_TECHNICIAN`, `TECHNICIAN_INACTIVE`, `TECHNICIAN_OUTSIDE_TICKET_REGION`, `REPAIR_PROOF_BEFORE_AFTER_REQUIRED`, `INVALID_PROOF_TYPE`, `REWORK_REASON_REQUIRED`, `INVALID_REWORK_REASON_LENGTH`, `ENDPOINT_GONE` (410), `ANOMALY_NOT_CONFIRMED`, `ROOT_CAUSE_REQUIRED`, `INVALID_ROOT_CAUSE_LENGTH`, `CORRECTIVE_ACTION_REQUIRED`, `INVALID_CORRECTIVE_ACTION_LENGTH`, `INVALID_EXECUTION_METHOD`, `ACTUAL_COMPLETED_AT_REQUIRED`, `INVALID_ACTUAL_COMPLETED_AT`, `VERIFICATION_NOTES_REQUIRED`, `INVALID_VERIFICATION_NOTES_LENGTH`, `CANCEL_REASON_REQUIRED` |
+| Bảo trì | `TICKET_WORK_REQUIRES_TECHNICIAN`, `TECHNICIAN_INACTIVE`, `TECHNICIAN_OUTSIDE_TICKET_REGION`, `REPAIR_PROOF_AFTER_REQUIRED`, `REWORK_REASON_REQUIRED`, `INVALID_REWORK_REASON_LENGTH`, `ENDPOINT_GONE` (410), `ANOMALY_NOT_CONFIRMED`, `ROOT_CAUSE_REQUIRED`, `INVALID_ROOT_CAUSE_LENGTH`, `CORRECTIVE_ACTION_REQUIRED`, `INVALID_CORRECTIVE_ACTION_LENGTH`, `INVALID_EXECUTION_METHOD`, `ACTUAL_COMPLETED_AT_REQUIRED`, `INVALID_ACTUAL_COMPLETED_AT`, `VERIFICATION_NOTES_REQUIRED`, `INVALID_VERIFICATION_NOTES_LENGTH`, `CANCEL_REASON_REQUIRED` |
 | Dữ liệu gốc | `RESOURCE_IN_ACTIVE_MISSION` (409), `REGION_HAS_ACTIVE_ASSETS` (409), `DUPLICATE_LINE_CODE` (409), `DUPLICATE_TOWER_CODE` (409), `LINE_HAS_TOWERS` (409), `INVALID_VOLTAGE_LEVEL` (400), `TOWER_LINE_REGION_MISMATCH` (400), `INVALID_TOWER_REORDER_LIST` (400), `FC_ALREADY_PAIRED` (409), `METRICS_REQUIRED`, `REGION_TYPE_INVALID` (400), `REGION_PARENT_REQUIRED` (400), `REGION_PARENT_INVALID` (400), `REGION_LEVEL_NOT_OPERATIONAL` (400), `REGION_INACTIVE` (400) |
 | Dự án & khóa cột | `PROJECT_REQUIRED` (400), `INVALID_PROJECT_DATES` (400), `PROJECT_SCOPE_REQUIRED` (400), `PROJECT_TOWER_REGION_MISMATCH` (400), `PROJECT_TOWER_INACTIVE` (400), `EARLY_CLOSE_REASON_REQUIRED` (400), `ASSESSMENT_PROJECT_REGION_MISMATCH` (400), `ASSESSMENT_OUTSIDE_PROJECT_DATES` (400), `TOWER_OUTSIDE_PROJECT_SCOPE` (400), `DUPLICATE_PROJECT_CODE` (409), `PROJECT_NOT_ACTIVE` (409), `PROJECT_HAS_ACTIVE_MISSIONS` (409), `PROJECT_DATE_RANGE_CONFLICT` (409), `PROJECT_REGION_LOCKED` (409), `INVALID_PROJECT_STATE` (409), `TOWER_LOCKED_IN_PROJECT` (409), `TOWER_HAS_INSPECTION_RESULT` (409), `TOWER_IN_ACTIVE_ASSESSMENT_OR_MISSION` (409), `MISSION_LOCKED_AFTER_DISPATCH` (409) |
 
@@ -199,7 +199,6 @@
 | POST | `/missions/{id}/scope/resolve` | ✓ | ✓ |  |  |  |
 | POST | `/missions/{id}/start` | ✓ |  | ✓ |  |  |
 | POST | `/missions/{id}/suspend` | ✓ | ✓ |  |  |  |
-| PUT | `/missions/{id}/targets/{towerId}/inspection` | ✓ |  | ✓ |  |  |
 | PUT | `/missions/{id}/towers` | ✓ | ✓ |  |  |  |
 | POST | `/missions/{missionId}/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |
 | PUT | `/missions/{missionId}/detections/{detectionId}/review` | ✓ |  |  | ✓ |  |
@@ -229,8 +228,6 @@
 | POST | `/projects/{id}/activate` | ✓ | ✓ |  |  |  |
 | POST | `/projects/{id}/cancel` | ✓ | ✓ |  |  |  |
 | POST | `/projects/{id}/complete` | ✓ | ✓ |  |  |  |
-| GET | `/projects/{id}/makeup-towers` | ✓ | ✓ |  |  |  |
-| PUT | `/projects/{id}/towers` | ✓ | ✓ |  |  |  |
 | GET | `/regions` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | POST | `/regions` | ✓ |  |  |  |  |
 | DELETE | `/regions/{id}` | ✓ |  |  |  |  |

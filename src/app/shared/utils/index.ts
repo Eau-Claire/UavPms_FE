@@ -41,3 +41,12 @@ export {
 } from './gps-parse.util';
 
 export { readPaginationMeta } from './pagination.util';
+
+export {
+  type ContiguousToggleResult,
+  CONTIGUOUS_TOWER_RANGE_ERROR,
+  isContiguousTowerRange,
+  normalizeContiguousSelection,
+  sameTowerSequence,
+  toggleContiguousTower,
+} from './contiguous-tower-range';

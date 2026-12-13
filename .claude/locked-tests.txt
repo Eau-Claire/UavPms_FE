@@ -204,3 +204,18 @@ src/app/shared/utils/signed-media-refresh.spec.ts
 src/app/features/analyst-review/pages/detection-review/mission-media-review-signed-refresh.spec.ts
 src/app/features/maintenance/pages/maintenance-detail/maintenance-detail-signed-refresh.spec.ts
 # FE-REQ-224 C-07 (OWNER-APPROVAL-FE89-LINT-20261212): Human Owner approved ONLY 2 @typescript-eslint/array-type lines in locked 903305c tests (mission-media-review-signed-refresh.spec.ts:21 and maintenance-detail-signed-refresh.spec.ts:41, Array<() => ...> -> (() => ...)[]); all fixtures and assertions preserved.
+
+# FE-REQ-236 C-07 (Human Owner DUYỆT FROZEN FE-REQ-236 + Q1/Q2/Q3, 2026-12-13, BE 661d265): RED 16/45 fail đúng lý do nghiệp vụ (0 lỗi compile, 0 lỗi lint).
+# Supersede đúng 7 test khóa được duyệt: project-form.spec.ts:351 (PUT transmissionLineIds:null thay updateTowers), :373 (Draft PUT transmissionLineIds + 409 PROJECT_REGION_LOCKED), :404 (Active khóa tuyến cũ + PUT đủ [l1,l2] thay updateTowers); project-detail.spec.ts:106 (bỏ tab bay bù & không gọi makeupTowers); project-detail-ux.spec.ts:174,261,269 (còn 2 tab, giữ pagination footer rỗng, bỏ controls Tab 3 bay bù). Giữ nguyên mọi assertions khác.
+src/app/core/services/projects-api-d40.spec.ts
+src/app/features/projects/pages/project-form/project-form-d40.spec.ts
+src/app/features/projects/pages/project-detail/project-detail-d40.spec.ts
+
+# FE-REQ-237 C-07 (Human Owner DUYỆT FROZEN FE-REQ-237 + Q1/Q2/Q3, 2026-12-13, BE 661d265): RED 17/23 fail đúng lý do nghiệp vụ (0 lỗi compile; 0 test khóa cũ bị sửa).
+src/app/features/pre-mission/pages/assessment-create/assessment-create-d40.spec.ts
+src/app/features/missions/pages/mission-create/mission-draft-towers-d40.spec.ts
+# FE-REQ-237 FIX (2026-12-13): RED 5/5 fail đúng lý do nghiệp vụ (B-1, missing status, 409 INVALID_MISSION_STATE sau PUT /towers).
+src/app/features/missions/pages/mission-create/mission-draft-towers-fix-d40.spec.ts
+
+# FE-REQ-238 (Bu DUYỆT FROZEN 2026-12-13): RED 3/5 fail vì GET trùng khi POST Complete gặp event COMPLETED và toast lỗi đọc lại lặp; 0 lỗi compile.
+src/app/features/missions/pages/mission-detail/mission-complete-reload-238.spec.ts
