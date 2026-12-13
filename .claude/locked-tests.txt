@@ -223,3 +223,6 @@ src/app/features/missions/pages/mission-detail/mission-complete-reload-238.spec.
 
 # FE-REQ-240 (Bu DUYỆT FROZEN 2026-12-13): RED 6/7 fail đúng lý do nghiệp vụ (parser còn D-34/stub null, UI ProjectList/RegionDetail/ProjectDetail/Dashboard chưa chuyển tiến độ nhiệm vụ, MissionsApi còn routeData; 0 lỗi compile). Supersede đúng 10 vị trí D-34 đã duyệt trong acceptance.md §2.
 src/app/features/projects/pages/project-detail/project-mission-progress-240.spec.ts
+
+# FE-REQ-241 (Bu DUYỆT FROZEN 2026-12-13): RED 5/5 fail đúng lý do nghiệp vụ (tab chưa đồng bộ URL ?tab=, khối đội ngũ chưa rút gọn theo trạng thái và chưa hiện tiến độ Inspector check-in, Hạn chót xác nhận lộ nhãn trống, Quản lý duyệt lộ email, thiếu .mission-header-status và reset scrollTop; 0 lỗi compile).
+src/app/features/missions/pages/mission-detail/mission-detail-241.spec.ts
