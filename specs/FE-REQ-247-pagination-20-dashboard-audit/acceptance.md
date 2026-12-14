@@ -2,8 +2,8 @@
 
 > **Gate 5 Rule**: Danh sách test này PHẢI được chốt trước khi Coding Agent sửa `src/`. Mọi test phải chứng minh hành vi từ `spec.md`, không bao giờ sửa assertion theo bug của code.
 
-- **Approved By (QA/PO)**: Pending Human Owner (Bu)
-- **Approved Date**: Pending
+- **Approved By (QA/PO)**: Human Owner (Bu)
+- **Approved Date**: 2026-12-14
 
 ---
 
@@ -19,14 +19,16 @@
 
 | Mã Spec | Kịch bản Gherkin (Given / When / Then) | Loại Test & File Đích | Trạng thái |
 |---|---|---|---|
-| `FR-001` / `HC-04` | **Given** hằng số dùng chung `DEFAULT_PAGE_SIZE` trong `src/app/shared/utils/` **When** khởi tạo `Pagination`, `MissionList`, `MissionDetail` (`resultPageSize`), `AssessmentList`, `TowerList`, `LineList`, `LineDetail`, `ProjectList`, `ProjectDetail`, `ReportsPage`, `ReportsApi`, `FieldReportList`, `MaintenanceList`, `DroneManagement`, `RegionManagement`, `RegionDetail`, `UserManagement`, `AuditLogViewer`, `DetectionList`, `AnomalyApi`, `InspectionHistory`, `InspectionFilters`, `GisHierarchy`, `MonitorApi` **Then** mọi danh sách phân trang hiển thị dùng `DEFAULT_PAGE_SIZE === 20`, còn `PREVIEW_SIZE` / `defaultLimit` / `RECENT_COMPLETED_LIMIT` (5) và bộ nạp `100` giữ nguyên. | `Vitest` (`src/app/shared/utils/pagination-20-247.spec.ts`) | `[ ] DRAFT` |
-| `FR-002` | **Given** 2 tài liệu quy chuẩn `.agent/rules/20-ux-ui-standards.md:68` và `docs/UI_DESIGN_TOKENS.md:63` **When** kiểm tra mục phân trang mặc định **Then** cả hai ghi `pageSize = 20` kèm quyết định `Human Owner Bu 2026-12-14`. | `Check thủ công / Verify` | `[ ] DRAFT` |
-| `FR-003` / `HC-02` | **Given** `SystemAdmin` mở `OperationsDashboard` **When** khởi tạo, chọn vùng, chuyển tab, bấm Làm mới, hoặc nhận sự kiện `RealtimeRefreshService` **Then** Dashboard chỉ có 3 tab nghiệp vụ (không có `"Nhật ký quản trị"` hay `[data-dashboard-view="audit"]`), phát 0 request `/audit-logs`, giữ 4 KPI, đồng thời route `/system/audit-logs` + `AuditLogViewer` vẫn hoạt động độc lập với `pageSize = 20`. | `Vitest` (`src/app/features/monitor/pages/dashboard/operations-dashboard-no-audit-247.spec.ts`) | `[ ] DRAFT` |
-| `FR-004` / `HC-03` | **Given** card tư liệu chứa ảnh/video dọc hoặc quá khổ trong `MissionMediaReview` (`.media-catalog-preview`) và `MissionDetail` (`.preview-media-visual`, `.defect-image`) **When** render lưới card **Then** khung preview có chiều cao cố định cùng tỷ lệ trên mọi card (`position: relative; overflow: hidden`), phần tử `img`/`video` mang `position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover`, và vẫn giữ nhãn thời lượng `.media-video-duration` + fallback lỗi ảnh. | `Vitest` (`src/app/features/analyst-review/pages/detection-review/media-card-fixed-frame-247.spec.ts`) | `[ ] DRAFT` |
+| `FR-001` / `HC-04` | **Given** hằng số dùng chung `DEFAULT_PAGE_SIZE` trong `src/app/shared/utils/` **When** khởi tạo `Pagination`, `MissionList`, `MissionDetail` (`resultPageSize`), `AssessmentList`, `TowerList`, `LineList`, `LineDetail`, `ProjectList`, `ProjectDetail`, `ReportsPage`, `ReportsApi`, `FieldReportList`, `MaintenanceList`, `DroneManagement`, `RegionManagement`, `RegionDetail`, `UserManagement`, `AuditLogViewer`, `DetectionList`, `AnomalyApi`, `InspectionHistory`, `InspectionFilters`, `GisHierarchy`, `MonitorApi` **Then** mọi danh sách phân trang hiển thị dùng `DEFAULT_PAGE_SIZE === 20`, còn `PREVIEW_SIZE` / `defaultLimit` / `RECENT_COMPLETED_LIMIT` (5) và bộ nạp `100` giữ nguyên. | `Vitest` (`src/app/shared/utils/pagination-20-247.spec.ts`) | `[ ] FROZEN` |
+| `FR-002` | **Given** 2 tài liệu quy chuẩn `.agent/rules/20-ux-ui-standards.md:68` và `docs/UI_DESIGN_TOKENS.md:63` **When** kiểm tra mục phân trang mặc định **Then** cả hai ghi `pageSize = 20` kèm quyết định `Human Owner Bu 2026-12-14`. | `Check thủ công / Verify` | `[ ] FROZEN` |
+| `FR-003` / `HC-02` | **Given** `SystemAdmin` mở `OperationsDashboard` **When** khởi tạo, chọn vùng, chuyển tab, bấm Làm mới, hoặc nhận sự kiện `RealtimeRefreshService` **Then** Dashboard chỉ có 3 tab nghiệp vụ (không có `"Nhật ký quản trị"` hay `[data-dashboard-view="audit"]`), phát 0 request `/audit-logs`, giữ 4 KPI, đồng thời route `/system/audit-logs` + `AuditLogViewer` vẫn hoạt động độc lập với `pageSize = 20`. | `Vitest` (`src/app/features/monitor/pages/dashboard/operations-dashboard-no-audit-247.spec.ts`) | `[ ] FROZEN` |
+| `FR-004` / `HC-03` | **Given** card tư liệu chứa ảnh/video dọc hoặc quá khổ trong `MissionMediaReview` (`.media-catalog-preview`) và `MissionDetail` (`.preview-media-visual`, `.defect-image`) **When** render lưới card **Then** khung preview có chiều cao cố định cùng tỷ lệ trên mọi card (`position: relative; overflow: hidden`), phần tử `img`/`video` mang `position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover`, và vẫn giữ nhãn thời lượng `.media-video-duration` + fallback lỗi ảnh. | `Vitest` (`src/app/features/analyst-review/pages/detection-review/media-card-fixed-frame-247.spec.ts`) | `[ ] FROZEN` |
+| `FR-005` | **Given** giao diện người dùng (Dashboard `OperationsDashboard` và Cấu hình hệ thống `SystemSettingsApi`) **When** hiển thị KPI/tab và mô tả/thông báo lỗi kiểm tra `Assessment:*` **Then** Dashboard hiển thị `'Hồ sơ sẵn sàng lập nhiệm vụ'`, không chứa `'MF01'`/`'MF02'`, và mô tả/lỗi ở `SystemSettingsApi` không chứa `'MF01'`/`'MF02'`. | `Vitest` (`src/app/features/monitor/pages/dashboard/operations-dashboard-no-audit-247.spec.ts`) | `[ ] FROZEN` |
+| `FR-006` | **Given** `SpanDetail` nhận `span.regionId = "00000000-0000-0000-0000-000000000000"` **When** tải dữ liệu khoảng cột **Then** ô `Khu vực` hiển thị `"—"` và `RegionsApi.get` / `/regions` được gọi 0 lần. | `Vitest` (`src/app/features/towers/pages/span-detail/span-detail-empty-guid-247.spec.ts`) | `[ ] FROZEN` |
 
 ---
 
-## 2. Danh sách CHÍNH XÁC Test Khóa Cần Supersede theo `C-07` *(Chờ Bu duyệt)*
+## 2. Danh sách CHÍNH XÁC Test Khóa Cần Supersede theo `C-07` *(Đã được Human Owner Bu duyệt 2026-12-14)*
 
 Các file sau đang nằm trong `.claude/locked-tests.txt` và có assertion gắn trực tiếp vào `pageSize = 10` cũ hoặc tab `"Nhật ký quản trị"` trên Dashboard:
 

@@ -1,7 +1,7 @@
-# [FE-REQ-247] Phân trang 20 mục toàn hệ thống, bỏ Nhật ký quản trị khỏi Dashboard và cố định khung ảnh card
+# [FE-REQ-247] Phân trang 20 mục toàn hệ thống, bỏ Nhật ký quản trị khỏi Dashboard, cố định khung ảnh card, bỏ mã MF01/MF02 trên UI và xử lý GUID rỗng ở SpanDetail
 
 - **Req ID**: `FE-REQ-247` *(bất biến, không tái sử dụng)*
-- **Status**: `DRAFT`
+- **Status**: `FROZEN`
 - **Risk Tier**: `Tier 2 (UI/Business — có đề xuất supersede 8 file test khóa cũ theo C-07 để đổi pageSize 10→20 và bỏ tab audit khỏi Dashboard)` · **Priority**: `P1`
 - **Owner (BA/PO)**: Human Owner (Bu)
 - **Named Approver**: Human Owner (Bu) + Independent Judge
@@ -20,6 +20,8 @@ Mục tiêu của `FE-REQ-247`:
 - Thống nhất `DEFAULT_PAGE_SIZE = 20` tại `src/app/shared/utils/` cho mọi danh sách có điều khiển phân trang (`<app-pagination>`) hoặc gửi `page`/`pageSize` cho danh sách hiển thị; cập nhật 2 tài liệu quy chuẩn UI lên `20`.
 - Bỏ tab `"Nhật ký quản trị"` khỏi Dashboard `SystemAdmin` và cắt mọi lời gọi `/audit-logs` từ Dashboard (kể cả refresh & realtime), tái sử dụng phạm vi `FE-REQ-230 FR-001` đã chốt (giữ nguyên `/system/audit-logs`, `/admin/audit-logs`, menu `Quản trị`, guard `SystemAdmin`, 3 tab nghiệp vụ còn lại và 4 KPI).
 - Cố định kích thước khung xem trước card tư liệu (`16:9` / `140px`, `overflow: hidden`, `object-fit: cover` neo kín khung) để mọi card trong lưới có cùng chiều cao.
+- Bỏ mã nội bộ `MF01`/`MF02` khỏi toàn bộ chuỗi hiển thị cho người dùng (Dashboard, mô tả và thông báo lỗi Cấu hình hệ thống).
+- Sửa `B-39`: `SpanDetail` coi `regionId = "00000000-0000-0000-0000-000000000000"` là thiếu dữ liệu, hiển thị `—` và không gọi `/api/v1/regions/{id}`.
 
 ---
 
@@ -50,8 +52,8 @@ Mục tiêu của `FE-REQ-247`:
 
 ### FR-003 — Bỏ tab `"Nhật ký quản trị"` và mọi lời gọi `/audit-logs` khỏi Dashboard `SystemAdmin`
 
-- **Phát biểu EARS** *(tái sử dụng `FE-REQ-230 FR-001` đã chốt, KHÔNG bao gồm `FR-002` đổi nhãn MF01/MF02)*:
-  - **WHEN** `SystemAdmin` mở trang `/dashboard` (`/monitor`), **THE** `OperationsDashboard` SHALL hiển thị đúng 3 tab nghiệp vụ (`MF01 sẵn sàng lập nhiệm vụ`, `Khiếm khuyết khẩn và nghiệm thu`, `Nhiệm vụ cần điều phối`) và 4 thẻ KPI, **không** hiển thị tab `"Nhật ký quản trị"` (`[data-dashboard-view="audit"]`).
+- **Phát biểu EARS** *(tái sử dụng `FE-REQ-230 FR-001`)*:
+  - **WHEN** `SystemAdmin` mở trang `/dashboard` (`/monitor`), **THE** `OperationsDashboard` SHALL hiển thị đúng 3 tab nghiệp vụ (`Hồ sơ sẵn sàng lập nhiệm vụ`, `Khiếm khuyết khẩn và nghiệm thu`, `Nhiệm vụ cần điều phối`) và 4 thẻ KPI, **không** hiển thị tab `"Nhật ký quản trị"` (`[data-dashboard-view="audit"]`).
   - **WHILE** `OperationsDashboard` khởi tạo, làm mới (`reloadDashboard()`), đổi vùng (`selectRegion()`), đổi tab hoặc nhận sự kiện `RealtimeRefreshService.events$`, **THE** `OperationsDashboard` SHALL không phát bất kỳ HTTP request nào tới `/audit-logs`.
   - **THE** mã nguồn SHALL dọn bỏ code chết liên quan tới tab audit trên Dashboard (`audit`, `auditOpened`, `auditTab()`, `onTab()`, `loadAudit()`, `OperationsDashboardApi.audit()`, `operations-dashboard-audit.ts`, `(tabChange)` trên `operations-dashboard.html`, và nhánh/CSS `.audit-table` trong `unified-dashboard-shell.{html,scss}`), đồng thời giữ nguyên hoàn toàn trang `/system/audit-logs` (`/admin/audit-logs`), menu `Quản trị`, `roleGuard(ROUTE_ROLES.administration)`, `AuditLogViewer` và `AuditApi`.
 
@@ -61,6 +63,23 @@ Mục tiêu của `FE-REQ-247`:
   - **WHEN** lưới card tư liệu trong `MissionMediaReview` (`.media-catalog-grid > .media-catalog-card > .media-catalog-preview`) hoặc các khối card xem trước trong `MissionDetail` (`.preview-media-visual`, `.defect-image`) hiển thị ảnh hoặc `<video>` có tỷ lệ dọc (portrait) hoặc quá khổ, **THE** khung xem trước SHALL giữ tỷ lệ/kích thước cố định (`aspect-ratio: 16 / 9` cho `.media-catalog-preview` và `.preview-media-visual`; `height: 140px` cho `.defect-image`), đặt `position: relative; overflow: hidden;` trên khung bao, và neo phần tử `img` / `video` con bằng `position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;` để mọi card trong cùng hàng có chiều cao đồng nhất và không bị kéo giãn bởi ảnh/video gốc.
   - **THE** khung xem trước SHALL giữ nguyên nhãn thời lượng video (`.media-video-duration`, `.card-video-pill`), nhãn loại (`.kind-tag`) và trạng thái fallback khi ảnh/video lỗi hoặc trống.
   - *(Kiểm tra các lưới khác: `.detection-card .card-media` ở `detection-list.scss:118-150` và `mission-detail.scss:1318-1354` đã khóa `height: 152px; overflow: hidden;` và giữ `img` tỷ lệ gốc để `.card-bbox-overlay` theo % khớp đúng đối tượng trên ảnh; `.comp-crop-frame`/`.comp-orig-frame` ở `mission-detail.scss:1583-1596` đã khóa `aspect-ratio: 16 / 10; overflow: hidden;` với BBox; các thumbnail cố định `px` khác đã khóa `width` + `height` + `object-fit: cover`.)*
+
+### FR-005 — Không hiển thị mã nội bộ `MF01`/`MF02` trên giao diện người dùng
+
+- **Phát biểu EARS**:
+  - **THE** giao diện người dùng (template, nhãn KPI/tab Dashboard, mô tả và thông báo lỗi kiểm tra ở Cấu hình hệ thống, toast) SHALL không hiển thị mã nội bộ `MF01` hoặc `MF02`, thay thế toàn bộ 6 chuỗi hiển thị có `MF01` trong `src/app/**`:
+    1. `src/app/features/monitor/pages/dashboard/operations-dashboard.ts:163`: `'MF01 sẵn sàng lập nhiệm vụ'` → `'Hồ sơ sẵn sàng lập nhiệm vụ'`
+    2. `src/app/features/monitor/pages/dashboard/operations-dashboard.ts:233`: `'MF01 sẵn sàng lập nhiệm vụ'` → `'Hồ sơ sẵn sàng lập nhiệm vụ'`
+    3. `src/app/features/system-settings/data-access/system-settings-api.ts:43`: `'Hiệu lực hồ sơ MF01 từ 1 đến 168 giờ'` → `'Hiệu lực hồ sơ tiền bay từ 1 đến 168 giờ'`
+    4. `src/app/features/system-settings/data-access/system-settings-api.ts:50`: `'Tỷ lệ pin dự phòng khi ước tính chuyến bay MF01'` → `'Tỷ lệ pin dự phòng khi đánh giá tiền bay'`
+    5. `src/app/features/system-settings/data-access/system-settings-api.ts:271`: `'Hiệu lực MF01 phải là số nguyên từ 1 đến 168 giờ.'` → `'Hiệu lực hồ sơ tiền bay phải là số nguyên từ 1 đến 168 giờ.'`
+    6. `src/app/features/system-settings/data-access/system-settings-api.ts:276`: `'Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.'` → `'Pin dự phòng tiền bay phải lớn hơn 0% và nhỏ hơn 100%.'`
+  - **THE** mã nguồn SHALL giữ nguyên comment, tên biến/hàm/kiểu (`canProceedToMf02`, `mf01SettingBounds`), class CSS (`.mf02-manager-dispatch-panel`), tên setting (`Assessment:ValidityHours`, `Assessment:ReserveBatteryPercent`), route/DTO API và tài liệu hợp đồng.
+
+### FR-006 — Xử lý `B-39`: `SpanDetail` coi `regionId` GUID rỗng là thiếu dữ liệu
+
+- **Phát biểu EARS**:
+  - **WHEN** `SpanDetail` (`src/app/features/towers/pages/span-detail/span-detail.{ts,html}`) nhận `span.regionId` là `null`, chuỗi rỗng hoặc GUID rỗng `"00000000-0000-0000-0000-000000000000"` (`/^0{8}-(0{4}-){3}0{12}$/i`), **THE** `SpanDetail` SHALL coi `regionId` là thiếu dữ liệu, hiển thị `"—"` tại ô `Khu vực` và **không** gọi `GET /api/v1/regions/{id}` (`RegionsApi.get`).
 
 ---
 
@@ -133,6 +152,15 @@ Mục tiêu của `FE-REQ-247`:
 ## 6. Out of Scope (Cấm AI tự ý thêm)
 
 - Không đổi BE (`D:\UavPms_BEE`), không đổi hợp đồng REST (`docs/contracts/`).
-- Không làm `FE-REQ-230 FR-002` (đổi nhãn `MF01`/`MF02`) trong slice này.
 - Không gỡ hoặc đổi cấu hình `pageSize = 100` của các bộ nạp tra cứu (`listAll`, `DASHBOARD_PAGE_SIZE`, `LOAD_PAGE_SIZE`) hay `limit = 50` của Notifications / `limit = 8` của `gis-search`.
 - Không đổi `.detection-card .card-media` ở `detection-list.scss` / `mission-detail.scss` nơi ảnh cần giữ tỷ lệ để BBox phần trăm hiển thị chính xác.
+
+---
+
+## 7. Quyết định phê duyệt (Human Owner Bu — 2026-12-14)
+
+- **DUYỆT FROZEN `FE-REQ-247` (Bu 2026-12-14)**:
+  - Chốt `FR-001`..`FR-004`, bảng kiểm kê §4, `Q-247-1`/`Q-247-2` như bản `5de2822`.
+  - Bổ sung `FR-005` (không hiện `MF01`/`MF02` trên UI; bỏ dòng Out of Scope cũ) và `FR-006` (sửa `B-39` `SpanDetail` GUID rỗng).
+  - Duyệt supersede `C-07` đúng 8 file và đúng các dòng cũ → mới ở `acceptance.md` §2 bản `5de2822`.
+  - Sau `XONG BUILD`, ghi `docs/BACKLOG.md` các mục `B-38, B-40..B-44` từ kết quả `JUDGE FE-REQ-246` trong 1 commit docs riêng.
