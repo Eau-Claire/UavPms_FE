@@ -149,7 +149,7 @@ describe('FE-REQ-247 FR-001 / HC-04 unified DEFAULT_PAGE_SIZE = 20', () => {
     preReq.flush({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 } });
 
     TestBed.inject(DroneManagementApi).getTechnicalInspections('uav-1').subscribe();
-    const uavInspReq = http.expectOne((r) => r.url.endsWith('/uavs/uav-1/technical-inspections'));
+    const uavInspReq = http.expectOne((r) => r.url.endsWith('/drones/uav-1/technical-inspections'));
     expect(uavInspReq.request.params.get('pageSize')).toBe('20');
     uavInspReq.flush({ data: [] });
 
@@ -500,12 +500,12 @@ describe('FE-REQ-247 FR-001 / HC-04 unified DEFAULT_PAGE_SIZE = 20', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'm-1' }, queryParamMap: { get: () => null } }, paramMap: of(new Map()), queryParamMap: of(new Map()) } },
-        { provide: Auth, useValue: { user: signal({ id: 'u1', role: 'Manager' }) } },
-        { provide: MissionsApi, useValue: { get: () => of(null), getAssignments: () => of([]), listAnomalies: () => of([]), listMedia: () => of([]) } },
+        { provide: Auth, useValue: { user: signal({ id: 'u1', role: 'Manager' }), roles: signal(['Manager']), session: signal(null) } },
+        { provide: MissionsApi, useValue: { get: () => new Subject() } },
         { provide: LinesApi, useValue: { getSpansForTowerLine: () => of([]) } },
         { provide: UsersApi, useValue: { getAssignable: () => of([]) } },
-        { provide: NotificationsRealtime, useValue: { missionEvents$: new Subject(), aiStatusEvents$: new Subject(), connect: vi.fn(), joinMission: vi.fn(), leaveMission: vi.fn() } },
-        { provide: MissionTelemetryService, useValue: { telemetry$: new Subject(), connect: vi.fn(), disconnect: vi.fn() } },
+        { provide: NotificationsRealtime, useValue: { notifications$: new Subject(), status$: new Subject(), aiAnalysisStatus$: new Subject(), missionEvents$: new Subject(), resync$: new Subject(), maintenanceEvents$: new Subject(), connect: vi.fn(), joinMission: vi.fn(), leaveMission: vi.fn() } },
+        { provide: MissionTelemetryService, useValue: { telemetry: signal(null), status: signal('disconnected'), errorMessage: signal(null), connect: vi.fn(), disconnect: vi.fn() } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
       ],
     });
