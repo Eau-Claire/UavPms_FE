@@ -38,3 +38,10 @@
 | B-34 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Ô tìm kiếm tư liệu có placeholder nhắc trường BE chưa trả (`fileName`/`towerCode`) — chờ HANDOFF D-42, rồi chỉnh placeholder cho khớp. |
 | B-35 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Phiếu bảo trì `Cancelled` đang hiện `"✓ Đã hủy"` màu xanh như đã xử lý — đổi sang màu trung tính, không dùng `✓` xanh. |
 | B-36 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Ternary lồng trong `targetTab` (`mission-detail.ts` ~1542-1546) — chuyển sang `if/return` tuyến tính (`C-06`). |
+| B-38 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | Input `lineId` trên `EntityLink` (`src/app/shared/components/entity-link/entity-link.ts`) thừa sau khi `type="span"` trỏ thẳng `/spans/:id` — dọn input và các binding `[lineId]` không còn dùng. |
+| B-40 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | `SpanDetail` dùng chung 1 tham số `page` trên `GET /api/v1/spans/{id}/history` cho cả 2 danh sách khiếm khuyết và bảo trì; tách phân trang độc lập khi BE hỗ trợ. |
+| B-41 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | `SpanDetail` inject `RegionsApi` với `{ optional: true }` thừa vì `RegionsApi` đã `providedIn: 'root'` — bỏ `{ optional: true }`. |
+| B-42 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | Nút `"Chi tiết đường dây"` ở Header `SpanDetail` kiểm quyền bằng `canManageInfrastructure` (`isManagerRole`) thay vì dùng trực tiếp `canAccess(role, ROUTE_ROLES.lineManagement)`. |
+| B-43 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | `SpanDetail` nhận HTTP `400` khi chưa có dữ liệu đang hiện lỗi toàn trang thay vì báo lỗi tại khối lọc. |
+| B-44 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | Điều kiện tạo link `/spans/:id` ở `detection-list.html` và `field-report-list.html` (`(item.targetAssetType === 'Span' \|\| !item.towerId) && item.spanId`) rộng hơn phát biểu spec — rà soát cho khớp chặt với spec. |
+| B-45 | FE-REQ-247, Human Owner Bu 2026-12-14 | `drone-management-api.ts:225-228` đọc lịch sử kiểm tra UAV qua route cũ `GET /drones/{id}/technical-inspections` (`W-01`); chuẩn là `GET /uavs/{droneId}/inspections` — xử lý trong `FE-REQ-248`. |
