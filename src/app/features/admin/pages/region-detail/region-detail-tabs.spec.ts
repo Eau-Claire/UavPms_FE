@@ -28,7 +28,7 @@ function setup(role: string) {
 }
 
 describe('RegionDetail horizontal tabs', () => {
-  it('renders tabbed tables with list columns, search, 10-row pagination, and .app-btn-action Chi tiết links for Manager', () => {
+  it('renders tabbed tables with list columns, search, 20-row pagination, and .app-btn-action Chi tiết links for Manager', () => {
     const { http, fixture, root } = setup('Manager');
     http.expectOne(endsWith('regions/reg-1')).flush({
       data: { id: 'reg-1', code: 'HCM-BT', name: 'Phường Bình Thạnh', type: 'Ward', isActive: true, description: 'Mô tả vùng' },
@@ -53,7 +53,7 @@ describe('RegionDetail horizontal tabs', () => {
     });
     http.expectOne(endsWith('towers')).flush({
       data: {
-        items: Array.from({ length: 12 }, (_, idx) => ({
+        items: Array.from({ length: 22 }, (_, idx) => ({
           id: `t-${idx + 1}`,
           regionId: 'reg-1',
           towerCode: `BT-T-${idx + 1}`,
@@ -66,7 +66,7 @@ describe('RegionDetail horizontal tabs', () => {
           longitude: null,
           isActive: true,
         })),
-        pagination: { page: 1, pageSize: 100, totalItems: 12, totalPages: 1 },
+        pagination: { page: 1, pageSize: 100, totalItems: 22, totalPages: 1 },
       },
     });
     http.expectOne(endsWith('drones')).flush({
@@ -108,7 +108,7 @@ describe('RegionDetail horizontal tabs', () => {
     const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     expect(tabs.map((t) => t.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Đường dây (1)',
-      'Vị trí cột (12)',
+      'Vị trí cột (22)',
       'Thiết bị UAV (1)',
       'Đợt kiểm tra (1)',
     ]);
@@ -119,10 +119,10 @@ describe('RegionDetail horizontal tabs', () => {
     expect(lineDetailLink?.textContent?.trim()).toBe('Chi tiết');
     expect(lineDetailLink?.getAttribute('href')).toBe('/lines/l1');
 
-    // Tab 2: Vị trí cột — default 10 rows per page + search filter
+    // Tab 2: Vị trí cột — default 20 rows per page + search filter
     root.querySelector<HTMLButtonElement>('#region-tab-towers')?.click();
     fixture.detectChanges();
-    expect(root.querySelectorAll('#region-panel-towers tbody tr').length).toBe(10);
+    expect(root.querySelectorAll('#region-panel-towers tbody tr').length).toBe(20);
     const searchInput = root.querySelector<HTMLInputElement>('#region-asset-search')!;
     searchInput.value = 'BT-T-12';
     searchInput.dispatchEvent(new Event('input'));

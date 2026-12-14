@@ -194,11 +194,11 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody a.code-link')?.getAttribute('href')).toBe('/missions/m1');
   });
 
-  it('V2-04: paginates Tab 1 and Tab 2 with pageSize = 10 and supports Tab 1 search/filter/sort + Tab 2 search', async () => {
-    api.get.mockReturnValue(of(makeDetail('Active', {}, 12, 12)));
+  it('V2-04: paginates Tab 1 and Tab 2 with pageSize = 20 and supports Tab 1 search/filter/sort + Tab 2 search', async () => {
+    api.get.mockReturnValue(of(makeDetail('Active', {}, 22, 22)));
     const root = await setup();
 
-    expect(root.querySelectorAll('[aria-labelledby="project-towers-title"] tbody tr')).toHaveLength(10);
+    expect(root.querySelectorAll('[aria-labelledby="project-towers-title"] tbody tr')).toHaveLength(20);
     const nextBtn = root.querySelector<HTMLButtonElement>('.tab-panel-card button[aria-label="Trang sau"]')!;
     nextBtn.click();
     fixture.detectChanges();
@@ -217,10 +217,10 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     towerSort.value = 'seq-desc';
     towerSort.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.code-link')?.textContent?.trim()).toBe('HCM-TNP-172-T12');
+    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.code-link')?.textContent?.trim()).toBe('HCM-TNP-172-T22');
 
     clickTab(root, 'Nhiệm vụ thuộc đợt kiểm tra');
-    expect(root.querySelectorAll('[aria-labelledby="project-missions-title"] tbody tr')).toHaveLength(10);
+    expect(root.querySelectorAll('[aria-labelledby="project-missions-title"] tbody tr')).toHaveLength(20);
     const missionSearch = root.querySelector<HTMLInputElement>('#project-mission-search')!;
     missionSearch.value = 'MS-2026-11';
     missionSearch.dispatchEvent(new Event('input'));

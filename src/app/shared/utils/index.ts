@@ -40,7 +40,7 @@ export {
   parseGpsCoordinates,
 } from './gps-parse.util';
 
-export { readPaginationMeta } from './pagination.util';
+export { DEFAULT_PAGE_SIZE, readPaginationMeta } from './pagination.util';
 
 export {
   type ContiguousToggleResult,

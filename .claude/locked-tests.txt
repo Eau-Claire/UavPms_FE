@@ -264,3 +264,10 @@ src/app/features/towers/data-access/spans-history-api-246.spec.ts
 src/app/features/towers/pages/span-detail/span-detail-246.spec.ts
 src/app/features/towers/pages/span-detail/span-entry-points-246.spec.ts
 # FE-REQ-246 C-07 (Bu duyệt 2026-12-14): span-entry-points-246.spec.ts:330 thu hẹp về .fr-asset-cell; span-detail-246.spec.ts:200 thu hẹp về .line-meta-grid + thêm kiểm tra không có a[href=/lines/l1] trên toàn trang cho Inspector/Analyst/Technician.
+
+# FE-REQ-247 C-07 supersede (Bu duyệt 2026-12-14): đúng 8 file theo acceptance.md §2 @ 5de2822 (field-report-list, maintenance-list, gis-hierarchy, project-detail-ux, region-detail-tabs đổi pageSize 10→20; dashboard-tabs-208, operations-dashboard-218, unified-dashboard-219 bỏ tab Nhật ký quản trị trên Dashboard).
+# FE-REQ-247 (Bu DUYỆT FROZEN 2026-12-14): RED 20/67 fail đúng lý do nghiệp vụ (11/13 ca mới + 9/54 ca supersede; 0 lỗi compile, 0 lỗi lint).
+src/app/shared/utils/pagination-20-247.spec.ts
+src/app/features/monitor/pages/dashboard/operations-dashboard-no-audit-247.spec.ts
+src/app/features/analyst-review/pages/detection-review/media-card-fixed-frame-247.spec.ts
+src/app/features/towers/pages/span-detail/span-detail-empty-guid-247.spec.ts

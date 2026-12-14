@@ -87,20 +87,16 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     expect(activePanels(host)[0].textContent).toContain('Không có đầu việc tồn đọng trong ca');
   });
 
-  it('SystemAdmin has unboxed priority and lazy audit tabs; Manager does not see audit', () => {
+  it('SystemAdmin has unboxed priority tabs without audit tab or /audit-logs request', () => {
     const fixture = setup(OperationsDashboard, 'SystemAdmin');
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     const http = TestBed.inject(HttpTestingController);
     const buttons = tabs(host);
-    expect(buttons).toHaveLength(4);
-    expect(buttons[3].textContent).toContain('Nhật ký quản trị');
+    expect(buttons).toHaveLength(3);
+    expect(host.textContent).not.toContain('Nhật ký quản trị');
     expect(buttons.every(button => button.classList.contains('detail-tab-btn') && !button.classList.contains('app-btn-secondary'))).toBe(true);
     expect(buttons[0].getAttribute('aria-selected')).toBe('true');
     http.expectNone(request => request.url.endsWith('/audit-logs'));
-    buttons[3].click();
-    fixture.detectChanges();
-    expect(buttons[3].getAttribute('aria-selected')).toBe('true');
-    http.expectOne(request => request.url.endsWith('/audit-logs')).flush({ success: true, data: { items: [], pagination: { page: 1, totalPages: 1 } } });
   });
 });

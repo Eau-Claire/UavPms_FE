@@ -91,9 +91,9 @@ describe('FieldReportList (FE-REQ-203)', () => {
     return { fixture, root, api, text };
   };
 
-  it('requests 10 items per page, renders EVN flat table with plain semantic text and Chi tiết link to /ai-review/:id', () => {
+  it('requests 20 items per page, renders EVN flat table with plain semantic text and Chi tiết link to /ai-review/:id', () => {
     const { root, api, text } = setup({ role: 'Inspector' });
-    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }));
 
     const table = root.querySelector('table.app-data-table');
     expect(table).not.toBeNull();

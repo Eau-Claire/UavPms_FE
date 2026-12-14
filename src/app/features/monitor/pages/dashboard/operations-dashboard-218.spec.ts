@@ -23,17 +23,10 @@ function setup(role: string) {
 }
 
 describe('FE-REQ-218 operations dashboard', () => {
-  it('does not request audit data until an administrator chooses the audit tab', () => {
-    const { fixture, http, host } = setup('SystemAdmin');
+  it('omits the audit tab and never requests /audit-logs on administrator dashboard', () => {
+    const { http, host } = setup('SystemAdmin');
     http.expectNone((request) => request.url.endsWith('/audit-logs'));
-    const tab = host.querySelector<HTMLButtonElement>('[data-dashboard-view="audit"]');
-    expect(tab).not.toBeNull();
-    tab?.click();
-    fixture.detectChanges();
-    const request = http.expectOne((req) => req.url.endsWith('/audit-logs'));
-    expect(request.request.method).toBe('GET');
-    expect(request.request.params.has('regionId')).toBe(false);
-    request.flush({ success: true, data: { items: [], totalPages: 1 } });
+    expect(host.querySelector('[data-dashboard-view="audit"]')).toBeNull();
   });
 
   it('intersects active operational areas with the manager’s direct scope', () => {

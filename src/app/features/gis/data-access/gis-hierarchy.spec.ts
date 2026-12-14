@@ -278,11 +278,11 @@ describe('FE-REQ-207 FR-013 / FR-014 tóm tắt thẻ', () => {
     expect(summary.history.map((item) => item.id)).toEqual(['a6']);
   });
 
-  it('phân trang lịch sử 10 dòng/trang', () => {
-    expect(HISTORY_PAGE_SIZE).toBe(10);
+  it('phân trang lịch sử 20 dòng/trang', () => {
+    expect(HISTORY_PAGE_SIZE).toBe(20);
     const items = Array.from({ length: 23 }, (_, index) => index);
-    expect(pageItems(items, 1)).toEqual({ items: items.slice(0, 10), page: 1, totalPages: 3 });
-    expect(pageItems(items, 3).items).toEqual([20, 21, 22]);
+    expect(pageItems(items, 1)).toEqual({ items: items.slice(0, 20), page: 1, totalPages: 2 });
+    expect(pageItems(items, 2).items).toEqual([20, 21, 22]);
     expect(pageItems([], 1)).toEqual({ items: [], page: 1, totalPages: 1 });
   });
 });
