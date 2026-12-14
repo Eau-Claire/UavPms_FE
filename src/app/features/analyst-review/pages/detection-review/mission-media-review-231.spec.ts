@@ -44,7 +44,7 @@ describe('FE-REQ-231 catalog and per-file review', () => {
   it('starts in a grid, switches to a table and links exact IDs without mounting a player', () => {
     const { fixture, host } = setup({ embeddedMediaReview: true, mediaCatalog: true });
     expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(2);
-    expect(host.querySelector('video, [aria-label="Trình xem tư liệu"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Trình xem tư liệu"], video[controls]')).toBeNull();
     const link = host.querySelector<HTMLAnchorElement>('a[data-media-id="video-2"]');
     expect(link?.getAttribute('href')).toBe('/missions/mission-1/media-review/video-2');
     Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Bảng')?.click();

@@ -249,3 +249,9 @@ src/app/features/maintenance/pages/maintenance-detail/maintenance-location-229.s
 
 # FE-REQ-231 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/5 fail đúng lý do nghiệp vụ (danh mục Lưới/Bảng, route tệp chính xác, ID sai, quyền xem; 0 lỗi compile).
 src/app/features/analyst-review/pages/detection-review/mission-media-review-231.spec.ts
+
+# FE-REQ-245 (Bu DUYỆT FROZEN FE-REQ-245 2026-12-14): RED 20/31 fail đúng lý do nghiệp vụ (0 lỗi compile, 0 cảnh báo/lỗi ESLint; 11 ca kiểm soát/HC đã pass).
+# Supersede duy nhất được duyệt: "duyệt supersede 231:47 — sửa đúng 1 dòng thành: expect(host.querySelector('[aria-label="Trình xem tư liệu"], video[controls]')).toBeNull();" (mission-media-review-231.spec.ts PASS 5/5).
+src/app/features/analyst-review/pages/detection-review/mission-media-review-245.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-245-tabs-ai.spec.ts
+src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.spec.ts
