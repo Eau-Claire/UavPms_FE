@@ -1,14 +1,21 @@
 # [FE-REQ-245] Đồng bộ danh mục thẩm định tư liệu, khôi phục pipeline AI sau F5, đồng bộ 8 tab-URL, focus tab và phân biệt mục đã xử lý trên GIS
 
 - **Req ID**: `FE-REQ-245`
-- **Status**: `DRAFT` *(Chờ Human Owner Bu trả lời Q-245-* và gõ `DUYỆT FE-REQ-245`)*
+- **Status**: `FROZEN (Bu DUYỆT FROZEN FE-REQ-245 — 2026-12-14)`
 - **Risk Tier**: `Tier 2 (UI/Business — có phần GIS nên Human Owner Bu duyệt kế hoạch trước khi code)` · **Priority**: `P1`
 - **Owner (BA/PO)**: Human Owner (Bu)
 - **Named Approver**: Human Owner (Bu) + Independent Judge
 - **Data Classification**: `Sensitive` *(Tọa độ GIS, ảnh/video UAV, khiếm khuyết, phiếu bảo trì — tuân thủ `C-01`, `C-03`, `docs/AI_SECURITY_AND_GOVERNANCE.md`)*
 - **Baseline**: `FE feat/fe-v3-media-226-231 @ 1491a7f · BE contract 6c19252 (= 661d265)`
 
-> **Ghi chú Bước 0 (Backlog F3 `B-19..B-29`)**: Các hạng mục tồn đọng F3 (`B-19..B-29`) **chưa** được ghi vào `docs/BACKLOG.md` vì prompt trước đó chỉ nêu F1 và F2 (bảo đảm nguyên tắc `C-03` Zero Fake — không tự ý tạo số liệu hay nội dung backlog chưa có nguồn xác nhận). Việc có bổ sung `B-19..B-29` vào `docs/BACKLOG.md` hay không được đưa vào câu hỏi mở **`Q-245-B0`** tại §6.
+## Quyết định đã chốt của Human Owner Bu (2026-12-14)
+
+- `Q-245-B0`: GHI backlog ngay đầu Bước 2, commit riêng "docs(backlog): record JUDGE minor items B-19..B-29", đúng 11 dòng B-19..B-29 vào cuối bảng `docs/BACKLOG.md`.
+- `Q-245-A1`: Phương án 1 (tab theo trạng thái Tất cả/Chờ thẩm định/Có khiếm khuyết/Đạt + select loại tư liệu).
+- `Q-245-A2`: Phương án 1. `duyệt supersede 231:47 — sửa đúng 1 dòng thành: expect(host.querySelector('[aria-label="Trình xem tư liệu"], video[controls]')).toBeNull();`
+- `Q-245-A3`: Phương án 1 (poll 5 s, tối đa 24 lần, dừng khi xong/401/403/rời tab, chạm trần thì báo + nút làm mới).
+- `Q-245-C1`: Phương án 1 (gom "Đã xử lý (m)" thu gọn mặc định khi có cả mục mở và mục đã xử lý).
+- `Q-245-C2`: PA-C2.2 — KHÔNG đổi mã màu bản đồ, KHÔNG thêm `'closed'` vào `CLOSED_STATUSES`.
 
 ---
 
@@ -33,7 +40,7 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
 
 ## 2. Hard Constraints (`HC-xx` — Bất biến, Vi phạm = Fail)
 
-- **HC-01 (`C-01` Local-Only GIS & Không tự ý đổi màu bản đồ)**: Mọi bản đồ chỉ dùng nguồn PMTiles/GeoJSON cục bộ; giữ nguyên quy tắc tô màu 2 mức lỗi mở trên `/gis` (`Cần theo dõi` `#ea580c`, `Khẩn cấp` `#b91c1c`, cột/dây bình thường trắng/tím `#7c3aed` tại `gis-style.ts:19-45` và `styles.scss:73-78`), không tự ý đổi quy tắc màu khi Bu chưa duyệt tại `Q-245-C2`.
+- **HC-01 (`C-01` Local-Only GIS & Không tự ý đổi màu bản đồ)**: Mọi bản đồ chỉ dùng nguồn PMTiles/GeoJSON cục bộ; giữ nguyên quy tắc tô màu 2 mức lỗi mở trên `/gis` (`Cần theo dõi` `#ea580c`, `Khẩn cấp` `#b91c1c`, cột/dây bình thường trắng/tím `#7c3aed` tại `gis-style.ts:19-45` và `styles.scss:73-78`), giữ nguyên `CLOSED_STATUSES` theo quyết định `PA-C2.2` của Human Owner Bu (2026-12-14).
 - **HC-02 (`C-03` / `C-05` Zero Fake & Zero Error Swallowing)**:
   - Không bịa tên tệp, mã cột, ảnh thu nhỏ, thời lượng video, phần trăm tiến trình hay trạng thái AI.
   - Khi `aiProcessingStatus` thiếu hoặc không nhận diện được, chỉ hiển thị bước `0` + `"Chưa có trạng thái từ máy chủ"` — **không** suy từ `validationStatus` hoặc `PendingReview`.
@@ -45,7 +52,7 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
 - **HC-04 (`C-02` RBAC 5 vai trò)**: Tuân thủ phân quyền `SystemAdmin`, `Manager`, `Inspector`, `Analyst`, `Technician` theo `docs/contracts/rbac-matrix.md` (`ROUTE_ROLES`, `canOpenMediaReview`, `canUpload`, `canReview`); ẩn nút ghi khi không có quyền, không gọi endpoint ngoài quyền.
 - **HC-05 (`C-07` Locked TDD)**:
   - Bảo toàn 100% các test khóa hiện hành của `FE-REQ-205, 210, 224, 226, 227, 229, 231, 241, 242, 243`, đặc biệt: **KHÔNG** xuất hiện `.gis-nav-trigger` trong GIS Tab 2 (`gis-monitoring-210.spec.ts:568`).
-  - Test khóa `mission-media-review-231.spec.ts:47` chỉ được phép cập nhật (supersede 1 dòng) nếu Human Owner Bu ghi rõ cụm `"duyệt supersede 231:47"` khi duyệt spec này.
+  - Test khóa `mission-media-review-231.spec.ts:47` đã được Human Owner Bu duyệt supersede đúng 1 dòng (`duyệt supersede 231:47`, 2026-12-14) thành: `expect(host.querySelector('[aria-label="Trình xem tư liệu"], video[controls]')).toBeNull();`.
 
 ---
 
@@ -86,7 +93,7 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
   - **ALWAYS**: `id`, `mediaType`/`kind`.
   - **SOMETIMES**: `fileUrl` (có thể hết hạn presigned sau `600s` hoặc CORS/network error → `error` event).
   - **NEVER**: `durationSeconds` trên `InspectionReportDto` (chỉ đọc từ `HTMLVideoElement.duration` sau `loadedmetadata`, thiếu → ẩn).
-- **File test RED dự kiến**: `src/app/features/analyst-review/pages/detection-review/mission-media-review-245.spec.ts` (+ đề xuất supersede 1 dòng `mission-media-review-231.spec.ts:47` trong `Q-245-A2`).
+- **File test RED dự kiến**: `src/app/features/analyst-review/pages/detection-review/mission-media-review-245.spec.ts` (+ đã duyệt supersede đúng 1 dòng `mission-media-review-231.spec.ts:47` thành `expect(host.querySelector('[aria-label="Trình xem tư liệu"], video[controls]')).toBeNull();`).
 
 ---
 
@@ -193,11 +200,11 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
     4. **Kết luận audit**:
        - Các khiếm khuyết có `status` là `Resolved`, `Rejected`, `Dismissed` **đã** trả cột/dây về màu bình thường (trắng/tím) trên `/gis`.
        - **Nguyên nhân thực tế** khiến một cột đã đóng phiếu bảo trì (`MaintenanceTicket.Status = Closed`) vẫn hiện màu cam/đỏ trên bản đồ là do phía BE khi đóng phiếu chưa tự cập nhật `DetectedAnomaly.ValidationStatus` từ `Confirmed` sang `Resolved` (liên quan backlog BE `B-08`), nên `GET /gis/infrastructure` vẫn trả `anomalies[].status = "Confirmed"`. Ngoài ra, tập `CLOSED_STATUSES` tại `gis-hierarchy.ts:19` chưa có alias `'closed'` phòng trường hợp dữ liệu trả `'Closed'`.
-  - **Yêu cầu EARS (theo phương án đề xuất `PA-C2.1`)**:
-    - **THE** `/gis` SHALL giữ nguyên quy tắc tô màu 2 mức lỗi mở hiện hành (`Cần theo dõi` `#ea580c`, `Khẩn cấp` `#b91c1c`, không có lỗi mở = trắng/tím `#7c3aed`) theo `HC-01`, không tự ý đổi bảng màu hay trộn trạng thái phiếu bảo trì vào màu marker nếu chưa có phê duyệt từ Bu.
-    - **WHERE** `Q-245-C2` chọn **`PA-C2.1` (Khuyến nghị)**, **THE** `gis-hierarchy.ts:19` SHALL bổ sung `'closed'` vào `CLOSED_STATUSES` (`new Set(['resolved', 'closed', 'rejected', 'dismissed'])`), và FE SHALL ghi nhận đề xuất `D-43` vào `HANDOFF.md` để BE đồng bộ trạng thái `DetectedAnomaly = Resolved` khi đóng phiếu bảo trì.
+  - **Yêu cầu EARS (theo quyết định đã chốt `PA-C2.2`)**:
+    - **THE** `/gis` SHALL giữ nguyên quy tắc tô màu 2 mức lỗi mở hiện hành (`Cần theo dõi` `#ea580c`, `Khẩn cấp` `#b91c1c`, không có lỗi mở = trắng/tím `#7c3aed`) theo `HC-01`, KHÔNG đổi mã màu bản đồ.
+    - **THE** `gis-hierarchy.ts:19` SHALL giữ nguyên `CLOSED_STATUSES = new Set(['resolved', 'rejected', 'dismissed'])` (KHÔNG thêm `'closed'` vào `CLOSED_STATUSES`), và KHÔNG sửa `docs/contracts/HANDOFF.md` trong slice này (chỉ xử lý hiển thị mục đã xử lý tại Tab 2 ở `FR-006`).
 - **Dẫn chiếu file:line đã xác minh**: `gis-hierarchy.ts:19,108-109,188-201`, `gis-map-view.ts:92-144`, `gis-monitoring.ts:273-281,356-361`, `src/app/shared/gis/gis-style.ts:19-45`.
-- **File test RED dự kiến**: `src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.spec.ts` (kèm ca kiểm thử đơn vị `isOpenAnomalyStatus('Closed')` nếu `PA-C2.1` được duyệt).
+- **File test RED dự kiến**: `src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.spec.ts` (kèm ca kiểm thử đơn vị xác nhận `isOpenAnomalyStatus('Closed') === true`, trong khi `Resolved`/`Rejected`/`Dismissed` là `false`, và `CLOSED_STATUSES` trong `gis-hierarchy.ts` giữ nguyên không đổi).
 
 ---
 
@@ -218,9 +225,9 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
 
 - `AiAnalysisStatusChanged` trên `/hubs/notifications` (`requestId, batchId, missionId, mediaId, mediaType, status, savedDetections, errorCode, errorMessage, createdAt, completedAt`) tiếp tục cập nhật tức thời; bounded polling ở FR-003 là lớp dự phòng có trần (`5000 ms × 24`) khi người dùng mở lại sau F5 hoặc lỡ event.
 
-### 4.3 Đề xuất ghi vào `docs/contracts/HANDOFF.md` *(ĐỀ XUẤT — CHƯA GHI VÀO `HANDOFF.md`)*
+### 4.3 Ghi chú `docs/contracts/HANDOFF.md` *(KHÔNG sửa `HANDOFF.md` trong slice `FE-REQ-245`)*
 
-> Lưu ý: Hai dòng dưới đây **chỉ là đề xuất** chờ Human Owner Bu duyệt; không tự ý ghi vào `docs/contracts/HANDOFF.md` ở bước DRAFT.
+> Theo quyết định `PA-C2.2` của Human Owner Bu (2026-12-14): **KHÔNG** sửa `docs/contracts/HANDOFF.md` trong slice `FE-REQ-245`. Hai đề xuất ghi nhận tham khảo ở bước DRAFT (`D-42`, `D-43`) được giữ ở đây làm bối cảnh, không ghi vào `HANDOFF.md`.
 
 - **D-42 (Proposed — BE, FE-REQ-245)**: `GET /api/v1/inspections/mission/{missionId}` (`InspectionReportDto`) hiện chưa trả `fileName` và `towerCode`; đề xuất BE bổ sung tùy chọn 2 trường này (nullable) để danh mục tư liệu và bảng xử lý hiển thị tên tệp/cột thực tế. Trong lúc chờ BE, FE giữ nguyên nhãn loại + thứ tự (`Ảnh khảo sát #1` / `Video khảo sát #2`) và không tự bịa tên tệp/mã cột.
 - **D-43 (Proposed — BE, FE-REQ-245 / B-08)**: Khi `PUT /api/v1/maintenance/tickets/{id}/close` đóng phiếu bảo trì thành công, đề xuất BE đồng bộ chuyển `DetectedAnomaly.ValidationStatus` tương ứng sang `Resolved` để `GET /api/v1/gis/infrastructure` trả cột/khoảng cột về màu bình thường trên bản đồ `/gis`.
@@ -230,7 +237,7 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
 ## 5. Out of Scope (Cấm AI tự ý thêm)
 
 - Không thay đổi contract BE, schema DB hay file trong `docs/contracts/` khi chưa được Bu duyệt và BE cập nhật trước.
-- Không thêm `D-42`/`D-43` hoặc `B-19..B-29` vào `docs/contracts/HANDOFF.md` / `docs/BACKLOG.md` nếu chưa được duyệt ở `Q-245-*`.
+- Không thêm `D-42`/`D-43` vào `docs/contracts/HANDOFF.md` (đã chốt theo `PA-C2.2`); `docs/BACKLOG.md` chỉ ghi 11 dòng `B-19..B-29` ở commit riêng đầu Bước 2 (`Q-245-B0`).
 - Không thay đổi luồng chụp khung hình (`api.capture`), tạo khiếm khuyết thủ công (`api.createManual`), làm mới signed URL (`FE-REQ-224`), hoặc logic `Complete` (`FE-REQ-220/238`).
 - Không tải player video đầy đủ (`controls`) trong thẻ lưới danh mục tư liệu; không thêm thư viện thumbnail/canvas server-side hay dịch vụ ngoài.
 - Không thêm `.gis-nav-trigger` vào GIS Tab 2 và không đổi quy tắc màu bản đồ `/gis` ngoài phạm vi được duyệt tại `Q-245-C2`.
