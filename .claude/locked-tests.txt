@@ -272,3 +272,8 @@ src/app/features/monitor/pages/dashboard/operations-dashboard-no-audit-247.spec.
 src/app/features/analyst-review/pages/detection-review/media-card-fixed-frame-247.spec.ts
 src/app/features/towers/pages/span-detail/span-detail-empty-guid-247.spec.ts
 # FE-REQ-247 C-07 (Bu duyệt 2026-12-14): pagination-20-247.spec.ts:152 đổi '/uavs/uav-1/technical-inspections' → '/drones/uav-1/technical-inspections'; :503-508 bổ sung mock providers MissionDetail/NotificationsStore; giữ nguyên 100% expect.
+
+# FE-REQ-248 C-07 supersede (Bu duyệt 2026-12-14): chỉ 2 file proof-upload.spec.ts:5,23-27 và media-card-fixed-frame-247.spec.ts:29,32,34 (KHÔNG supersede drone-management-api.spec.ts và pagination-20-247.spec.ts).
+# FE-REQ-248 (Bu DUYỆT FROZEN 2026-12-14): RED 11/17 fail đúng lý do nghiệp vụ (5/5 bist + 5/5 thresholds + 1/4 proof-upload; 0 lỗi compile, 0 lỗi lint).
+src/app/features/drones/data-access/no-hardcoded-bist-248.spec.ts
+src/app/features/towers/data-access/no-hardcoded-thresholds-248.spec.ts

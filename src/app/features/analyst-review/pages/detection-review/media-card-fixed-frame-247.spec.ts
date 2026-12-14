@@ -26,12 +26,10 @@ describe('FE-REQ-247 FR-004 / HC-03 fixed-size media card preview frames', () =>
     expect(styles).toMatch(/\.media-catalog-preview[^{]*video[^{]*\{[^}]*position:\s*absolute[^}]*inset:\s*0[^}]*width:\s*100%[^}]*height:\s*100%[^}]*object-fit:\s*cover/s);
   });
 
-  it('FR-004: clips .preview-media-visual and .defect-image in MissionDetail and anchors child img/video with inset: 0 and object-fit: cover', () => {
+  it('FR-004: clips .preview-media-visual in MissionDetail with 16/9 and anchors child img/video with inset: 0 and object-fit: cover', () => {
     const styles = ((MissionDetail as unknown as CompiledComponentMeta).ɵcmp?.styles ?? []).join('\n');
     expect(styles).toMatch(/\.preview-media-visual[^{]*\{[^}]*overflow:\s*hidden/s);
-    expect(styles).toMatch(/\.defect-image[^{]*\{[^}]*overflow:\s*hidden/s);
     expect(styles).toMatch(/\.preview-media-visual[^{]*img[^{]*\{[^}]*position:\s*absolute[^}]*inset:\s*0[^}]*width:\s*100%[^}]*height:\s*100%[^}]*object-fit:\s*cover/s);
-    expect(styles).toMatch(/\.defect-image[^{]*img[^{]*\{[^}]*position:\s*absolute[^}]*inset:\s*0[^}]*width:\s*100%[^}]*height:\s*100%[^}]*object-fit:\s*cover/s);
   });
 
   it('HC-03: preserves video duration badge and broken image fallback inside MissionMediaReview catalog', () => {

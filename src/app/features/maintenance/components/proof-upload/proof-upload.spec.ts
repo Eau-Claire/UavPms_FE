@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { MaintenanceProof } from '../../../../models/maintenance.models';
 import { MaintenanceApi } from '../../data-access/maintenance-api';
-import { MAX_PROOF_BYTES, proofFileProblem, ProofUpload } from './proof-upload';
+import { proofFileProblem, ProofUpload } from './proof-upload';
 
 interface UploadHarness {
   onFilesSelected(event: Event): void;
@@ -13,17 +13,14 @@ const fileEvent = (...files: File[]): Event => ({ target: { files, value: 'x' } 
 const image = (name: string) => new File(['img'], name, { type: 'image/jpeg' });
 
 describe('proofFileProblem', () => {
-  it('accepts the backend extensions only', () => {
+  it('accepts valid extension images regardless of client MB size so BE enforces Media:MaxUploadSizeMb', () => {
     expect(proofFileProblem(image('a.JPG'))).toBeNull();
     expect(proofFileProblem(image('a.webp'))).toBeNull();
     expect(proofFileProblem(new File(['x'], 'a.pdf'))).toContain('chỉ hỗ trợ ảnh');
     expect(proofFileProblem(new File([], 'a.png'))).toContain('rỗng');
-  });
-
-  it('rejects files over 50MB', () => {
-    const big = image('big.jpg');
-    Object.defineProperty(big, 'size', { value: MAX_PROOF_BYTES + 1 });
-    expect(proofFileProblem(big)).toContain('50MB');
+    const large = image('large.jpg');
+    Object.defineProperty(large, 'size', { value: 60 * 1024 * 1024 });
+    expect(proofFileProblem(large)).toBeNull();
   });
 });
 
