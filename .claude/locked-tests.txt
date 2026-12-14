@@ -246,3 +246,6 @@ src/app/features/analyst-review/pages/detection-review/mission-media-review-227.
 # FE-REQ-229 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/6 fail đúng lý do nghiệp vụ (readback MissionReviewChanges, thẻ Phiếu bảo trì, hủy GET cũ + báo lỗi, nhãn Khoảng cột/Vị trí; 0 lỗi compile).
 src/app/features/missions/pages/mission-detail/mission-maintenance-229.spec.ts
 src/app/features/maintenance/pages/maintenance-detail/maintenance-location-229.spec.ts
+
+# FE-REQ-231 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/5 fail đúng lý do nghiệp vụ (danh mục Lưới/Bảng, route tệp chính xác, ID sai, quyền xem; 0 lỗi compile).
+src/app/features/analyst-review/pages/detection-review/mission-media-review-231.spec.ts
