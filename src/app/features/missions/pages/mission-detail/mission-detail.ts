@@ -1,4 +1,5 @@
 import { LinesApi } from '../../../../core/services/lines-api';
+import { MissionReviewChanges } from '../../../../core/services/mission-review-changes';
 import { SpanSummary } from '../../../../models/lines.models';
 import { renderMissionSpanRoute, renderSpanRoute, selectedSpans } from '../../../../shared/gis/span-route';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -404,6 +405,10 @@ export interface MissionTowerItem {
   readonly defectCount: number;
 }
 
+function readableMaintenanceNote(value: string | undefined): string {
+  return value?.replace(/\s*\(\s*(?:nhãn(?:\s+AI)?|label)\s*:?\s*[a-z][\w.-]*\s*\)/gi, '').trim() ?? '';
+}
+
 export interface MissionMaintenanceTask {
   readonly id: string;
   readonly title: string;
@@ -436,6 +441,7 @@ export interface MissionMaintenanceTask {
 })
 export class MissionDetail {
   private readonly api = inject(MissionsApi);
+  private readonly reviewChanges = inject(MissionReviewChanges);
   private readonly usersApi = inject(UsersApi);
   private readonly realtime = inject(NotificationsRealtime);
   private readonly notificationsStore = inject(NotificationsStore, { optional: true });
@@ -1330,6 +1336,9 @@ export class MissionDetail {
 
   // Mission Maintenance Recommendations (Derived from Approved Detections or Mission Maintenance API)
   protected readonly maintenanceTasks = signal<readonly MissionMaintenanceTask[]>([]);
+  protected readonly maintenanceLoading = signal(false);
+  protected readonly maintenanceError = signal('');
+  private maintenanceRequest?: Subscription;
 
   private resizeStartX = 0;
   private resizeStartWidth = 400;
@@ -1344,6 +1353,11 @@ export class MissionDetail {
   };
 
   constructor() {
+    this.reviewChanges.confirmed$.pipe(takeUntilDestroyed()).subscribe((missionId) => {
+      if (this.mission()?.id !== missionId) return;
+      this.loadDetections(missionId, true);
+      this.loadMaintenanceTasks(missionId);
+    });
     effect(() => {
       this.auth.session?.();
       untracked(() => {
@@ -3503,12 +3517,27 @@ export class MissionDetail {
     return isTowerInspected(status);
   }
 
+  protected maintenancePriorityText(priority: string): string {
+    switch (priority) {
+      case 'Urgent':
+        return 'Ưu tiên khẩn cấp';
+      case 'High':
+        return 'Ưu tiên cao';
+      case 'Medium':
+        return 'Ưu tiên trung bình';
+      case 'Scheduled':
+        return 'Ưu tiên thấp';
+      default:
+        return 'Chưa rõ ưu tiên';
+    }
+  }
+
   protected maintenanceStatusText(status: string): string {
     return maintenanceStatusLabel(status);
   }
 
   protected maintenanceStatusTone(status: string): string {
-    return maintenanceStatusTone(status);
+    return /^cancel{1,2}ed$/i.test(status) ? 'cancelled' : maintenanceStatusTone(status);
   }
 
   protected formatSenderName(name: string): string {
@@ -3777,28 +3806,43 @@ export class MissionDetail {
       });
   }
 
+  protected retryMaintenanceTasks(): void {
+    const missionId = this.mission()?.id;
+    if (missionId) this.loadMaintenanceTasks(missionId);
+  }
+
   private loadMaintenanceTasks(missionId: string): void {
-    this.api
+    this.maintenanceRequest?.unsubscribe();
+    this.maintenanceError.set('');
+    this.maintenanceLoading.set(true);
+    this.maintenanceRequest = this.api
       .getMissionMaintenanceTasks(missionId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.maintenanceLoading.set(false)),
+      )
       .subscribe({
         next: (tasks) => {
           const mapped: MissionMaintenanceTask[] = tasks.map((t) => ({
             id: t.id,
             title: t.title,
             priority: t.priority === 'Low' ? 'Scheduled' : t.priority,
-            towerCode: t.towerCode || '—',
-            defectDescription: t.defectDescription || '—',
-            suggestedAction: t.suggestedAction || '—',
+            towerCode: t.towerCode || 'Chưa có thông tin',
+            defectDescription: readableMaintenanceNote(t.defectDescription),
+            suggestedAction: readableMaintenanceNote(t.suggestedAction),
             status: t.status,
-            assignedTeam: t.assignedTeam || '—',
+            assignedTeam:
+              t.status.trim().toLowerCase() === 'open'
+                ? 'Chưa phân công'
+                : t.assignedTeam || 'Chưa có thông tin',
             detectionId: t.detectionId,
           }));
           this.maintenanceTasks.set(mapped);
         },
         error: (err: unknown) => {
-          this.maintenanceTasks.set([]);
-          this.toast.error(this.errorMessage(err, 'Không thể tải danh sách phiếu bảo trì.'));
+          this.maintenanceError.set(
+            this.errorMessage(err, 'Không thể tải danh sách phiếu bảo trì.'),
+          );
         },
       });
   }
@@ -4231,7 +4275,7 @@ export class MissionDetail {
       event.type === 'MAINTENANCE_TASK_STATUS_CHANGED' ||
       event.type === 'MAINTENANCE_TASK_CLOSED'
     ) {
-      this.toast.info('Phiếu bảo dưỡng đã được cập nhật.');
+      this.toast.info('Phiếu bảo trì đã được cập nhật.');
       this.loadMaintenanceTasks(currentMission.id);
     } else if (event.type === 'EMERGENCY_ALERT') {
       this.triggerEmergencySiren(

@@ -1785,9 +1785,15 @@
 }
 .maint-tasks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
   margin-top: 12px;
+}
+.maint-task-card {
+  display: grid;
+  gap: 8px;
+  background: #fff;
+  min-width: 0;
 }
 .maint-task-head {
   display: flex;
@@ -1798,6 +1804,38 @@
 .maint-task-title {
   margin: 0;
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.maint-task-meta {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.maint-task-meta > div {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.maint-task-meta dt {
+  color: #475569;
+}
+.maint-task-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.maint-ticket-priority.urgent {
+  color: #b91c1c;
+}
+.maint-ticket-priority.high,
+.maint-ticket-status.pending {
+  color: #92400e;
+}
+.maint-ticket-status.completed {
+  color: #15803d;
+}
+.maint-ticket-status.inprogress {
+  color: #1d4f91;
 }
 
 .mission-activity-layout {

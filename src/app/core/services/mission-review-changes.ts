@@ -1,11 +1,12 @@
 import { Injectable } from '@angular/core';
-import { EMPTY, Observable } from 'rxjs';
+import { Subject } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class MissionReviewChanges {
-  readonly confirmed$: Observable<string> = EMPTY;
+  private readonly confirmed = new Subject<string>();
+  readonly confirmed$ = this.confirmed.asObservable();
 
-  publish(_missionId: string): void {
-    // Compile-only RED stub; real Subject ported in FE-REQ-229 CODE.
+  publish(missionId: string): void {
+    if (missionId) this.confirmed.next(missionId);
   }
 }

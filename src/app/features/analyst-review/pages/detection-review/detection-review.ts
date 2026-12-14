@@ -12,6 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { MissionReviewChanges } from '../../../../core/services/mission-review-changes';
 import { finalize } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
@@ -68,6 +69,7 @@ export class DetectionReview {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(AnomalyApi);
+  private readonly reviewChanges = inject(MissionReviewChanges);
   private readonly activeLearning = inject(ActiveLearningGateway);
   private readonly history = inject(AnomalyHistoryService);
   private readonly notificationsStore = inject(NotificationsStore, { optional: true });
@@ -654,6 +656,7 @@ export class DetectionReview {
         next: () => {
           this.notificationsStore?.markReadByReference('detectedanomaly', item.id);
           this.history.saveReview(item, 'Confirmed', notes, [item.id]);
+          this.reviewChanges.publish(this.navMissionId() || item.missionId || '');
 
           this.detection.update((current) =>
             current ? { ...current, validationStatus: 'Confirmed', analystNotes: notes } : null,

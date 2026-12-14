@@ -5,6 +5,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, forkJoin, Observable } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
+import { MissionReviewChanges } from '../../../../core/services/mission-review-changes';
 import { roleFamily } from '../../../../core/auth/roles';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { unwrapApiData } from '../../../../models/api.models';
@@ -55,6 +56,7 @@ const MAX_FRAME_BYTES = 20 * 1024 * 1024;
 })
 export class MissionMediaReview {
   private readonly api = inject(MissionMediaReviewApi);
+  private readonly reviewChanges = inject(MissionReviewChanges);
   private readonly lookup = inject(AnomalyApi);
   private readonly auth = inject(Auth);
   private readonly document = inject(DOCUMENT);
@@ -441,7 +443,10 @@ export class MissionMediaReview {
         const capturedId = selectCapturedFrame
           ? readFirstString(asRecord(unwrapApiData(response)), ['id']) || null
           : null;
-        if (closeForm) this.closeManual();
+        if (closeForm) {
+          this.closeManual();
+          this.reviewChanges.publish(this.missionId);
+        }
         this.feedback.set(success);
         this.load(capturedId);
       },

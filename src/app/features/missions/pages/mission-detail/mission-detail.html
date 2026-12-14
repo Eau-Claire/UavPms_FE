@@ -188,7 +188,9 @@
         (click)="setTab('maintenance')"
       >
         Bảo trì
-        <span class="tab-count-bubble tabular-nums">{{ maintenanceTasks().length }}</span>
+        @if (!maintenanceLoading() && !maintenanceError()) {
+          <span class="tab-count-bubble tabular-nums">{{ maintenanceTasks().length }}</span>
+        }
       </button>
       <button
         type="button"
@@ -2078,92 +2080,80 @@
 
           <!-- TAB 6: MAINTENANCE RECOMMENDATIONS & WORK ORDERS -->
         } @else if (shownTab() === 'maintenance') {
-          <div class="mission-maintenance-panel">
+          <section class="mission-maintenance-panel" aria-labelledby="mission-ticket-title">
             <header class="maint-header">
-              <div>
-                <h2>Khuyến nghị &amp; Lệnh Công tác Bảo dưỡng</h2>
-              </div>
+              <h2 id="mission-ticket-title">Phiếu bảo trì</h2>
             </header>
 
-            @if (!maintenanceTasks().length) {
-              <div class="mission-maint-empty-panel">
-                <h3>Chưa có Khuyến nghị Bảo dưỡng</h3>
-                <p>
-                  Chưa có khuyết tật nào được Phân tích viên (Analyst) xác nhận lỗi để lập phiếu
-                  công tác sửa chữa.
-                </p>
-                <small
-                  >Khuyến nghị bảo dưỡng sẽ tự động đề xuất từ các phát hiện có trạng thái
-                  <strong>Đã duyệt</strong>.</small
-                >
-              </div>
-            } @else {
+            @if (maintenanceLoading()) {
+              <p role="status">Đang tải phiếu bảo trì…</p>
+            }
+            @if (maintenanceError()) {
+              <p role="alert">{{ maintenanceError() }}</p>
+              <button type="button" class="app-btn-secondary" (click)="retryMaintenanceTasks()">
+                Thử lại
+              </button>
+            }
+            @if (maintenanceTasks().length) {
               <div class="maint-tasks-grid">
                 @for (task of maintenanceTasks(); track task.id) {
-                  <div
-                    class="maint-task-card"
-                    [class.urgent]="task.priority === 'Urgent'"
-                    [class.high]="task.priority === 'High'"
-                  >
+                  <article class="maint-task-card">
                     <div class="maint-task-head">
                       <span
-                        class="priority-pill"
+                        class="maint-ticket-priority"
                         [class.urgent]="task.priority === 'Urgent'"
                         [class.high]="task.priority === 'High'"
-                        [class.medium]="task.priority === 'Medium'"
+                        >{{ maintenancePriorityText(task.priority) }}</span
                       >
-                        {{
-                          task.priority === 'Urgent'
-                            ? 'Ưu tiên khẩn cấp'
-                            : task.priority === 'High'
-                              ? 'Ưu tiên cao'
-                              : 'Ưu tiên trung bình'
-                        }}
+                      <span class="maint-ticket-status" [class]="maintenanceStatusTone(task.status)">
+                        {{ maintenanceStatusText(task.status) }}
                       </span>
-                      <span class="task-status-pill {{ maintenanceStatusTone(task.status) }}">{{
-                        maintenanceStatusText(task.status)
-                      }}</span>
                     </div>
 
-                    <h3 class="maint-task-title">
-                      @if (canOpenMaintenance()) {
-                        <a class="maint-task-link" [routerLink]="['/maintenance', task.id]">{{
-                          task.title
-                        }}</a>
-                      } @else {
-                        {{ task.title }}
+                    <h3 class="maint-task-title">{{ task.title }}</h3>
+                    <dl class="maint-task-meta">
+                      <div>
+                        <dt>Vị trí</dt>
+                        <dd>{{ task.towerCode }}</dd>
+                      </div>
+                      @if (task.defectDescription) {
+                        <div>
+                          <dt>Hiện trạng</dt>
+                          <dd>{{ task.defectDescription }}</dd>
+                        </div>
                       }
-                    </h3>
-
-                    <div class="maint-task-info">
+                      @if (task.suggestedAction && task.suggestedAction !== task.defectDescription) {
+                        <div>
+                          <dt>Mô tả</dt>
+                          <dd>{{ task.suggestedAction }}</dd>
+                        </div>
+                      }
                       <div>
-                        <strong>Vị trí:</strong> <span>{{ task.towerCode }}</span>
+                        <dt>Kỹ thuật viên</dt>
+                        <dd>{{ task.assignedTeam }}</dd>
                       </div>
-                      <div>
-                        <strong>Hiện trạng:</strong> <span>{{ task.defectDescription }}</span>
-                      </div>
-                      <div class="action-box">
-                        <strong>Biện pháp:</strong>
-                        <p>{{ task.suggestedAction }}</p>
-                      </div>
-                      <div>
-                        <strong>Đội xử lý:</strong> <span>{{ task.assignedTeam }}</span>
-                      </div>
-                    </div>
+                    </dl>
                     @if (canOpenMaintenance()) {
                       <a
-                        class="maint-task-open"
+                        class="app-btn-action"
                         [routerLink]="['/maintenance', task.id]"
                         [attr.aria-label]="'Mở phiếu bảo trì ' + task.title"
+                        >Mở phiếu bảo trì</a
                       >
-                        Mở phiếu bảo trì
-                      </a>
                     }
-                  </div>
+                  </article>
                 }
               </div>
+            } @else if (!maintenanceLoading() && !maintenanceError()) {
+              <div class="mission-maint-empty-panel">
+                <h3>Chưa có phiếu bảo trì</h3>
+                <p>
+                  Phiếu sẽ xuất hiện khi khiếm khuyết được xác nhận và hệ thống lập phiếu cho nhiệm
+                  vụ.
+                </p>
+              </div>
             }
-          </div>
+          </section>
 
           <!-- TAB 7: ACTIVITY & COMMUNICATION STREAM -->
         } @else if (shownTab() === 'activity') {

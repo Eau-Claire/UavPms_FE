@@ -572,7 +572,13 @@ export class MissionsApi {
   ): Observable<readonly MissionBackendMaintenanceTask[]> {
     return this.http
       .get<unknown>(`${this.url}/${missionId}/maintenance-tasks`)
-      .pipe(map((res) => itemsValue(unwrapApiData(res)).map(normalizeBackendMaintenanceTask)));
+      .pipe(
+        map((res) =>
+          dashboardItems(res, 'Không thể xác minh danh sách phiếu bảo trì.').map(
+            normalizeBackendMaintenanceTask,
+          ),
+        ),
+      );
   }
 
   getMissionActivities(missionId: string): Observable<readonly MissionBackendActivity[]> {
