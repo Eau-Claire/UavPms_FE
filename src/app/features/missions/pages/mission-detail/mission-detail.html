@@ -156,8 +156,8 @@
       @if (canOpenMediaReview(mission.status)) {
         <button
           type="button"
-          [class.active]="mediaReviewActive()"
-          [attr.aria-current]="mediaReviewActive() ? 'page' : null"
+          [class.active]="shownTab() === 'media-review'"
+          [attr.aria-current]="shownTab() === 'media-review' ? 'page' : null"
           (click)="openMediaReview()"
         >
           Thẩm định tư liệu
@@ -1150,9 +1150,24 @@
                       {{ aiPipelineStatusText() }}
                     </p>
                   }
+                  @if (mediaPollLimitReached() && !mediaStatusLoadError()) {
+                    <p role="status" class="proc-poll-limit-note">
+                      Đã đạt giới hạn tự động cập nhật trạng thái AI. Bấm Làm mới trạng thái để kiểm tra lại.
+                    </p>
+                  }
                 </div>
                 <div class="proc-actions">
-                  @if (!isAiProcessing() && aiPipelineFailedStep() !== 0) {
+                  @if (mediaPollLimitReached()) {
+                    <button
+                      type="button"
+                      class="app-btn-secondary"
+                      data-refresh-ai-status
+                      (click)="refreshAiMediaStatuses()"
+                    >
+                      Làm mới trạng thái
+                    </button>
+                  }
+                  @if (!isAiProcessing() && !isSavedAiProcessing() && aiPipelineFailedStep() !== 0) {
                     <button
                       type="button"
                       class="btn-ai-worker-trigger"

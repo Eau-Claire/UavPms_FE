@@ -55,6 +55,59 @@ const ANOMALY_STATUS_LABELS: Readonly<Record<string, string>> = {
   Dismissed: 'Đã bỏ qua',
 };
 
+const RESOLVED_ANOMALY_STATUSES = new Set(['resolved', 'closed', 'rejected', 'dismissed']);
+const RESOLVED_TICKET_STATUSES = new Set(['closed', 'resolved', 'completed', 'cancelled', 'canceled']);
+
+const RESOLVED_ANOMALY_LABELS: Readonly<Record<string, string>> = {
+  resolved: '✓ Đã khắc phục',
+  closed: '✓ Đã khắc phục',
+  rejected: '✓ Đã từ chối',
+  dismissed: '✓ Đã bỏ qua',
+};
+
+const RESOLVED_TICKET_LABELS: Readonly<Record<string, string>> = {
+  closed: '✓ Đã đóng',
+  resolved: '✓ Đã xử lý',
+  completed: '✓ Đã xử lý',
+  cancelled: '✓ Đã hủy',
+  canceled: '✓ Đã hủy',
+};
+
+function normalizeStatus(status: string): string {
+  return status.trim().toLowerCase();
+}
+
+function toTimestamp(value?: string): number {
+  if (!value) return 0;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function isCriticalPriority(priority: string): boolean {
+  const normalized = normalizeStatus(priority);
+  return normalized === 'emergency' || normalized === 'critical';
+}
+
+function compareAnomaliesOpen(a: GisTabAnomalyItem, b: GisTabAnomalyItem): number {
+  if (a.isEmergency !== b.isEmergency) return a.isEmergency ? -1 : 1;
+  return toTimestamp(b.detectedAt) - toTimestamp(a.detectedAt);
+}
+
+function compareAnomaliesResolved(a: GisTabAnomalyItem, b: GisTabAnomalyItem): number {
+  return toTimestamp(b.detectedAt) - toTimestamp(a.detectedAt);
+}
+
+function compareTicketsOpen(a: GisTabTicketItem, b: GisTabTicketItem): number {
+  const aCritical = isCriticalPriority(a.priority);
+  const bCritical = isCriticalPriority(b.priority);
+  if (aCritical !== bCritical) return aCritical ? -1 : 1;
+  return toTimestamp(b.createdAt) - toTimestamp(a.createdAt);
+}
+
+function compareTicketsResolved(a: GisTabTicketItem, b: GisTabTicketItem): number {
+  return toTimestamp(b.createdAt) - toTimestamp(a.createdAt);
+}
+
 /**
  * FE-REQ-210-ux-ui-wave-1a — Right Panel 2 Tab trên /gis (thay popover nổi).
  * Tab 1: Thông tin địa lý & kỹ thuật; Tab 2: Khiếm khuyết & Bảo trì (lazy-load).
@@ -95,6 +148,31 @@ export class GisDetailPanel {
   protected readonly panelLabel = computed(() => PANEL_LABELS[this.view().kind]);
   protected readonly level = computed(() => this.view().level);
   private readonly expandedSections = signal<Readonly<Record<string, boolean>>>({});
+  private readonly resolvedExpanded = signal<Readonly<Record<string, boolean>>>({});
+
+  protected readonly openAnomalies = computed<readonly GisTabAnomalyItem[]>(() =>
+    this.anomalies()
+      .filter((item) => !RESOLVED_ANOMALY_STATUSES.has(normalizeStatus(item.status)))
+      .sort(compareAnomaliesOpen),
+  );
+
+  protected readonly resolvedAnomalies = computed<readonly GisTabAnomalyItem[]>(() =>
+    this.anomalies()
+      .filter((item) => RESOLVED_ANOMALY_STATUSES.has(normalizeStatus(item.status)))
+      .sort(compareAnomaliesResolved),
+  );
+
+  protected readonly openTickets = computed<readonly GisTabTicketItem[]>(() =>
+    this.tickets()
+      .filter((ticket) => !RESOLVED_TICKET_STATUSES.has(normalizeStatus(ticket.status)))
+      .sort(compareTicketsOpen),
+  );
+
+  protected readonly resolvedTickets = computed<readonly GisTabTicketItem[]>(() =>
+    this.tickets()
+      .filter((ticket) => RESOLVED_TICKET_STATUSES.has(normalizeStatus(ticket.status)))
+      .sort(compareTicketsResolved),
+  );
 
   protected readonly tower = computed<GisTowerPopover | null>(() => {
     const view = this.view();
@@ -189,6 +267,15 @@ export class GisDetailPanel {
     this.expandedSections.update((state) => ({ ...state, [key]: !state[key] }));
   }
 
+  protected isResolvedOpen(group: 'anomalies' | 'tickets'): boolean {
+    return Boolean(this.resolvedExpanded()[this.sectionKey(group)]);
+  }
+
+  protected toggleResolved(group: 'anomalies' | 'tickets'): void {
+    const key = this.sectionKey(group);
+    this.resolvedExpanded.update((state) => ({ ...state, [key]: !state[key] }));
+  }
+
   protected selectTarget(kind: GisMapTarget['kind'], id: string | null | undefined): void {
     if (id) this.navigateTarget.emit({ kind, id });
   }
@@ -217,8 +304,22 @@ export class GisDetailPanel {
     return ANOMALY_STATUS_LABELS[status] || status || '—';
   }
 
+  protected resolvedAnomalyStatusText(status: string): string {
+    const key = normalizeStatus(status);
+    return RESOLVED_ANOMALY_LABELS[key] ?? `✓ ${this.anomalyStatusText(status)}`;
+  }
+
   protected ticketStatusText(status: string): string {
     return TICKET_STATUS_LABELS[status] || status || '—';
+  }
+
+  protected resolvedTicketStatusText(status: string): string {
+    const key = normalizeStatus(status);
+    return RESOLVED_TICKET_LABELS[key] ?? `✓ ${this.ticketStatusText(status)}`;
+  }
+
+  protected isCriticalTicketPriority(priority: string): boolean {
+    return isCriticalPriority(priority);
   }
 
   protected ticketPriorityText(priority: string): string {

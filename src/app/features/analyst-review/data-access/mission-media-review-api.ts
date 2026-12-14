@@ -11,6 +11,8 @@ export interface MediaDetectionLink {
   readonly id: string;
   readonly code: string | null;
   readonly name: string | null;
+  readonly towerCode?: string | null;
+  readonly spanCode?: string | null;
 }
 
 export interface ReviewMedia {
@@ -23,6 +25,10 @@ export interface ReviewMedia {
   readonly timestampSeconds: number | null;
   readonly detectedCount: number | null;
   readonly detections?: readonly MediaDetectionLink[];
+  readonly fileName?: string | null;
+  readonly towerCode?: string | null;
+  readonly spanCode?: string | null;
+  readonly createdAt?: string | null;
 }
 
 interface ManualFields {
@@ -101,6 +107,10 @@ function normalizeMedia(value: unknown): ReviewMedia {
   let kind: ReviewMedia['kind'] = null;
   if (type === 'image' || type === 'video') kind = type;
   const defects = row?.['detectedAnomalies'];
+  const fileName = readOptionalString(row, 'fileName');
+  const towerCode = readOptionalString(row, 'towerCode');
+  const spanCode = readOptionalString(row, 'spanCode');
+  const createdAt = readOptionalString(row, 'createdAt');
   return {
     id,
     kind,
@@ -111,6 +121,10 @@ function normalizeMedia(value: unknown): ReviewMedia {
     timestampSeconds: readOptionalNumber(row, 'timestampSeconds'),
     detectedCount: Array.isArray(defects) ? defects.length : null,
     detections: Array.isArray(defects) ? defects.flatMap(normalizeDetectionLink) : undefined,
+    ...(fileName ? { fileName } : {}),
+    ...(towerCode ? { towerCode } : {}),
+    ...(spanCode ? { spanCode } : {}),
+    ...(createdAt ? { createdAt } : {}),
   };
 }
 
@@ -118,5 +132,13 @@ function normalizeDetectionLink(value: unknown): MediaDetectionLink[] {
   const row = asRecord(value);
   const id = readOptionalString(row, 'id');
   if (!id || id === '00000000-0000-0000-0000-000000000000') return [];
-  return [{ id, code: readOptionalString(row, 'defectType'), name: readOptionalString(row, 'categoryName') }];
+  const towerCode = readOptionalString(row, 'towerCode');
+  const spanCode = readOptionalString(row, 'spanCode');
+  return [{
+    id,
+    code: readOptionalString(row, 'defectType'),
+    name: readOptionalString(row, 'categoryName'),
+    ...(towerCode ? { towerCode } : {}),
+    ...(spanCode ? { spanCode } : {}),
+  }];
 }

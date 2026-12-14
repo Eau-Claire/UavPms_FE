@@ -44,6 +44,17 @@ const MEDIA_FILTERS = [
 ] as const;
 type MediaFilter = (typeof MEDIA_FILTERS)[number]['id'];
 
+const CATALOG_STATUS_TABS = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'pending', label: 'Chờ thẩm định' },
+  { id: 'hasAnomalies', label: 'Có khiếm khuyết' },
+  { id: 'clean', label: 'Đạt' },
+] as const;
+type CatalogStatusTab = (typeof CATALOG_STATUS_TABS)[number]['id'];
+
+const CATALOG_KINDS = ['all', 'video', 'image', 'frame'] as const;
+type CatalogKindFilter = (typeof CATALOG_KINDS)[number];
+
 const MIN_DESCRIPTION_LENGTH = 10;
 const MAX_DESCRIPTION_LENGTH = 500;
 const JPEG_QUALITY = 0.92;
@@ -80,6 +91,12 @@ export class MissionMediaReview {
   protected readonly rows = signal<readonly ReviewMedia[] | null>(null);
   protected readonly filters = MEDIA_FILTERS;
   protected readonly activeFilter = signal<MediaFilter>('all');
+  protected readonly statusTabs = CATALOG_STATUS_TABS;
+  protected readonly activeStatusTab = signal<CatalogStatusTab>('all');
+  protected readonly kindFilter = signal<CatalogKindFilter>('all');
+  protected readonly searchQuery = signal('');
+  protected readonly failedPreviewIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly catalogVideoDurations = signal<ReadonlyMap<string, string>>(new Map());
   private readonly selectedId = signal<string | null>(
     this.reviewFile
       ? this.route.snapshot.paramMap.get('mediaId')
@@ -89,10 +106,36 @@ export class MissionMediaReview {
     () => this.route.snapshot.data?.['mediaCatalog'] === true && !this.selectedId(),
   );
   protected readonly catalogView = signal<'grid' | 'table'>('grid');
-  protected readonly visibleFiles = computed(() =>
-    (this.rows() ?? []).map((file, index) => ({ file, number: index + 1 }))
-      .filter(({ file }) => this.matchesFilter(file, this.activeFilter())),
+  protected readonly statusTabCounts = computed<Record<CatalogStatusTab, number>>(() => {
+    const files = this.rows() ?? [];
+    let pending = 0;
+    let hasAnomalies = 0;
+    let clean = 0;
+    for (const file of files) {
+      if (file.reviewStatus === 'Pending') pending++;
+      else if (file.reviewStatus === 'HasAnomalies') hasAnomalies++;
+      else if (file.reviewStatus === 'Clean') clean++;
+    }
+    return { all: files.length, pending, hasAnomalies, clean };
+  });
+  protected readonly hasActiveCatalogFilters = computed(() =>
+    Boolean(this.searchQuery().trim() || this.kindFilter() !== 'all' || this.activeStatusTab() !== 'all'),
   );
+  protected readonly visibleFiles = computed(() => {
+    const indexed = (this.rows() ?? []).map((file, index) => ({ file, number: index + 1 }));
+    if (!this.catalogMode()) {
+      const filter = this.activeFilter();
+      return indexed.filter(({ file }) => this.matchesFilter(file, filter));
+    }
+    const statusTab = this.activeStatusTab();
+    const kind = this.kindFilter();
+    const query = this.searchQuery().trim().toLowerCase();
+    return indexed.filter(({ file, number }) =>
+      this.matchesStatusTab(file, statusTab) &&
+      this.matchesKindFilter(file, kind) &&
+      this.matchesSearchQuery(file, number, query),
+    );
+  });
   protected readonly selectedMedia = computed<ReviewMedia | null>(() => {
     if (this.catalogMode()) return null;
     const files = this.visibleFiles();
@@ -177,6 +220,8 @@ export class MissionMediaReview {
     if (!this.missionId || this.loading()) return;
     this.mediaRefreshGuard.reset();
     this.pendingVideoResume.clear();
+    this.failedPreviewIds.set(new Set());
+    this.catalogVideoDurations.set(new Map());
     this.loading.set(true);
     this.listError.set('');
     this.api.list(this.missionId).pipe(
@@ -206,6 +251,45 @@ export class MissionMediaReview {
     } else {
       this.selectedId.set(updated.id);
     }
+  }
+
+  protected setStatusTab(tab: CatalogStatusTab): void {
+    if (this.busy() || this.lookupLoading()) return;
+    this.resetSelectionFeedback();
+    this.activeStatusTab.set(tab);
+  }
+
+  protected onStatusTabKeydown(event: KeyboardEvent, index: number): void {
+    const nextIndex = resolveTabKeyIndex(event.key, index, this.statusTabs.length);
+    if (nextIndex === null) return;
+    event.preventDefault();
+    this.setStatusTab(this.statusTabs[nextIndex].id);
+    const tablist = (event.currentTarget as HTMLElement | null)?.closest('[role="tablist"]');
+    tablist?.querySelectorAll<HTMLButtonElement>('button[role="tab"]').item(nextIndex)?.focus();
+  }
+
+  protected onSearchInput(event: Event): void {
+    if (event.target instanceof HTMLInputElement) {
+      this.searchQuery.set(event.target.value);
+    }
+  }
+
+  protected onKindChange(event: Event): void {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const value = event.target.value;
+    if (CATALOG_KINDS.some((kind) => kind === value)) {
+      this.kindFilter.set(value as CatalogKindFilter);
+    }
+  }
+
+  protected resetCatalogFilters(): void {
+    this.activeStatusTab.set('all');
+    this.kindFilter.set('all');
+    this.searchQuery.set('');
+  }
+
+  protected catalogTitle(file: ReviewMedia): string {
+    return file.fileName || this.mediaLabel(file);
   }
 
   protected setFilter(filter: MediaFilter): void {
@@ -275,6 +359,36 @@ export class MissionMediaReview {
     return 'media-neutral';
   }
 
+  private matchesStatusTab(file: ReviewMedia, tab: CatalogStatusTab): boolean {
+    if (tab === 'all') return true;
+    if (tab === 'pending') return file.reviewStatus === 'Pending';
+    if (tab === 'hasAnomalies') return file.reviewStatus === 'HasAnomalies';
+    return file.reviewStatus === 'Clean';
+  }
+
+  private matchesKindFilter(file: ReviewMedia, kind: CatalogKindFilter): boolean {
+    if (kind === 'all') return true;
+    if (kind === 'frame') return Boolean(file.parentMediaId);
+    if (kind === 'image') return file.kind === 'image' && !file.parentMediaId;
+    return file.kind === 'video';
+  }
+
+  private matchesSearchQuery(file: ReviewMedia, number: number, query: string): boolean {
+    if (!query) return true;
+    const fields: (string | null | undefined)[] = [
+      file.id,
+      '#' + number,
+      file.fileName,
+      this.mediaLabel(file),
+      file.towerCode,
+      file.spanCode,
+    ];
+    for (const detection of file.detections ?? []) {
+      fields.push(detection.code, detection.name, detection.towerCode, detection.spanCode);
+    }
+    return fields.some((value) => Boolean(value && value.toLowerCase().includes(query)));
+  }
+
   private matchesFilter(file: ReviewMedia, filter: MediaFilter): boolean {
     switch (filter) {
       case 'all': return true;
@@ -300,16 +414,34 @@ export class MissionMediaReview {
     const target = event.target;
     const isVideo = target instanceof HTMLVideoElement || (target instanceof HTMLElement && target.tagName === 'VIDEO');
     if (this.missionId && this.mediaRefreshGuard.beginRefresh(mediaId, url)) {
-      if (isVideo && target instanceof HTMLVideoElement) {
+      if (isVideo && target instanceof HTMLVideoElement && !this.catalogMode()) {
         const resume = captureVideoResumeState(target);
         if (resume) this.pendingVideoResume.set(mediaId, resume);
       }
       this.refreshExpiredMedia(mediaId, isVideo);
       return;
     }
+    if (this.catalogMode()) {
+      // Catalog cards fall back to static label when preview fails without blocking the remaining list.
+      this.markFailedPreview(mediaId);
+      return;
+    }
     if (isVideo && !this.mediaRefreshGuard.denied) {
       this.videoLoadFailed();
     }
+  }
+
+  protected onCatalogVideoMetadata(event: Event, mediaId: string): void {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement)) return;
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    const formatted = formatVideoDuration(video.duration);
+    this.catalogVideoDurations.update((prev) => {
+      if (prev.get(mediaId) === formatted) return prev;
+      const next = new Map(prev);
+      next.set(mediaId, formatted);
+      return next;
+    });
   }
 
   protected onVideoMetadata(event: Event, mediaId: string): void {
@@ -328,8 +460,27 @@ export class MissionMediaReview {
       error: (err: unknown) => {
         if (isVideo) this.pendingVideoResume.delete(mediaId);
         if (isAuthDeniedStatus(err)) this.mediaRefreshGuard.markDenied();
+        if (this.catalogMode()) {
+          this.markFailedPreview(mediaId);
+          return;
+        }
         this.actionError.set(this.httpMessage(err, 'Không tải lại được liên kết tư liệu.'));
       },
+    });
+  }
+
+  private markFailedPreview(mediaId: string): void {
+    this.failedPreviewIds.update((prev) => {
+      if (prev.has(mediaId)) return prev;
+      const next = new Set(prev);
+      next.add(mediaId);
+      return next;
+    });
+    this.catalogVideoDurations.update((prev) => {
+      if (!prev.has(mediaId)) return prev;
+      const next = new Map(prev);
+      next.delete(mediaId);
+      return next;
     });
   }
 
@@ -513,4 +664,20 @@ export class MissionMediaReview {
       error: (err: unknown) => this.actionError.set(this.httpMessage(err, 'Không lưu được kết quả thẩm định.')),
     });
   }
+}
+
+function resolveTabKeyIndex(key: string, currentIndex: number, total: number): number | null {
+  if (total <= 0) return null;
+  if (key === 'ArrowRight') return (currentIndex + 1) % total;
+  if (key === 'ArrowLeft') return (currentIndex - 1 + total) % total;
+  if (key === 'Home') return 0;
+  if (key === 'End') return total - 1;
+  return null;
+}
+
+function formatVideoDuration(seconds: number): string {
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainder = totalSeconds % 60;
+  return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
 }

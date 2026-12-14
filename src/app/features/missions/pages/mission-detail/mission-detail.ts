@@ -20,7 +20,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { MISSION_CONFIRMATIONS, MissionConfirmKey } from '../../data-access/mission-confirmations';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
@@ -34,7 +34,7 @@ import {
   isWithinEvnspcCoverage,
   resolveLocalMapMode,
 } from '../../../../shared/gis/local-gis';
-import { Observable, Subscription, concatMap, finalize, from, tap } from 'rxjs';
+import { Observable, Subscription, concatMap, filter, finalize, from, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
   priorityColorClass,
@@ -480,7 +480,12 @@ export class MissionDetail {
     const tab = untracked(() => this.activeTab());
     if (tab === 'upload' || tab === 'processing') {
       this.activeTab.set('overview');
-      this.syncTabToUrl('overview');
+      untracked(() => {
+        this.syncMediaStatusPolling?.();
+        if (!this.isOnMediaReviewRoute()) {
+          this.syncTabToUrl('overview');
+        }
+      });
     }
   });
   /** Detection decisions are editable by SystemAdmin and the assigned Analyst. */
@@ -614,11 +619,17 @@ export class MissionDetail {
     const user = this.auth.user();
     return user?.fullName || user?.email || 'Bạn';
   });
+  private static readonly MEDIA_STATUS_POLL_INTERVAL_MS = 5000;
+  private static readonly MAX_MEDIA_STATUS_POLLS = 24;
   private readonly aiStatusEvents = new Map<string, AiAnalysisStatusChangedEvent>();
   private detectionsRequest: Subscription | undefined;
   private detectionsRefreshBlocked = false;
   private readingMediaStatuses = false;
   private mediaStatusPollBlocked = false;
+  private mediaPollTimer: ReturnType<typeof setTimeout> | null = null;
+  private mediaPollAttempts = 0;
+  protected readonly mediaPollLimitReached = signal(false);
+  private navigatingFromMediaReview = false;
   private readonly missionMapContainer = viewChild<ElementRef<HTMLDivElement>>('missionMap');
   private map: MapLibreMap | null = null;
   private targetMarkers: Marker[] = [];
@@ -941,10 +952,11 @@ export class MissionDetail {
       targets.find((target) => target.towerId === this.selectedTargetId()) ?? targets[0] ?? null
     );
   });
+  private readonly currentRouterUrl = signal(this.router?.url ?? '');
   protected readonly activeTab = signal<MissionDetailTab>('overview');
   protected readonly mediaReviewActive = signal(false);
   protected readonly shownTab = computed(() =>
-    this.mediaReviewActive() ? 'media-review' : this.activeTab(),
+    this.mediaReviewActive() || this.isMediaReviewChildUrl() ? 'media-review' : this.activeTab(),
   );
   protected readonly mediaQueue = signal<readonly MissionMediaPreview[]>([]);
   protected readonly processingQueue = signal<readonly MissionMediaPreview[]>([]);
@@ -966,11 +978,12 @@ export class MissionDetail {
   protected readonly aiPipelineStep = signal<0 | 1 | 2 | 3 | 4>(0);
   protected readonly aiPipelineFailedStep = signal<0 | 1 | 2 | 3 | 4>(0);
   protected readonly isAiProcessing = signal<boolean>(false);
+  protected readonly isSavedAiProcessing = signal<boolean>(false);
   protected readonly isAiProcessingComplete = signal<boolean>(false);
   protected readonly aiPipelineStatusText = signal<string>('');
   protected readonly aiPipelineSteps = computed(() => {
     const currentStep = this.aiPipelineStep();
-    const isProcessing = this.uploadBusy() || this.isAiProcessing();
+    const isProcessing = this.uploadBusy() || this.isAiProcessing() || this.isSavedAiProcessing();
     const isComplete = this.isAiProcessingComplete();
     const failedStep = this.aiPipelineFailedStep();
     return [
@@ -1133,7 +1146,7 @@ export class MissionDetail {
   });
   private readonly missionMapEffect = effect(() => {
     const mission = this.mission();
-    const tab = this.activeTab();
+    const tab = this.shownTab();
     if (!mission || tab !== 'overview') {
       this.cleanupMap();
       return;
@@ -1171,7 +1184,7 @@ export class MissionDetail {
   });
 
   private readonly telemetryConnectionEffect = effect(() => {
-    const tab = this.activeTab();
+    const tab = this.shownTab();
     const deviceIds = this.telemetryDeviceIds();
     if (!this.isTelemetryActive() || tab !== 'overview' || deviceIds === null) {
       untracked(() => this.telemetryService.disconnect());
@@ -1389,15 +1402,22 @@ export class MissionDetail {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     const tab = this.route.snapshot.queryParamMap.get('tab');
     const requestedTab = this.isTab(tab) ? tab : null;
-    if (requestedTab) this.activeTab.set(this.allowedTab(requestedTab));
+    if (requestedTab && !this.isOnMediaReviewRoute()) {
+      this.activeTab.set(this.allowedTab(requestedTab));
+    }
     this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const nextRaw = params.get('tab');
-      if (!this.isTab(nextRaw)) return;
-      const nextTab = this.allowedTab(nextRaw);
-      if (nextTab !== this.activeTab()) {
-        this.activeTab.set(nextTab);
-      }
+      if (this.isOnMediaReviewRoute()) return;
+      this.applyQueryTabParam(params.get('tab'));
     });
+    this.router?.events
+      ?.pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((event) => {
+        this.currentRouterUrl.set(event.urlAfterRedirects || event.url);
+        this.handleRouterNavigationEnd();
+      });
 
     // GET /users is SystemAdmin only and GET /users/assignable is SystemAdmin/Manager: other roles use the
     // names that come with the mission's assignments instead of calling an endpoint that would return 403.
@@ -1465,6 +1485,7 @@ export class MissionDetail {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.clearMediaPollTimer();
       if (this.sirenInterval) {
         clearInterval(this.sirenInterval);
         this.sirenInterval = null;
@@ -1493,18 +1514,39 @@ export class MissionDetail {
       )
       .subscribe({
         next: (mission) => {
+          this.loading.set(false);
           if (!this.showAuthorizedMission(mission)) return;
           this.realtime.joinMission(id);
           this.notificationsStore?.markReadByReference('mission', mission.id);
-          const mine = findMyAssignment(mission, this.auth.user()?.id);
-          const needsOverviewAction = isAwaitingMyResponse(mission, mine) || this.canCheckIn();
-          const targetTab = requestedTab
-            ? this.allowedTab(requestedTab)
-            : needsOverviewAction
-              ? 'overview'
-              : this.allowedTab(defaultMissionTab(this.userRole(), mission.status));
-          this.activeTab.set(targetTab);
-          this.syncTabToUrl(targetTab);
+          if (this.isOnMediaReviewRoute()) {
+            if (this.canOpenMediaReview(mission.status)) {
+              this.mediaReviewActive.set(true);
+            } else {
+              const fallbackTab = this.allowedTab(
+                defaultMissionTab(this.userRole(), mission.status),
+              );
+              this.mediaReviewActive.set(false);
+              this.activeTab.set(fallbackTab);
+              void this.router
+                .navigate(['/missions', mission.id], {
+                  queryParams: { tab: fallbackTab },
+                  replaceUrl: true,
+                })
+                .catch(() => this.toast.error('Không thể cập nhật địa chỉ trang.'));
+            }
+          } else {
+            const mine = findMyAssignment(mission, this.auth.user()?.id);
+            const needsOverviewAction = isAwaitingMyResponse(mission, mine) || this.canCheckIn();
+            const currentQueryTab = this.route?.snapshot?.queryParamMap?.get('tab') ?? null;
+            const liveRequestedTab = this.isTab(currentQueryTab) ? currentQueryTab : requestedTab;
+            const targetTab = liveRequestedTab
+              ? this.allowedTab(liveRequestedTab)
+              : needsOverviewAction
+                ? 'overview'
+                : this.allowedTab(defaultMissionTab(this.userRole(), mission.status));
+            this.activeTab.set(targetTab);
+            this.syncTabToUrl(targetTab);
+          }
           this.selectedTargetId.set(mission.targets[0]?.towerId ?? '');
           this.loadAssignmentsOverview(mission.id);
           this.loadDetections(mission.id);
@@ -1514,7 +1556,10 @@ export class MissionDetail {
           this.loadMaintenanceTasks(mission.id);
           this.loadActivities(mission.id);
         },
-        error: (error: unknown) => this.showMissionLoadError(error),
+        error: (error: unknown) => {
+          this.loading.set(false);
+          this.showMissionLoadError(error);
+        },
       });
   }
 
@@ -1622,8 +1667,75 @@ export class MissionDetail {
     return tab;
   }
 
+  private isMediaReviewChildUrl(): boolean {
+    const url = this.currentRouterUrl?.() || this.router?.url || '';
+    return /\/missions\/[^/]+\/media-review(?:\?|$)/.test(url);
+  }
+
+  private isOnMediaReviewRoute(): boolean {
+    return (
+      this.mediaReviewActive?.() ||
+      this.route?.firstChild?.snapshot?.routeConfig?.path === 'media-review' ||
+      this.route?.snapshot?.firstChild?.routeConfig?.path === 'media-review' ||
+      this.isMediaReviewChildUrl()
+    );
+  }
+
+  private applyQueryTabParam(nextRaw: string | null): void {
+    const currentMission = this.mission();
+    if (!nextRaw) {
+      const fallback = this.allowedTab(
+        currentMission ? defaultMissionTab(this.userRole(), currentMission.status) : 'overview',
+      );
+      if (fallback !== this.activeTab()) {
+        this.activeTab.set(fallback);
+        if (!this.navigatingFromMediaReview) {
+          this.onTabActivated(fallback, currentMission?.id);
+        }
+      }
+      return;
+    }
+
+    if (!this.isTab(nextRaw)) {
+      if (this.activeTab() !== 'overview') {
+        this.activeTab.set('overview');
+        if (!this.navigatingFromMediaReview) {
+          this.onTabActivated('overview', currentMission?.id);
+        }
+      }
+      if (currentMission) {
+        this.syncTabToUrl('overview');
+      }
+      return;
+    }
+
+    const resolved = this.allowedTab(nextRaw);
+    if (resolved !== this.activeTab()) {
+      this.activeTab.set(resolved);
+      if (!this.navigatingFromMediaReview) {
+        this.onTabActivated(resolved, currentMission?.id);
+      }
+    }
+    if (resolved !== nextRaw && currentMission) {
+      this.syncTabToUrl(resolved);
+    }
+  }
+
+  private handleRouterNavigationEnd(): void {
+    if (this.isOnMediaReviewRoute()) {
+      this.mediaReviewActive.set(true);
+      this.syncMediaStatusPolling();
+      return;
+    }
+    this.mediaReviewActive.set(false);
+    const currentMission = this.mission();
+    if (!currentMission) return;
+    const nextRaw = this.route.snapshot?.queryParamMap?.get('tab') ?? null;
+    this.applyQueryTabParam(nextRaw);
+  }
+
   private syncTabToUrl(tab: MissionDetailTab): void {
-    if (this.mediaReviewActive() || this.route?.firstChild) return;
+    if (this.isOnMediaReviewRoute()) return;
     const currentUrlTab = this.route?.snapshot?.queryParamMap?.get('tab') ?? null;
     if (currentUrlTab === tab) return;
     const handleNavigationFailure = (): void => {
@@ -1652,34 +1764,28 @@ export class MissionDetail {
   protected openMediaReview(mediaId?: string): void {
     const mission = this.mission();
     if (!mission || !this.canOpenMediaReview(mission.status)) return;
-    void this.router.navigate(['/missions', mission.id, 'media-review'], {
-      queryParams: mediaId ? { mediaId } : undefined,
-    });
+    void this.router
+      .navigate(['/missions', mission.id, 'media-review'], {
+        queryParams: mediaId ? { mediaId } : undefined,
+      })
+      .then(
+        (navigated) => {
+          if (!navigated) return;
+          this.mediaReviewActive.set(true);
+          this.resetContentScrollTop();
+          this.syncMediaStatusPolling();
+        },
+        () => {
+          this.toast.error('Không thể cập nhật địa chỉ trang.');
+        },
+      );
   }
 
-  protected setTab(tab: MissionDetailTab): void {
-    if (this.allowedTab(tab) !== tab) {
-      this.activeTab.set('overview');
-      if (this.mediaReviewActive()) {
-        const missionId = this.mission()?.id;
-        if (missionId) {
-          void this.router.navigate(['/missions', missionId], { queryParams: { tab: 'overview' } });
-        }
-      } else {
-        this.syncTabToUrl('overview');
-      }
-      this.resetContentScrollTop();
+  private onTabActivated(tab: MissionDetailTab, missionId?: string): void {
+    if (!missionId) {
+      this.syncMediaStatusPolling?.();
       return;
     }
-    this.activeTab.set(tab);
-    const missionId = this.mission()?.id;
-    if (this.mediaReviewActive() && missionId) {
-      void this.router.navigate(['/missions', missionId], { queryParams: { tab } });
-    } else {
-      this.syncTabToUrl(tab);
-    }
-    this.resetContentScrollTop();
-    if (!missionId) return;
 
     if (tab === 'results' || tab === 'processing') {
       this.loadDetections(missionId);
@@ -1687,17 +1793,57 @@ export class MissionDetail {
         (item) => item.accepted && !isFinalAiPhase(item.aiPhase),
       );
       const needsStatusRefresh =
-        this.isAiProcessing() || hasAcceptedPending || this.hasSavedMediaWithoutResult();
+        this.isAiProcessing() ||
+        hasAcceptedPending ||
+        this.hasSavedMediaWithoutResult() ||
+        this.hasPendingAiFiles();
       if (tab === 'processing' && needsStatusRefresh && !this.mediaStatusPollBlocked) {
         this.loadMediaReviewStatuses(missionId);
+      } else {
+        if (tab === 'processing' && !hasAcceptedPending && !this.uploadBusy()) {
+          this.updateAiPipelineFromSavedMedia(this.persistedMediaReview()?.files ?? []);
+        }
+        this.syncMediaStatusPolling?.();
       }
-    } else if (tab === 'maintenance') {
+      return;
+    }
+
+    this.syncMediaStatusPolling?.();
+    if (tab === 'maintenance') {
       this.loadMaintenanceTasks(missionId);
     } else if (tab === 'activity') {
       this.loadActivities(missionId);
     } else if (tab === 'overview') {
       this.loadAssignmentsOverview(missionId);
     }
+  }
+
+  protected setTab(tab: MissionDetailTab): void {
+    const nextTab = this.allowedTab(tab);
+    const missionId = this.mission()?.id;
+    if (this.isOnMediaReviewRoute() && missionId) {
+      this.navigatingFromMediaReview = true;
+      void this.router.navigate(['/missions', missionId], { queryParams: { tab: nextTab } }).then(
+        (navigated) => {
+          this.navigatingFromMediaReview = false;
+          if (!navigated) return;
+          this.mediaReviewActive.set(false);
+          this.activeTab.set(nextTab);
+          this.resetContentScrollTop();
+          this.onTabActivated(nextTab, missionId);
+        },
+        () => {
+          this.navigatingFromMediaReview = false;
+          this.toast.error('Không thể cập nhật địa chỉ trang.');
+        },
+      );
+      return;
+    }
+
+    this.activeTab.set(nextTab);
+    this.syncTabToUrl(nextTab);
+    this.resetContentScrollTop();
+    this.onTabActivated(nextTab, missionId);
   }
 
   protected selectTarget(towerId: string): void {
@@ -2298,7 +2444,11 @@ export class MissionDetail {
   /** Xóa hàng đợi hiện tại, đặt lại trạng thái pipeline AI và đưa người dùng về tab tải tệp mới. */
   protected resetAndReupload(): void {
     if (this.isUploadClosed()) return;
+    this.clearMediaPollTimer();
+    this.mediaPollAttempts = 0;
+    this.mediaPollLimitReached.set(false);
     this.isAiProcessing.set(false);
+    this.isSavedAiProcessing.set(false);
     this.isAiProcessingComplete.set(false);
     this.aiPipelineStatusText.set('');
     this.revokeUrls(
@@ -2418,6 +2568,9 @@ export class MissionDetail {
         .filter((url) => !activeDraftUrls.has(url)),
     );
 
+    this.clearMediaPollTimer?.();
+    this.mediaPollAttempts = 0;
+    this.mediaPollLimitReached?.set(false);
     this.uploadBusy.set(true);
     this.uploadProgress.set(0);
     this.isAiProcessingComplete.set(false);
@@ -3753,6 +3906,146 @@ export class MissionDetail {
     );
   }
 
+  private clearMediaPollTimer(): void {
+    if (this.mediaPollTimer != null) {
+      clearTimeout(this.mediaPollTimer);
+      this.mediaPollTimer = null;
+    }
+  }
+
+  private hasPendingAiFiles(): boolean {
+    const hasQueuePending = this.processingQueue().some(
+      (item) => item.accepted && (item.aiPhase === 'waiting' || item.aiPhase === 'processing'),
+    );
+    if (hasQueuePending) return true;
+    const files = this.persistedMediaReview()?.files ?? [];
+    return files.some((file) => {
+      const phase = readAiPhase(file.aiProcessingStatus);
+      return phase === 'waiting' || phase === 'processing';
+    });
+  }
+
+  private syncMediaStatusPolling(): void {
+    this.clearMediaPollTimer();
+    if (this.destroyRef?.destroyed) return;
+    const missionId = this.mission()?.id;
+    if (
+      !missionId ||
+      this.shownTab?.() !== 'processing' ||
+      this.mediaStatusPollBlocked ||
+      this.readingMediaStatuses ||
+      this.mediaPollLimitReached?.()
+    ) {
+      return;
+    }
+    if (!this.hasPendingAiFiles()) {
+      return;
+    }
+    if (this.mediaPollAttempts >= MissionDetail.MAX_MEDIA_STATUS_POLLS) {
+      this.mediaPollLimitReached?.set(true);
+      return;
+    }
+    this.mediaPollTimer = setTimeout(() => {
+      this.mediaPollTimer = null;
+      const activeMissionId = this.mission()?.id;
+      if (
+        !activeMissionId ||
+        this.destroyRef?.destroyed ||
+        this.shownTab?.() !== 'processing' ||
+        this.mediaStatusPollBlocked ||
+        this.readingMediaStatuses ||
+        this.mediaPollLimitReached?.() ||
+        !this.hasPendingAiFiles()
+      ) {
+        return;
+      }
+      if (this.mediaPollAttempts >= MissionDetail.MAX_MEDIA_STATUS_POLLS) {
+        this.mediaPollLimitReached?.set(true);
+        return;
+      }
+      this.mediaPollAttempts += 1;
+      this.loadMediaReviewStatuses(activeMissionId);
+    }, MissionDetail.MEDIA_STATUS_POLL_INTERVAL_MS);
+  }
+
+  protected refreshAiMediaStatuses(): void {
+    const missionId = this.mission()?.id;
+    if (!missionId || this.readingMediaStatuses) return;
+    this.clearMediaPollTimer();
+    this.mediaPollAttempts = 0;
+    this.mediaPollLimitReached.set(false);
+    this.mediaStatusPollBlocked = false;
+    this.loadMediaReviewStatuses(missionId);
+  }
+
+  private updateAiPipelineFromSavedMedia(files: readonly MissionSavedMedia[]): void {
+    if (!files.length) return;
+    if (this.aiPipelineFailedStep() === 1 && this.processingQueue().length > 0) return;
+    if (this.processingQueue().some((item) => item.accepted)) return;
+
+    this.aiPipelineFailedStep.set(0);
+    const phases = files.map((file) => readAiPhase(file.aiProcessingStatus));
+    const hasProcessing = phases.includes('processing');
+    const hasWaiting = phases.includes('waiting');
+    const hasFailed = phases.includes('failed');
+    const allCompleted = phases.every((phase) => phase === 'completed');
+    const hasSkipped = phases.includes('skipped');
+
+    if (hasProcessing) {
+      this.aiPipelineStep.set(3);
+      this.isSavedAiProcessing?.set(true);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set(
+        hasFailed
+          ? 'AI phân tích thất bại ở một số tệp; các tệp còn lại vẫn đang xử lý.'
+          : 'Máy chủ đang phân tích dữ liệu.',
+      );
+      return;
+    }
+
+    if (hasWaiting) {
+      this.aiPipelineStep.set(2);
+      this.isSavedAiProcessing?.set(true);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set(
+        hasFailed
+          ? 'AI phân tích thất bại ở một số tệp; các tệp còn lại vẫn đang xử lý.'
+          : 'Đã tải lên, đang chờ máy chủ phân tích.',
+      );
+      return;
+    }
+
+    if (hasFailed) {
+      this.aiPipelineStep.set(3);
+      this.aiPipelineFailedStep.set(3);
+      this.isSavedAiProcessing?.set(false);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set('Có tệp xử lý AI thất bại.');
+      return;
+    }
+
+    if (allCompleted) {
+      this.aiPipelineStep.set(4);
+      this.isSavedAiProcessing?.set(false);
+      this.isAiProcessingComplete.set(true);
+      this.aiPipelineStatusText.set('Máy chủ đã hoàn tất phân tích các tệp đã tải.');
+      return;
+    }
+
+    if (hasSkipped) {
+      this.aiPipelineStep.set(2);
+      this.isSavedAiProcessing?.set(false);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set('Một số tệp không được AI phân tích.');
+      return;
+    }
+
+    this.aiPipelineStep.set(0);
+    this.isSavedAiProcessing?.set(false);
+    this.isAiProcessingComplete.set(false);
+    this.aiPipelineStatusText.set('Chưa có trạng thái từ máy chủ');
+  }
+
   private loadMediaReviewStatuses(missionId: string): void {
     if (this.readingMediaStatuses) return;
     this.readingMediaStatuses = true;
@@ -3762,6 +4055,7 @@ export class MissionDetail {
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.readingMediaStatuses = false;
+          this.syncMediaStatusPolling?.();
         }),
       )
       .subscribe({
@@ -3774,6 +4068,7 @@ export class MissionDetail {
           this.mediaStatusPollBlocked = false;
           const byId = new Map(snapshot.files?.map((file) => [file.id, file]));
           const queue = this.processingQueue();
+          const hasAcceptedQueue = queue.some((item) => item.accepted);
           let updated = false;
           const media = queue.map((item): MissionMediaPreview => {
             const file = item.mediaId ? byId.get(item.mediaId) : undefined;
@@ -3787,7 +4082,9 @@ export class MissionDetail {
           });
           if (updated) {
             this.processingQueue.set(media);
-            if (!this.uploadBusy()) this.updateAiPipelineFromMedia();
+            if (!this.uploadBusy?.()) this.updateAiPipelineFromMedia();
+          } else if (!hasAcceptedQueue && !this.uploadBusy?.()) {
+            this.updateAiPipelineFromSavedMedia?.(snapshot.files ?? []);
           }
           const newlyReviewable = [...statuses].some(
             ([id, status]) =>
@@ -3799,7 +4096,7 @@ export class MissionDetail {
           const message = this.errorMessage(err, 'Không thể tải trạng thái phân tích từng tệp.');
           this.mediaStatusPollBlocked =
             err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403);
-          if (this.mediaStatusPollBlocked) this.mediaRefreshGuard.markDenied();
+          if (this.mediaStatusPollBlocked) this.mediaRefreshGuard?.markDenied();
           if (message !== this.mediaStatusLoadError()) this.toast.error(message);
           this.mediaStatusLoadError.set(message);
         },
@@ -3997,6 +4294,7 @@ export class MissionDetail {
     const processing = accepted.some((item) => item.aiPhase === 'processing');
     const failed = accepted.find((item) => item.aiPhase === 'failed');
     const completed = accepted.every((item) => item.aiPhase === 'completed');
+    this.isSavedAiProcessing?.set(false);
     this.isAiProcessing.set(waiting || processing);
     this.isAiProcessingComplete.set(completed);
     if (waiting || processing) {

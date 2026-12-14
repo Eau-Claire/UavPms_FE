@@ -125,6 +125,14 @@
 .mission-detail-tabs button:hover {
   color: #0f172a;
 }
+.mission-detail-tabs button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.mission-detail-tabs button:focus-visible {
+  outline: 2px solid var(--color-brand-primary, #164397);
+  outline-offset: -2px;
+}
 .mission-detail-tabs button.active {
   color: #1d4f91;
   border-bottom-color: #1d4f91;
@@ -1185,6 +1193,16 @@
 
       &:hover {
         color: #0f172a;
+      }
+
+      &:focus:not(:focus-visible) {
+        outline: none;
+        box-shadow: none;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--color-brand-primary, #164397);
+        outline-offset: -2px;
       }
 
       &.active {
