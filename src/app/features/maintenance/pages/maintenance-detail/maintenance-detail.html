@@ -84,7 +84,11 @@
             <div>
               @if (data.spanId) {
                 <dt>Khoảng cột</dt>
-                <dd class="md-tower-code">{{ data.span?.spanCode || 'Chưa có mã khoảng cột' }}</dd>
+                <dd>
+                  <a class="tower-code-link md-tower-code" [routerLink]="['/spans', data.spanId]">{{
+                    data.span?.spanCode || 'Chưa có mã khoảng cột'
+                  }}</a>
+                </dd>
               } @else if (towerId(); as tid) {
                 <dt>Cột điện</dt>
                 <dd>

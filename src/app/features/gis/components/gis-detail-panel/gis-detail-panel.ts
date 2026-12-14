@@ -196,7 +196,7 @@ export class GisDetailPanel {
 
   protected readonly canOpenLines = computed(
     () =>
-      Boolean(this.line() || this.span()?.lineId) &&
+      Boolean(this.line()) &&
       canAccess(this.auth.user()?.role, ROUTE_ROLES.lineManagement),
   );
 
@@ -209,13 +209,14 @@ export class GisDetailPanel {
   protected readonly detailButtonLabel = computed(() => {
     const kind = this.view().kind;
     if (kind === 'tower') return 'Chi tiết cột';
+    if (kind === 'span') return 'Chi tiết khoảng cột';
     if (kind === 'ward') return 'Chi tiết khu vực';
     return 'Chi tiết đường dây';
   });
 
   protected readonly canOpenDetail = computed(() => {
     const kind = this.view().kind;
-    if (kind === 'tower' || kind === 'ward') return true;
+    if (kind === 'tower' || kind === 'span' || kind === 'ward') return true;
     return this.canOpenLines();
   });
 
@@ -246,6 +247,11 @@ export class GisDetailPanel {
       void this.router.navigate(['/towers', view.id]);
       return;
     }
+    if (view.kind === 'span') {
+      this.openingDetail.emit();
+      void this.router.navigate(['/spans', view.id]);
+      return;
+    }
     if (view.kind === 'ward') {
       this.openingDetail.emit();
       void this.router.navigate(['/admin/regions', view.id]);
@@ -253,9 +259,7 @@ export class GisDetailPanel {
     }
     if (!this.canOpenLines()) return;
     this.openingDetail.emit();
-    const id = view.kind === 'line' ? view.id : view.lineId;
-    const extras = view.kind === 'span' ? { queryParams: { span: view.id } } : {};
-    void this.router.navigate(['/lines', id], extras);
+    void this.router.navigate(['/lines', view.id], {});
   }
 
   protected isSectionOpen(section: string): boolean {

@@ -675,7 +675,15 @@
               @for (span of missionSpans(); track span.id) {
                 <div>
                   <dt class="tabular-nums">#{{ span.sequenceOrder ?? '—' }}</dt>
-                  <dd>{{ span.spanCode || '—' }}</dd>
+                  <dd>
+                    @if (span.spanId) {
+                      <a class="detail-code-link" [routerLink]="['/spans', span.spanId]">{{
+                        span.spanCode || '—'
+                      }}</a>
+                    } @else {
+                      {{ span.spanCode || '—' }}
+                    }
+                  </dd>
                 </div>
               }
             </dl>

@@ -262,7 +262,7 @@ const readOptionalPositiveNumber = (source: Record<string, unknown> | null, key:
   return null;
 };
 
-const normalizeAnomaly = (value: unknown): TowerAnomalyWithSeverity => {
+export const normalizeAssetAnomaly = (value: unknown): TowerAnomalyWithSeverity => {
   const source = asRecord(value);
   const severity = readSeverityValue(source);
   const severityWeight = readOptionalPositiveNumber(source, 'severityWeight');
@@ -287,7 +287,7 @@ const normalizeAnomaly = (value: unknown): TowerAnomalyWithSeverity => {
   };
 };
 
-const normalizeMaintenance = (value: unknown): TowerMaintenanceRecord => {
+export const normalizeAssetMaintenance = (value: unknown): TowerMaintenanceRecord => {
   const source = asRecord(value);
   return {
     id: readString(source, 'id'),
@@ -315,7 +315,7 @@ const normalizeMaintenance = (value: unknown): TowerMaintenanceRecord => {
   };
 };
 
-const normalizeStats = (value: unknown): TowerHistoryStats => {
+export const normalizeAssetHistoryStats = (value: unknown): TowerHistoryStats => {
   const source = asRecord(value);
   return {
     totalAnomalies: readNumber(source, 'totalAnomalies'),
@@ -332,13 +332,13 @@ const normalizeStats = (value: unknown): TowerHistoryStats => {
 
 const normalizeHistory = (value: unknown, filters: TowerHistoryFilters): TowerHistory => {
   const source = asRecord(value);
-  const anomalies = readArray(source?.['anomalies']).map(normalizeAnomaly);
-  const maintenanceHistory = readArray(source?.['maintenanceHistory']).map(normalizeMaintenance);
+  const anomalies = readArray(source?.['anomalies']).map(normalizeAssetAnomaly);
+  const maintenanceHistory = readArray(source?.['maintenanceHistory']).map(normalizeAssetMaintenance);
   return {
     tower: normalizeTower(source?.['tower']),
     anomalies,
     maintenanceHistory,
-    stats: normalizeStats(source?.['stats']),
+    stats: normalizeAssetHistoryStats(source?.['stats']),
     anomaliesPagination: normalizePagination(source?.['anomaliesPagination'], filters.page, filters.pageSize, anomalies.length),
     maintenancePagination: normalizePagination(source?.['maintenancePagination'], filters.page, filters.pageSize, maintenanceHistory.length),
   };
