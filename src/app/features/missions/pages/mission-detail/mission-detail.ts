@@ -1577,17 +1577,20 @@ export class MissionDetail {
   private syncTabToUrl(tab: MissionDetailTab): void {
     const currentUrlTab = this.route?.snapshot?.queryParamMap?.get('tab') ?? null;
     if (currentUrlTab === tab) return;
+    const handleNavigationFailure = (): void => {
+      this.toast.error('Không thể cập nhật địa chỉ trang.');
+    };
     try {
       void this.router
-        ?.navigate([], {
+        .navigate([], {
           relativeTo: this.route,
           queryParams: { tab },
           queryParamsHandling: 'merge',
           replaceUrl: true,
         })
-        ?.catch?.(() => undefined);
+        .catch(handleNavigationFailure);
     } catch {
-      // Bỏ qua nếu ActivatedRoute chỉ là mock tối giản trong unit test.
+      handleNavigationFailure();
     }
   }
 
@@ -1720,12 +1723,8 @@ export class MissionDetail {
     renderSpanRoute(this.map, activeSpans, missionSpans, positions);
   }
 
-  private resolveLinesApi(): LinesApi | null {
-    try {
-      return this.spanInjector.get(LinesApi);
-    } catch {
-      return null;
-    }
+  private resolveLinesApi(): LinesApi {
+    return this.spanInjector.get(LinesApi);
   }
 
   private loadMissionSpanContext(spanId: string): void {
