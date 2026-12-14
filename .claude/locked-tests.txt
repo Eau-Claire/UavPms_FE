@@ -236,3 +236,6 @@ src/app/features/missions/pages/mission-detail/mission-detail-243-spans.spec.ts
 
 # FE-REQ-244 (Bu DUYỆT FROZEN 2026-12-13, Q-244 PA-A): RED 4/5 fail đúng lý do nghiệp vụ (InspectorHome Unknown -> — & thiếu droneId gây lỗi toàn đội, AnalystHome bỏ sót Completed pending media & còn thanh Không xác định=0, TechnicianHome chưa đọc span.spanCode; 0 lỗi compile).
 src/app/features/monitor/pages/dashboard/dashboard-5roles-244.spec.ts
+
+# FE-REQ-226 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 6/10 fail đúng lý do nghiệp vụ (chờ HTTP thật sau upload 100% và aiProcessingStatus Queued/Processing/Failed/Skipped/undefined không bị PendingReview thay thế; 0 lỗi compile).
+src/app/features/missions/pages/mission-detail/mission-detail-ai-status-226.spec.ts
