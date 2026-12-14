@@ -40,14 +40,14 @@ const CANONICAL_SETTING_META: Readonly<Record<string, CanonicalSettingMeta>> = {
     unit: 'giờ',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Hiệu lực hồ sơ MF01 từ 1 đến 168 giờ',
+    description: 'Hiệu lực hồ sơ tiền bay từ 1 đến 168 giờ',
   },
   assessmentreservebatterypercent: {
     group: 'PreMission',
     unit: '%',
     dataType: 'Double',
     category: 'Mission',
-    description: 'Tỷ lệ pin dự phòng khi ước tính chuyến bay MF01',
+    description: 'Tỷ lệ pin dự phòng khi đánh giá tiền bay',
   },
   checkinradiusmeters: {
     group: 'CheckIn',
@@ -268,12 +268,12 @@ export function validateSystemSettingValue(
   const numericValue = Number(trimmed);
   if (item.key === 'Assessment:ValidityHours') {
     const validHours = /^[+-]?\d+$/.test(trimmed) && numericValue >= 1 && numericValue <= 168;
-    return validHours ? null : 'Hiệu lực MF01 phải là số nguyên từ 1 đến 168 giờ.';
+    return validHours ? null : 'Hiệu lực hồ sơ tiền bay phải là số nguyên từ 1 đến 168 giờ.';
   }
   if (item.key === 'Assessment:ReserveBatteryPercent') {
     const isDecimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed);
     const validPercent = isDecimal && numericValue > 0 && numericValue < 100;
-    return validPercent ? null : 'Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.';
+    return validPercent ? null : 'Pin dự phòng tiền bay phải lớn hơn 0% và nhỏ hơn 100%.';
   }
 
   const suffixKey = normalizeSettingSuffix(item.key);

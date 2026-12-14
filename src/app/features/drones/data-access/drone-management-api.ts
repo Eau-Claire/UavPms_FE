@@ -18,7 +18,7 @@ import {
 } from '../../../models/drone-management.models';
 import { PairFlightControllerPayload } from '../../../models/flight-controller.models';
 import { isLevel1RegionType, REGION_TYPE_WARD, RegionLookup } from '../../../models/assets.models';
-import { asRecord, readArray, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
+import { asRecord, DEFAULT_PAGE_SIZE, readArray, readFirstString, readNumber, readOptionalNumber, readOptionalString, readString } from '../../../shared/utils';
 
 const MAX_REGION_PAGE_SIZE = 100;
 
@@ -223,7 +223,7 @@ export class DroneManagementApi {
   }
 
   /** `GET /api/v1/drones/{id}/technical-inspections` — luôn chuẩn hóa và sắp xếp mới nhất lên đầu (`DESC`). */
-  getTechnicalInspections(droneId: string, page = 1, pageSize = 20): Observable<readonly UavInspectionRecord[]> {
+  getTechnicalInspections(droneId: string, page = 1, pageSize = DEFAULT_PAGE_SIZE): Observable<readonly UavInspectionRecord[]> {
     const params = new HttpParams().set('page', page).set('pageSize', pageSize);
     return this.http.get<unknown>(`${this.baseUrl}/${droneId}/technical-inspections`, { params }).pipe(
       map((res) => {

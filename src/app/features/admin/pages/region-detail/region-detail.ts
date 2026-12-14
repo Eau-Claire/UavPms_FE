@@ -20,13 +20,13 @@ import { Pagination } from '../../../../shared/components/pagination/pagination'
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { createLocalGisMap, fitLocalGisBounds, isValidCoordinate, resolveLocalMapMode, setLocalGisLines } from '../../../../shared/gis/local-gis';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
-import { formatVietnamDate } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDate } from '../../../../shared/utils';
 import { RegionAssetsApi, RegionDrone, RegionTower } from '../../data-access/region-assets-api';
 
 type RegionAssetTab = 'lines' | 'towers' | 'drones' | 'projects';
 
 const LOAD_PAGE_SIZE = 100;
-const ASSET_PAGE_SIZE = 10;
+const ASSET_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 const PROJECT_STATUS_LABELS: Readonly<Record<string, string>> = {
   Draft: 'Bản nháp',

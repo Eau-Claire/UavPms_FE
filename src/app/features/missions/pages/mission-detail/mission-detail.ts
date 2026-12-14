@@ -41,7 +41,7 @@ import {
   statusColorClass,
   statusLabel as globalStatusLabel,
 } from '../../../../shared/status/status';
-import { parseGpsCoordinates } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, parseGpsCoordinates } from '../../../../shared/utils';
 import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
 import {
   InspectionObjective,
@@ -1101,7 +1101,7 @@ export class MissionDetail {
     ReadonlyMap<string, { readonly w: number; readonly h: number }>
   >(new Map());
   protected readonly resultPage = signal(1);
-  protected readonly resultPageSize = signal(12);
+  protected readonly resultPageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly resultTotalPages = computed(() =>
     Math.max(1, Math.ceil(this.displayedDetections().length / this.resultPageSize())),
   );

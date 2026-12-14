@@ -19,7 +19,7 @@ import { SpanHistory } from '../../../../models/lines.models';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { EntityLink } from '../../../../shared/components/entity-link/entity-link';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
-import { formatVietnamDateTime } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDateTime } from '../../../../shared/utils';
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { AssetHistoryTab, AssetHistoryTabs } from '../../components/asset-history-tabs/asset-history-tabs';
 import { RegionsApi } from '../../data-access/regions-api';
@@ -36,7 +36,15 @@ interface SpanHistoryRequest {
   readonly filters: TowerHistoryFilters;
 }
 
-const DEFAULT_PAGE_SIZE = 20;
+const EMPTY_GUID_RE = /^0{8}-(0{4}-){3}0{12}$/i;
+
+function normalizeRegionId(regionId: string | null | undefined): string {
+  const clean = (regionId ?? '').trim();
+  if (!clean || EMPTY_GUID_RE.test(clean)) {
+    return '';
+  }
+  return clean;
+}
 
 /**
  * `/spans/:id`: chi tiết khoảng cột chỉ đọc, thống kê và lịch sử khiếm khuyết / bảo trì.
@@ -86,6 +94,7 @@ export class SpanDetail {
   protected readonly dateRangeInvalid = signal(false);
 
   protected readonly span = computed(() => this.history()?.span ?? null);
+  protected readonly effectiveRegionId = computed(() => normalizeRegionId(this.span()?.regionId));
   protected readonly gisQueryParams = computed(() => ({ sel: `span:${this.id()}` }));
 
   protected readonly spanStatusLabel = computed(() => {
@@ -195,7 +204,7 @@ export class SpanDetail {
   }
 
   private lookupRegionIfNeeded(regionId: string | null): void {
-    const cleanId = (regionId ?? '').trim();
+    const cleanId = normalizeRegionId(regionId);
     if (!cleanId) {
       this.lastRequestedRegionId = '';
       this.regionName.set('');

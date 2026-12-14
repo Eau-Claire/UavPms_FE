@@ -9,7 +9,7 @@ import {
 import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
-import { formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
 import {
   ANOMALY_STATUSES,
   anomalyStatusLabel,
@@ -50,7 +50,7 @@ export class AssetHistoryTabs {
   readonly loading = input(false);
   readonly filterError = input('');
   readonly activeTab = input<AssetHistoryTab>('anomalies');
-  readonly pageSize = input(20);
+  readonly pageSize = input(DEFAULT_PAGE_SIZE);
   readonly validationStatus = input<AnomalyValidationStatus | ''>('');
   readonly fromDate = input('');
   readonly toDate = input('');

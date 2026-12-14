@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 import { concatMap, finalize, of, Subscription, tap } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { DroneManagementApi } from '../../data-access/drone-management-api';
 import {
   BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, watchBistFailures, flightControllerForm, flightControllerPayload,
@@ -88,7 +89,7 @@ export class DroneManagement {
 
   // Pagination
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly totalPages = computed(() =>
     Math.max(1, Math.ceil(this.filteredDrones().length / this.pageSize())),
   );

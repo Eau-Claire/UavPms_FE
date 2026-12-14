@@ -27,7 +27,7 @@ import {
   mergeAuditPage,
   parseAuditValues,
 } from '../../../../shared/utils/audit-presentation';
-import { formatVietnamDateTimeWithSeconds } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDateTimeWithSeconds } from '../../../../shared/utils';
 import { readBackendError } from '../../../../shared/errors/business-error-messages';
 import { AuditApi } from '../../data-access/audit-api';
 import { isSettingUpdate, settingUpdateSummary } from './audit-sla-change';
@@ -61,7 +61,7 @@ export class AuditLogViewer {
   protected readonly records = signal<readonly AuditRecord[]>([]);
   protected readonly pagination = signal<AuditPagination>({
     page: 1,
-    pageSize: 10,
+    pageSize: DEFAULT_PAGE_SIZE,
     totalItems: 0,
     totalPages: 1,
   });
@@ -77,7 +77,7 @@ export class AuditLogViewer {
 
   protected readonly currentFilters = signal<AuditFilters>({
     page: 1,
-    pageSize: 10,
+    pageSize: DEFAULT_PAGE_SIZE,
     search: '',
     actionType: '',
     tableName: '',

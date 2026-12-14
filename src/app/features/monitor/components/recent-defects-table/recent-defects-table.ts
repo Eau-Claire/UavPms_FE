@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { RouterLink } from '@angular/router';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { PagedResponse, RecentDefect } from '../../../../models/monitor.models';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { recentDefectPriorityRank } from '../../data-access/monitor-api';
 
 @Component({
@@ -15,6 +16,7 @@ import { recentDefectPriorityRank } from '../../data-access/monitor-api';
 export class RecentDefectsTable {
   readonly data = input.required<PagedResponse<RecentDefect>>();
   readonly pageChanged = output<number>();
+  protected readonly defaultPageSize = DEFAULT_PAGE_SIZE;
 
   protected priorityLabel(defect: RecentDefect): string {
     switch (recentDefectPriorityRank(defect)) {

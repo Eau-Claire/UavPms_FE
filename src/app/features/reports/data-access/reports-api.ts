@@ -10,12 +10,11 @@ import {
   ReportDetail, ReportFile, ReportFilterParams, ReportItem, ReportListResult,
 } from '../../../models/reports.models';
 import {
-  asRecord, readArray, readOptionalBoolean, readOptionalNumber, readOptionalString, readString,
+  asRecord, DEFAULT_PAGE_SIZE, readArray, readOptionalBoolean, readOptionalNumber, readOptionalString, readString,
 } from '../../../shared/utils';
 
 const PDF_TYPE = 'application/pdf';
 const PDF_SIGNATURE = '%PDF-';
-const DEFAULT_PAGE_SIZE = 10;
 
 @Injectable({ providedIn: 'root' })
 export class ReportsApi {

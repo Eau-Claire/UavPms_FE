@@ -8,7 +8,7 @@ import { SpanSummary } from '../../../models/lines.models';
 import { MissionTarget } from '../../../models/missions.models';
 import { MissionSpan } from '../../../models/projects.models';
 import { normalizeSpanGeometry } from '../../../core/services/lines-api';
-import { parseGpsCoordinates } from '../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, parseGpsCoordinates } from '../../../shared/utils';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
@@ -232,7 +232,7 @@ export class AnomalyApi {
 
   listPending(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 12;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
 
@@ -291,7 +291,7 @@ export class AnomalyApi {
     params?: AnomalyListParams,
   ): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 15;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
     const search = params?.search?.trim();
@@ -378,7 +378,7 @@ export class AnomalyApi {
    */
   listAll(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 15;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
     const search = params?.search?.trim();
@@ -547,7 +547,7 @@ export class AnomalyApi {
   /** Lấy danh sách các phát hiện khuyết tật đã được thẩm định & xác nhận (Confirmed) */
   listConfirmed(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 15;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
     return this.http

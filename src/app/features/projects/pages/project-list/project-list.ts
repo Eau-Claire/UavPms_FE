@@ -9,11 +9,11 @@ import { InspectionProjectStatus, ProjectPage } from '../../../../models/project
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
-import { formatVietnamDate } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDate } from '../../../../shared/utils';
 import { PROJECT_STATUSES, projectStatusLabel, projectStatusToneClass } from '../../data-access/project-labels';
 import { ProjectsApi } from '../../data-access/projects-api';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const SEARCH_DEBOUNCE_MS = 300;
 const EMPTY_PAGE: ProjectPage = { items: [], pagination: { page: 1, pageSize: PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 

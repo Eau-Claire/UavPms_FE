@@ -13,7 +13,7 @@ import {
 } from '../../../../models/maintenance.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
-import { formatVietnamDate } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDate } from '../../../../shared/utils';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
 import {
@@ -26,7 +26,7 @@ import {
   maintenancePriorityLabel,
 } from '../../data-access/maintenance-labels';
 
-const EMPTY_PAGE: MaintenanceTicketPage = { items: [], totalCount: 0, page: 1, pageSize: 10 };
+const EMPTY_PAGE: MaintenanceTicketPage = { items: [], totalCount: 0, page: 1, pageSize: DEFAULT_PAGE_SIZE };
 const CACHE_TTL_MS = 60_000;
 const DUE_SOON_MS = 48 * 60 * 60 * 1000;
 const FOCUS_LABELS = {
@@ -95,7 +95,7 @@ export class MaintenanceList implements OnDestroy {
   protected readonly fetching = signal(false);
   protected readonly loadError = signal('');
   protected readonly currentPage = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly technicianNames = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly loadedAt = signal(Date.now());
 

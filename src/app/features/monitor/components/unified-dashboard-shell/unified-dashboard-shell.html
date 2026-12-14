@@ -78,9 +78,9 @@
           </div>
         }
         @if (rows().length) {
-          <table [class.audit-table]="tab.id === 'audit'" [attr.aria-label]="tab.label">
-            <colgroup><col><col><col><col>@if (tab.id !== 'audit') { <col> }</colgroup>
-            <thead><tr><th scope="col">{{ tab.columns?.[0] || "Đầu việc" }}</th><th scope="col">{{ tab.columns?.[1] || "Thông tin" }}</th><th scope="col">{{ tab.columns?.[2] || "Mốc xử lý" }}</th><th scope="col">{{ tab.columns?.[3] || "Trạng thái" }}</th>@if (tab.id !== 'audit') { <th scope="col">{{ tab.columns?.[4] || "Thao tác" }}</th> }</tr></thead>
+          <table [attr.aria-label]="tab.label">
+            <colgroup><col><col><col><col><col></colgroup>
+            <thead><tr><th scope="col">{{ tab.columns?.[0] || "Đầu việc" }}</th><th scope="col">{{ tab.columns?.[1] || "Thông tin" }}</th><th scope="col">{{ tab.columns?.[2] || "Mốc xử lý" }}</th><th scope="col">{{ tab.columns?.[3] || "Trạng thái" }}</th><th scope="col">{{ tab.columns?.[4] || "Thao tác" }}</th></tr></thead>
             <tbody>
               @for (row of rows(); track row.id) {
                 <tr>
@@ -88,7 +88,7 @@
                   <td [title]="row.context || ''">{{ row.context || '—' }}</td>
                   <td [title]="row.meta || ''">{{ row.meta || '—' }}</td>
                   <td class="status" [attr.data-tone]="row.tone" [title]="row.status || ''">{{ row.status || '—' }}</td>
-                  @if (tab.id !== 'audit') { <td>@if (row.action; as action) { <a class="app-btn-action" [routerLink]="action.route" [queryParams]="action.query">{{ action.label }}</a> }</td> }
+                  <td>@if (row.action; as action) { <a class="app-btn-action" [routerLink]="action.route" [queryParams]="action.query">{{ action.label }}</a> }</td>
                 </tr>
               }
             </tbody>

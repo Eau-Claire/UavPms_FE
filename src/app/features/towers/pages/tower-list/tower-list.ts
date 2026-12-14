@@ -13,6 +13,7 @@ import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
 import { TransmissionLineSummary } from '../../../../models/lines.models';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import {
   buildCleanImportFile,
   buildTowerSampleXlsx,
@@ -25,7 +26,7 @@ import {
 import { canManageInfrastructure } from '../../data-access/tower-labels';
 import { apiErrorMessage, apiErrorStatus, towerApiErrorMessage, TowersApi } from '../../data-access/towers-api';
 
-const EMPTY_PAGE: TowerPage = { items: [], pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 1 } };
+const EMPTY_PAGE: TowerPage = { items: [], pagination: { page: 1, pageSize: DEFAULT_PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 const CACHE_TTL_MS = 60_000;
 const SEARCH_DEBOUNCE_MS = 300;
 /** BE giới hạn `pageSize <= 100` (HC-04). */
@@ -70,7 +71,7 @@ export class TowerList implements OnDestroy {
   protected readonly fetching = signal(false);
   protected readonly loadError = signal('');
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
   protected readonly search = signal('');
   protected readonly regionId = signal('');

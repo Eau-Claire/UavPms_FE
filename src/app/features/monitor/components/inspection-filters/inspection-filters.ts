@@ -9,6 +9,7 @@ import { Mission } from '../../../../models/missions.models';
 import { InspectionFilters as Filters } from '../../../../models/monitor.models';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { DateInput } from '../../../../shared/components/date-input/date-input';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { MissionsApi } from '../../../missions/data-access/missions-api';
 import { GUID_PATTERN } from '../../data-access/monitor-api';
@@ -94,7 +95,7 @@ export class InspectionFilters {
         fromDate: parseVietnameseDateToIso(value.fromDate),
         toDate: parseVietnameseDateToIso(value.toDate),
         page: 1,
-        pageSize: 10,
+        pageSize: DEFAULT_PAGE_SIZE,
       },
       missionSearch: resolved ? '' : missionText,
       missionLabel: resolved?.label ?? '',

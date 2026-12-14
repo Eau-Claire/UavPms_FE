@@ -92,25 +92,11 @@ describe('Operations dashboard direct scope and visual presentation', () => {
     expect(http.match((request) => request.url.endsWith('/projects') && request.params.get('regionId') === 'b')).toHaveLength(1);
   });
 
-  it('shows localized audit entries and actor, but not refresh tokens', () => {
-    const { fixture, host, flush, tab } = setup('SystemAdmin');
-    tab('audit');
-    flush('/audit-logs', page([
-      { id: 'a1', operatorEmail: 'admin@example.test', tableName: 'Missions', actionType: 'Modified' },
-      { id: 'a2', tableName: 'InspectionMedia', actionType: 'MediaMarkedClean' },
-      { id: 'a3', operatorEmail: 'hidden@example.test', tableName: 'RefreshTokens', actionType: 'Added' },
-    ]));
-    fixture.detectChanges();
-    const audit = host.querySelector('[role="tabpanel"] table')?.textContent;
-    expect(audit).toContain('Người thực hiện');
-    expect(audit).toContain('admin@example.test');
-    expect(audit).toContain('Hệ thống');
-    expect(audit).toContain('Cập nhật');
-    expect(audit).toContain('Nhiệm vụ bay');
-    expect(audit).toContain('Đánh dấu đạt');
-    expect(audit).toContain('Tư liệu kiểm tra');
-    expect(audit).not.toContain('hidden@example.test');
-    expect(host.querySelector('a[href="/admin/audit-logs"]')?.textContent).toContain('Xem toàn bộ nhật ký');
+  it('does not render the removed audit tab or request /audit-logs for SystemAdmin', () => {
+    const { http, host } = setup('SystemAdmin');
+    expect(host.querySelector('[data-dashboard-view="audit"]')).toBeNull();
+    expect(host.textContent).not.toContain('Nhật ký quản trị');
+    http.expectNone((request) => request.url.endsWith('/audit-logs'));
   });
 
   it('orders active campaigns by progress and shows true per-campaign and weighted totals', () => {

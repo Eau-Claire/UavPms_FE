@@ -110,13 +110,13 @@
         </div>
         <div class="meta-item">
           <span class="meta-label">Khu vực</span>
-          @if (!data.span.regionId) {
+          @if (!effectiveRegionId()) {
             <span class="meta-val">—</span>
           } @else if (regionError()) {
             <span class="meta-val text-slate-600">Không tải được khu vực</span>
           } @else if (regionName()) {
             <span class="meta-val">
-              <app-entity-link type="region" [id]="data.span.regionId" [label]="regionName()" />
+              <app-entity-link type="region" [id]="effectiveRegionId()" [label]="regionName()" />
             </span>
           } @else {
             <span class="meta-val">—</span>

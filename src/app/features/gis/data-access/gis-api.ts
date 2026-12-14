@@ -10,6 +10,7 @@ import {
 } from '../../../models/assets.models';
 import {
   asRecord,
+  DEFAULT_PAGE_SIZE,
   readArray,
   readFirstString,
   readOptionalString,
@@ -228,7 +229,7 @@ export class GisApi {
 
   /** Lazy-load lịch sử khiếm khuyết & phiếu bảo trì của cột (`GET /towers/{id}/history`). */
   getTowerHistory(towerId: string): Observable<GisTowerTabHistory> {
-    const params = new HttpParams().set('page', '1').set('pageSize', '20');
+    const params = new HttpParams().set('page', '1').set('pageSize', String(DEFAULT_PAGE_SIZE));
     return this.http.get<unknown>(`${this.baseUrl}/towers/${towerId}/history`, { params }).pipe(
       timeout(15000),
       map((response) => {

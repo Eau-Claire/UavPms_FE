@@ -14,7 +14,7 @@ import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
-import { formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
 import { ProjectReasonDialog } from '../../components/project-reason-dialog/project-reason-dialog';
 import {
   canCancelProject,
@@ -25,7 +25,7 @@ import {
 } from '../../data-access/project-labels';
 import { ProjectsApi } from '../../data-access/projects-api';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const HTTP_NOT_FOUND = 404;
 const FULL_PROGRESS_PERCENT = 100;
 

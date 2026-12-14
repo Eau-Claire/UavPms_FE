@@ -15,6 +15,7 @@ import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } f
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
 import { ToastService } from '../../../../core/toast/toast.service';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
 import {
   LabelStatus,
@@ -61,7 +62,7 @@ export class DetectionList {
   protected readonly loading = computed(() => this.initialLoading() || this.fetching());
   protected readonly error = signal('');
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(15);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly search = signal('');
   protected readonly priorityFilter = signal<'' | 'emergency' | 'normal'>('');
   protected readonly viewMode = signal<'grid' | 'table'>('grid');
@@ -78,7 +79,7 @@ export class DetectionList {
     items: [],
     totalCount: 0,
     pageIndex: 1,
-    pageSize: 15,
+    pageSize: DEFAULT_PAGE_SIZE,
     totalPages: 1,
   });
 

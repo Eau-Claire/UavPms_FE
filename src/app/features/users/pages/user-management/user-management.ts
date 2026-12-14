@@ -22,7 +22,7 @@ import { UserRole } from '../../../../models/auth.models';
 import { FacilityStore } from '../../../../core/facility/facility-store';
 import { roleLabelVietnamese } from '../../../../shared/status/status';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { formatVietnamDateTime } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, formatVietnamDateTime } from '../../../../shared/utils';
 import { UserScopeDialog } from '../../components/user-scope-dialog/user-scope-dialog';
 import { isTrustedDeviceEndpointUnavailable, UsersApi } from '../../data-access/users-api';
 
@@ -78,7 +78,7 @@ export class UserManagement {
   protected readonly scopeUser = signal<UserRecord | null>(null);
 
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
   protected readonly roles: readonly UserRole[] = ['SystemAdmin', 'Manager', 'Inspector', 'Technician', 'Analyst'];
   protected readonly statuses: readonly UserStatus[] = ['Active', 'Inactive', 'Locked'];
