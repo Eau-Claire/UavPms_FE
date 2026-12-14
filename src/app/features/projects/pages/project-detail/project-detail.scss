@@ -1,8 +1,6 @@
 // Bố cục trang chi tiết dùng chung (src/styles/_detail-page.scss) + quy chuẩn UX Pilot Round 2 (FE-REQ-215).
 @use '../../../../../styles/detail-page';
 
-$font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
-
 :host {
   display: block;
   background: #f4f6f9;
@@ -166,7 +164,7 @@ $font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace
   }
 
   .mono-value {
-    font-family: $font-mono;
+    font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
   }
 
@@ -384,7 +382,7 @@ $font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace
     }
 
     a.code-link {
-      font-family: $font-mono;
+      font-family: var(--font-sans);
       font-variant-numeric: tabular-nums;
       font-size: 13px;
       font-weight: 600;

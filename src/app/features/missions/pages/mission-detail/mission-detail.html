@@ -1,6 +1,6 @@
 <div
   class="ops-page mission-live-page"
-  [class.workbench-mode]="activeTab() !== 'overview'"
+  [class.workbench-mode]="shownTab() !== 'overview'"
   [class.lightbox-open]="lightboxMedia()"
 >
   @if (loading()) {
@@ -30,9 +30,8 @@
         <div class="header-title-row">
           <h1 class="header-mission-title">{{ headerInfo().displayTitle }}</h1>
           <span
-            [class]="statusColorClass(mission.status)"
+            [class]="statusColorClass(mission.status) + ' mission-header-status'"
             [style.color]="isMissionCompleted(mission.status) ? '#15803d' : null"
-            style="font-weight: 600; background: transparent; border: none; padding: 0"
             >{{ statusLabel(mission.status) }}</span
           >
           @if (mission.priority; as priority) {
@@ -51,9 +50,6 @@
       <div class="head-actions mission-live-actions">
         @if (canReschedule()) {
           <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
-        }
-        @if (canOpenMediaReview(mission.status)) {
-          <a class="app-btn-secondary" [routerLink]="['/ai-review', 'mission', mission.id]">Thẩm định tư liệu</a>
         }
         @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
           <a
@@ -127,8 +123,8 @@
     <nav class="mission-detail-tabs" aria-label="Các phần của nhiệm vụ">
       <button
         type="button"
-        [class.active]="activeTab() === 'overview'"
-        [attr.aria-current]="activeTab() === 'overview' ? 'page' : null"
+        [class.active]="shownTab() === 'overview'"
+        [attr.aria-current]="shownTab() === 'overview' ? 'page' : null"
         (click)="setTab('overview')"
       >
         Tổng quan
@@ -136,8 +132,8 @@
       @if (showUploadTabs()) {
         <button
           type="button"
-          [class.active]="activeTab() === 'upload'"
-          [attr.aria-current]="activeTab() === 'upload' ? 'page' : null"
+          [class.active]="shownTab() === 'upload'"
+          [attr.aria-current]="shownTab() === 'upload' ? 'page' : null"
           (click)="setTab('upload')"
         >
           Tải dữ liệu
@@ -147,8 +143,8 @@
         </button>
         <button
           type="button"
-          [class.active]="activeTab() === 'processing'"
-          [attr.aria-current]="activeTab() === 'processing' ? 'page' : null"
+          [class.active]="shownTab() === 'processing'"
+          [attr.aria-current]="shownTab() === 'processing' ? 'page' : null"
           (click)="setTab('processing')"
         >
           Xử lý dữ liệu
@@ -157,10 +153,20 @@
           }
         </button>
       }
+      @if (canOpenMediaReview(mission.status)) {
+        <button
+          type="button"
+          [class.active]="shownTab() === 'media-review'"
+          [attr.aria-current]="shownTab() === 'media-review' ? 'page' : null"
+          (click)="openMediaReview()"
+        >
+          Thẩm định tư liệu
+        </button>
+      }
       <button
         type="button"
-        [class.active]="activeTab() === 'results'"
-        [attr.aria-current]="activeTab() === 'results' ? 'page' : null"
+        [class.active]="shownTab() === 'results'"
+        [attr.aria-current]="shownTab() === 'results' ? 'page' : null"
         (click)="setTab('results')"
       >
         Kết quả thẩm định
@@ -168,8 +174,8 @@
       </button>
       <button
         type="button"
-        [class.active]="activeTab() === 'towers'"
-        [attr.aria-current]="activeTab() === 'towers' ? 'page' : null"
+        [class.active]="shownTab() === 'towers'"
+        [attr.aria-current]="shownTab() === 'towers' ? 'page' : null"
         (click)="setTab('towers')"
       >
         Cột điện
@@ -177,25 +183,31 @@
       </button>
       <button
         type="button"
-        [class.active]="activeTab() === 'maintenance'"
-        [attr.aria-current]="activeTab() === 'maintenance' ? 'page' : null"
+        [class.active]="shownTab() === 'maintenance'"
+        [attr.aria-current]="shownTab() === 'maintenance' ? 'page' : null"
         (click)="setTab('maintenance')"
       >
         Bảo trì
-        <span class="tab-count-bubble tabular-nums">{{ maintenanceTasks().length }}</span>
+        @if (!maintenanceLoading() && !maintenanceError()) {
+          <span class="tab-count-bubble tabular-nums">{{ maintenanceTasks().length }}</span>
+        }
       </button>
       <button
         type="button"
-        [class.active]="activeTab() === 'activity'"
-        [attr.aria-current]="activeTab() === 'activity' ? 'page' : null"
+        [class.active]="shownTab() === 'activity'"
+        [attr.aria-current]="shownTab() === 'activity' ? 'page' : null"
         (click)="setTab('activity')"
       >
         Hoạt động
       </button>
     </nav>
 
+    @if (canOpenMediaReview(mission.status)) {
+      <router-outlet (activate)="mediaReviewActive.set(true)" (deactivate)="mediaReviewActive.set(false)" />
+    }
+
     <!-- TAB 1: OVERVIEW -->
-    @if (activeTab() === 'overview') {
+    @if (shownTab() === 'overview') {
       <!-- MF02 Manager Command & Dispatch Console -->
       <section
         class="mf02-manager-dispatch-panel"
@@ -217,7 +229,7 @@
                 <span class="meta-label">Phương tiện UAV:</span>
                 <strong class="meta-value">{{ mission.droneCode || 'Chưa gán' }}</strong>
               </div>
-              @if (confirmationDeadlineDate(); as deadline) {
+              @if (mission.status === 'PendingAcceptance' && confirmationDeadlineDate(); as deadline) {
                 <div class="meta-item">
                   <span class="meta-label">Hạn chót xác nhận:</span>
                   @if (isDeadlineOverdue()) {
@@ -225,21 +237,11 @@
                       {{ deadlineTimeRemaining() }} · Hạn chót
                       {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }}
                     </span>
-                  } @else if (
-                    mission.status === 'PendingAcceptance' || mission.status === 'Draft'
-                  ) {
+                  } @else {
                     <span class="text-amber-700 font-medium tabular-nums">
                       {{ deadlineTimeRemaining() }} (Trước
                       {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }})
                     </span>
-                  } @else if (isManager() && mission.status === 'Assigned') {
-                    <span class="text-emerald-600 font-medium"
-                      >Toàn đội đã tiếp nhận · Sẵn sàng bay</span
-                    >
-                  } @else if (isManager() && mission.status === 'Postponed') {
-                    <span class="text-amber-700 font-medium">Có thành viên yêu cầu hoãn</span>
-                  } @else if (mission.status === 'Suspended') {
-                    <span class="text-rose-600 font-medium">Đang tạm đình chỉ bay</span>
                   }
                 </div>
               }
@@ -247,112 +249,139 @@
 
             <!-- Multi-Role Team Progress & Member Matrix -->
             <div class="multi-role-team-matrix">
-              @if (isManager()) {
-                <div class="team-matrix-header">
-                  <div class="team-matrix-title">
-                    <strong>Đội ngũ thực hiện</strong>
-                    <span class="confirmed-ratio tabular-nums">
-                      Đã xác nhận:
+              @if (showFullTeamAcceptance()) {
+                @if (isManager()) {
+                  <div class="team-matrix-header">
+                    <div class="team-matrix-title">
+                      <strong>Đội ngũ thực hiện</strong>
+                      <span class="confirmed-ratio tabular-nums">
+                        Đã xác nhận:
+                        <strong
+                          >{{ acceptanceProgress().accepted }}/{{
+                            acceptanceProgress().total
+                          }}</strong
+                        >
+                      </span>
+                    </div>
+                    <div class="team-matrix-status">
+                      @if (allRolesConfirmed()) {
+                        <span class="text-emerald-600 font-medium">Đã xác nhận đủ</span>
+                      } @else if (postponedMember()) {
+                        <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
+                      } @else {
+                        <span class="text-sky-600 font-medium">Đang chờ tiếp nhận</span>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- Progress bar -->
+                  <div
+                    class="matrix-progress-track"
+                    role="progressbar"
+                    aria-label="Tiến độ xác nhận của đội"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    [attr.aria-valuenow]="confirmationProgressPct()"
+                  >
+                    <div
+                      class="matrix-progress-fill"
+                      [style.width.%]="confirmationProgressPct()"
+                    ></div>
+                  </div>
+                }
+
+                <!-- Member cards list -->
+                <div class="matrix-members-grid">
+                  @for (
+                    member of visibleConfirmationMembers();
+                    track member.id || member.assignmentRole
+                  ) {
+                    <div class="matrix-member-card">
+                      <div class="member-card-top">
+                        <span class="member-role-badge">
+                          {{ roleText(member.assignmentRole) }}
+                        </span>
+                        <span class="member-status-text">
+                          @switch (member.responseStatus) {
+                            @case ('ACCEPTED') {
+                              {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
+                            }
+                            @case ('POSTPONED') {
+                              Báo hoãn
+                            }
+                            @default {
+                              Chờ xác nhận
+                            }
+                          }
+                        </span>
+                      </div>
+
+                      <div class="member-name">
+                        {{ getMemberDisplayName(member) }}
+                      </div>
+
+                      @if (member.responseReason) {
+                        <p class="member-reason">“{{ member.responseReason }}”</p>
+                      }
+                      @if (member.respondedAt) {
+                        <div class="member-time">
+                          Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
+                        </div>
+                      }
+
+                      @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
+                        <div class="member-decision-actions">
+                          <button
+                            type="button"
+                            class="btn-member-accept"
+                            [disabled]="actionBusy()"
+                            (click)="askConfirm('accept', member)"
+                          >
+                            Xác nhận nhận nhiệm vụ
+                          </button>
+                        </div>
+                      }
+                      @if (canPostponeMemberAssignment(member)) {
+                        <div class="member-decision-actions">
+                          <button
+                            type="button"
+                            class="app-btn-secondary"
+                            [disabled]="actionBusy()"
+                            (click)="openPostponeModal(member)"
+                          >
+                            Báo hoãn phân công
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="team-compact-summary">
+                  <span class="confirmed-ratio tabular-nums">
+                    @if (acceptanceProgress().total > 0) {
+                      Đội ngũ:
                       <strong
                         >{{ acceptanceProgress().accepted }}/{{
                           acceptanceProgress().total
-                        }}</strong
+                        }}
+                        đã xác nhận</strong
                       >
-                    </span>
-                  </div>
-                  <div class="team-matrix-status">
-                    @if (allRolesConfirmed()) {
-                      <span class="text-emerald-600 font-medium">Đã xác nhận đủ</span>
-                    } @else if (postponedMember()) {
-                      <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
                     } @else {
-                      <span class="text-sky-600 font-medium">Đang chờ tiếp nhận</span>
+                      Đội ngũ: <strong>—</strong>
                     }
-                  </div>
-                </div>
-
-                <!-- Progress bar -->
-                <div
-                  class="matrix-progress-track"
-                  role="progressbar"
-                  aria-label="Tiến độ xác nhận của đội"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  [attr.aria-valuenow]="confirmationProgressPct()"
-                >
-                  <div
-                    class="matrix-progress-fill"
-                    [style.width.%]="confirmationProgressPct()"
-                  ></div>
+                  </span>
+                  @if (isWaitingInspectorCheckIn()) {
+                    <span class="summary-sep" aria-hidden="true">·</span>
+                    <span class="checkin-pending-status tabular-nums">
+                      Chờ Inspector check-in ({{ inspectorCheckInProgress().checkedIn }}/{{
+                        inspectorCheckInProgress().total
+                      }}
+                      đã check-in)
+                    </span>
+                  }
                 </div>
               }
-
-              <!-- Member cards list -->
-              <div class="matrix-members-grid">
-                @for (
-                  member of visibleConfirmationMembers();
-                  track member.id || member.assignmentRole
-                ) {
-                  <div class="matrix-member-card">
-                    <div class="member-card-top">
-                      <span class="member-role-badge">
-                        {{ roleText(member.assignmentRole) }}
-                      </span>
-                      <span class="member-status-text">
-                        @switch (member.responseStatus) {
-                          @case ('ACCEPTED') {
-                            {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
-                          }
-                          @case ('POSTPONED') {
-                            Báo hoãn
-                          }
-                          @default {
-                            Chờ xác nhận
-                          }
-                        }
-                      </span>
-                    </div>
-
-                    <div class="member-name">
-                      {{ getMemberDisplayName(member) }}
-                    </div>
-
-                    @if (member.responseReason) {
-                      <p class="member-reason">“{{ member.responseReason }}”</p>
-                    }
-                    @if (member.respondedAt) {
-                      <div class="member-time">
-                        Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
-                      </div>
-                    }
-
-                    @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
-                      <div class="member-decision-actions">
-                        <button
-                          type="button"
-                          class="btn-member-accept"
-                          [disabled]="actionBusy()"
-                          (click)="askConfirm('accept', member)"
-                        >
-                          Xác nhận nhận nhiệm vụ
-                        </button>
-                      </div>
-                    }
-                    @if (canPostponeMemberAssignment(member)) {
-                      <div class="member-decision-actions">
-                        <button
-                          type="button"
-                          class="app-btn-secondary"
-                          [disabled]="actionBusy()"
-                          (click)="openPostponeModal(member)"
-                        >
-                          Báo hoãn phân công
-                        </button>
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
               @if (isManager() && (mission.status === 'Confirmed' || mission.status === 'Ready')) {
                 <p class="field-hint" role="note">
                   Nhiệm vụ đã được xác nhận. Nếu cần đổi lịch bay, UAV hoặc nhân sự, hãy hủy nhiệm vụ
@@ -586,12 +615,6 @@
               </dd>
             </div>
           }
-          @if ((mission.routeData || '').trim(); as route) {
-            <div>
-              <dt>Tuyến đường dây</dt>
-              <dd>{{ route }}</dd>
-            </div>
-          }
           <div>
             <dt>Phương tiện UAV</dt>
             <dd>{{ displayValue(mission.droneCode) }}</dd>
@@ -800,7 +823,7 @@
     } @else {
       <section class="mission-ai-workbench">
         <!-- TAB 2: UPLOAD MEDIA (Inspector Technical Operation) -->
-        @if (activeTab() === 'upload' && showUploadTabs()) {
+        @if (shownTab() === 'upload' && showUploadTabs()) {
           <section class="asset-upload-view mission-tab-upload" aria-label="Tải dữ liệu bay">
             <!-- UPLOAD PREVIEW / DROPZONE -->
             <section
@@ -865,7 +888,7 @@
                           </div>
                           <div>
                             <dt>Độ phân giải</dt>
-                            <dd class="font-mono">{{ current.resolution }}</dd>
+                            <dd class="tabular-nums">{{ current.resolution }}</dd>
                           </div>
                           @if (current.kind === 'video') {
                             <div>
@@ -874,7 +897,7 @@
                             </div>
                             <div>
                               <dt>Thời lượng</dt>
-                              <dd class="font-mono font-bold">{{ current.duration }}</dd>
+                              <dd class="tabular-nums font-bold">{{ current.duration }}</dd>
                             </div>
                           }
                           <div>
@@ -992,7 +1015,9 @@
               }
 
               @if (uploadMessage()) {
-                <div class="upload-feedback info" role="status">{{ uploadMessage() }}</div>
+                <div class="upload-feedback info" [attr.role]="aiPipelineFailedStep() === 1 ? 'alert' : 'status'">
+                  {{ uploadMessage() }}
+                </div>
               }
             </section>
 
@@ -1041,7 +1066,7 @@
                         media.gpsLng !== null &&
                         media.gpsLng !== undefined
                       ) {
-                        <span class="font-mono gps-coords-text"
+                        <span class="gps-coords-text"
                           >{{ media.gpsLat | number: '1.4-5' }},
                           {{ media.gpsLng | number: '1.4-5' }}</span
                         >
@@ -1055,7 +1080,7 @@
                       }
                     </div>
                     <span role="cell">{{ media.size }}</span>
-                    <span role="cell" class="font-mono">{{ media.resolution }}</span>
+                    <span role="cell" class="tabular-nums">{{ media.resolution }}</span>
                     <span
                       role="cell"
                       [class]="
@@ -1068,7 +1093,7 @@
                       "
                       ><i></i>{{ media.status }}</span
                     >
-                    <span role="cell" class="font-bold uppercase font-mono">{{ media.kind }}</span>
+                    <span role="cell" class="font-bold uppercase tabular-nums">{{ media.kind }}</span>
                   </div>
                 } @empty {
                   <div class="queue-row" role="row">
@@ -1112,7 +1137,7 @@
           </section>
 
           <!-- TAB 3: DATA PROCESSING -->
-        } @else if (activeTab() === 'processing' && showUploadTabs()) {
+        } @else if (shownTab() === 'processing' && showUploadTabs()) {
           <div class="mission-ai-card mission-processing-panel">
             <div class="processing-hero-pipeline">
               <div class="proc-header">
@@ -1121,13 +1146,28 @@
                   @if (mediaStatusLoadError()) {
                     <p role="alert">{{ mediaStatusLoadError() }}</p>
                   } @else if (aiPipelineStatusText()) {
-                    <p>{{ aiPipelineStatusText() }}</p>
+                    <p [attr.role]="aiPipelineFailedStep() ? 'alert' : 'status'">
+                      {{ aiPipelineStatusText() }}
+                    </p>
+                  }
+                  @if (mediaPollLimitReached() && !mediaStatusLoadError()) {
+                    <p role="status" class="proc-poll-limit-note">
+                      Đã đạt giới hạn tự động cập nhật trạng thái AI. Bấm Làm mới trạng thái để kiểm tra lại.
+                    </p>
                   }
                 </div>
                 <div class="proc-actions">
-                  @if (isAiProcessing()) {
-                    <span class="ai-processing-pill"> Đang theo dõi trạng thái AI </span>
-                  } @else if (aiPipelineFailedStep() !== 0) {
+                  @if (mediaPollLimitReached()) {
+                    <button
+                      type="button"
+                      class="app-btn-secondary"
+                      data-refresh-ai-status
+                      (click)="refreshAiMediaStatuses()"
+                    >
+                      Làm mới trạng thái
+                    </button>
+                  }
+                  @if (!isAiProcessing() && !isSavedAiProcessing() && aiPipelineFailedStep() !== 0) {
                     <button
                       type="button"
                       class="btn-ai-worker-trigger"
@@ -1204,6 +1244,13 @@
                         {{ media.size }} - {{ media.kind }} - {{ media.resolution }}
                       </p>
                       <small class="font-semibold" [title]="media.status">{{ media.status }}</small>
+                      @if (media.mediaId && canOpenMediaReview(mission.status)) {
+                        <a
+                          class="app-btn-action"
+                          [routerLink]="['/missions', mission.id, 'media-review', media.mediaId]"
+                          >Mở tư liệu</a
+                        >
+                      }
                     </div>
                   </article>
                 }
@@ -1252,6 +1299,7 @@
                             {{ file.detectedCount }} khuyết tật AI ghi nhận
                           }
                         </p>
+                        <p>AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}</p>
                         <small
                           class="mission-saved-media-status"
                           [class.tone-success]="
@@ -1266,6 +1314,13 @@
                           "
                           >{{ savedMediaStatusLabel(file.validationStatus) }}</small
                         >
+                        @if (canOpenMediaReview(mission.status)) {
+                          <a
+                            class="app-btn-action"
+                            [routerLink]="['/missions', mission.id, 'media-review', file.id]"
+                            >Mở tư liệu</a
+                          >
+                        }
                       </div>
                     </article>
                   }
@@ -1291,11 +1346,6 @@
                   <span>Đang tải kết quả thẩm định…</span>
                 } @else if (detectionsLoadError()) {
                   <span role="alert">{{ detectionsLoadError() }}</span>
-                } @else if (isAiProcessingComplete() && detections().length === 0) {
-                  <span
-                    ><strong>0 kết quả</strong> của nhiệm vụ (AI không phát hiện khuyết tật ở lượt
-                    tải này)</span
-                  >
                 } @else {
                   <span
                     ><strong>{{ detections().length }} kết quả</strong> của nhiệm vụ</span
@@ -1314,7 +1364,7 @@
           </div>
 
           <!-- TAB 4: RESULTS (SYNCED WITH /ai-review LIST & DRAWER UI, SCOPED TO CURRENT MISSION) -->
-        } @else if (activeTab() === 'results') {
+        } @else if (shownTab() === 'results') {
           <section
             class="asset-review-view mission-tab-results"
             [class.has-detail]="selectedDetection()"
@@ -1647,7 +1697,7 @@
                                 }
                               </span>
                               @if (isVideoDetection(item)) {
-                                <span class="card-video-pill font-mono">{{
+                                <span class="card-video-pill tabular-nums">{{
                                   item.timestampLabel
                                 }}</span>
                               }
@@ -1820,7 +1870,7 @@
                     </div>
                     <div>
                       <span>Vĩ độ (Lat)</span>
-                      <p class="font-mono tabular-nums">
+                      <p class="coord-mono">
                         {{
                           selected.latitude !== null ? (selected.latitude | number: '1.6-6') : '—'
                         }}
@@ -1828,7 +1878,7 @@
                     </div>
                     <div>
                       <span>Kinh độ (Lng)</span>
-                      <p class="font-mono tabular-nums">
+                      <p class="coord-mono">
                         {{
                           selected.longitude !== null ? (selected.longitude | number: '1.6-6') : '—'
                         }}
@@ -1836,14 +1886,14 @@
                     </div>
                     <div>
                       <span>Thời điểm phát hiện</span>
-                      <p class="font-mono tabular-nums">
+                      <p class="tabular-nums">
                         {{ formatDetectedAt(selected.detectedAt) }}
                       </p>
                     </div>
                     @if (formatDetectionVideoTime(selected); as videoTs) {
                       <div>
                         <span>Thời điểm trong video</span>
-                        <p class="font-mono tabular-nums">{{ videoTs }}</p>
+                        <p class="tabular-nums">{{ videoTs }}</p>
                       </div>
                     }
                     <div class="field-wide">
@@ -1980,7 +2030,7 @@
           </section>
 
           <!-- TAB 5: TOWERS INSPECTED IN THIS MISSION -->
-        } @else if (activeTab() === 'towers') {
+        } @else if (shownTab() === 'towers') {
           <div class="mission-assets-panel">
             <header class="assets-header">
               <div>
@@ -2048,96 +2098,84 @@
           </div>
 
           <!-- TAB 6: MAINTENANCE RECOMMENDATIONS & WORK ORDERS -->
-        } @else if (activeTab() === 'maintenance') {
-          <div class="mission-maintenance-panel">
+        } @else if (shownTab() === 'maintenance') {
+          <section class="mission-maintenance-panel" aria-labelledby="mission-ticket-title">
             <header class="maint-header">
-              <div>
-                <h2>Khuyến nghị &amp; Lệnh Công tác Bảo dưỡng</h2>
-              </div>
+              <h2 id="mission-ticket-title">Phiếu bảo trì</h2>
             </header>
 
-            @if (!maintenanceTasks().length) {
-              <div class="mission-maint-empty-panel">
-                <h3>Chưa có Khuyến nghị Bảo dưỡng</h3>
-                <p>
-                  Chưa có khuyết tật nào được Phân tích viên (Analyst) xác nhận lỗi để lập phiếu
-                  công tác sửa chữa.
-                </p>
-                <small
-                  >Khuyến nghị bảo dưỡng sẽ tự động đề xuất từ các phát hiện có trạng thái
-                  <strong>Đã duyệt</strong>.</small
-                >
-              </div>
-            } @else {
+            @if (maintenanceLoading()) {
+              <p role="status">Đang tải phiếu bảo trì…</p>
+            }
+            @if (maintenanceError()) {
+              <p role="alert">{{ maintenanceError() }}</p>
+              <button type="button" class="app-btn-secondary" (click)="retryMaintenanceTasks()">
+                Thử lại
+              </button>
+            }
+            @if (maintenanceTasks().length) {
               <div class="maint-tasks-grid">
                 @for (task of maintenanceTasks(); track task.id) {
-                  <div
-                    class="maint-task-card"
-                    [class.urgent]="task.priority === 'Urgent'"
-                    [class.high]="task.priority === 'High'"
-                  >
+                  <article class="maint-task-card">
                     <div class="maint-task-head">
                       <span
-                        class="priority-pill"
+                        class="maint-ticket-priority"
                         [class.urgent]="task.priority === 'Urgent'"
                         [class.high]="task.priority === 'High'"
-                        [class.medium]="task.priority === 'Medium'"
+                        >{{ maintenancePriorityText(task.priority) }}</span
                       >
-                        {{
-                          task.priority === 'Urgent'
-                            ? 'Ưu tiên khẩn cấp'
-                            : task.priority === 'High'
-                              ? 'Ưu tiên cao'
-                              : 'Ưu tiên trung bình'
-                        }}
+                      <span class="maint-ticket-status" [class]="maintenanceStatusTone(task.status)">
+                        {{ maintenanceStatusText(task.status) }}
                       </span>
-                      <span class="task-status-pill {{ maintenanceStatusTone(task.status) }}">{{
-                        maintenanceStatusText(task.status)
-                      }}</span>
                     </div>
 
-                    <h3 class="maint-task-title">
-                      @if (canOpenMaintenance()) {
-                        <a class="maint-task-link" [routerLink]="['/maintenance', task.id]">{{
-                          task.title
-                        }}</a>
-                      } @else {
-                        {{ task.title }}
+                    <h3 class="maint-task-title">{{ task.title }}</h3>
+                    <dl class="maint-task-meta">
+                      <div>
+                        <dt>Vị trí</dt>
+                        <dd>{{ task.towerCode }}</dd>
+                      </div>
+                      @if (task.defectDescription) {
+                        <div>
+                          <dt>Hiện trạng</dt>
+                          <dd>{{ task.defectDescription }}</dd>
+                        </div>
                       }
-                    </h3>
-
-                    <div class="maint-task-info">
+                      @if (task.suggestedAction && task.suggestedAction !== task.defectDescription) {
+                        <div>
+                          <dt>Mô tả</dt>
+                          <dd>{{ task.suggestedAction }}</dd>
+                        </div>
+                      }
                       <div>
-                        <strong>Vị trí:</strong> <span>{{ task.towerCode }}</span>
+                        <dt>Kỹ thuật viên</dt>
+                        <dd>{{ task.assignedTeam }}</dd>
                       </div>
-                      <div>
-                        <strong>Hiện trạng:</strong> <span>{{ task.defectDescription }}</span>
-                      </div>
-                      <div class="action-box">
-                        <strong>Biện pháp:</strong>
-                        <p>{{ task.suggestedAction }}</p>
-                      </div>
-                      <div>
-                        <strong>Đội xử lý:</strong> <span>{{ task.assignedTeam }}</span>
-                      </div>
-                    </div>
+                    </dl>
                     @if (canOpenMaintenance()) {
                       <a
-                        class="maint-task-open"
+                        class="app-btn-action"
                         [routerLink]="['/maintenance', task.id]"
                         [attr.aria-label]="'Mở phiếu bảo trì ' + task.title"
+                        >Mở phiếu bảo trì</a
                       >
-                        Mở phiếu bảo trì
-                      </a>
                     }
-                  </div>
+                  </article>
                 }
               </div>
+            } @else if (!maintenanceLoading() && !maintenanceError()) {
+              <div class="mission-maint-empty-panel">
+                <h3>Chưa có phiếu bảo trì</h3>
+                <p>
+                  Phiếu sẽ xuất hiện khi khiếm khuyết được xác nhận và hệ thống lập phiếu cho nhiệm
+                  vụ.
+                </p>
+              </div>
             }
-          </div>
+          </section>
 
           <!-- TAB 7: ACTIVITY & COMMUNICATION STREAM -->
-        } @else if (activeTab() === 'activity') {
+        } @else if (shownTab() === 'activity') {
           <div class="mission-activity-layout">
             <!-- Left/Main: Manager <-> Inspector Communication Thread -->
             <div class="mission-communication-panel">

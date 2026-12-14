@@ -82,16 +82,20 @@
           </div>
           <dl class="md-meta md-ticket-meta">
             <div>
-              <dt>Cột điện</dt>
-              <dd>
-                @if (towerId(); as tid) {
+              @if (data.spanId) {
+                <dt>Khoảng cột</dt>
+                <dd class="md-tower-code">{{ data.span?.spanCode || 'Chưa có mã khoảng cột' }}</dd>
+              } @else if (towerId(); as tid) {
+                <dt>Cột điện</dt>
+                <dd>
                   <a class="tower-code-link md-tower-code" [routerLink]="['/towers', tid]">{{
                     data.tower?.towerCode || 'Xem cột điện'
                   }}</a>
-                } @else {
-                  —
-                }
-              </dd>
+                </dd>
+              } @else {
+                <dt>Vị trí</dt>
+                <dd>Chưa có thông tin</dd>
+              }
             </div>
             <div>
               <dt>Nhiệm vụ bay</dt>

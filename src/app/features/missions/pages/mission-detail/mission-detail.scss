@@ -56,6 +56,26 @@
   font-size: 20px;
   font-weight: 700;
 }
+.mission-header-status {
+  font-size: 14px;
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  padding: 0;
+  white-space: nowrap;
+}
+.team-compact-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary, #475569);
+}
+.checkin-pending-status {
+  color: var(--color-status-warning, #b45309);
+  font-weight: 600;
+}
 .header-sep {
   color: #cbd5e1;
 }
@@ -104,6 +124,14 @@
 }
 .mission-detail-tabs button:hover {
   color: #0f172a;
+}
+.mission-detail-tabs button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.mission-detail-tabs button:focus-visible {
+  outline: 2px solid var(--color-brand-primary, #164397);
+  outline-offset: -2px;
 }
 .mission-detail-tabs button.active {
   color: #1d4f91;
@@ -443,7 +471,7 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   background: transparent;
   color: #475569;
@@ -484,7 +512,7 @@
   min-width: 0;
 }
 .mission-telemetry-bar dt {
-  font-size: 11px;
+  font-size: 12px;
   color: #475569;
   font-weight: 500;
 }
@@ -714,7 +742,7 @@
   color: #fff;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .kind-tag {
   top: 8px;
@@ -772,7 +800,7 @@
 }
 .mission-drop-thumb i {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: #64748b;
   font-style: normal;
   max-width: 100%;
@@ -871,7 +899,7 @@
   color: #0f172a;
 }
 .gps-match-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.3;
   color: #64748b;
 }
@@ -1063,7 +1091,7 @@
   justify-content: center;
   height: 100%;
   padding: 2px;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.2;
   text-align: center;
   color: #e2e8f0;
@@ -1165,6 +1193,16 @@
 
       &:hover {
         color: #0f172a;
+      }
+
+      &:focus:not(:focus-visible) {
+        outline: none;
+        box-shadow: none;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--color-brand-primary, #164397);
+        outline-offset: -2px;
       }
 
       &.active {
@@ -1459,7 +1497,7 @@
 .video-active-bbox span {
   background: #b91c1c;
   color: #fff;
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 1px 4px;
 }
 .mission-timeline-track-wrap {
@@ -1496,7 +1534,7 @@
   transform: translateX(-50%);
   background: #0f172a;
   color: #fff;
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -1527,7 +1565,7 @@
 }
 .gallery-frame-btn strong {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
 }
 .detail-image-comparison {
   display: grid;
@@ -1538,7 +1576,7 @@
 .detail-image-single .comp-box > span {
   display: block;
   padding: 4px 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: #64748b;
   background: #f8fafc;
 }
@@ -1583,7 +1621,7 @@
 }
 .review-form span {
   display: block;
-  font-size: 11.5px;
+  font-size: 12px;
   color: #64748b;
 }
 .review-form p {
@@ -1634,7 +1672,7 @@
 }
 .drawer-tower-trigger small {
   color: #64748b;
-  font-size: 10px;
+  font-size: 12px;
   flex-shrink: 0;
 }
 .drawer-tower-dropdown {
@@ -1765,9 +1803,15 @@
 }
 .maint-tasks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
   margin-top: 12px;
+}
+.maint-task-card {
+  display: grid;
+  gap: 8px;
+  background: #fff;
+  min-width: 0;
 }
 .maint-task-head {
   display: flex;
@@ -1778,6 +1822,38 @@
 .maint-task-title {
   margin: 0;
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.maint-task-meta {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.maint-task-meta > div {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.maint-task-meta dt {
+  color: #475569;
+}
+.maint-task-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.maint-ticket-priority.urgent {
+  color: #b91c1c;
+}
+.maint-ticket-priority.high,
+.maint-ticket-status.pending {
+  color: #92400e;
+}
+.maint-ticket-status.completed {
+  color: #15803d;
+}
+.maint-ticket-status.inprogress {
+  color: #1d4f91;
 }
 
 .mission-activity-layout {
@@ -1943,7 +2019,7 @@
   color: #fff;
   border: 2px solid #fff;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.35);
 }

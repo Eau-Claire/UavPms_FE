@@ -135,7 +135,6 @@ function makeMission(
     id: MISSION_ID,
     missionCode: 'MS-DRAFT-D40',
     title: 'Nhiệm vụ nháp D40',
-    routeData: '',
     assignedToUserId: 'u-insp',
     assignedToUsername: 'inspector@example.test',
     droneCode: 'UAV-01',

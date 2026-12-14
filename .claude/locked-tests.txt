@@ -223,3 +223,38 @@ src/app/features/missions/pages/mission-detail/mission-complete-reload-238.spec.
 
 # FE-REQ-239 (Bu DUYỆT FROZEN 2026-12-13): RED 24/29 fail đúng lý do — getHistory gửi GET /notifications/history thay vì GET /notifications (gồm 401/403/404/500); 0 lỗi compile.
 src/app/features/notifications/data-access/notifications-api.spec.ts
+
+# FE-REQ-240 (Bu DUYỆT FROZEN 2026-12-13): RED 6/7 fail đúng lý do nghiệp vụ (parser còn D-34/stub null, UI ProjectList/RegionDetail/ProjectDetail/Dashboard chưa chuyển tiến độ nhiệm vụ, MissionsApi còn routeData; 0 lỗi compile). Supersede đúng 10 vị trí D-34 đã duyệt trong acceptance.md §2.
+src/app/features/projects/pages/project-detail/project-mission-progress-240.spec.ts
+
+# FE-REQ-241 (Bu DUYỆT FROZEN 2026-12-13): RED 5/5 fail đúng lý do nghiệp vụ (tab chưa đồng bộ URL ?tab=, khối đội ngũ chưa rút gọn theo trạng thái và chưa hiện tiến độ Inspector check-in, Hạn chót xác nhận lộ nhãn trống, Quản lý duyệt lộ email, thiếu .mission-header-status và reset scrollTop; 0 lỗi compile).
+# FE-REQ-241 C-07 (Bu duyệt 2026-12-13): sửa 2 dòng selector .mission-tech-summary -> .mission-telemetry-panel tại mission-detail-241.spec.ts:296,319; giữ 100% assertion, xác nhận lại RED 5/5 fail.
+src/app/features/missions/pages/mission-detail/mission-detail-241.spec.ts
+
+# FE-REQ-242 (Bu DUYỆT FROZEN 2026-12-13): RED 4/4 fail đúng lý do nghiệp vụ (ReportsPage thiếu cột Thao tác Chi tiết & class .col-*; AssessmentList/ProjectList/ProjectDetail/RegionDetail thiếu class .col-date/.col-num/.col-status/.col-action và colgroup hẹp; RegionManagement còn .font-mono; 0 lỗi compile).
+src/app/features/reports/pages/reports-page/typography-table-standards-242.spec.ts
+
+# FE-REQ-243 (Bu DUYỆT FROZEN 2026-12-13, Q-243 PA-a): RED 3/3 fail đúng lý do nghiệp vụ (LinesApi.getSpansForTowerLine là stub rỗng và drawMissionSpans chưa gọi theo target towers khi mission.spans rỗng; 0 lỗi compile).
+src/app/features/missions/pages/mission-detail/mission-detail-243-spans.spec.ts
+
+# FE-REQ-244 (Bu DUYỆT FROZEN 2026-12-13, Q-244 PA-A): RED 4/5 fail đúng lý do nghiệp vụ (InspectorHome Unknown -> — & thiếu droneId gây lỗi toàn đội, AnalystHome bỏ sót Completed pending media & còn thanh Không xác định=0, TechnicianHome chưa đọc span.spanCode; 0 lỗi compile).
+src/app/features/monitor/pages/dashboard/dashboard-5roles-244.spec.ts
+
+# FE-REQ-226 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 6/10 fail đúng lý do nghiệp vụ (chờ HTTP thật sau upload 100% và aiProcessingStatus Queued/Processing/Failed/Skipped/undefined không bị PendingReview thay thế; 0 lỗi compile).
+src/app/features/missions/pages/mission-detail/mission-detail-ai-status-226.spec.ts
+
+# FE-REQ-227 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/5 fail đúng lý do nghiệp vụ (nested route, selected media, read-only video, captured frame return ID, manual box; 0 lỗi compile).
+src/app/features/analyst-review/pages/detection-review/mission-media-review-227.spec.ts
+
+# FE-REQ-229 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/6 fail đúng lý do nghiệp vụ (readback MissionReviewChanges, thẻ Phiếu bảo trì, hủy GET cũ + báo lỗi, nhãn Khoảng cột/Vị trí; 0 lỗi compile).
+src/app/features/missions/pages/mission-detail/mission-maintenance-229.spec.ts
+src/app/features/maintenance/pages/maintenance-detail/maintenance-location-229.spec.ts
+
+# FE-REQ-231 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/5 fail đúng lý do nghiệp vụ (danh mục Lưới/Bảng, route tệp chính xác, ID sai, quyền xem; 0 lỗi compile).
+src/app/features/analyst-review/pages/detection-review/mission-media-review-231.spec.ts
+
+# FE-REQ-245 (Bu DUYỆT FROZEN FE-REQ-245 2026-12-14): RED 20/31 fail đúng lý do nghiệp vụ (0 lỗi compile, 0 cảnh báo/lỗi ESLint; 11 ca kiểm soát/HC đã pass).
+# Supersede duy nhất được duyệt: "duyệt supersede 231:47 — sửa đúng 1 dòng thành: expect(host.querySelector('[aria-label="Trình xem tư liệu"], video[controls]')).toBeNull();" (mission-media-review-231.spec.ts PASS 5/5).
+src/app/features/analyst-review/pages/detection-review/mission-media-review-245.spec.ts
+src/app/features/missions/pages/mission-detail/mission-detail-245-tabs-ai.spec.ts
+src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.spec.ts

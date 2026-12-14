@@ -77,13 +77,17 @@ export interface MissionMediaUploadReceipt {
 function normalizeMediaUploadReceipt(value: unknown): MissionMediaUploadReceipt {
   const payload = asRecord(value);
   const data = asRecord(unwrapApiData(value));
+  const mediaId = readFirstString(data, ['mediaId']) || undefined;
+  const requestId =
+    readFirstString(data, ['requestId']) || readFirstString(payload, ['requestId']) || undefined;
+  const acknowledged = data?.['accepted'] === true || payload?.['accepted'] === true;
   return {
-    mediaId: readFirstString(data, ['mediaId']) || undefined,
-    requestId:
-      readFirstString(data, ['requestId']) || readFirstString(payload, ['requestId']) || undefined,
+    mediaId,
+    requestId,
     duplicate: data?.['isDuplicate'] === true || payload?.['isDuplicate'] === true,
     accepted:
       Boolean(data) &&
+      Boolean(mediaId || requestId || acknowledged) &&
       payload?.['success'] !== false &&
       data?.['accepted'] !== false &&
       payload?.['accepted'] !== false,
@@ -194,7 +198,6 @@ export class MissionsApi {
     id: string,
     request: {
       title?: string;
-      routeData?: string;
       assignedToUserId?: string;
       droneCode?: string;
       status?: string;
@@ -569,7 +572,13 @@ export class MissionsApi {
   ): Observable<readonly MissionBackendMaintenanceTask[]> {
     return this.http
       .get<unknown>(`${this.url}/${missionId}/maintenance-tasks`)
-      .pipe(map((res) => itemsValue(unwrapApiData(res)).map(normalizeBackendMaintenanceTask)));
+      .pipe(
+        map((res) =>
+          dashboardItems(res, 'Không thể xác minh danh sách phiếu bảo trì.').map(
+            normalizeBackendMaintenanceTask,
+          ),
+        ),
+      );
   }
 
   getMissionActivities(missionId: string): Observable<readonly MissionBackendActivity[]> {
@@ -729,7 +738,6 @@ export const normalizeMission = (source: unknown): Mission => {
     id,
     missionCode: readString(r, 'missionCode', id),
     title: readString(r, 'title'),
-    routeData: readString(r, 'routeData'),
     assignedToUserId: readFirstString(r, ['assignedToUserId', 'inspectorId']),
     assignedToFullName: assignedToFullName || undefined,
     assignedToUsername:

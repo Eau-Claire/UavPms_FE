@@ -43,7 +43,6 @@ const mission = (overrides: Partial<Mission> = {}): Mission =>
     id: 'm1',
     missionCode: 'MS-1',
     title: 'Mission',
-    routeData: '',
     assignedToUserId: '',
     assignedToUsername: '',
     droneCode: '',

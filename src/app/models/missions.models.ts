@@ -283,7 +283,6 @@ export interface Mission extends BaseAuditableEntity, ProjectReference {
   readonly id: string;
   readonly missionCode: string;
   readonly title: string;
-  readonly routeData: string;
   readonly assignedToUserId: string;
   readonly assignedToFullName?: string;
   readonly assignedToUsername: string;

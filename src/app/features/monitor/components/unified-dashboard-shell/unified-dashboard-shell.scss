@@ -7,7 +7,7 @@ h1, h2, p { margin: 0; }
 h1 { font-size: 18px; font-weight: 600; line-height: 1.35; }
 h2 { font-size: 13px; line-height: 1.35; font-weight: 600; }
 p, .dim, .chart-label, .chart-value, footer { font-size: 12px; color: #475569; }
-time, .count, .metric, .chart-value { font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
+time, .count, .metric, .chart-value { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 .tools select, .refresh, .primary { height: 32px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; font: inherit; font-size: 12px; padding: 0 10px; white-space: nowrap; }
 .refresh { cursor: pointer; }
 .refresh:disabled { cursor: wait; }
@@ -53,7 +53,7 @@ col:nth-child(4) { width: 19%; }
 .audit-table col:nth-child(2) { width: 16%; }
 .audit-table col:nth-child(3) { width: 23%; }
 .audit-table col:nth-child(4) { width: 46%; }
-th, td { text-align: left; padding: 0 12px; font-size: 12px; border-bottom: 1px solid #d5dce6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+th, td { text-align: left; padding: 0 12px; font-size: 13px; border-bottom: 1px solid #d5dce6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 th { height: 32px; color: #475569; background: #f8fafc; font-weight: 600; }
 td { height: 35.5px; }
 tr:nth-child(even) td { background: #f8fafc; }

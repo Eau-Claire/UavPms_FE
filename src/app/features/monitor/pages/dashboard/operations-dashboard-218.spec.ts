@@ -71,8 +71,8 @@ describe('FE-REQ-218 operations dashboard', () => {
       success: true,
       data: {
         items: [
-          { id: 'p1', status: 'Active', regionId: 'a', totalScopeTowerCount: 10, inspectedTowerCount: 1 },
-          { id: 'p0', status: 'Draft', regionId: 'a', totalScopeTowerCount: 100, inspectedTowerCount: 0 },
+          { id: 'p1', status: 'Active', regionId: 'a', towerCount: 10, completedMissionCount: 1, eligibleMissionCount: 10 },
+          { id: 'p0', status: 'Draft', regionId: 'a', towerCount: 100, completedMissionCount: 0, eligibleMissionCount: 100 },
         ],
         pagination: { page: 1, totalPages: 2, totalCount: 3 },
       },
@@ -80,7 +80,7 @@ describe('FE-REQ-218 operations dashboard', () => {
     http.expectOne((r) => r.url.endsWith('/projects') && r.params.get('page') === '2').flush({
       success: true,
       data: {
-        items: [{ id: 'p2', status: 'Active', regionId: 'a', totalScopeTowerCount: 90, inspectedTowerCount: 90 }],
+        items: [{ id: 'p2', status: 'Active', regionId: 'a', towerCount: 90, completedMissionCount: 90, eligibleMissionCount: 90 }],
         pagination: { page: 2, totalPages: 2, totalCount: 3 },
       },
     });

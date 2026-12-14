@@ -31,7 +31,6 @@ const FULL_PROGRESS_PERCENT = 100;
 
 type PendingAction = 'complete' | 'cancel' | null;
 type DetailTab = 'towers' | 'missions';
-type TowerStatusFilter = 'all' | 'uninspected' | 'inspected';
 type TowerSortKey = 'line-asc' | 'line-desc' | 'seq-asc' | 'seq-desc';
 
 const TAB_ORDER: readonly DetailTab[] = ['towers', 'missions'];
@@ -53,12 +52,6 @@ const paginateSlice = <T>(items: readonly T[], page: number, pageSize: number): 
 const matchesQueryFields = (fields: readonly (string | null | undefined)[], query: string): boolean => {
   if (!query) return true;
   return fields.some((field) => (field ?? '').toLowerCase().includes(query));
-};
-
-const matchesTowerStatus = (tower: ProjectTower, filter: TowerStatusFilter): boolean => {
-  if (filter === 'inspected') return tower.isInspected === true;
-  if (filter === 'uninspected') return tower.isInspected !== true;
-  return true;
 };
 
 const compareOptionalSeq = (a: number | null, b: number | null, descending = false): number => {
@@ -115,7 +108,6 @@ export class ProjectDetail {
   protected readonly activeTabLabelId = computed(() => TAB_LABEL_IDS[this.activeTab()]);
 
   protected readonly towerSearch = signal('');
-  protected readonly towerStatusFilter = signal<TowerStatusFilter>('all');
   protected readonly towerSort = signal<TowerSortKey>('line-asc');
   protected readonly towerPage = signal(1);
 
@@ -152,16 +144,20 @@ export class ProjectDetail {
     if (!detail || !canEditProject(detail.project.status)) return false;
     return this.assignedLines().length === 0;
   });
-  /** Chưa đủ 100% (hoặc BE chưa trả tiến độ) → bắt buộc lý do đóng sớm. */
-  protected readonly needsEarlyCloseReason = computed(() => (this.detail()?.project.progressPercent ?? 0) < FULL_PROGRESS_PERCENT);
+  /** Chưa hoàn thành 100% nhiệm vụ hợp lệ hoặc cần giải trình phạm vi → bắt buộc lý do đóng sớm. */
+  protected readonly needsEarlyCloseReason = computed(() => {
+    const project = this.detail()?.project;
+    if (!project) return true;
+    return project.requiresScopeReductionReason === true
+      || (project.missionProgressPercent ?? 0) < FULL_PROGRESS_PERCENT;
+  });
 
   protected readonly filteredTowers = computed<readonly ProjectTower[]>(() => {
     const towers = this.detail()?.towers ?? [];
     const query = this.towerSearch().trim().toLowerCase();
-    const statusFilter = this.towerStatusFilter();
     const sortKey = this.towerSort();
     return towers
-      .filter((tower) => matchesQueryFields([tower.towerCode, tower.transmissionLineCode], query) && matchesTowerStatus(tower, statusFilter))
+      .filter((tower) => matchesQueryFields([tower.towerCode, tower.transmissionLineCode], query))
       .sort((a, b) => compareLineAndSequence(a, b, sortKey));
   });
 
@@ -234,11 +230,6 @@ export class ProjectDetail {
     this.towerPage.set(1);
   }
 
-  protected onTowerStatusChange(event: Event): void {
-    this.towerStatusFilter.set(((event.target as HTMLSelectElement | null)?.value ?? 'all') as TowerStatusFilter);
-    this.towerPage.set(1);
-  }
-
   protected onTowerSortChange(event: Event): void {
     this.towerSort.set(((event.target as HTMLSelectElement | null)?.value ?? 'line-asc') as TowerSortKey);
     this.towerPage.set(1);
@@ -279,20 +270,9 @@ export class ProjectDetail {
     this.runAction(this.api.cancel(this.id(), reason), 'Đã hủy đợt kiểm tra.', 'Không thể hủy đợt kiểm tra.');
   }
 
-  protected inspectedLabel(isInspected: boolean | null): string {
-    if (isInspected === null) return '—';
-    return isInspected ? 'Đã kiểm tra' : 'Chưa kiểm tra';
-  }
-
-  protected inspectedClass(isInspected: boolean | null): string {
-    if (isInspected === null) return 'app-badge tone-neutral';
-    return isInspected ? 'app-badge tone-success' : 'app-badge tone-neutral';
-  }
-
   private resetTabFilters(): void {
     this.activeTab.set('towers');
     this.towerSearch.set('');
-    this.towerStatusFilter.set('all');
     this.towerSort.set('line-asc');
     this.towerPage.set(1);
     this.missionSearch.set('');

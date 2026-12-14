@@ -26,6 +26,10 @@
 .assessment-table-stage {
   min-height: 500px;
 
+  .app-data-table {
+    min-width: 1240px;
+  }
+
   tbody {
     transition: opacity 0.15s ease;
 

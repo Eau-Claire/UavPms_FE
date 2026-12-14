@@ -62,6 +62,7 @@ function readyState(drone: UavRecord): { label: string; tone: DashboardTone; rea
   if (validUntil && Number.isFinite(Date.parse(validUntil)) && Date.parse(validUntil) <= Date.now()) {
     return { label: 'Kiểm tra đã hết hạn', tone: 'danger', ready: false };
   }
+  if (drone.technicalHealth === 'Unknown') return { label: 'Chưa kiểm định', tone: 'warning', ready: false };
   if (drone.technicalHealth === 'Healthy' && ['Available', 'Reserved'].includes(drone.operationalStatus)) {
     return { label: 'Tình trạng tốt', tone: 'navy', ready: true };
   }
@@ -184,8 +185,8 @@ export class InspectorHome {
       switchMap(results => {
         const error = results.find(result => result.error)?.error;
         if (error) return of({ value: null, error });
-        if (results.some(result => !result.value)) return of({ value: null, error: 'Một số nhiệm vụ chưa có thông tin UAV chính.' });
         const ids = [...new Set(results.sort((a, b) => a.index - b.index).flatMap(result => result.value ? [result.value] : []))];
+        if (!ids.length) return of({ value: [] });
         return from(ids).pipe(
           mergeMap(id => this.safe(this.sources.drones.getDrone(id).pipe(map(drone => {
             if (!drone || !drone.code) throw new Error('Thiếu thông tin UAV');

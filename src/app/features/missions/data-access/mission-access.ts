@@ -577,15 +577,18 @@ export const formatMissionFlightCrew = (
   return cleanMissionDisplayName(mission.assignedToUsername ?? '');
 };
 
-/** Ưu tiên họ tên đầy đủ của Quản lý duyệt thay vì chuỗi email. */
+/** Ưu tiên họ tên đầy đủ của Quản lý duyệt; tuyệt đối không hiển thị email (`@`). */
 export const formatMissionApprover = (
   mission: Pick<Mission, 'createdByFullName' | 'managerUsername'>,
+  resolvedFullName?: string | null,
 ): string => {
+  const resolved = cleanMissionDisplayName(resolvedFullName ?? '');
+  if (resolved && !resolved.includes('@')) return resolved;
   const createdBy = cleanMissionDisplayName(mission.createdByFullName ?? '');
   if (createdBy && !createdBy.includes('@')) return createdBy;
   const manager = cleanMissionDisplayName(mission.managerUsername ?? '');
   if (manager && !manager.includes('@')) return manager;
-  return createdBy || manager;
+  return '';
 };
 
 /** Tạo thông báo nhắc nhở đúng danh sách người chưa hoàn thành theo trạng thái nhiệm vụ. */

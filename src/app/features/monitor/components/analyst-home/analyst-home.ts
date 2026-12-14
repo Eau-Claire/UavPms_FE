@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { catchError, defer, forkJoin, from, map, mergeMap, of, reduce, switchMap } from 'rxjs';
+import { catchError, defer, forkJoin, from, map, mergeMap, of, reduce, startWith, switchMap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { Mission, normalizeMissionStatus } from '../../../../models/missions.models';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
@@ -85,10 +85,23 @@ export class AnalystHome {
 
   private readonly work = pollResource(() => this.myMissionsApi.my().pipe(
     switchMap((missions) => defer(() => this.pendingMedia(missions)).pipe(
-      map((media) => ({ missions, media, mediaError: null as string | null })),
+      map((media) => ({
+        missions,
+        media: media as readonly DashboardItem[] | null,
+        mediaError: null as string | null,
+        mediaLoading: false,
+      })),
+      startWith({
+        missions,
+        media: null as readonly DashboardItem[] | null,
+        mediaError: null as string | null,
+        mediaLoading: true,
+      }),
       catchError((error: unknown) => of({
-        missions, media: null,
+        missions,
+        media: null as readonly DashboardItem[] | null,
         mediaError: describeHttpError(error, 'Không thể tải đầy đủ tư liệu chờ thẩm định.'),
+        mediaLoading: false,
       })),
     )),
   ), { errorMessage: 'Không thể tải danh sách nhiệm vụ của bạn.' });
@@ -118,8 +131,10 @@ export class AnalystHome {
     const id = this.auth.user()?.id;
     if (!id) throw new Error('Thiếu thông tin người thẩm định.');
     const current = missions.filter((mission) =>
-      ['Ready', 'InProgress'].includes(normalizeMissionStatus(mission.status)) && myAnalystAssignments(mission, id).length > 0);
+      ['Ready', 'InProgress', 'Completed'].includes(normalizeMissionStatus(mission.status)) &&
+      myAnalystAssignments(mission, id).length > 0);
     const selected = [...new Map(current.map((mission) => [mission.id, mission])).values()];
+    if (!selected.length) return of<readonly DashboardItem[]>([]);
     if (selected.length > MAX_MEDIA_MISSIONS) throw new Error('Có quá nhiều nhiệm vụ để xác minh đầy đủ tư liệu.');
     return from(selected).pipe(
       mergeMap((mission) => this.mediaApi.list(mission.id).pipe(
@@ -147,9 +162,10 @@ export class AnalystHome {
     return {
       id: 'pending-severity', label: 'Khiếm khuyết chờ thẩm định theo mức độ',
       detail: rows ? this.vi.format(rows.length) + ' phát hiện' : '—',
-      bars: rows ? groups.map((group) => {
+      bars: rows ? groups.flatMap((group) => {
         const value = rows.filter(group.match).length;
-        return { id: group.id, label: group.label, value: this.vi.format(value), segments: [{ value, tone: group.tone }] };
+        if (group.id === 'unknown' && value === 0) return [];
+        return [{ id: group.id, label: group.label, value: this.vi.format(value), segments: [{ value, tone: group.tone }] }];
       }) : [],
     };
   }
@@ -191,7 +207,7 @@ export class AnalystHome {
     const emergencyCount = pending && !pending.some((item) => item.dashboardUrgency === 'unknown') ? emergency.length : null;
     const materialsError = this.work.error() || work?.mediaError || this.reports.error() || null;
     const materials = [...(work?.media ?? []), ...(this.reports.error() ? [] : this.reports.value() ?? [])];
-    const materialsLoading = this.work.loading() || this.reports.loading() || (!work && !materialsError);
+    const materialsLoading = this.work.loading() || Boolean(work?.mediaLoading) || this.reports.loading() || (!work && !materialsError);
     const starts = [this.work, this.pending, this.reviewed, this.reports].map((source) => source.loadedAt() ?? 0);
     return {
       title: 'Tổng quan thẩm định', context: 'Chuyên viên phân tích · Nhiệm vụ được giao và báo lỗi trong khu vực phụ trách',

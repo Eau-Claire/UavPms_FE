@@ -95,7 +95,7 @@
             @for (region of paginatedRegions(); track region.id) {
               <tr>
                 <td>
-                  <span class="cell-primary cell-truncate font-mono" [title]="region.code || '—'">
+                  <span class="cell-primary cell-truncate tabular-nums" [title]="region.code || '—'">
                     {{ region.code || '—' }}
                   </span>
                 </td>

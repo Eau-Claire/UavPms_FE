@@ -20,6 +20,7 @@ import {
   MaintenancePerson,
   MaintenanceProof,
   MaintenanceProofType,
+  MaintenanceSpanRef,
   MaintenanceTicket,
   MaintenanceTicketFilters,
   MaintenanceTicketPage,
@@ -344,6 +345,19 @@ const normalizeTower = (value: unknown): MaintenanceTowerRef | undefined => {
   };
 };
 
+const normalizeSpan = (value: unknown): MaintenanceSpanRef | undefined => {
+  const source = asRecord(value);
+  const spanCode = readString(source, 'spanCode');
+  if (!spanCode) return undefined;
+  const id = optionalId(source, 'id');
+  const regionId = optionalId(source, 'regionId');
+  return {
+    ...(id ? { id } : {}),
+    spanCode,
+    ...(regionId ? { regionId } : {}),
+  };
+};
+
 const readStringIdList = (value: unknown): readonly string[] =>
   readArray(value)
     .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
@@ -431,6 +445,8 @@ const normalizeRework = (value: unknown): MaintenanceTicketRework => {
 export const normalizeTicket = (value: unknown): MaintenanceTicket => {
   const source = asRecord(value);
   const tower = normalizeTower(source?.['tower']);
+  const span = normalizeSpan(source?.['span']);
+  const spanId = optionalId(source, 'spanId') ?? span?.id;
   const technicianFallbackName = readFirstString(source, [
     'technicianFullName',
     'technicianName',
@@ -454,6 +470,7 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     ticketCode: readString(source, 'ticketCode'),
     anomalyId: readString(source, 'anomalyId'),
     towerId: optionalId(source, 'towerId') ?? tower?.id,
+    ...(spanId ? { spanId } : {}),
     managerId: readString(source, 'managerId'),
     technicianId: optionalId(source, 'technicianId') ?? optionalId(source, 'assignedToUserId'),
     status: readString(source, 'status'),
@@ -472,6 +489,7 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     reworks: readArray(source?.['reworks']).map(normalizeRework),
     createdAt: readString(source, 'createdAt'),
     tower,
+    ...(span ? { span } : {}),
     anomaly: normalizeAnomaly(source?.['anomaly']),
     manager: normalizePerson(source?.['manager'], managerFallbackName),
     technician: normalizePerson(source?.['technician'], technicianFallbackName),

@@ -31,8 +31,8 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 
 - **Sentence case** cho 100% tiêu đề cột `th`, nhãn Metadata/Form, nút bấm, đường dẫn và nhãn trạng thái. **Cấm `text-transform: uppercase`** trên văn bản tiếng Việt có dấu (tránh bết/dính dấu).
 - Chỉ in hoa toàn phần đối với mã kỹ thuật ASCII (`DKT-20261208-N32S`, `LN-HCM-TDUC-171`, `HCM-TNP-171-T01`) và từ viết tắt chuyên ngành (`UAV`, `GPS`, `110kV`, `AI`, `GIS`).
-- Dùng `.uav-code` / `.mono-value` / `.tabular-nums` (`font-family: var(--font-mono); font-variant-numeric: tabular-nums;`) cho mã kỹ thuật, ngày giờ, tọa độ GPS, số liệu định lượng; không thêm font CDN ngoài để giữ initial bundle `< 900 kB`.
-- Chiều cao dòng: `1.3–1.4` cho tiêu đề/nhãn, `1.5` cho mô tả nhiều dòng; nhãn tiếng Việt dài xuống dòng tự nhiên, không cắt mất nghĩa.
+- Dùng `--font-sans` (`Be Vietnam Pro`, local weight `400..800`, **không dùng weight `900`**, bao gồm cả `.ant-select-selection-search-input`) kết hợp `font-variant-numeric: tabular-nums` (`.uav-code`, `.uav-num`, `.mono-value`, `.tabular-nums`) cho mã kỹ thuật, ngày giờ và số liệu định lượng. Chỉ dùng `--font-mono` (`.coord-mono`, `.gps-coords-text`) cho tọa độ GPS thô; không thêm font CDN ngoài để giữ initial bundle `< 900 kB`.
+- **Cỡ chữ tối thiểu**: nội dung, ô bảng `th`/`td`, form control và button `>= 13px`; metadata/nhãn phụ `>= 12px` (không dùng `< 12px`). Chiều cao dòng: `1.3–1.4` cho tiêu đề/nhãn, `1.5` cho mô tả nhiều dòng; nhãn tiếng Việt dài xuống dòng tự nhiên, không cắt mất nghĩa.
 
 ## 4. Quiet Chrome, Header & Summary Card
 
@@ -58,7 +58,7 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 ## 5. Data Table, Tab & Zero Layout Shift
 
 - Khóa hình học: `html { scrollbar-gutter: stable; }` (**không** đặt `scrollbar-gutter: stable` lên container cuộn ngang của bảng như `.app-table-scroll` / `.detail-tab-stage` để tránh hụt mép phải ~15px), `table-layout: fixed` (`<colgroup>` khóa cột cố định), header `40px` nền `#f1f5f9` Sentence case, dòng `44px`, viền ngang `1px solid #d5dce6`, zebra `#f8fafc`, hover `#edf2fa`, **không kẻ dọc**.
-- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải hoặc giữa đồng nhất; `th` căn lề trùng `td`.
+- Căn lề (`th` khớp `td`): văn bản và mã định danh căn trái; dữ liệu ngắn biết trước độ dài gồm ngày giờ (`.col-date`), số lượng / thứ tự / tỷ lệ % (`.col-num`), trạng thái (`.col-status`) và cột Thao tác (`.col-action`) căn **giữa** (`text-align: center`). Bảng danh sách chỉ hiện thông tin gọn dạng chữ phẳng + thao tác `Chi tiết` (`.app-btn-action`), thông tin đầy đủ đặt ở trang Chi tiết.
 - Trang chi tiết có ≥ 2 danh sách con (Đợt kiểm tra, Khu vực, Đường dây, Vị trí cột): đặt phần Thông tin ở trên, phía dưới gom thành **1 Card Tab ngang liền khối** (`.app-table-card.detail-tabs-card`: `.detail-tab-bar` + `.detail-tab-toolbar` + bảng đầy đủ cột đồng nhất với trang list chính).
 - Phân trang: mặc định **`pageSize = 10`**, bọc vùng bảng bằng `.app-table-stage` / `.detail-tab-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), `@for` dùng `track` theo ID duy nhất.
 - Mặc định mới nhất / gần nhất lên đầu (`DESC`, `C-05`).
@@ -88,7 +88,7 @@ Cần token mới → thêm vào `src/styles.scss`, không định nghĩa cục 
 
 ## 7a. Liên kết chéo
 
-- Mọi mã thực thể hiển thị (cột, tuyến, khoảng cột, lỗi, phiếu, nhiệm vụ, dự án, UAV, khu vực) dùng `app-entity-link` (`src/app/shared/components/entity-link/`) hoặc link monospace màu `#164397`; không tự viết `routerLink` sai bảng chuẩn.
+- Mọi mã thực thể hiển thị (cột, tuyến, khoảng cột, lỗi, phiếu, nhiệm vụ, dự án, UAV, khu vực) dùng `app-entity-link` (`src/app/shared/components/entity-link/`) hoặc link màu `#164397` (`--font-sans` + `tabular-nums`); không tự viết `routerLink` sai bảng chuẩn.
 - Route lấy từ bảng tập trung của component: tower `/towers/:id`, line `/lines/:id`, span `/lines/:lineId?span=`, anomaly `/ai-review/:id`, ticket `/maintenance/:id`, mission `/missions/:id`, project `/projects/:id`, drone `/drones/:id`, region `/admin/regions/:id`.
 - Role không vào được route đích (`ROUTE_ROLES`) → hiện chữ thường, không link (không để người dùng bấm rồi gặp 403). Thiếu nhãn → `—`.
 - Bản đồ `/gis` nhận deep link `?tower= | ?line= | ?span= | ?anomaly=`. Link `Xem trên bản đồ` ở trang chi tiết và quét toàn app → FE-REQ-211.

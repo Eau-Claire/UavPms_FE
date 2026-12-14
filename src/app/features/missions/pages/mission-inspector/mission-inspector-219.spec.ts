@@ -43,7 +43,6 @@ const makeMission = (overrides: Partial<Mission> = {}): Mission => ({
   id: 'mission-219',
   missionCode: 'MS-219',
   title: 'Nhiệm vụ quá hạn xác nhận',
-  routeData: '',
   assignedToUserId: 'inspector-1',
   assignedToUsername: 'Phi công A',
   droneCode: 'UAV-01',

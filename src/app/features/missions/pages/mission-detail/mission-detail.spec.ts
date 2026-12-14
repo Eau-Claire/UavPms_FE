@@ -57,7 +57,6 @@ const mission = (team: readonly MissionAssignment[]): Mission => ({
   id: 'mission-1',
   missionCode: 'MS-001',
   title: 'Kiểm tra tuyến',
-  routeData: '',
   assignedToUserId: 'u-1',
   assignedToUsername: 'Inspector A',
   droneCode: 'UAV-01',
@@ -239,7 +238,6 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     };
     const emptyRouteMission: Mission = {
       ...mission([]),
-      routeData: '',
       droneCode: '',
       assignedToUsername: '',
       managerUsername: '',
@@ -490,6 +488,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     mediaStatuses: () => Observable<ReadonlyMap<string, string>> = () => of(new Map()),
     readDetections = () => of(results),
     fileCount = 1,
+    processedFiles: () => readonly MissionSavedMedia[] = () => [],
   ) => {
     if (!URL.createObjectURL) {
       Object.defineProperty(URL, 'createObjectURL', {
@@ -580,7 +579,13 @@ describe('MissionDetail AI upload pipeline guard', () => {
               }),
             getMissionDetections: readDetections,
             getMissionMediaReviewStatuses: () =>
-              mediaStatuses().pipe(map((statuses) => ({ statuses, hasIncompleteRows: false }))),
+              mediaStatuses().pipe(
+                map((statuses) => ({
+                  statuses,
+                  files: processedFiles(),
+                  hasIncompleteRows: false,
+                })),
+              ),
             getMissionMaintenanceTasks: () => of([]),
             getMissionActivities: () => of([]),
             uploadMedia: vi.fn(uploadMediaImpl),
@@ -724,9 +729,24 @@ describe('MissionDetail AI upload pipeline guard', () => {
             ['media-old', 'pendingreview'],
           ]),
         ),
+      undefined,
+      1,
+      () => [
+        {
+          id: 'media-new',
+          kind: 'image',
+          fileUrl: null,
+          validationStatus: mediaStatus,
+          capturedAt: null,
+          createdAt: null,
+          detectedCount: 0,
+          aiProcessingStatus: mediaStatus === 'pendingreview' ? 'Completed' : 'Queued',
+        },
+      ],
     );
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('0 kết quả');
+    expect(host.textContent).not.toContain('AI không phát hiện khuyết tật ở lượt tải này');
     expect(host.textContent).toContain('Đã tải lên, đang chờ máy chủ phân tích.');
     expect(
       host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done'),
@@ -809,6 +829,18 @@ describe('MissionDetail AI upload pipeline guard', () => {
       () => of(new Map([['media-new', 'pendingreview']])),
       () => of([]),
       2,
+      () => [
+        {
+          id: 'media-new',
+          kind: 'image',
+          fileUrl: null,
+          validationStatus: 'pendingreview',
+          capturedAt: null,
+          createdAt: null,
+          detectedCount: 0,
+          aiProcessingStatus: 'Completed',
+        },
+      ],
     );
     const host = fixture.nativeElement as HTMLElement;
     const processingTab = Array.from(host.querySelectorAll('button')).find((btn) =>
@@ -1396,6 +1428,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
         capturedAt: null,
         createdAt: '2026-12-05T02:00:00Z',
         detectedCount: 2,
+        aiProcessingStatus: 'Completed',
       },
     ];
     const statuses = new Map([
@@ -1422,7 +1455,9 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(cards[0].textContent).toContain('Chưa có kết quả AI');
     expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
     expect(cards[1].textContent).toContain('2 khuyết tật AI ghi nhận');
-    expect(cards[1].textContent).toContain('Đã phân tích, chờ thẩm định');
+    expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
+    expect(cards[1].textContent).toContain('AI: Đã phân tích');
+    expect(cards[1].textContent).toContain('Chờ thẩm định');
     expect(cards[1].textContent).toContain('Không có bản xem trước');
     expect(host.querySelector('.processing-empty-state')).toBeNull();
   });
