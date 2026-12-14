@@ -239,3 +239,6 @@ src/app/features/monitor/pages/dashboard/dashboard-5roles-244.spec.ts
 
 # FE-REQ-226 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 6/10 fail đúng lý do nghiệp vụ (chờ HTTP thật sau upload 100% và aiProcessingStatus Queued/Processing/Failed/Skipped/undefined không bị PendingReview thay thế; 0 lỗi compile).
 src/app/features/missions/pages/mission-detail/mission-detail-ai-status-226.spec.ts
+
+# FE-REQ-227 (port lên feat/fe-v3-media-226-231, Bu DUYỆT 2026-12-13): RED tái hiện trên base 240–244: 5/5 fail đúng lý do nghiệp vụ (nested route, selected media, read-only video, captured frame return ID, manual box; 0 lỗi compile).
+src/app/features/analyst-review/pages/detection-review/mission-media-review-227.spec.ts
