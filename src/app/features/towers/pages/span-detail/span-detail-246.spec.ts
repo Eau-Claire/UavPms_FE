@@ -197,10 +197,11 @@ describe('SpanDetail (FE-REQ-246)', () => {
       expect(root.querySelector('a[href="/towers/t2"]')?.textContent?.trim()).toBe('VT02');
       expect(root.querySelector('a[href="/admin/regions/r1"]')?.textContent?.trim()).toBe('Phường Bến Nghé');
 
-      const lineLink = root.querySelector('a[href="/lines/l1"]');
+      const lineLink = root.querySelector('.line-meta-grid a[href="/lines/l1"]');
       if (role === 'SystemAdmin' || role === 'Manager') {
         expect(lineLink?.textContent?.trim()).toBe('L110-A');
       } else {
+        expect(root.querySelector('a[href="/lines/l1"]')).toBeNull();
         expect(lineLink).toBeNull();
         expect(gridText).toContain('L110-A');
       }

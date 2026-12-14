@@ -263,3 +263,4 @@ src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.s
 src/app/features/towers/data-access/spans-history-api-246.spec.ts
 src/app/features/towers/pages/span-detail/span-detail-246.spec.ts
 src/app/features/towers/pages/span-detail/span-entry-points-246.spec.ts
+# FE-REQ-246 C-07 (Bu duyệt 2026-12-14): span-entry-points-246.spec.ts:330 thu hẹp về .fr-asset-cell; span-detail-246.spec.ts:200 thu hẹp về .line-meta-grid + thêm kiểm tra không có a[href=/lines/l1] trên toàn trang cho Inspector/Analyst/Technician.
