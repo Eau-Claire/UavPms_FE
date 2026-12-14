@@ -168,6 +168,35 @@ export const canAcceptMissionAssignment = (
 ): boolean => Boolean(userId && member.userId === userId);
 
 export type AiPipelineStepState = 'done' | 'active' | 'pending' | 'error';
+type MissionAiPhase = 'waiting' | 'processing' | 'completed' | 'failed' | 'skipped' | 'unknown';
+
+const AI_PHASE_LABEL: Record<MissionAiPhase, string> = {
+  waiting: 'Đang chờ AI xử lý',
+  processing: 'AI đang phân tích',
+  completed: 'Đã phân tích',
+  failed: 'AI phân tích thất bại',
+  skipped: 'Không phân tích AI',
+  unknown: 'Chưa xác nhận được trạng thái AI',
+};
+
+function readAiPhase(status: string | null | undefined): MissionAiPhase {
+  const value = status?.trim().toLowerCase();
+  if (value === 'completed' || value === 'failed' || value === 'skipped') return value;
+  if (value === 'pending' || value === 'queued') return 'waiting';
+  if (
+    value === 'processing' ||
+    value === 'running' ||
+    value === 'evaluating' ||
+    value === 'extracting' ||
+    value === 'extractingframes'
+  ) {
+    return 'processing';
+  }
+  return 'unknown';
+}
+
+const isFinalAiPhase = (phase: MissionAiPhase | undefined): boolean =>
+  phase === 'completed' || phase === 'failed' || phase === 'skipped';
 
 export interface MissionHeaderInfo {
   readonly displayTitle: string;
@@ -320,7 +349,7 @@ export interface MissionMediaPreview {
   readonly capturedAt?: string | null;
   readonly requestId?: string;
   readonly mediaId?: string;
-  readonly aiPhase?: 'waiting' | 'processing' | 'completed' | 'failed';
+  readonly aiPhase?: MissionAiPhase;
   readonly accepted?: boolean;
   readonly savedDetections?: number;
   readonly createdAlerts?: number;
@@ -930,7 +959,7 @@ export class MissionDetail {
   protected readonly aiPipelineStatusText = signal<string>('');
   protected readonly aiPipelineSteps = computed(() => {
     const currentStep = this.aiPipelineStep();
-    const isProcessing = this.isAiProcessing();
+    const isProcessing = this.uploadBusy() || this.isAiProcessing();
     const isComplete = this.isAiProcessingComplete();
     const failedStep = this.aiPipelineFailedStep();
     return [
@@ -1616,7 +1645,7 @@ export class MissionDetail {
     if (tab === 'results' || tab === 'processing') {
       this.loadDetections(missionId);
       const hasAcceptedPending = this.processingQueue().some(
-        (item) => item.accepted && item.aiPhase !== 'completed' && item.aiPhase !== 'failed',
+        (item) => item.accepted && !isFinalAiPhase(item.aiPhase),
       );
       const needsStatusRefresh =
         this.isAiProcessing() || hasAcceptedPending || this.hasSavedMediaWithoutResult();
@@ -2353,7 +2382,7 @@ export class MissionDetail {
     this.uploadBusy.set(true);
     this.uploadProgress.set(0);
     this.isAiProcessingComplete.set(false);
-    this.isAiProcessing.set(true);
+    this.isAiProcessing.set(false);
     this.aiPipelineFailedStep.set(0);
     this.aiPipelineStep.set(1);
     this.aiPipelineStatusText.set('');
@@ -2364,18 +2393,20 @@ export class MissionDetail {
         ...item,
         status: 'Đang tải lên',
         progress: 0,
+        accepted: undefined,
       }),
     );
     this.processingQueue.set(uploadingBatch);
     this.mediaQueue.update((items) =>
       items.map((item) =>
-        item.accepted ? item : { ...item, status: 'Đang tải lên', progress: 0 },
+        item.accepted ? item : { ...item, status: 'Đang tải lên', progress: 0, accepted: undefined },
       ),
     );
 
     const totalBytes = media.reduce((sum, item) => sum + item.file.size, 0) || 1;
     let uploadedBytes = 0;
     let duplicates = 0;
+    let rejectedCount = 0;
     let acceptedCount = 0;
 
     from(media)
@@ -2391,12 +2422,15 @@ export class MissionDetail {
               tap((event) => {
                 if (event.type === HttpEventType.UploadProgress) {
                   const itemTotal = event.total || item.file.size || 1;
+                  const status =
+                    event.loaded >= itemTotal ? 'Đang chờ máy chủ xác nhận' : 'Đang tải lên';
+                  this.uploadMessage.set(status);
                   this.uploadProgress.set(
                     Math.min(100, Math.round(((uploadedBytes + event.loaded) / totalBytes) * 100)),
                   );
                   this.updateMedia(item.id, {
-                    status: 'Đang tải lên',
-                    progress: Math.round((event.loaded / itemTotal) * 100),
+                    status,
+                    progress: Math.min(100, Math.floor((event.loaded / itemTotal) * 100)),
                   });
                 } else if (event.type === HttpEventType.Response) {
                   uploadedBytes += item.file.size;
@@ -2404,6 +2438,7 @@ export class MissionDetail {
                   const isDuplicate = receipt?.duplicate === true;
                   const isRejected = !receipt?.accepted;
                   if (isDuplicate) duplicates++;
+                  else if (isRejected) rejectedCount++;
                   const isAccepted = !isDuplicate && !isRejected;
                   if (isAccepted) acceptedCount++;
 
@@ -2411,7 +2446,7 @@ export class MissionDetail {
                   if (isDuplicate) {
                     statusText = 'Tệp đã có trong nhiệm vụ';
                   } else if (isRejected) {
-                    statusText = 'Tệp không hợp lệ';
+                    statusText = 'Máy chủ không chấp nhận tệp';
                   } else if (!receipt?.mediaId && !receipt?.requestId) {
                     statusText = 'Đã tải lên, chưa có mã theo dõi';
                   }
@@ -2454,13 +2489,22 @@ export class MissionDetail {
             this.isAiProcessingComplete.set(false);
             this.aiPipelineStep.set(1);
             this.aiPipelineFailedStep.set(1);
-            this.aiPipelineStatusText.set('');
+            this.aiPipelineStatusText.set(
+              rejectedCount > 0
+                ? 'Máy chủ không chấp nhận tệp tải lên.'
+                : 'Không có tệp mới hợp lệ để phân tích AI.',
+            );
             this.toast.warning('Không có tệp mới hợp lệ để phân tích AI.');
             this.setTab('processing');
             return;
           }
 
-          this.aiPipelineFailedStep.set(0);
+          this.aiPipelineFailedStep.set(rejectedCount > 0 ? 1 : 0);
+          if (rejectedCount > 0) {
+            const message = 'Một số tệp không được máy chủ chấp nhận.';
+            this.aiPipelineStatusText.set(message);
+            this.toast.warning(message);
+          }
           if (duplicates > 0) {
             this.toast.info(
               `Đã tải lên ${acceptedCount}/${media.length} tệp hợp lệ, bỏ qua ${duplicates} tệp trùng.`,
@@ -2474,13 +2518,13 @@ export class MissionDetail {
           this.isAiProcessingComplete.set(false);
           this.aiPipelineStep.set(1);
           this.aiPipelineFailedStep.set(1);
-          this.aiPipelineStatusText.set('');
+          const message = this.errorMessage(error, 'Không thể tải tệp lên. Vui lòng thử lại.');
+          this.aiPipelineStatusText.set(message);
           const markFailed = (item: MissionMediaPreview): MissionMediaPreview =>
-            item.accepted || item.progress === 100 ? item : { ...item, status: 'Tải lên lỗi' };
+            item.accepted !== undefined ? item : { ...item, status: 'Tải lên lỗi' };
           this.processingQueue.update((items) => items.map(markFailed));
           this.mediaQueue.update((items) => items.filter((item) => !item.accepted).map(markFailed));
           const { status, code } = readBackendError(error);
-          const message = this.errorMessage(error, 'Không thể tải tệp lên. Vui lòng thử lại.');
           this.uploadMessage.set(message);
           this.toast.error(message);
           if (
@@ -3674,15 +3718,18 @@ export class MissionDetail {
           this.mediaReviewStatuses.set(statuses);
           this.mediaStatusLoadError.set('');
           this.mediaStatusPollBlocked = false;
+          const byId = new Map(snapshot.files?.map((file) => [file.id, file]));
           const queue = this.processingQueue();
           let updated = false;
           const media = queue.map((item): MissionMediaPreview => {
-            if (!item.mediaId || (item.aiPhase !== 'waiting' && item.aiPhase !== 'processing'))
+            const file = item.mediaId ? byId.get(item.mediaId) : undefined;
+            if (!item.accepted || !file || isFinalAiPhase(item.aiPhase)) return item;
+            const phase = readAiPhase(file.aiProcessingStatus);
+            if (phase === item.aiPhase || (item.aiPhase === 'processing' && phase === 'waiting')) {
               return item;
-            // Upload tạo Pending. Worker lưu PendingReview cùng kết quả sau khi phân tích thành công.
-            if (statuses.get(item.mediaId) !== 'pendingreview') return item;
+            }
             updated = true;
-            return { ...item, aiPhase: 'completed', status: 'Đã phân tích' };
+            return { ...item, aiPhase: phase, status: AI_PHASE_LABEL[phase] };
           });
           if (updated) {
             this.processingQueue.set(media);
@@ -3830,12 +3877,8 @@ export class MissionDetail {
     const missionId = this.mission()?.id;
     if (!missionId || (event.missionId && event.missionId !== missionId)) return;
 
-    const receivedStatus = event.status.trim().toLowerCase();
-    let phase: MissionMediaPreview['aiPhase'];
-    if (receivedStatus === 'completed' || receivedStatus === 'failed') phase = receivedStatus;
-    else if (receivedStatus === 'pending' || receivedStatus === 'queued') phase = 'waiting';
-    else if (/extract|process|evaluat|running/.test(receivedStatus)) phase = 'processing';
-    if (!phase) return;
+    const phase = readAiPhase(event.status);
+    if (phase === 'unknown') return;
 
     const matches = (item: MissionMediaPreview): boolean => {
       if (!item.accepted) return false;
@@ -3850,11 +3893,10 @@ export class MissionDetail {
     if (media.some(matches)) {
       this.processingQueue.set(
         media.map((item) => {
-          if (!matches(item) || item.aiPhase === 'completed' || item.aiPhase === 'failed')
-            return item;
+          if (!matches(item) || isFinalAiPhase(item.aiPhase)) return item;
           if (item.aiPhase === 'processing' && phase === 'waiting') return item;
           return {
-            ...this.applyAiStatusToMedia(item, event, this.aiStatusLabel(event)),
+            ...this.applyAiStatusToMedia(item, event, AI_PHASE_LABEL[phase]),
             aiPhase: phase,
           };
         }),
@@ -3891,7 +3933,11 @@ export class MissionDetail {
     if (waiting || processing) {
       this.aiPipelineStep.set(processing ? 3 : 2);
       this.aiPipelineStatusText.set(
-        processing ? 'Máy chủ đang phân tích dữ liệu.' : 'Đã tải lên, đang chờ máy chủ phân tích.',
+        failed
+          ? 'AI phân tích thất bại ở một số tệp; các tệp còn lại vẫn đang xử lý.'
+          : processing
+            ? 'Máy chủ đang phân tích dữ liệu.'
+            : 'Đã tải lên, đang chờ máy chủ phân tích.',
       );
     } else if (failed) {
       this.aiPipelineStep.set(3);
@@ -3904,9 +3950,11 @@ export class MissionDetail {
       // Tự động xóa hàng đợi nháp ở tab Tải dữ liệu để sẵn sàng cho lượt tải tiếp theo.
       this.clearUploadDraft();
     } else {
-      this.aiPipelineStep.set(1);
+      this.aiPipelineStep.set(2);
       this.aiPipelineStatusText.set(
-        'Máy chủ chưa trả đủ mã theo dõi; chưa xác nhận được kết quả của lượt tải này.',
+        accepted.some((item) => item.aiPhase === 'skipped')
+          ? 'Một số tệp không được AI phân tích.'
+          : 'Chưa xác nhận được trạng thái AI của lượt tải này.',
       );
     }
   }
@@ -4270,24 +4318,13 @@ export class MissionDetail {
     return Math.min(Math.max(1, Math.trunc(page)), Math.max(1, total));
   }
 
-  private aiStatusLabel(event: AiAnalysisStatusChangedEvent): string {
-    const status = event.status.trim().toLowerCase();
-    if (status === 'completed') return 'Đã phân tích';
-    if (status === 'failed')
-      return event.errorMessage ? `AI lỗi - ${event.errorMessage}` : 'AI lỗi';
-    if (status === 'evaluating' || status === 'processing' || status === 'running')
-      return 'AI đang phân tích đánh giá';
-    if (status === 'pending' || status === 'queued') return 'Đang chờ AI xử lý';
-    return 'Đang xử lý AI';
+  protected savedMediaAiLabel(status: string | null | undefined): string {
+    return AI_PHASE_LABEL[readAiPhase(status)];
   }
 
-  /**
-   * Nhãn trạng thái của tệp đã lưu. `Pending` chỉ nói "chưa có kết quả AI": máy chủ chưa trả trạng thái lượt
-   * phân tích nên FE không khẳng định tệp đang được phân tích hay đã lỗi.
-   */
   protected savedMediaStatusLabel(status: string): string {
     if (status === 'pending') return 'Chưa có kết quả AI';
-    if (status === 'pendingreview') return 'Đã phân tích, chờ thẩm định';
+    if (status === 'pendingreview') return 'Chờ thẩm định';
     if (status === 'confirmed' || status === 'approved' || status === 'rejected') {
       return 'Đã thẩm định';
     }

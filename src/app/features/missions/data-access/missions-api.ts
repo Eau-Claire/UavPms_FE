@@ -77,13 +77,17 @@ export interface MissionMediaUploadReceipt {
 function normalizeMediaUploadReceipt(value: unknown): MissionMediaUploadReceipt {
   const payload = asRecord(value);
   const data = asRecord(unwrapApiData(value));
+  const mediaId = readFirstString(data, ['mediaId']) || undefined;
+  const requestId =
+    readFirstString(data, ['requestId']) || readFirstString(payload, ['requestId']) || undefined;
+  const acknowledged = data?.['accepted'] === true || payload?.['accepted'] === true;
   return {
-    mediaId: readFirstString(data, ['mediaId']) || undefined,
-    requestId:
-      readFirstString(data, ['requestId']) || readFirstString(payload, ['requestId']) || undefined,
+    mediaId,
+    requestId,
     duplicate: data?.['isDuplicate'] === true || payload?.['isDuplicate'] === true,
     accepted:
       Boolean(data) &&
+      Boolean(mediaId || requestId || acknowledged) &&
       payload?.['success'] !== false &&
       data?.['accepted'] !== false &&
       payload?.['accepted'] !== false,

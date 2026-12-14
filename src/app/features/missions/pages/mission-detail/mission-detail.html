@@ -1002,7 +1002,9 @@
               }
 
               @if (uploadMessage()) {
-                <div class="upload-feedback info" role="status">{{ uploadMessage() }}</div>
+                <div class="upload-feedback info" [attr.role]="aiPipelineFailedStep() === 1 ? 'alert' : 'status'">
+                  {{ uploadMessage() }}
+                </div>
               }
             </section>
 
@@ -1131,13 +1133,13 @@
                   @if (mediaStatusLoadError()) {
                     <p role="alert">{{ mediaStatusLoadError() }}</p>
                   } @else if (aiPipelineStatusText()) {
-                    <p>{{ aiPipelineStatusText() }}</p>
+                    <p [attr.role]="aiPipelineFailedStep() ? 'alert' : 'status'">
+                      {{ aiPipelineStatusText() }}
+                    </p>
                   }
                 </div>
                 <div class="proc-actions">
-                  @if (isAiProcessing()) {
-                    <span class="ai-processing-pill"> Đang theo dõi trạng thái AI </span>
-                  } @else if (aiPipelineFailedStep() !== 0) {
+                  @if (!isAiProcessing() && aiPipelineFailedStep() !== 0) {
                     <button
                       type="button"
                       class="btn-ai-worker-trigger"
@@ -1262,6 +1264,7 @@
                             {{ file.detectedCount }} khuyết tật AI ghi nhận
                           }
                         </p>
+                        <p>AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}</p>
                         <small
                           class="mission-saved-media-status"
                           [class.tone-success]="
@@ -1301,11 +1304,6 @@
                   <span>Đang tải kết quả thẩm định…</span>
                 } @else if (detectionsLoadError()) {
                   <span role="alert">{{ detectionsLoadError() }}</span>
-                } @else if (isAiProcessingComplete() && detections().length === 0) {
-                  <span
-                    ><strong>0 kết quả</strong> của nhiệm vụ (AI không phát hiện khuyết tật ở lượt
-                    tải này)</span
-                  >
                 } @else {
                   <span
                     ><strong>{{ detections().length }} kết quả</strong> của nhiệm vụ</span
