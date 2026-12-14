@@ -188,10 +188,6 @@ function numericSeverityRank(severity: number): number {
     if (severity > 0) return 1;
     return 0;
   }
-  if (severity >= 0.85) return 4;
-  if (severity >= 0.6) return 3;
-  if (severity >= 0.35) return 2;
-  if (severity > 0) return 1;
   return 0;
 }
 

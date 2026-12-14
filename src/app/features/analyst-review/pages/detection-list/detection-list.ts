@@ -346,7 +346,7 @@ export class DetectionList {
     if (item.isEmergency) return true;
     const sev = item.severity;
     if (sev === null || sev === undefined) return false;
-    return sev > 1 ? sev >= 4 : sev >= 0.85;
+    return sev > 1 ? sev >= 4 : false;
   }
 
   protected isItemFinalized(item: AnomalyItem): boolean {

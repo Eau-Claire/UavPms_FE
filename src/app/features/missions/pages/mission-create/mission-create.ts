@@ -61,8 +61,6 @@ const PERSONNEL_ROLE_DEFS: readonly { readonly role: PersonnelRoleKey; readonly 
     { role: 'TECHNICIAN', label: 'Kỹ thuật viên (Technician)' },
   ];
 
-/** Backend default when no deadline is sent (`Mission:ConfirmationDeadlineHours`). */
-const DEFAULT_DEADLINE_HOURS = 24;
 export const MANAGER_INSTRUCTIONS_MAX = 2000;
 
 /**
@@ -1001,7 +999,7 @@ export class MissionCreate {
               `Kiểm tra ${a.regionName || 'khu vực'} [${a.assessmentCode}]`,
             );
           }
-          this.form.controls.confirmationDeadline.setValue(defaultDeadline(a));
+          this.form.controls.confirmationDeadline.setValue(defaultDeadline());
           if (!this.isAssessmentUsable()) {
             this.error.set(
               a.completedMissionId
@@ -1249,13 +1247,9 @@ function isExpired(a: PreMissionAssessment): boolean {
   return !Number.isNaN(time) && time <= Date.now();
 }
 
-/** `now + 24h`, capped at the planned start; empty when the planned start is (almost) past (backend default). */
-function defaultDeadline(a: PreMissionAssessment): string {
-  const now = Date.now();
-  const start = new Date(a.plannedStart).getTime();
-  if (Number.isNaN(start) || start <= now + 60_000) return '';
-  // Rounded down to the minute by the input format, so the default never lands after the planned start.
-  return toDatetimeLocal(new Date(Math.min(now + DEFAULT_DEADLINE_HOURS * 3_600_000, start)));
+/** Bỏ trống mặc định để backend tự áp dụng `Mission:ConfirmationDeadlineHours` từ cấu hình hệ thống. */
+function defaultDeadline(): string {
+  return '';
 }
 
 /** Local `yyyy-MM-ddTHH:mm` for `<input type="datetime-local">`. */

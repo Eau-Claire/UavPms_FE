@@ -1,13 +1,11 @@
-import { DestroyRef, signal, Signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, Validators } from '@angular/forms';
 import { UavInspectionConclusion, UavInspectionSourceType, UavRecord } from '../../../models/drone-management.models';
 
 export const BIST_NUMERIC_FIELDS = [
-  { field: 'batteryPercent', code: 'BATTERY_PERCENT', label: 'Dung lượng pin (%)', subsystem: 'Power', unit: '%', minimum: 50 },
-  { field: 'batteryVoltage', code: 'BATTERY_VOLTAGE', label: 'Điện áp pin (V)', subsystem: 'Power', unit: 'V', minimum: 21 },
-  { field: 'gpsSatelliteCount', code: 'GPS_SATELLITES', label: 'Số vệ tinh GNSS', subsystem: 'Navigation', unit: 'sats', minimum: 10 },
-  { field: 'rfSignalQuality', code: 'RF_SIGNAL_QUALITY', label: 'Tín hiệu vô tuyến (%)', subsystem: 'Communication', unit: '%', minimum: 70 },
+  { field: 'batteryPercent', code: 'BATTERY_PERCENT', label: 'Dung lượng pin (%)', subsystem: 'Power', unit: '%' },
+  { field: 'batteryVoltage', code: 'BATTERY_VOLTAGE', label: 'Điện áp pin (V)', subsystem: 'Power', unit: 'V' },
+  { field: 'gpsSatelliteCount', code: 'GPS_SATELLITES', label: 'Số vệ tinh GNSS', subsystem: 'Navigation', unit: 'sats' },
+  { field: 'rfSignalQuality', code: 'RF_SIGNAL_QUALITY', label: 'Tín hiệu vô tuyến (%)', subsystem: 'Communication', unit: '%' },
 ] as const;
 
 export const BIST_CHECK_FIELDS = [
@@ -58,54 +56,21 @@ export function isSameActiveController(
     (active.firmwareVersion || undefined) === controller.firmwareVersion;
 }
 
-type BistFormValues = ReturnType<ReturnType<typeof inspectionForm>['getRawValue']>;
-
-/** Tên tiếng Việt các hạng mục ĐÃ NHẬP nhưng không đạt (dưới ngưỡng hoặc chọn "Không đạt"). Mục bỏ trống không tính. */
-export function failedBistMetrics(raw: BistFormValues): string[] {
-  const failed: string[] = [];
-  for (const { field, label, minimum } of BIST_NUMERIC_FIELDS) {
-    const value = raw[field];
-    if (value !== null && value < minimum) failed.push(label);
-  }
-  for (const { field, label } of BIST_CHECK_FIELDS) {
-    if (raw[field] === false) failed.push(label);
-  }
-  return failed;
-}
-
-/**
- * Theo dõi form BIST: khi có hạng mục không đạt thì tự đặt kết luận là `Failed` (UI khóa lựa chọn `Passed`).
- * Khi mọi mục đã nhập đều đạt, kỹ thuật viên được chọn lại kết luận; vẫn có thể chủ động chọn `Failed`.
- * Trả về danh sách tên hạng mục không đạt để hiện chú thích dưới ô Kết luận.
- */
-export function watchBistFailures(form: ReturnType<typeof inspectionForm>, destroyRef: DestroyRef): Signal<string[]> {
-  const failures = signal(failedBistMetrics(form.getRawValue()));
-  form.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
-    const failed = failedBistMetrics(form.getRawValue());
-    failures.set(failed);
-    if (failed.length > 0 && form.controls.conclusion.value !== 'Failed') {
-      form.controls.conclusion.setValue('Failed', { emitEvent: false });
-    }
-  });
-  return failures.asReadonly();
-}
-
 export function inspectionPayload(form: ReturnType<typeof inspectionForm>) {
   const raw = form.getRawValue();
   if (form.invalid || !raw.sourceType || !raw.conclusion) return null;
-  // BRL-12: có mục không đạt thì biên bản bắt buộc là Failed, không bao giờ gửi Passed.
-  const conclusion = failedBistMetrics(raw).length > 0 ? 'Failed' : raw.conclusion;
 
-  const readings = BIST_NUMERIC_FIELDS.map(({ field, code, subsystem, unit, minimum }) => {
-    const numericValue = raw[field];
-    return {
-      metricCode: code, subsystem, unit, numericValue, boolValue: null,
-      passed: numericValue === null ? null : numericValue >= minimum,
-      isRequired: true,
-      // BE (DroneTechnicalHealthEvaluationPolicy) hiện coi cả 8 hạng mục BIST là bắt buộc/critical.
-      critical: true,
-    };
-  });
+  const readings = BIST_NUMERIC_FIELDS.map(({ field, code, subsystem, unit }) => ({
+    metricCode: code,
+    subsystem,
+    unit,
+    numericValue: raw[field],
+    boolValue: null,
+    // Không tự phán đạt/không đạt từ ngưỡng cứng ở FE; BE chấm theo SystemSettings.
+    passed: null,
+    isRequired: true,
+    critical: true,
+  }));
   const checks = BIST_CHECK_FIELDS.map(({ field, code, subsystem }) => ({
     metricCode: code, subsystem, numericValue: null, boolValue: raw[field], passed: raw[field], isRequired: true, critical: true,
   }));
@@ -113,7 +78,7 @@ export function inspectionPayload(form: ReturnType<typeof inspectionForm>) {
   const metrics = allMetrics.filter((metric) => metric.numericValue != null || metric.boolValue != null);
   return {
     sourceType: raw.sourceType,
-    conclusion,
+    conclusion: raw.conclusion,
     notes: raw.notes.trim() || null,
     metrics,
     missingMetricCodes: allMetrics.filter((metric) => metric.numericValue == null && metric.boolValue == null)
@@ -140,8 +105,7 @@ function failedInspectionMetricLabels(metrics: readonly InspectionMetricEvidence
   for (const metric of metrics ?? []) {
     const numericField = BIST_NUMERIC_FIELDS.find((f) => f.code === metric.metricCode);
     const checkField = BIST_CHECK_FIELDS.find((f) => f.code === metric.metricCode);
-    const belowMinimum = Boolean(numericField) && metric.numericValue !== null && metric.numericValue < numericField!.minimum;
-    if (metric.passed === false || metric.boolValue === false || belowMinimum) {
+    if (metric.passed === false || metric.boolValue === false) {
       failed.push(numericField?.label ?? checkField?.label ?? metric.metricCode);
     }
   }

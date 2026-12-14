@@ -78,7 +78,7 @@ export class AssessmentList implements OnDestroy {
   protected readonly totalKnown = signal(true);
 
   /** Fixed 10 skeleton rows for loading state to prevent layout shift (CLS = 0). */
-  protected readonly skeletonRows = readonlyRange(10);
+  protected readonly skeletonRows = readonlyRange(DEFAULT_PAGE_SIZE);
 
   // Filters
   protected readonly statusFilter = signal('');

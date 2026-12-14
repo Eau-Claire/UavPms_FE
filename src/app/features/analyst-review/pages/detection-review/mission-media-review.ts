@@ -58,7 +58,6 @@ type CatalogKindFilter = (typeof CATALOG_KINDS)[number];
 const MIN_DESCRIPTION_LENGTH = 10;
 const MAX_DESCRIPTION_LENGTH = 500;
 const JPEG_QUALITY = 0.92;
-const MAX_FRAME_BYTES = 20 * 1024 * 1024;
 
 @Component({
   imports: [RouterLink, ReactiveFormsModule],
@@ -501,11 +500,6 @@ export class MissionMediaReview {
     this.busy.set(true);
     try {
       const jpeg = await this.toJpeg(video);
-      if (jpeg.size > MAX_FRAME_BYTES) {
-        this.busy.set(false);
-        this.actionError.set('Khung hình vượt giới hạn 20 MiB, không thể tải lên.');
-        return;
-      }
       if (!this.destroyRef.destroyed) {
         this.write(this.api.capture(this.missionId, mediaId, jpeg, timestamp), 'Đã lưu khung hình.', false, true);
       }

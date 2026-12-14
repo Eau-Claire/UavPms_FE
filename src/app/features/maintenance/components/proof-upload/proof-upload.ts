@@ -5,15 +5,13 @@ import { concatMap, finalize, from, tap } from 'rxjs';
 import { MaintenanceProof, MaintenanceProofType } from '../../../../models/maintenance.models';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
 
-export const MAX_PROOF_BYTES = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'];
 
-/** Backend UploadProofAsync accepts these extensions only, up to 50MB. */
+/** Backend UploadProofAsync validates allowed extensions and non-empty files; size limit is enforced by BE (Media:MaxUploadSizeMb). */
 export const proofFileProblem = (file: File): string | null => {
   const name = file.name.toLowerCase();
   if (!ALLOWED_EXTENSIONS.some((extension) => name.endsWith(extension))) return `${file.name}: chỉ hỗ trợ ảnh JPG, PNG, WEBP, TIFF.`;
   if (file.size === 0) return `${file.name}: tệp rỗng.`;
-  if (file.size > MAX_PROOF_BYTES) return `${file.name}: vượt quá 50MB.`;
   return null;
 };
 

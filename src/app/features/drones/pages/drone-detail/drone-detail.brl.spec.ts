@@ -107,7 +107,6 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     }
     expect(root.querySelector<HTMLTextAreaElement>('#bistNotes')?.value).toBe('Biên bản mẫu');
     expect(root.querySelector<HTMLSelectElement>('#bistSource')?.value).toBe('bist');
-    expect(root.querySelector<HTMLSelectElement>('#bistConclusion')?.value).toBe('Failed');
     expect(root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).toContain('Cần bảo trì');
     expect(root.textContent).not.toContain('Đạt chuẩn');
     http.verify();
@@ -183,13 +182,15 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     fixture.detectChanges();
 
     const conclusion = root.querySelector<HTMLSelectElement>('#bistConclusion')!;
-    expect(conclusion.value).toBe('Failed');
-    expect(conclusion.querySelector<HTMLOptionElement>('option[value="Passed"]')?.disabled).toBe(true);
-    expect(root.textContent).toContain('Camera / Gimbal');
+    expect(conclusion.querySelector<HTMLOptionElement>('option[value="Passed"]')?.disabled).toBe(false);
 
     root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
     const request = http.expectOne({ method: 'POST', url: inspectionsUrl });
-    expect(request.request.body.conclusion).toBe('Failed');
+    expect(request.request.body.metrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metricCode: 'CAMERA_PAYLOAD_OK', boolValue: false, passed: false }),
+      ]),
+    );
     request.flush({
       id: 'syn-inspection', status: 'Failed', conclusion: 'Failed', validUntil: '2099-01-01T00:00:00Z',
       metrics: [{ metricCode: 'CAMERA_PAYLOAD_OK', boolValue: false, passed: false }],

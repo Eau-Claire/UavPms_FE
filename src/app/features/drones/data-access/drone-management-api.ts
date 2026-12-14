@@ -5,9 +5,7 @@ import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import {
   ActiveFlightControllerDto,
-  BasicTechnicalCheckRequest,
   CreateUavRequest,
-  DroneTechnicalInspectionSummaryDto,
   GisDroneEstimationRequest,
   GisDroneEstimationResult,
   resolveDroneReadiness,
@@ -262,12 +260,6 @@ export class DroneManagementApi {
   /** `DELETE /api/v1/drones/{droneId}/flight-controller` (`SystemAdmin` & `Technician`). */
   unpairFlightController(droneId: string): Observable<void> {
     return this.http.delete<unknown>(`${this.baseUrl}/${droneId}/flight-controller`).pipe(map(() => void 0));
-  }
-
-  submitBasicTechnicalCheck(droneId: string, payload: BasicTechnicalCheckRequest): Observable<DroneTechnicalInspectionSummaryDto> {
-    return this.http
-      .post<unknown>(`${this.baseUrl}/${droneId}/basic-technical-check`, payload)
-      .pipe(map((res) => unwrapApiData<DroneTechnicalInspectionSummaryDto>(res)));
   }
 
   estimateGisScope(payload: GisDroneEstimationRequest): Observable<GisDroneEstimationResult> {

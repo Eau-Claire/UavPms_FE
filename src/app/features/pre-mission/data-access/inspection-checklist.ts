@@ -12,22 +12,13 @@ export interface InspectionChecklistInput {
   readonly flightControllerConnected?: boolean;
 }
 
-/** Backend thresholds (`Drone:CriticalBatteryThreshold` = 30.0, `Drone:MinRfLinkThreshold` = 50.0); readings below them fail. */
-export const MIN_BATTERY_PERCENT = 30;
-export const MIN_RF_LINK_PERCENT = 50;
-export const MIN_GPS_SATELLITES = 6;
-
 /**
- * Checklist sent with `POST /drone-technical-inspections`. The backend rejects an empty list
- * (`METRICS_REQUIRED`) and fails every critical item without a reading, so each critical item
- * (frame, propellers, motors, battery, IMU, GPS, flight controller, RF link) carries a value.
+ * Checklist sent with `POST /uavs/{droneId}/inspections`. The backend rejects an empty list
+ * (`METRICS_REQUIRED`) and evaluates battery/RF thresholds from `SystemSettings` when `passed` is omitted.
  */
 export function buildInspectionChecklist(input: InspectionChecklistInput): TechnicalInspectionMetricInput[] {
   const mechanicalOk = input.preset !== 'critical';
   const severity = mechanicalOk ? 'Medium' : 'Critical';
-  const batteryOk = mechanicalOk && input.batteryLevel >= MIN_BATTERY_PERCENT;
-  const gpsOk = mechanicalOk && input.gpsSatellites >= MIN_GPS_SATELLITES;
-  const rfOk = mechanicalOk && input.rfLinkQuality >= MIN_RF_LINK_PERCENT;
 
   const check = (metricCode: string, subsystem: string, passed: boolean, critical = true): TechnicalInspectionMetricInput => ({
     metricCode,
@@ -39,31 +30,28 @@ export function buildInspectionChecklist(input: InspectionChecklistInput): Techn
     severity: passed ? (critical ? 'Medium' : 'Low') : severity,
   });
 
+  const numericMetric = (
+    metricCode: string,
+    subsystem: string,
+    numericValue: number,
+    unit: string,
+  ): TechnicalInspectionMetricInput => ({
+    metricCode,
+    subsystem,
+    numericValue,
+    unit,
+    ...(mechanicalOk ? {} : { passed: false, severity: 'Critical' }),
+    isRequired: true,
+    critical: true,
+  });
+
   return [
     check('FRAME_BODY', 'Airframe', mechanicalOk),
     check('PROP_INTEGRITY', 'Propulsion', mechanicalOk),
     check('MOTORS', 'Propulsion', mechanicalOk),
-    {
-      metricCode: 'BATTERY_HEALTH',
-      subsystem: 'Power',
-      numericValue: input.batteryLevel,
-      unit: '%',
-      passed: batteryOk,
-      isRequired: true,
-      critical: true,
-      severity: batteryOk ? (input.preset === 'warning' ? 'Medium' : 'Low') : 'Critical',
-    },
+    numericMetric('BATTERY_HEALTH', 'Power', input.batteryLevel, '%'),
     check('IMU_CALIBRATION', 'Sensors', mechanicalOk),
-    {
-      metricCode: 'GPS_FIX',
-      subsystem: 'Navigation',
-      numericValue: input.gpsSatellites,
-      unit: 'sats',
-      passed: gpsOk,
-      isRequired: true,
-      critical: true,
-      severity: gpsOk ? 'Medium' : 'Critical',
-    },
+    numericMetric('GPS_FIX', 'Navigation', input.gpsSatellites, 'sats'),
     {
       metricCode: 'FLIGHT_CONTROLLER',
       subsystem: 'Avionics',
@@ -74,16 +62,7 @@ export function buildInspectionChecklist(input: InspectionChecklistInput): Techn
       critical: true,
       severity,
     },
-    {
-      metricCode: 'RF_LINK_TELEMETRY',
-      subsystem: 'Communication',
-      numericValue: input.rfLinkQuality,
-      unit: '%',
-      passed: rfOk,
-      isRequired: true,
-      critical: true,
-      severity: rfOk ? 'Medium' : 'Critical',
-    },
+    numericMetric('RF_LINK_TELEMETRY', 'Communication', input.rfLinkQuality, '%'),
     check('CAMERA_PAYLOAD', 'Payload', true, false),
   ];
 }

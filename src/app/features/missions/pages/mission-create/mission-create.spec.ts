@@ -465,7 +465,7 @@ describe('MissionCreate', () => {
       { userId: 'u-tech', role: 'TECHNICIAN', isRequired: true },
     ]);
     expect(req.droneIds).toEqual(['d1']);
-    expect(req.confirmationDeadline).toMatch(/Z$/);
+    expect(req.confirmationDeadline).toBeNull();
     expect(req.managerInstructions).toBeNull();
     expect(req.priority).toBe('EMERGENCY');
     expect(req.objective).toBe('INCIDENT_FOLLOW_UP');
@@ -545,15 +545,12 @@ describe('MissionCreate', () => {
     expect(component['error']()).toContain('chỉ được chọn cho một vai trò');
   });
 
-  it('defaults the confirmation deadline to 24 h from now, capped at the planned start', () => {
+  it('leaves the confirmation deadline empty by default so backend uses system settings', () => {
     const start = new Date(Date.now() + 3 * 3_600_000);
     assessment = readyAssessment({ plannedStart: start.toISOString() });
     setup(ASSESSMENT_ID);
     const value = component['form'].controls.confirmationDeadline.value;
-    expect(value).toBeTruthy();
-    const deadline = new Date(value).getTime();
-    expect(deadline).toBeLessThanOrEqual(start.getTime());
-    expect(deadline).toBeGreaterThan(start.getTime() - 60_000);
+    expect(value).toBe('');
   });
 
   it('rejects a deadline after the planned start or in the past', () => {
