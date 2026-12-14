@@ -1,8 +1,13 @@
-<main class="media-page" [class.ops-page]="!embedded" [class.media-page-embedded]="embedded">
+<section class="media-page" [class.ops-page]="!embedded" [class.media-page-embedded]="embedded"
+         aria-label="Thẩm định tư liệu nhiệm vụ">
   @if (!embedded) {
     <header class="media-header">
       <h1>Thẩm định tư liệu nhiệm vụ</h1>
-      <a class="app-btn-secondary" [routerLink]="['/missions', missionId]">Quay lại nhiệm vụ</a>
+      @if (reviewFile) {
+        <a class="app-btn-secondary" data-back-to-media [routerLink]="['/missions', missionId, 'media-review']">Quay lại danh mục</a>
+      } @else {
+        <a class="app-btn-secondary" [routerLink]="['/missions', missionId]">Quay lại nhiệm vụ</a>
+      }
     </header>
   }
   @if (selectedFileMissing()) {
@@ -13,28 +18,101 @@
     <button type="button" class="app-btn-secondary" (click)="load()">Tải lại</button>
   }
   @if (loading()) { <p role="status">Đang tải tư liệu khảo sát…</p> }
-  @if (rows(); as files) {
+  @if (!reviewFile && !manualMediaId() && rows(); as files) {
     @if (!files.length && !loading() && !listError()) { <p>Chưa có tệp khảo sát.</p> }
     @if (files.length) {
       <section class="media-library" aria-label="Chọn tư liệu khảo sát">
-        <div class="media-actions" role="group" aria-label="Lọc tư liệu">
-          @for (filter of filters; track filter.id) {
-            <button type="button" class="app-btn-secondary" [attr.aria-pressed]="activeFilter() === filter.id"
-                    [disabled]="busy() || lookupLoading()" (click)="setFilter(filter.id)">{{ filter.label }}</button>
+        <div class="media-toolbar">
+          <div class="media-actions" role="group" aria-label="Lọc tư liệu">
+            @for (filter of filters; track filter.id) {
+              <button type="button" class="app-btn-secondary" [attr.aria-pressed]="activeFilter() === filter.id"
+                      [disabled]="busy() || lookupLoading()" (click)="setFilter(filter.id)">{{ filter.label }}</button>
+            }
+          </div>
+          @if (catalogMode()) {
+            <div class="media-actions media-view-toggle" role="group" aria-label="Kiểu hiển thị">
+              <button type="button" class="app-btn-secondary" [attr.aria-pressed]="catalogView() === 'grid'"
+                      (click)="catalogView.set('grid')">Lưới</button>
+              <button type="button" class="app-btn-secondary" [attr.aria-pressed]="catalogView() === 'table'"
+                      (click)="catalogView.set('table')">Bảng</button>
+            </div>
           }
         </div>
-        <div class="media-strip">
-          @for (entry of visibleFiles(); track entry.file.id) {
-            <button type="button" class="media-choice" [attr.data-media-id]="entry.file.id"
-                    [attr.aria-pressed]="selectedMedia()?.id === entry.file.id"
-                    [disabled]="busy() || lookupLoading()" (click)="selectMedia(entry.file.id)">
-              <strong>{{ mediaLabel(entry.file) }}</strong>
-              <span class="media-number">{{ entry.file.parentMediaId ? frameTimeLabel(entry.file) : '#' + entry.number }}</span>
-              <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
-              <span><span class="media-number">{{ entry.file.detectedCount ?? '—' }}</span> khiếm khuyết</span>
-            </button>
-          } @empty { <p>Không có tư liệu phù hợp với bộ lọc.</p> }
-        </div>
+        @if (catalogMode() && visibleFiles().length) {
+          @if (catalogView() === 'grid') {
+            <ul class="media-catalog-grid" aria-label="Danh mục tư liệu">
+              @for (entry of visibleFiles(); track entry.file.id) {
+                <li class="media-catalog-card">
+                  <div class="media-catalog-preview">
+                    @if (entry.file.kind === 'image' && entry.file.fileUrl) {
+                      <img [src]="entry.file.fileUrl" alt="" loading="lazy"
+                           (error)="onMediaError($event, entry.file.id, entry.file.fileUrl)">
+                    } @else {
+                      <span>{{ entry.file.kind === 'video' ? 'Video' : 'Chưa có ảnh xem trước' }}</span>
+                    }
+                  </div>
+                  <div class="media-catalog-body">
+                    <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
+                    <h2>{{ mediaLabel(entry.file) }} <span class="media-number">#{{ entry.number }}</span></h2>
+                    @if (entry.file.parentMediaId) { <span>{{ frameTimeLabel(entry.file) }}</span> }
+                    <span>{{ entry.file.detectedCount ?? '—' }} khiếm khuyết</span>
+                    <a class="app-btn-action" [attr.data-media-id]="entry.file.id"
+                       [routerLink]="fileRoute(entry.file.id)">Mở tư liệu</a>
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="app-table-scroll media-catalog-table">
+              <table class="app-data-table" data-audit-fill-width aria-label="Danh mục tư liệu">
+                <colgroup>
+                  <col />
+                  <col class="media-catalog-status-col" />
+                  <col class="media-catalog-count-col" />
+                  <col class="media-catalog-action-col" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Tư liệu</th>
+                    <th scope="col">Trạng thái thẩm định</th>
+                    <th scope="col" class="col-center">Khiếm khuyết</th>
+                    <th scope="col" class="col-center">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (entry of visibleFiles(); track entry.file.id) {
+                    <tr>
+                      <td>{{ mediaLabel(entry.file) }} <span class="media-number">#{{ entry.number }}</span>
+                          @if (entry.file.parentMediaId) { <span> · {{ frameTimeLabel(entry.file) }}</span> }</td>
+                      <td [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</td>
+                      <td class="media-number col-center">{{ entry.file.detectedCount ?? '—' }}</td>
+                      <td class="col-center"><a class="app-btn-action" [attr.data-media-id]="entry.file.id" [routerLink]="fileRoute(entry.file.id)">Mở tư liệu</a></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else if (visibleFiles().length) {
+          <ul class="media-file-list" aria-label="Danh sách tư liệu">
+            @for (entry of visibleFiles(); track entry.file.id) {
+              <li>
+                <button type="button" class="media-choice" [attr.data-media-id]="entry.file.id"
+                        [attr.aria-pressed]="selectedMedia()?.id === entry.file.id"
+                        [disabled]="busy() || lookupLoading()" (click)="selectMedia(entry.file.id)">
+                  <span class="media-choice-name">
+                    <strong>{{ mediaLabel(entry.file) }}</strong>
+                    <span class="media-number">{{ entry.file.parentMediaId ? frameTimeLabel(entry.file) : '#' + entry.number }}</span>
+                  </span>
+                  <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
+                  <span class="media-choice-result"><span class="media-number">{{ entry.file.detectedCount ?? '—' }}</span> khiếm khuyết</span>
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="media-message">Không có tư liệu phù hợp với bộ lọc.</p>
+        }
       </section>
     }
   }
@@ -109,7 +187,26 @@
         </div>
         <dl class="media-status">
           <div><dt>Phân tích AI</dt><dd [class.media-error]="media.aiProcessingStatus === 'Failed'">{{ aiLabels[media.aiProcessingStatus ?? ''] ?? '—' }}</dd></div>
-          <div><dt>Kết quả</dt><dd>@if (media.detectedCount !== null && media.detectedCount !== undefined) { <span class="media-number">{{ media.detectedCount }}</span> khiếm khuyết } @else { — }</dd></div>
+          <div>
+            <dt>Kết quả</dt>
+            <dd>
+              @if (media.detections?.length) {
+                <ul class="media-result-links">
+                  @for (detection of media.detections; track detection.id) {
+                    <li>
+                      <a class="app-btn-action" [routerLink]="['/ai-review', detection.id]"
+                         [queryParams]="{ returnUrl: mediaReturnUrl(media.id) }"
+                         [title]="detection.name ?? detection.id">
+                        {{ detection.code }} <span class="media-number">#{{ detection.id.slice(0, 8) }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              } @else if (media.detectedCount !== null && media.detectedCount !== undefined) {
+                <span class="media-number">{{ media.detectedCount }}</span> khiếm khuyết
+              } @else { — }
+            </dd>
+          </div>
           @if (media.parentMediaId) { <div><dt>Thời điểm</dt><dd class="media-number">{{ frameTimeLabel(media) }}</dd></div> }
         </dl>
         @if (canReview()) {
@@ -180,4 +277,4 @@
       </aside>
     </div>
   }
-</main>
+</section>

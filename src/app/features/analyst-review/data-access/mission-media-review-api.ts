@@ -7,6 +7,12 @@ import { unwrapApiData } from '../../../models/api.models';
 import { asRecord, readFirstString, readOptionalNumber, readOptionalString } from '../../../shared/utils';
 import { trustedMediaUrl } from '../../../shared/utils/trusted-media-url';
 
+export interface MediaDetectionLink {
+  readonly id: string;
+  readonly code: string | null;
+  readonly name: string | null;
+}
+
 export interface ReviewMedia {
   readonly id: string;
   readonly kind: 'image' | 'video' | null;
@@ -16,6 +22,7 @@ export interface ReviewMedia {
   readonly parentMediaId: string | null;
   readonly timestampSeconds: number | null;
   readonly detectedCount: number | null;
+  readonly detections?: readonly MediaDetectionLink[];
 }
 
 interface ManualFields {
@@ -103,5 +110,13 @@ function normalizeMedia(value: unknown): ReviewMedia {
     parentMediaId: readOptionalString(row, 'parentMediaId'),
     timestampSeconds: readOptionalNumber(row, 'timestampSeconds'),
     detectedCount: Array.isArray(defects) ? defects.length : null,
+    detections: Array.isArray(defects) ? defects.flatMap(normalizeDetectionLink) : undefined,
   };
+}
+
+function normalizeDetectionLink(value: unknown): MediaDetectionLink[] {
+  const row = asRecord(value);
+  const id = readOptionalString(row, 'id');
+  if (!id || id === '00000000-0000-0000-0000-000000000000') return [];
+  return [{ id, code: readOptionalString(row, 'defectType'), name: readOptionalString(row, 'categoryName') }];
 }

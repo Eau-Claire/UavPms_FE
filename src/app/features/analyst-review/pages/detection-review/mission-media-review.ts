@@ -66,6 +66,7 @@ export class MissionMediaReview {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly embedded = this.route.snapshot.data?.['embeddedMediaReview'] === true;
+  protected readonly reviewFile = this.route.snapshot.data?.['mediaReviewFile'] === true;
   protected readonly missionId =
     this.route.snapshot.paramMap.get('missionId') ??
     this.route.snapshot.paramMap.get('id') ??
@@ -77,12 +78,21 @@ export class MissionMediaReview {
   protected readonly rows = signal<readonly ReviewMedia[] | null>(null);
   protected readonly filters = MEDIA_FILTERS;
   protected readonly activeFilter = signal<MediaFilter>('all');
-  private readonly selectedId = signal<string | null>(this.route.snapshot.queryParamMap?.get('mediaId') ?? null);
+  private readonly selectedId = signal<string | null>(
+    this.reviewFile
+      ? this.route.snapshot.paramMap.get('mediaId')
+      : this.route.snapshot.queryParamMap?.get('mediaId') ?? null,
+  );
+  protected readonly catalogMode = computed(
+    () => this.route.snapshot.data?.['mediaCatalog'] === true && !this.selectedId(),
+  );
+  protected readonly catalogView = signal<'grid' | 'table'>('grid');
   protected readonly visibleFiles = computed(() =>
     (this.rows() ?? []).map((file, index) => ({ file, number: index + 1 }))
       .filter(({ file }) => this.matchesFilter(file, this.activeFilter())),
   );
   protected readonly selectedMedia = computed<ReviewMedia | null>(() => {
+    if (this.catalogMode()) return null;
     const files = this.visibleFiles();
     const id = this.selectedId();
     return (id ? files.find(({ file }) => file.id === id) : files.at(0))?.file ?? null;
@@ -125,7 +135,8 @@ export class MissionMediaReview {
 
   constructor() {
     this.form.controls.assetType.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.form.controls.assetId.reset());
-    this.route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((params) => {
+    const mediaParams = this.reviewFile ? this.route.paramMap : this.route.queryParamMap;
+    mediaParams?.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('mediaId');
       if (id === this.selectedId()) return;
       this.resetSelectionFeedback();
@@ -133,6 +144,31 @@ export class MissionMediaReview {
       this.selectedId.set(id);
     });
     this.load();
+  }
+
+  protected fileRoute(id: string): readonly string[] {
+    return ['/missions', this.missionId, 'media-review', id];
+  }
+
+  protected mediaReturnUrl(id: string): string {
+    if (this.reviewFile) return this.router.serializeUrl(this.router.createUrlTree(this.fileRoute(id)));
+    const commands = this.embedded
+      ? ['/missions', this.missionId, 'media-review']
+      : ['/ai-review', 'mission', this.missionId];
+    return this.router.serializeUrl(this.router.createUrlTree(commands, { queryParams: { mediaId: id } }));
+  }
+
+  canLeaveMediaReview(): boolean {
+    if (this.busy()) {
+      this.actionError.set('Đang xử lý. Vui lòng chờ.');
+      return false;
+    }
+    const hasUnsavedManual = Boolean(this.manualBox()) || (Boolean(this.manualMediaId()) && this.form.dirty);
+    if (hasUnsavedManual) {
+      this.actionError.set('Lưu hoặc hủy biểu mẫu khiếm khuyết trước khi rời trang.');
+      return false;
+    }
+    return true;
   }
 
   protected load(selectTargetId?: string | null): void {
@@ -171,13 +207,16 @@ export class MissionMediaReview {
   }
 
   protected setFilter(filter: MediaFilter): void {
+    if (this.busy()) return;
     this.resetSelectionFeedback();
     this.activeFilter.set(filter);
+    if (this.catalogMode()) return;
     const id = this.selectedMedia()?.id ?? this.visibleFiles().at(0)?.file.id ?? null;
     this.setSelection(id);
   }
 
   protected selectMedia(id: string): void {
+    if (this.busy()) return;
     const file = this.rows()?.find((item) => item.id === id);
     if (!file || this.selectedMedia()?.id === id) return;
     this.resetSelectionFeedback();
@@ -188,6 +227,10 @@ export class MissionMediaReview {
   private setSelection(id: string | null): void {
     if (id === this.selectedId()) return;
     this.selectedId.set(id);
+    if (this.reviewFile && id) {
+      void this.router.navigate(this.fileRoute(id), { replaceUrl: true })?.catch?.(() => undefined);
+      return;
+    }
     if (this.embedded) {
       void this.router.navigate([], {
         relativeTo: this.route,

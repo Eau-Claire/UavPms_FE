@@ -1230,9 +1230,11 @@
                       </p>
                       <small class="font-semibold" [title]="media.status">{{ media.status }}</small>
                       @if (media.mediaId && canOpenMediaReview(mission.status)) {
-                        <button type="button" class="app-btn-action" (click)="openMediaReview(media.mediaId)">
-                          Mở tư liệu
-                        </button>
+                        <a
+                          class="app-btn-action"
+                          [routerLink]="['/missions', mission.id, 'media-review', media.mediaId]"
+                          >Mở tư liệu</a
+                        >
                       }
                     </div>
                   </article>
@@ -1298,9 +1300,11 @@
                           >{{ savedMediaStatusLabel(file.validationStatus) }}</small
                         >
                         @if (canOpenMediaReview(mission.status)) {
-                          <button type="button" class="app-btn-action" (click)="openMediaReview(file.id)">
-                            Mở tư liệu
-                          </button>
+                          <a
+                            class="app-btn-action"
+                            [routerLink]="['/missions', mission.id, 'media-review', file.id]"
+                            >Mở tư liệu</a
+                          >
                         }
                       </div>
                     </article>
