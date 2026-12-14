@@ -999,7 +999,7 @@ export class MissionCreate {
               `Kiểm tra ${a.regionName || 'khu vực'} [${a.assessmentCode}]`,
             );
           }
-          this.form.controls.confirmationDeadline.setValue(defaultDeadline());
+          this.form.controls.confirmationDeadline.setValue('');
           if (!this.isAssessmentUsable()) {
             this.error.set(
               a.completedMissionId
@@ -1245,11 +1245,6 @@ function isExpired(a: PreMissionAssessment): boolean {
   if ((a.status ?? '').toUpperCase() === 'EXPIRED') return true;
   const time = new Date(a.validUntil).getTime();
   return !Number.isNaN(time) && time <= Date.now();
-}
-
-/** Bỏ trống mặc định để backend tự áp dụng `Mission:ConfirmationDeadlineHours` từ cấu hình hệ thống. */
-function defaultDeadline(): string {
-  return '';
 }
 
 /** Local `yyyy-MM-ddTHH:mm` for `<input type="datetime-local">`. */

@@ -5,7 +5,7 @@ export const BIST_NUMERIC_FIELDS = [
   { field: 'batteryPercent', code: 'BATTERY_PERCENT', label: 'Dung lượng pin (%)', subsystem: 'Power', unit: '%' },
   { field: 'batteryVoltage', code: 'BATTERY_VOLTAGE', label: 'Điện áp pin (V)', subsystem: 'Power', unit: 'V' },
   { field: 'gpsSatelliteCount', code: 'GPS_SATELLITES', label: 'Số vệ tinh GNSS', subsystem: 'Navigation', unit: 'sats' },
-  { field: 'rfSignalQuality', code: 'RF_SIGNAL_QUALITY', label: 'Tín hiệu vô tuyến (%)', subsystem: 'Communication', unit: '%' },
+  { field: 'rfSignalQuality', code: 'RF_LINK_TELEMETRY', label: 'Tín hiệu vô tuyến (%)', subsystem: 'Communication', unit: '%' },
 ] as const;
 
 export const BIST_CHECK_FIELDS = [

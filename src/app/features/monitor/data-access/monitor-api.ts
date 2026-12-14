@@ -181,13 +181,10 @@ export function recentDefectPriorityRank(defect: RecentDefect): number {
 }
 
 function numericSeverityRank(severity: number): number {
-  if (severity > 1) {
-    if (severity >= 4) return 4;
-    if (severity >= 3) return 3;
-    if (severity >= 2) return 2;
-    if (severity > 0) return 1;
-    return 0;
-  }
+  if (severity >= 4) return 4;
+  if (severity >= 3) return 3;
+  if (severity >= 2) return 2;
+  if (severity >= 1) return 1;
   return 0;
 }
 

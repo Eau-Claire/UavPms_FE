@@ -864,7 +864,7 @@ export class DetectionReview {
     if (level === 'emergency' || level === 'critical') return true;
     const sev = item.severity;
     if (sev === null || sev === undefined) return false;
-    return sev > 1 ? sev >= 4 : false;
+    return sev >= 4;
   }
 
   protected statusText(item: AnomalyItem): string {

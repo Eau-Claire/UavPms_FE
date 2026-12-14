@@ -265,6 +265,12 @@ export const maintenanceErrorMessage = (error: unknown, fallback: string): strin
   const body = asRecord(source?.['error']);
   const code = readString(body, 'errorCode');
   const message = readFirstString(body, ['message', 'title', 'detail']);
+  if (status === 413) {
+    const match = message.match(/cannot exceed\s+(\d+)\s*MB/i);
+    return match
+      ? `Ảnh minh chứng vượt quá giới hạn ${match[1]}MB của máy chủ.`
+      : 'Ảnh minh chứng vượt quá dung lượng tối đa máy chủ cho phép.';
+  }
   const haystack = `${code} ${message}`.toLowerCase();
   const known = ERROR_MESSAGES.find(([needle]) => haystack.includes(needle.toLowerCase()));
   if (known) return known[1];
@@ -277,12 +283,6 @@ export const maintenanceErrorMessage = (error: unknown, fallback: string): strin
   if (status === 404) return 'Không tìm thấy phiếu bảo trì.';
   if (status === 409) return 'Trạng thái phiếu đang xung đột dữ liệu. Vui lòng tải lại.';
   if (status === 410) return 'Tính năng ghi nhận vật tư đã ngừng hỗ trợ trong quy trình V3.';
-  if (status === 413) {
-    const match = message.match(/cannot exceed\s+(\d+)\s*MB/i);
-    return match
-      ? `Ảnh minh chứng vượt quá giới hạn ${match[1]}MB của máy chủ.`
-      : 'Ảnh minh chứng vượt quá dung lượng tối đa máy chủ cho phép.';
-  }
   return fallback;
 };
 

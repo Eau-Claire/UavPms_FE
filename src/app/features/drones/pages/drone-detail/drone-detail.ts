@@ -43,7 +43,6 @@ const METRIC_LABELS = new Map<string, string>([
   ...[...BIST_NUMERIC_FIELDS, ...BIST_CHECK_FIELDS].map(({ code, label }) => [code, label] as const),
   ['BATTERY_HEALTH', 'Tình trạng pin'],
   ['GPS_RTK_FIX', 'Định vị GNSS'],
-  ['RF_LINK_TELEMETRY', 'Liên kết vô tuyến'],
   ['FLIGHT_CONTROLLER', 'Flight Controller'],
   ['FRAME_BODY', 'Khung thân'],
   ['PROP_INTEGRITY', 'Cánh quạt'],
