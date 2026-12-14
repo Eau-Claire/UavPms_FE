@@ -1,8 +1,8 @@
 # [FE-REQ-248] Bỏ thông số nghiệp vụ hardcode ở FE — BE là nguồn quyết định (+ B-45 W-01 & 5 điểm nhỏ JUDGE 247)
 
 - **Req ID**: `FE-REQ-248` *(bất biến, không tái sử dụng)*
-- **Status**: `DRAFT`
-- **Risk Tier**: `Tier 2 (UI/Business — có đề xuất supersede C-07 cho 4 file test khóa cũ)` · **Priority**: `P1`
+- **Status**: `FROZEN`
+- **Risk Tier**: `Tier 2 (UI/Business — Bu duyệt supersede C-07 chỉ 2 file test khóa: proof-upload.spec.ts và media-card-fixed-frame-247.spec.ts)` · **Priority**: `P1`
 - **Owner (BA/PO)**: Human Owner (Bu)
 - **Named Approver**: Human Owner (Bu) + Independent Judge
 - **Data Classification**: `Internal` *(Kiểm định UAV, ngưỡng cấu hình hệ thống, độ tin cậy AI, hạn xác nhận nhiệm vụ, giới hạn tải tệp — giữ nguyên RBAC & Auth)*
@@ -81,12 +81,13 @@ Mục tiêu của `FE-REQ-248`:
 - **Phát biểu EARS**:
   - **THE** `SystemSettingsApi` (`CANONICAL_SETTING_META`, `validateSystemSettingValue`) SHALL dùng đúng tên khóa và khoảng giá trị (`Int` / `Double`, cận đóng/mở) trong `SettingKeys.cs` + `SystemSettingRules.cs`, **xóa** các quy tắc/meta theo tên khóa không tồn tại ở BE (`CheckInRadiusMeters`, `PreMissionMaxValidityDays`, `PreMissionValidityDays`, `PreMissionMaxWindSpeedMs`, `PreMissionMinBatteryPct`, `MaxImageSizeMb`, `MaxVideoSizeMb`, `RemindBeforeFlightMinutes`, `CheckInOverdueMinutes`, `EmergencyAiReviewOverdueMinutes`, `InProgressOverdueHours`, `MaintenanceRemindNormalHours`, `MaintenanceRemindEmergencyHours`, `StandaloneMediaRetentionDays`).
 
-### FR-007 — `B-45` (`W-01`): Chuyển kiểm tra UAV sang route chuẩn `/uavs/{droneId}/inspections`
+### FR-007 — `B-45` (`W-01`): Giữ route lịch sử `GET /drones/{id}/technical-inspections`, dọn `submitBasicTechnicalCheck`
 
-- **Nguồn FE**: `src/app/features/drones/data-access/drone-management-api.ts:225-240,267-271`, `src/app/models/drone-management.models.ts:186`, `src/app/features/pre-mission/data-access/inspection-checklist.ts:21`
-- **Nguồn BE**: `DroneTechnicalInspectionController.cs:31-39` (`GET /uavs/{droneId}/inspections`, `GET /uavs/{droneId}/inspections/latest`, `POST /uavs/{droneId}/inspections`).
+- **Nguồn FE**: `src/app/features/drones/data-access/drone-management-api.ts:225-240,267-271`, `src/app/features/drones/pages/drone-detail/drone-detail.ts:371`, `src/app/models/drone-management.models.ts:186`, `src/app/features/pre-mission/data-access/inspection-checklist.ts:21`
+- **Nguồn BE**: `DroneTechnicalInspectionController.cs:34-44` (`GET /uavs/{droneId}/inspections` chỉ trả 1 bản mới nhất, không phân trang).
 - **Phát biểu EARS**:
-  - **THE** `DroneManagementApi.getTechnicalInspections(droneId)` SHALL gọi `GET /api/v1/uavs/${droneId}/inspections` (hỗ trợ cả mảng lẫn DTO đơn theo controller BE, coi `404` khi chưa có biên bản là `[]`, giữ nguyên `401/403/5xx`), xóa method chết `submitBasicTechnicalCheck` (`POST /drones/{id}/basic-technical-check`), và cập nhật comment cũ `/drone-technical-inspections`.
+  - **THE** `DroneManagementApi.getTechnicalInspections(droneId)` SHALL giữ nguyên gọi `GET /api/v1/drones/${droneId}/technical-inspections` để phục vụ bảng lịch sử phân trang (đổi tham số `20` ở `drone-detail.ts:371` sang `DEFAULT_PAGE_SIZE`, **không** thêm nhánh `404 → []`).
+  - **THE** mã nguồn SHALL xóa method chết `submitBasicTechnicalCheck` (`POST /drones/{id}/basic-technical-check`) cùng model `BasicTechnicalCheckRequest` (không còn caller), và sửa comment `inspection-checklist.ts:21` thành `POST /uavs/{droneId}/inspections`.
 
 ### FR-008 — Dọn 5 điểm nhỏ từ `JUDGE FE-REQ-247`
 
@@ -113,7 +114,7 @@ Mục tiêu của `FE-REQ-248`:
 | `proof-upload.ts:8,16`, `proof-upload.html:36`, `maintenance-api.ts:234,280` | `MAX_PROOF_BYTES = 50MB`, chữ `50MB` | `Media:MaxUploadSizeMb` (`MaintenanceTicketService.UploadProofAsync`) | **Bỏ chặn & chữ `50MB` hardcode** (`FR-005`) |
 | `standalone-upload.html:81` | Chữ `tối đa 50MB/ảnh` | `Media:MaxUploadSizeMb` | **Bỏ chữ `50MB/ảnh`** (`FR-005`) |
 | `system-settings-api.ts:52-195,279-330` | Validator & meta khóa cũ không tồn tại ở BE | `SettingKeys.cs` & `SystemSettingRules.cs` | **Đồng bộ 100% khóa & khoảng BE** (`FR-006`) |
-| `drone-management-api.ts:226-228,267-271` | `GET /drones/{id}/technical-inspections`, `POST .../basic-technical-check` | Controller `W-01`: `/uavs/{droneId}/inspections` | **Chuyển route chuẩn, bỏ route cũ** (`FR-007`) |
+| `drone-management-api.ts:226-228,267-271`, `drone-detail.ts:371` | `GET /drones/{id}/technical-inspections`, `POST .../basic-technical-check`, `20` | Controller `W-01`: `/uavs/{droneId}/inspections` chỉ trả 1 bản mới nhất | **Giữ `GET /drones/{id}/technical-inspections`** (`DEFAULT_PAGE_SIZE`), xóa `submitBasicTechnicalCheck` + `BasicTechnicalCheckRequest`, ghi HANDOFF & `B-45` (`FR-007`) |
 | `trusted-device.service.ts:11` | `TRUST_WINDOW_MS = 30 ngày` | `Auth:DeviceTrustDays` | **Giữ nguyên (Out of Scope — vùng Auth)** |
 | `gps-parse.util.ts` / `exif-gps.ts:25` / `mission-detail.ts:623` / `toast` dedupe `5s` | Bán kính Trái Đất, EXIF `4MB`, poll `24` lần, dedupe `5s` | Không phải setting BE | **Giữ nguyên (hằng kỹ thuật FE)** |
 | `DEFAULT_PAGE_SIZE = 20`, `100` lookup, `5` preview | Phân trang & bộ nạp | Giới hạn phân trang BE `1..100` | **Giữ nguyên** |
@@ -126,6 +127,16 @@ Mục tiêu của `FE-REQ-248`:
   - Không sửa `D:\UavPms_BEE`.
   - Không sửa `src/app/core/auth/**` (`trusted-device.service.ts:11` `TRUST_WINDOW_MS = 30 ngày` ↔ `Auth:DeviceTrustDays` ghi vào BACKLOG/HANDOFF).
   - Không tự gọi `GET /system-settings` cho 4 role ngoài `SystemAdmin`.
-- **HANDOFF BE (`docs/contracts/HANDOFF.md`)**:
-  - Đề xuất `GET /api/v1/system-settings/operational` (5 role, chỉ trả ngưỡng không nhạy cảm: `Drone:*`, `Mission:ConfirmationDeadlineHours`, `Media:MaxUploadSizeMb`) để FE hiển thị gợi ý ngưỡng trước khi gửi ở slice sau.
-  - Đề xuất bổ sung trường mức nghiêm trọng vào `TowerAnomalyDto` (`TowerDtos.cs:91`).
+- **HANDOFF BE (`docs/contracts/HANDOFF.md` `D-44`)**:
+  - `(a)` `W-01` thiếu route chuẩn đọc **LỊCH SỬ** kiểm tra UAV — đề xuất BE thêm phân trang cho `GET /uavs/{droneId}/inspections` hoặc công nhận `/drones/{id}/technical-inspections`.
+  - `(b)` BE chưa có ngưỡng số vệ tinh GPS và điện áp pin (hiện `>= 0` là đạt) — đề xuất thêm `Drone:MinGpsSatellites`, `Drone:MinBatteryVoltage`.
+  - `(c)` Đề xuất `GET /api/v1/system-settings/operational` (5 role, chỉ ngưỡng không nhạy cảm: `Drone:*`, `Mission:ConfirmationDeadlineHours`, `Media:MaxUploadSizeMb`) và bổ sung trường mức nghiêm trọng vào `TowerAnomalyDto` (`TowerDtos.cs:91`).
+
+---
+
+## 6. Quyết định phê duyệt (Human Owner Bu — 2026-12-14)
+
+- **DUYỆT FROZEN `FE-REQ-248` (Bu 2026-12-14)**:
+  - Duyệt `FR-001`..`FR-006` và `FR-008` như bản `9fa2876`.
+  - Sửa `FR-007`: KHÔNG chuyển `getTechnicalInspections` sang `GET /uavs/{droneId}/inspections` (chỉ trả 1 bản mới nhất); giữ `GET /drones/{id}/technical-inspections`, đổi `20` ở `drone-detail.ts:371` sang `DEFAULT_PAGE_SIZE`, KHÔNG có nhánh `404 → []`; chỉ xóa `submitBasicTechnicalCheck` + `BasicTechnicalCheckRequest` và sửa comment `inspection-checklist.ts:21`; cập nhật `B-45` = `"giữ route lịch sử, chờ BE theo HANDOFF"`.
+  - Duyệt supersede `C-07` **chỉ 2 file**: `proof-upload.spec.ts:5, 23-27` và `media-card-fixed-frame-247.spec.ts:29, 32, 34` (KHÔNG supersede `drone-management-api.spec.ts` và `pagination-20-247.spec.ts`).
