@@ -1,7 +1,7 @@
 # [FE-REQ-246] Trang chi tiết khoảng cột (Span Detail), lịch sử khiếm khuyết & bảo trì, và liên kết chéo khoảng cột
 
 - **Req ID**: `FE-REQ-246`
-- **Status**: `DRAFT`
+- **Status**: `FROZEN`
 - **Risk Tier**: `Tier 2 (UI/Business — có cập nhật điều hướng ở GisDetailPanel và app-entity-link nên cần Human Owner Bu duyệt kế hoạch & supersede test khóa)` · **Priority**: `P1`
 - **Owner (BA/PO)**: Human Owner (Bu)
 - **Named Approver**: Human Owner (Bu) + Independent Judge
@@ -178,3 +178,17 @@ Mục tiêu của `FE-REQ-246`:
 3. **`Q-246-3` (Mở rộng link `/spans/:id` cho 3 chỗ `spanCode` chữ chết ngoài các chỗ đã nêu trong FR-003)**:
    - **Phương án 1 (Recommended)**: Sửa luôn cả 3 vị trí chữ chết / lỗi hiển thị thật ở `field-report-list.html:161-166`, `detection-list.html:210-217,360-366` (cũng sửa lỗi hiện nhầm `"Chưa gắn cột"` khi `spanId` có giá trị từ BE `b9ec3e9`), và `mission-detail.html:678`; giữ chữ thường ở `<option>`, modal tóm tắt, dòng phụ Dashboard và tab Kết quả thẩm định của mission (`MissionDetection` chưa có `spanId`).
    - **Phương án 2**: Chỉ sửa 4 chỗ chính nêu trực tiếp (`line-detail`, `GisDetailPanel`, `maintenance-detail`, `detection-review`), ghi 3 chỗ còn lại vào backlog.
+
+---
+
+## Quyết định
+- Q-246-1: chọn PA1. AssetHistoryTabs (features/towers/components/asset-history-tabs/) + bộ chuẩn hóa lịch sử dùng chung tách từ towers-api.ts dùng cho SpanDetail. Giữ nguyên template tower-detail.html; hành vi và test của tower-detail không đổi. Ghi BACKLOG B-37: "Chuyển tower-detail sang AssetHistoryTabs để bỏ phần hiển thị trùng (FE-REQ-246 Q-246-1)".
+- Q-246-2: DUYỆT supersede (C-07, GIS là vùng cần Human duyệt — đây là duyệt của Bu):
+  - entity-link.spec.ts:65-75, 82-89, 100-101 → span trỏ `/spans/:id`, mở link cho cả 5 role; span chỉ cần `id` (không cần lineId). Giữ nguyên các assertion của line/project/tower/anomaly/region (Inspector vẫn KHÔNG có link line/project).
+  - gis-monitoring-207.spec.ts:634-656 → nhánh span: đúng 1 nút chính "Chi tiết khoảng cột", navigate(['/spans', 's1']). Nhánh line giữ nguyên "Chi tiết đường dây" + ['/lines','l1']. Giữ nguyên check Inspector :684-698 và mọi case khác.
+  - Ghi vào .claude/locked-tests.txt 1 dòng: "# FE-REQ-246 Q-246-2 supersede (Bu duyệt 2026-12-14): entity-link.spec.ts span → /spans/:id cho 5 role; gis-monitoring-207.spec.ts:634-656 nhánh span → 'Chi tiết khoảng cột' + ['/spans', id]." Chỉ đổi đúng các dòng nêu trên, không sửa assertion khác.
+- Q-246-3: chọn PA1. Link `/spans/:id` tại field-report-list.html:161-166, detection-list.html:210-217 và 360-366 (kèm sửa hiện nhầm "Chưa gắn cột" khi có spanId), mission-detail.html:678. Chỉ tạo link khi có spanId; không có spanId → chữ thường, thiếu mã → "—". Giữ chữ thường ở <option>, modal tóm tắt, dòng phụ Dashboard, tab Kết quả thẩm định. Mỗi chỗ phải có test RED.
+- Bổ sung FR-001 (khu vực): tra tên vùng bằng GET /api/v1/regions/{id} (5 role đều được, rbac-matrix.md:234), không tải cả danh sách /regions. Lỗi tra vùng không chặn trang: ô Khu vực hiện "Không tải được khu vực", không bịa tên. Thiếu regionId → "—".
+- Bổ sung FR-003: route cũ `/lines/:id?span=` vẫn chạy như trước (không phá link cũ đã có).
+- Bổ sung FR-004: 400 (tham số lọc sai, ví dụ từ ngày > đến ngày) → báo lỗi tại khối lọc, giữ dữ liệu trang. FE chặn trước từ ngày > đến ngày.
+- HANDOFF D-43 giữ như commit 48d65cd.
