@@ -32,3 +32,9 @@
 | B-29 | JUDGE FE-REQ-229/231, Human Owner Bu 2026-12-14 | Dọn CSS chết (`.priority-pill`, `.task-status-pill`, `.maint-task-open`, `.media-workbench-editing`, `.media-form-actions`) và tham số `mediaId` thừa của `openMediaReview`. |
 | B-30 | Control Tower FE-REQ-245, Human Owner Bu 2026-12-14 | gis-detail-panel.ts:58-59 và test khóa 245 dùng alias trạng thái BE không có (khuyết tật closed/dismissed; phiếu resolved/completed/canceled). Vô hại khi chạy; gọn theo enum BE (khuyết tật Resolved/Rejected, phiếu Closed/Cancelled) ở một pha RED sau. |
 | B-37 | FE-REQ-246 Q-246-1, Human Owner Bu 2026-12-14 | Chuyển tower-detail sang AssetHistoryTabs để bỏ phần hiển thị trùng (FE-REQ-246 Q-246-1). |
+| B-31 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | `mission-detail.ts` có 16 lời gọi tự thân dạng `this.xxx?.()` — bỏ optional call thừa, gọi trực tiếp. |
+| B-32 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Thẻ `<video>` xem trước trong lưới tư liệu thiếu `aria-hidden="true"` (chỉ là ảnh xem trước, nút mở đã có nhãn). |
+| B-33 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | `<nav role="tablist">` làm mất landmark nav; tab thiếu `aria-controls` và vùng `role="tabpanel"` tương ứng. |
+| B-34 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Ô tìm kiếm tư liệu có placeholder nhắc trường BE chưa trả (`fileName`/`towerCode`) — chờ HANDOFF D-42, rồi chỉnh placeholder cho khớp. |
+| B-35 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Phiếu bảo trì `Cancelled` đang hiện `"✓ Đã hủy"` màu xanh như đã xử lý — đổi sang màu trung tính, không dùng `✓` xanh. |
+| B-36 | JUDGE FE-REQ-245, Human Owner Bu 2026-12-14 | Ternary lồng trong `targetTab` (`mission-detail.ts` ~1542-1546) — chuyển sang `if/return` tuyến tính (`C-06`). |
