@@ -45,3 +45,5 @@
 | B-43 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | `SpanDetail` nhận HTTP `400` khi chưa có dữ liệu đang hiện lỗi toàn trang thay vì báo lỗi tại khối lọc. |
 | B-44 | JUDGE FE-REQ-246, Human Owner Bu 2026-12-14 | Điều kiện tạo link `/spans/:id` ở `detection-list.html` và `field-report-list.html` (`(item.targetAssetType === 'Span' \|\| !item.towerId) && item.spanId`) rộng hơn phát biểu spec — rà soát cho khớp chặt với spec. |
 | B-45 | FE-REQ-247/248, Human Owner Bu 2026-12-14 | `drone-management-api.ts:225-228` giữ route lịch sử `GET /drones/{id}/technical-inspections` (`W-01`), chờ BE bổ sung phân trang cho `GET /uavs/{droneId}/inspections` hoặc công nhận route lịch sử theo HANDOFF `D-44`. |
+| B-46 | JUDGE FE-REQ-248, Human Owner Bu 2026-12-14 | Chữ 'Tối đa 2GB' ở `standalone-upload.html:79` và `mission-detail.html:1001` chưa đối chiếu `Media:MaxUploadSizeMb`. |
+| B-47 | JUDGE FE-REQ-248, Human Owner Bu 2026-12-14 | `system-settings-api.ts:228-231` xếp `Media:MaxUploadSizeMb` vào nhóm AI. |
