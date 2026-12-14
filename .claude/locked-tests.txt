@@ -278,3 +278,4 @@ src/app/features/towers/pages/span-detail/span-detail-empty-guid-247.spec.ts
 src/app/features/drones/data-access/no-hardcoded-bist-248.spec.ts
 src/app/features/towers/data-access/no-hardcoded-thresholds-248.spec.ts
 # FE-REQ-248 C-07 (Bu duyệt 2026-12-14): mission-create-d28.spec.ts:163 đổi expect dispatch deadline thành null + thêm test mới nhập hạn xác nhận gửi chuỗi Z; no-hardcoded-bist-248.spec.ts:112 mock BetaflightSerialService; no-hardcoded-thresholds-248.spec.ts:103 mock PreMissionApi.list().
+# FE-REQ-248 C-07 (Bu duyệt 2026-12-14): no-hardcoded-bist-248.spec.ts:47 đổi RF_SIGNAL_QUALITY → RF_LINK_TELEMETRY trong numericCodes theo M1 (BE DroneTechnicalHealthEvaluationPolicy).

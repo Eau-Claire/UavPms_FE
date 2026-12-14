@@ -44,7 +44,7 @@ describe('FE-REQ-248 FR-001 / FR-002 / FR-007 No hardcoded BIST/checklist thresh
     expect(payload).not.toBeNull();
     expect(payload?.conclusion).toBe('Passed');
 
-    const numericCodes = new Set(['BATTERY_PERCENT', 'BATTERY_VOLTAGE', 'GPS_SATELLITES', 'RF_SIGNAL_QUALITY']);
+    const numericCodes = new Set(['BATTERY_PERCENT', 'BATTERY_VOLTAGE', 'GPS_SATELLITES', 'RF_LINK_TELEMETRY']);
     const numericMetrics = payload?.metrics.filter((m) => numericCodes.has(m.metricCode)) ?? [];
     expect(numericMetrics).toHaveLength(4);
     for (const metric of numericMetrics) {
