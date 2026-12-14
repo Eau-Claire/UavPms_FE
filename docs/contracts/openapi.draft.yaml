@@ -195,6 +195,58 @@ paths:
           description: Tệp báo cáo.
         '403':
           description: Sai vai trò hoặc vùng.
+  /api/v1/spans/{id}/history:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      x-req-id: FE-REQ-246
+      x-status: implemented-in-BE d3b458f
+      summary: Lịch sử bất thường, phiếu bảo trì và thống kê của 1 khoảng cột
+      description: >-
+        Đã cài đặt trên BE origin/main (commit d3b458f, SpanController.GetHistory), chưa xuất lại vào
+        docs/contracts/openapi.json. Cho phép AllAuthenticatedRoles (5 vai trò) trong phạm vi vùng trực tiếp;
+        ngoài vùng trả 404.
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: validationStatus
+          in: query
+          schema:
+            type: string
+            enum: [Pending, InReview, Confirmed, Rejected, Resolved]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Lịch sử khoảng cột theo SpanHistoryDto (cùng hình TowerHistoryDto).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpanHistoryDto'
+        '400':
+          description: Tham số lọc hoặc phân trang không hợp lệ.
+        '401':
+          description: Chưa xác thực.
+        '403':
+          description: Không có quyền truy cập.
+        '404':
+          description: Không tìm thấy khoảng cột hoặc nằm ngoài phạm vi vùng.
 components:
   parameters:
     ResourceId:
@@ -251,3 +303,27 @@ components:
           nullable: true
         isCurrentDevice:
           type: boolean
+    SpanHistoryDto:
+      type: object
+      required: [span, anomalies, maintenanceHistory, stats, anomaliesPagination, maintenancePagination]
+      properties:
+        span:
+          type: object
+          description: SpanDto (id, transmissionLineId, transmissionLineCode, regionId, fromTowerId, fromTowerCode, toTowerId, toTowerCode, spanCode, sequenceOrder, lengthMeters, isActive, geometry, createdAt, updatedAt).
+        anomalies:
+          type: array
+          description: Danh sách TowerAnomalyDto.
+          items:
+            type: object
+        maintenanceHistory:
+          type: array
+          description: Danh sách TowerMaintenanceDto.
+          items:
+            type: object
+        stats:
+          type: object
+          description: TowerHistoryStatsDto (lastInspectedAt = lần phát hiện lỗi gần nhất trên khoảng cột).
+        anomaliesPagination:
+          type: object
+        maintenancePagination:
+          type: object
