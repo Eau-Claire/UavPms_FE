@@ -109,7 +109,7 @@ describe('FE-REQ-248 FR-001 / FR-002 / FR-007 No hardcoded BIST/checklist thresh
             getRegions: () => of([]),
           },
         },
-        { provide: BetaflightSerialService, useValue: { supported: false } },
+        { provide: BetaflightSerialService, useValue: { connectionState: signal('idle'), isWebSerialSupported: () => false } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
       ],
     });

@@ -65,7 +65,7 @@ describe('FE-REQ-248 FR-003..FR-006 & FR-008 No hardcoded confidence/deadline/up
 
   it('FR-004: leaves confirmationDeadline blank on MissionCreate and shows system default hint', () => {
     const assessment: PreMissionAssessment = {
-      id: 'ast-1',
+      id: '11111111-1111-4111-8111-111111111111',
       assessmentCode: 'PMA-01',
       managerId: 'mgr-1',
       regionId: 'r-1',
@@ -96,11 +96,11 @@ describe('FE-REQ-248 FR-003..FR-006 & FR-008 No hardcoded confidence/deadline/up
         {
           provide: ActivatedRoute,
           useValue: {
-            snapshot: { queryParamMap: convertToParamMap({ assessmentId: 'ast-1' }) },
-            queryParamMap: of(convertToParamMap({ assessmentId: 'ast-1' })),
+            snapshot: { queryParamMap: convertToParamMap({ assessmentId: '11111111-1111-4111-8111-111111111111' }) },
+            queryParamMap: of(convertToParamMap({ assessmentId: '11111111-1111-4111-8111-111111111111' })),
           },
         },
-        { provide: PreMissionApi, useValue: { get: () => of(assessment) } },
+        { provide: PreMissionApi, useValue: { get: () => of(assessment), list: () => of({ items: [assessment], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }) } },
         { provide: MissionsApi, useValue: { createFromAssessment: vi.fn() } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } },
       ],

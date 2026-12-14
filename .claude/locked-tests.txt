@@ -277,3 +277,4 @@ src/app/features/towers/pages/span-detail/span-detail-empty-guid-247.spec.ts
 # FE-REQ-248 (Bu DUYỆT FROZEN 2026-12-14): RED 11/17 fail đúng lý do nghiệp vụ (5/5 bist + 5/5 thresholds + 1/4 proof-upload; 0 lỗi compile, 0 lỗi lint).
 src/app/features/drones/data-access/no-hardcoded-bist-248.spec.ts
 src/app/features/towers/data-access/no-hardcoded-thresholds-248.spec.ts
+# FE-REQ-248 C-07 (Bu duyệt 2026-12-14): mission-create-d28.spec.ts:163 đổi expect dispatch deadline thành null + thêm test mới nhập hạn xác nhận gửi chuỗi Z; no-hardcoded-bist-248.spec.ts:112 mock BetaflightSerialService; no-hardcoded-thresholds-248.spec.ts:103 mock PreMissionApi.list().
