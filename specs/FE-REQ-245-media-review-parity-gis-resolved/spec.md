@@ -199,10 +199,10 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
     3. `buildTowerFeatures` (`gis-map-view.ts:92-115`) và `buildSpanFeatures` (`gis-map-view.ts:118-144`) lấy `grade` từ `towerLevels`/`spanLevels`; khi cột/khoảng cột không còn lỗi mở, `grade === 'none'`, cột hiển thị nền trắng `#ffffff` viền tím `#7c3aed` và dây hiển thị tím `#7c3aed`.
     4. **Kết luận audit**:
        - Các khiếm khuyết có `status` là `Resolved`, `Rejected`, `Dismissed` **đã** trả cột/dây về màu bình thường (trắng/tím) trên `/gis`.
-       - **Nguyên nhân thực tế** khiến một cột đã đóng phiếu bảo trì (`MaintenanceTicket.Status = Closed`) vẫn hiện màu cam/đỏ trên bản đồ là do phía BE khi đóng phiếu chưa tự cập nhật `DetectedAnomaly.ValidationStatus` từ `Confirmed` sang `Resolved` (liên quan backlog BE `B-08`), nên `GET /gis/infrastructure` vẫn trả `anomalies[].status = "Confirmed"`. Ngoài ra, tập `CLOSED_STATUSES` tại `gis-hierarchy.ts:19` chưa có alias `'closed'` phòng trường hợp dữ liệu trả `'Closed'`.
+       - BE 6c19252 ĐÃ chuyển khuyết tật liên kết sang Resolved khi đóng phiếu (Services/OperationsService/UavPms.OperationsService.Infrastructure/Services/MaintenanceTicketService.cs:668-674) và GisRepository.cs:248-250 loại Resolved/Rejected khỏi lỗi mở. Cột còn cam/đỏ là do còn khuyết tật khác đang mở — đúng luật màu.
   - **Yêu cầu EARS (theo quyết định đã chốt `PA-C2.2`)**:
     - **THE** `/gis` SHALL giữ nguyên quy tắc tô màu 2 mức lỗi mở hiện hành (`Cần theo dõi` `#ea580c`, `Khẩn cấp` `#b91c1c`, không có lỗi mở = trắng/tím `#7c3aed`) theo `HC-01`, KHÔNG đổi mã màu bản đồ.
-    - **THE** `gis-hierarchy.ts:19` SHALL giữ nguyên `CLOSED_STATUSES = new Set(['resolved', 'rejected', 'dismissed'])` (KHÔNG thêm `'closed'` vào `CLOSED_STATUSES`), và KHÔNG sửa `docs/contracts/HANDOFF.md` trong slice này (chỉ xử lý hiển thị mục đã xử lý tại Tab 2 ở `FR-006`).
+    - **THE** `gis-hierarchy.ts:19` SHALL giữ nguyên `CLOSED_STATUSES = new Set(['resolved', 'rejected', 'dismissed'])` (KHÔNG thêm `'closed'` vào `CLOSED_STATUSES`) (chỉ xử lý hiển thị mục đã xử lý tại Tab 2 ở `FR-006`; không mở delta BE cho màu bản đồ).
 - **Dẫn chiếu file:line đã xác minh**: `gis-hierarchy.ts:19,108-109,188-201`, `gis-map-view.ts:92-144`, `gis-monitoring.ts:273-281,356-361`, `src/app/shared/gis/gis-style.ts:19-45`.
 - **File test RED dự kiến**: `src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.spec.ts` (kèm ca kiểm thử đơn vị xác nhận `isOpenAnomalyStatus('Closed') === true`, trong khi `Resolved`/`Rejected`/`Dismissed` là `false`, và `CLOSED_STATUSES` trong `gis-hierarchy.ts` giữ nguyên không đổi).
 
@@ -225,19 +225,18 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
 
 - `AiAnalysisStatusChanged` trên `/hubs/notifications` (`requestId, batchId, missionId, mediaId, mediaType, status, savedDetections, errorCode, errorMessage, createdAt, completedAt`) tiếp tục cập nhật tức thời; bounded polling ở FR-003 là lớp dự phòng có trần (`5000 ms × 24`) khi người dùng mở lại sau F5 hoặc lỡ event.
 
-### 4.3 Ghi chú `docs/contracts/HANDOFF.md` *(KHÔNG sửa `HANDOFF.md` trong slice `FE-REQ-245`)*
+### 4.3 Ghi chú `docs/contracts/HANDOFF.md`
 
-> Theo quyết định `PA-C2.2` của Human Owner Bu (2026-12-14): **KHÔNG** sửa `docs/contracts/HANDOFF.md` trong slice `FE-REQ-245`. Hai đề xuất ghi nhận tham khảo ở bước DRAFT (`D-42`, `D-43`) được giữ ở đây làm bối cảnh, không ghi vào `HANDOFF.md`.
+> Ghi nhận `D-42` vào `docs/contracts/HANDOFF.md` (đề xuất BE bổ sung `fileName`, `towerCode` tùy chọn cho danh mục tư liệu); bỏ đề xuất cũ về đồng bộ trạng thái khuyết tật khi đóng phiếu vì BE `6c19252` đã xử lý tại `MaintenanceTicketService.cs:668-674`.
 
 - **D-42 (Proposed — BE, FE-REQ-245)**: `GET /api/v1/inspections/mission/{missionId}` (`InspectionReportDto`) hiện chưa trả `fileName` và `towerCode`; đề xuất BE bổ sung tùy chọn 2 trường này (nullable) để danh mục tư liệu và bảng xử lý hiển thị tên tệp/cột thực tế. Trong lúc chờ BE, FE giữ nguyên nhãn loại + thứ tự (`Ảnh khảo sát #1` / `Video khảo sát #2`) và không tự bịa tên tệp/mã cột.
-- **D-43 (Proposed — BE, FE-REQ-245 / B-08)**: Khi `PUT /api/v1/maintenance/tickets/{id}/close` đóng phiếu bảo trì thành công, đề xuất BE đồng bộ chuyển `DetectedAnomaly.ValidationStatus` tương ứng sang `Resolved` để `GET /api/v1/gis/infrastructure` trả cột/khoảng cột về màu bình thường trên bản đồ `/gis`.
 
 ---
 
 ## 5. Out of Scope (Cấm AI tự ý thêm)
 
 - Không thay đổi contract BE, schema DB hay file trong `docs/contracts/` khi chưa được Bu duyệt và BE cập nhật trước.
-- Không thêm `D-42`/`D-43` vào `docs/contracts/HANDOFF.md` (đã chốt theo `PA-C2.2`); `docs/BACKLOG.md` chỉ ghi 11 dòng `B-19..B-29` ở commit riêng đầu Bước 2 (`Q-245-B0`).
+- Chỉ ghi `D-42` (Proposed — BE, `FE-REQ-245`) vào `docs/contracts/HANDOFF.md` (bỏ đề xuất cũ về đóng phiếu bảo trì trên GIS theo kết luận audit `FR-007`); `docs/BACKLOG.md` ghi `B-19..B-30`.
 - Không thay đổi luồng chụp khung hình (`api.capture`), tạo khiếm khuyết thủ công (`api.createManual`), làm mới signed URL (`FE-REQ-224`), hoặc logic `Complete` (`FE-REQ-220/238`).
 - Không tải player video đầy đủ (`controls`) trong thẻ lưới danh mục tư liệu; không thêm thư viện thumbnail/canvas server-side hay dịch vụ ngoài.
 - Không thêm `.gis-nav-trigger` vào GIS Tab 2 và không đổi quy tắc màu bản đồ `/gis` ngoài phạm vi được duyệt tại `Q-245-C2`.
@@ -262,5 +261,5 @@ Trên nhánh `feat/fe-v3-media-226-231 @ 1491a7f`, sau khi port `FE-REQ-226, 227
    - **Phương án 1 (Recommended)**: Khi `n > 0 && m > 0`, gom `m` mục đã xử lý vào nhóm thu gọn mặc định `"Đã xử lý (m)"` dùng class `.gis-resolved-toggle` (không dùng `.gis-nav-trigger`). Khi `n === 0 && m > 0`, hiện trực tiếp danh sách đã xử lý.
    - **Phương án 2**: Luôn hiện phẳng cả `n` mục đang mở ở trên và `m` mục đã xử lý ở dưới (không có nút thu gọn).
 6. **`Q-245-C2` (Tô màu marker bản đồ `/gis` cho cột có lỗi/phiếu đã đóng — FR-007)**:
-   - **PA-C2.1 (Recommended)**: Giữ nguyên quy tắc tô màu 2 mức lỗi mở trên bản đồ `/gis`, bổ sung alias `'closed'` vào `CLOSED_STATUSES` (`gis-hierarchy.ts:19`), và ghi đề xuất `D-43` vào `HANDOFF.md` để BE cập nhật `DetectedAnomaly = Resolved` khi đóng phiếu bảo trì.
+   - **PA-C2.1 (Recommended)**: Giữ nguyên quy tắc tô màu 2 mức lỗi mở trên bản đồ `/gis`, bổ sung alias `'closed'` vào `CLOSED_STATUSES` (`gis-hierarchy.ts:19`), không mở thêm delta `HANDOFF.md` vì BE `6c19252` đã cập nhật `DetectedAnomaly = Resolved` khi đóng phiếu bảo trì.
    - **PA-C2.2**: Giữ nguyên hoàn toàn mã nguồn màu bản đồ (không thêm `'closed'`, chỉ xử lý hiển thị Tab 2 ở `FR-006`).
