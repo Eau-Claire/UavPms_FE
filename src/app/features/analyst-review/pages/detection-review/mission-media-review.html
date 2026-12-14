@@ -1,8 +1,13 @@
-<main class="ops-page media-page">
-  <header class="media-header">
-    <h1>Thẩm định tư liệu nhiệm vụ</h1>
-    <a class="app-btn-secondary" [routerLink]="['/missions', missionId]">Quay lại nhiệm vụ</a>
-  </header>
+<main class="media-page" [class.ops-page]="!embedded" [class.media-page-embedded]="embedded">
+  @if (!embedded) {
+    <header class="media-header">
+      <h1>Thẩm định tư liệu nhiệm vụ</h1>
+      <a class="app-btn-secondary" [routerLink]="['/missions', missionId]">Quay lại nhiệm vụ</a>
+    </header>
+  }
+  @if (selectedFileMissing()) {
+    <p class="media-error" role="alert">Không tìm thấy tệp đã chọn trong nhiệm vụ này. Chọn tệp khác để tiếp tục.</p>
+  }
   @if (listError()) {
     <p class="media-error" role="alert">{{ listError() }}</p>
     <button type="button" class="app-btn-secondary" (click)="load()">Tải lại</button>
@@ -50,10 +55,22 @@
             </div>
           }
         } @else {
-          <div class="media-stage">
+          <div class="media-stage media-image-stage">
             @if (media.kind === 'image' && media.fileUrl) {
-              <img [src]="media.fileUrl" [alt]="mediaLabel(media)"
-                   (error)="onMediaError($event, media.id, media.fileUrl)">
+              <div #canvas class="media-image-canvas" data-review-box-canvas
+                   [class.media-drawing]="canReview() && manualMediaId() === media.id"
+                   (pointerdown)="startBox($event, canvas, picture)"
+                   (pointermove)="moveBox($event, canvas)"
+                   (pointerup)="finishBox($event, canvas)"
+                   (pointercancel)="clearManualBox()">
+                <img #picture [src]="media.fileUrl" [alt]="mediaLabel(media)" draggable="false"
+                     (error)="onMediaError($event, media.id, media.fileUrl)">
+                @if (manualBox(); as box) {
+                  <span class="media-manual-box" aria-hidden="true"
+                        [style.left.%]="box.x * 100" [style.top.%]="box.y * 100"
+                        [style.width.%]="box.width * 100" [style.height.%]="box.height * 100"></span>
+                }
+              </div>
             } @else { <p>Không có bản xem trước.</p> }
           </div>
         }
@@ -98,8 +115,10 @@
         @if (canReview()) {
           @if (media.reviewStatus !== 'Clean') {
             <div class="media-actions">
-              <button type="button" class="app-btn-primary" data-review-action [disabled]="busy() || lookupLoading()"
-                      (click)="openManual(media.id)">Tạo khiếm khuyết thủ công</button>
+              @if (media.kind !== 'video') {
+                <button type="button" class="app-btn-primary" data-review-action [disabled]="busy() || lookupLoading()"
+                        (click)="openManual(media.id)">Tạo khiếm khuyết thủ công</button>
+              }
               <button type="button" class="app-btn-secondary" data-review-action [disabled]="busy()"
                       (click)="markClean(media.id)">Đánh dấu đạt</button>
             </div>
@@ -111,6 +130,16 @@
           @if (lookupLoading()) { <p role="status">Đang tải danh mục và phạm vi nhiệm vụ…</p> }
           @else {
               <form [formGroup]="form" (ngSubmit)="submitManual()">
+                @if (media.kind === 'image' && media.fileUrl) {
+                  <div class="media-description media-box-tools">
+                    <span>Kéo trên ảnh để khoanh vùng (không bắt buộc).</span>
+                    @if (manualBox()) {
+                      <button type="button" class="app-btn-action" [disabled]="busy()" (click)="clearManualBox()">
+                        Bỏ khung đánh dấu
+                      </button>
+                    }
+                  </div>
+                }
                 <p class="media-description">Khi lưu thành công, khiếm khuyết được xác nhận và hệ thống tạo phiếu bảo trì.</p>
                 <label>Loại vị trí
                   <select name="assetType" formControlName="assetType">

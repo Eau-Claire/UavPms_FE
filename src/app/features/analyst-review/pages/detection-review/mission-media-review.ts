@@ -2,11 +2,15 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, forkJoin, Observable } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { roleFamily } from '../../../../core/auth/roles';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
+import { unwrapApiData } from '../../../../models/api.models';
+import { asRecord, readFirstString } from '../../../../shared/utils';
+import { NormalizedBox } from '../../active-learning/active-learning.models';
+import { clientPointToNormalized, rectFromDrag } from '../../active-learning/box-geometry';
 import {
   SignedMediaRefreshGuard,
   VideoResumeState,
@@ -57,20 +61,39 @@ export class MissionMediaReview {
   private readonly destroyRef = inject(DestroyRef);
   private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
   private readonly pendingVideoResume = new Map<string, VideoResumeState>();
-  protected readonly missionId = inject(ActivatedRoute).snapshot.paramMap.get('missionId') ?? '';
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly embedded = this.route.snapshot.data?.['embeddedMediaReview'] === true;
+  protected readonly missionId =
+    this.route.snapshot.paramMap.get('missionId') ??
+    this.route.snapshot.paramMap.get('id') ??
+    this.route.parent?.snapshot.paramMap.get('id') ??
+    '';
+  protected readonly manualBox = signal<NormalizedBox | null>(null);
+  private drawStart: { readonly x: number; readonly y: number; readonly pointerId: number } | null = null;
   protected readonly canReview = computed(() => ['analyst', 'admin'].includes(roleFamily(this.auth.user()?.role)));
   protected readonly rows = signal<readonly ReviewMedia[] | null>(null);
   protected readonly filters = MEDIA_FILTERS;
   protected readonly activeFilter = signal<MediaFilter>('all');
-  private readonly selectedId = signal<string | null>(null);
+  private readonly selectedId = signal<string | null>(this.route.snapshot.queryParamMap?.get('mediaId') ?? null);
   protected readonly visibleFiles = computed(() =>
     (this.rows() ?? []).map((file, index) => ({ file, number: index + 1 }))
       .filter(({ file }) => this.matchesFilter(file, this.activeFilter())),
   );
   protected readonly selectedMedia = computed<ReviewMedia | null>(() => {
     const files = this.visibleFiles();
-    return (files.find(({ file }) => file.id === this.selectedId()) ?? files.at(0))?.file ?? null;
+    const id = this.selectedId();
+    return (id ? files.find(({ file }) => file.id === id) : files.at(0))?.file ?? null;
   });
+  protected readonly selectedFileMissing = computed(() =>
+    Boolean(
+      this.selectedId() &&
+      this.rows() &&
+      !this.loading() &&
+      !this.listError() &&
+      !this.rows()?.some((file) => file.id === this.selectedId()),
+    ),
+  );
   protected readonly relatedFrames = computed(() => {
     const media = this.selectedMedia();
     if (!media) return [];
@@ -100,10 +123,17 @@ export class MissionMediaReview {
 
   constructor() {
     this.form.controls.assetType.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.form.controls.assetId.reset());
+    this.route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = params.get('mediaId');
+      if (id === this.selectedId()) return;
+      this.resetSelectionFeedback();
+      this.activeFilter.set('all');
+      this.selectedId.set(id);
+    });
     this.load();
   }
 
-  protected load(): void {
+  protected load(selectTargetId?: string | null): void {
     if (!this.missionId || this.loading()) return;
     this.mediaRefreshGuard.reset();
     this.pendingVideoResume.clear();
@@ -113,7 +143,7 @@ export class MissionMediaReview {
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.loading.set(false)),
     ).subscribe({
-      next: (rows) => this.applyLoadedRows(rows),
+      next: (rows) => this.applyLoadedRows(rows, selectTargetId),
       error: (err: unknown) => {
         if (isAuthDeniedStatus(err)) this.mediaRefreshGuard.markDenied();
         this.listError.set(this.httpMessage(err, 'Không tải được tệp khảo sát.'));
@@ -121,22 +151,28 @@ export class MissionMediaReview {
     });
   }
 
-  private applyLoadedRows(rows: readonly ReviewMedia[]): void {
+  private applyLoadedRows(rows: readonly ReviewMedia[], selectTargetId?: string | null): void {
     // Refresh the metadata without moving a new frame in front of the active video.
     const current = this.selectedMedia();
     const previousOrder = new Map((this.rows() ?? []).map((file, index) => [file.id, index]));
     const tail = previousOrder.size;
     this.rows.set([...rows].sort((a, b) => (previousOrder.get(a.id) ?? tail) - (previousOrder.get(b.id) ?? tail)));
-    const updated = rows.find((file) => file.id === current?.id);
+    const targetId = selectTargetId ?? current?.id;
+    const updated = targetId ? rows.find((file) => file.id === targetId) : undefined;
     if (!updated) return;
-    this.selectedId.set(updated.id);
     if (!this.matchesFilter(updated, this.activeFilter())) this.activeFilter.set('all');
+    if (selectTargetId) {
+      this.setSelection(updated.id);
+    } else {
+      this.selectedId.set(updated.id);
+    }
   }
 
   protected setFilter(filter: MediaFilter): void {
     this.resetSelectionFeedback();
     this.activeFilter.set(filter);
-    this.selectedId.set(this.selectedMedia()?.id ?? null);
+    const id = this.selectedMedia()?.id ?? this.visibleFiles().at(0)?.file.id ?? null;
+    this.setSelection(id);
   }
 
   protected selectMedia(id: string): void {
@@ -144,7 +180,19 @@ export class MissionMediaReview {
     if (!file || this.selectedMedia()?.id === id) return;
     this.resetSelectionFeedback();
     if (!this.matchesFilter(file, this.activeFilter())) this.activeFilter.set('all');
+    this.setSelection(id);
+  }
+
+  private setSelection(id: string | null): void {
+    if (id === this.selectedId()) return;
     this.selectedId.set(id);
+    if (this.embedded) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { mediaId: id },
+        replaceUrl: true,
+      })?.catch?.(() => undefined);
+    }
   }
 
   protected mediaLabel(file: ReviewMedia): string {
@@ -245,7 +293,9 @@ export class MissionMediaReview {
         this.actionError.set('Khung hình vượt giới hạn 20 MiB, không thể tải lên.');
         return;
       }
-      if (!this.destroyRef.destroyed) this.write(this.api.capture(this.missionId, mediaId, jpeg, timestamp), 'Đã lưu khung hình.');
+      if (!this.destroyRef.destroyed) {
+        this.write(this.api.capture(this.missionId, mediaId, jpeg, timestamp), 'Đã lưu khung hình.', false, true);
+      }
     } catch (err: unknown) {
       this.busy.set(false);
       if (err instanceof DOMException && err.name === 'SecurityError') {
@@ -273,9 +323,11 @@ export class MissionMediaReview {
 
   protected openManual(mediaId: string): void {
     if (!this.canReview() || this.busy() || this.lookupLoading()) return;
+    if (this.selectedMedia()?.kind === 'video') return;
     this.actionError.set('');
     this.feedback.set('');
     this.form.reset();
+    this.clearManualBox();
     this.manualMediaId.set(mediaId);
     this.lookupLoading.set(true);
     forkJoin({
@@ -297,6 +349,47 @@ export class MissionMediaReview {
 
   protected closeManual(): void {
     this.manualMediaId.set('');
+    this.clearManualBox();
+    this.form.reset();
+  }
+
+  protected clearManualBox(): void {
+    this.drawStart = null;
+    this.manualBox.set(null);
+  }
+
+  protected startBox(event: PointerEvent, canvas: HTMLElement, picture: HTMLImageElement): void {
+    if (
+      !this.canReview() ||
+      !this.manualMediaId() ||
+      this.busy() ||
+      event.button !== 0 ||
+      this.drawStart ||
+      !picture.naturalWidth
+    ) {
+      return;
+    }
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    this.drawStart = {
+      ...clientPointToNormalized(event.clientX, event.clientY, bounds),
+      pointerId: event.pointerId,
+    };
+    this.manualBox.set(null);
+    canvas.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  }
+
+  protected moveBox(event: PointerEvent, canvas: HTMLElement): void {
+    const start = this.drawStart;
+    if (!start || event.pointerId !== start.pointerId) return;
+    const end = clientPointToNormalized(event.clientX, event.clientY, canvas.getBoundingClientRect());
+    this.manualBox.set(rectFromDrag(start.x, start.y, end.x, end.y));
+  }
+
+  protected finishBox(event: PointerEvent, canvas: HTMLElement): void {
+    this.moveBox(event, canvas);
+    if (event.pointerId === this.drawStart?.pointerId) this.drawStart = null;
   }
 
   protected submitManual(): void {
@@ -310,7 +403,13 @@ export class MissionMediaReview {
       this.actionError.set('Chọn vị trí, loại và mức độ khiếm khuyết; nhập mô tả từ 10 đến 500 ký tự.');
       return;
     }
-    const fields = { categoryCode, severity, description: notes };
+    const box = this.manualBox();
+    const fields = {
+      categoryCode,
+      severity,
+      description: notes,
+      ...(box ? { boundingBox: JSON.stringify(box) } : {}),
+    };
     const request = assetType === 'Tower'
       ? { ...fields, targetAssetType: 'Tower' as const, towerId: assetId }
       : { ...fields, targetAssetType: 'Span' as const, spanId: assetId };
@@ -324,15 +423,27 @@ export class MissionMediaReview {
     return message;
   }
 
-  private write(result: Observable<unknown>, success: string, closeForm = false): void {
+  private write(
+    result: Observable<unknown>,
+    success: string,
+    closeForm = false,
+    selectCapturedFrame = false,
+  ): void {
     this.busy.set(true);
     this.actionError.set('');
     this.feedback.set('');
     result.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.busy.set(false))).subscribe({
-      next: () => {
+      next: (response) => {
+        if (asRecord(response)?.['success'] === false) {
+          this.actionError.set('Máy chủ không lưu được kết quả thẩm định.');
+          return;
+        }
+        const capturedId = selectCapturedFrame
+          ? readFirstString(asRecord(unwrapApiData(response)), ['id']) || null
+          : null;
         if (closeForm) this.closeManual();
         this.feedback.set(success);
-        this.load();
+        this.load(capturedId);
       },
       error: (err: unknown) => this.actionError.set(this.httpMessage(err, 'Không lưu được kết quả thẩm định.')),
     });

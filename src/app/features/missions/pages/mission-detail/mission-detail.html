@@ -1,6 +1,6 @@
 <div
   class="ops-page mission-live-page"
-  [class.workbench-mode]="activeTab() !== 'overview'"
+  [class.workbench-mode]="shownTab() !== 'overview'"
   [class.lightbox-open]="lightboxMedia()"
 >
   @if (loading()) {
@@ -50,9 +50,6 @@
       <div class="head-actions mission-live-actions">
         @if (canReschedule()) {
           <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
-        }
-        @if (canOpenMediaReview(mission.status)) {
-          <a class="app-btn-secondary" [routerLink]="['/ai-review', 'mission', mission.id]">Thẩm định tư liệu</a>
         }
         @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
           <a
@@ -126,8 +123,8 @@
     <nav class="mission-detail-tabs" aria-label="Các phần của nhiệm vụ">
       <button
         type="button"
-        [class.active]="activeTab() === 'overview'"
-        [attr.aria-current]="activeTab() === 'overview' ? 'page' : null"
+        [class.active]="shownTab() === 'overview'"
+        [attr.aria-current]="shownTab() === 'overview' ? 'page' : null"
         (click)="setTab('overview')"
       >
         Tổng quan
@@ -135,8 +132,8 @@
       @if (showUploadTabs()) {
         <button
           type="button"
-          [class.active]="activeTab() === 'upload'"
-          [attr.aria-current]="activeTab() === 'upload' ? 'page' : null"
+          [class.active]="shownTab() === 'upload'"
+          [attr.aria-current]="shownTab() === 'upload' ? 'page' : null"
           (click)="setTab('upload')"
         >
           Tải dữ liệu
@@ -146,8 +143,8 @@
         </button>
         <button
           type="button"
-          [class.active]="activeTab() === 'processing'"
-          [attr.aria-current]="activeTab() === 'processing' ? 'page' : null"
+          [class.active]="shownTab() === 'processing'"
+          [attr.aria-current]="shownTab() === 'processing' ? 'page' : null"
           (click)="setTab('processing')"
         >
           Xử lý dữ liệu
@@ -156,10 +153,20 @@
           }
         </button>
       }
+      @if (canOpenMediaReview(mission.status)) {
+        <button
+          type="button"
+          [class.active]="mediaReviewActive()"
+          [attr.aria-current]="mediaReviewActive() ? 'page' : null"
+          (click)="openMediaReview()"
+        >
+          Thẩm định tư liệu
+        </button>
+      }
       <button
         type="button"
-        [class.active]="activeTab() === 'results'"
-        [attr.aria-current]="activeTab() === 'results' ? 'page' : null"
+        [class.active]="shownTab() === 'results'"
+        [attr.aria-current]="shownTab() === 'results' ? 'page' : null"
         (click)="setTab('results')"
       >
         Kết quả thẩm định
@@ -167,8 +174,8 @@
       </button>
       <button
         type="button"
-        [class.active]="activeTab() === 'towers'"
-        [attr.aria-current]="activeTab() === 'towers' ? 'page' : null"
+        [class.active]="shownTab() === 'towers'"
+        [attr.aria-current]="shownTab() === 'towers' ? 'page' : null"
         (click)="setTab('towers')"
       >
         Cột điện
@@ -176,8 +183,8 @@
       </button>
       <button
         type="button"
-        [class.active]="activeTab() === 'maintenance'"
-        [attr.aria-current]="activeTab() === 'maintenance' ? 'page' : null"
+        [class.active]="shownTab() === 'maintenance'"
+        [attr.aria-current]="shownTab() === 'maintenance' ? 'page' : null"
         (click)="setTab('maintenance')"
       >
         Bảo trì
@@ -185,16 +192,20 @@
       </button>
       <button
         type="button"
-        [class.active]="activeTab() === 'activity'"
-        [attr.aria-current]="activeTab() === 'activity' ? 'page' : null"
+        [class.active]="shownTab() === 'activity'"
+        [attr.aria-current]="shownTab() === 'activity' ? 'page' : null"
         (click)="setTab('activity')"
       >
         Hoạt động
       </button>
     </nav>
 
+    @if (canOpenMediaReview(mission.status)) {
+      <router-outlet (activate)="mediaReviewActive.set(true)" (deactivate)="mediaReviewActive.set(false)" />
+    }
+
     <!-- TAB 1: OVERVIEW -->
-    @if (activeTab() === 'overview') {
+    @if (shownTab() === 'overview') {
       <!-- MF02 Manager Command & Dispatch Console -->
       <section
         class="mf02-manager-dispatch-panel"
@@ -810,7 +821,7 @@
     } @else {
       <section class="mission-ai-workbench">
         <!-- TAB 2: UPLOAD MEDIA (Inspector Technical Operation) -->
-        @if (activeTab() === 'upload' && showUploadTabs()) {
+        @if (shownTab() === 'upload' && showUploadTabs()) {
           <section class="asset-upload-view mission-tab-upload" aria-label="Tải dữ liệu bay">
             <!-- UPLOAD PREVIEW / DROPZONE -->
             <section
@@ -1124,7 +1135,7 @@
           </section>
 
           <!-- TAB 3: DATA PROCESSING -->
-        } @else if (activeTab() === 'processing' && showUploadTabs()) {
+        } @else if (shownTab() === 'processing' && showUploadTabs()) {
           <div class="mission-ai-card mission-processing-panel">
             <div class="processing-hero-pipeline">
               <div class="proc-header">
@@ -1216,6 +1227,11 @@
                         {{ media.size }} - {{ media.kind }} - {{ media.resolution }}
                       </p>
                       <small class="font-semibold" [title]="media.status">{{ media.status }}</small>
+                      @if (media.mediaId && canOpenMediaReview(mission.status)) {
+                        <button type="button" class="app-btn-action" (click)="openMediaReview(media.mediaId)">
+                          Mở tư liệu
+                        </button>
+                      }
                     </div>
                   </article>
                 }
@@ -1279,6 +1295,11 @@
                           "
                           >{{ savedMediaStatusLabel(file.validationStatus) }}</small
                         >
+                        @if (canOpenMediaReview(mission.status)) {
+                          <button type="button" class="app-btn-action" (click)="openMediaReview(file.id)">
+                            Mở tư liệu
+                          </button>
+                        }
                       </div>
                     </article>
                   }
@@ -1322,7 +1343,7 @@
           </div>
 
           <!-- TAB 4: RESULTS (SYNCED WITH /ai-review LIST & DRAWER UI, SCOPED TO CURRENT MISSION) -->
-        } @else if (activeTab() === 'results') {
+        } @else if (shownTab() === 'results') {
           <section
             class="asset-review-view mission-tab-results"
             [class.has-detail]="selectedDetection()"
@@ -1988,7 +2009,7 @@
           </section>
 
           <!-- TAB 5: TOWERS INSPECTED IN THIS MISSION -->
-        } @else if (activeTab() === 'towers') {
+        } @else if (shownTab() === 'towers') {
           <div class="mission-assets-panel">
             <header class="assets-header">
               <div>
@@ -2056,7 +2077,7 @@
           </div>
 
           <!-- TAB 6: MAINTENANCE RECOMMENDATIONS & WORK ORDERS -->
-        } @else if (activeTab() === 'maintenance') {
+        } @else if (shownTab() === 'maintenance') {
           <div class="mission-maintenance-panel">
             <header class="maint-header">
               <div>
@@ -2145,7 +2166,7 @@
           </div>
 
           <!-- TAB 7: ACTIVITY & COMMUNICATION STREAM -->
-        } @else if (activeTab() === 'activity') {
+        } @else if (shownTab() === 'activity') {
           <div class="mission-activity-layout">
             <!-- Left/Main: Manager <-> Inspector Communication Thread -->
             <div class="mission-communication-panel">

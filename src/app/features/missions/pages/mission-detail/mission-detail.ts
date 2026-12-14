@@ -19,7 +19,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { MISSION_CONFIRMATIONS, MissionConfirmKey } from '../../data-access/mission-confirmations';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
@@ -423,6 +423,7 @@ export interface MissionMaintenanceTask {
     DatePipe,
     DecimalPipe,
     RouterLink,
+    RouterOutlet,
     FormsModule,
     FeedbackToast,
     Pagination,
@@ -935,6 +936,10 @@ export class MissionDetail {
     );
   });
   protected readonly activeTab = signal<MissionDetailTab>('overview');
+  protected readonly mediaReviewActive = signal(false);
+  protected readonly shownTab = computed(() =>
+    this.mediaReviewActive() ? 'media-review' : this.activeTab(),
+  );
   protected readonly mediaQueue = signal<readonly MissionMediaPreview[]>([]);
   protected readonly processingQueue = signal<readonly MissionMediaPreview[]>([]);
   protected readonly activeMediaId = signal('');
@@ -1604,6 +1609,7 @@ export class MissionDetail {
   }
 
   private syncTabToUrl(tab: MissionDetailTab): void {
+    if (this.mediaReviewActive() || this.route?.firstChild) return;
     const currentUrlTab = this.route?.snapshot?.queryParamMap?.get('tab') ?? null;
     if (currentUrlTab === tab) return;
     const handleNavigationFailure = (): void => {
@@ -1629,17 +1635,36 @@ export class MissionDetail {
     if (scroller) scroller.scrollTop = 0;
   }
 
+  protected openMediaReview(mediaId?: string): void {
+    const mission = this.mission();
+    if (!mission || !this.canOpenMediaReview(mission.status)) return;
+    void this.router.navigate(['/missions', mission.id, 'media-review'], {
+      queryParams: mediaId ? { mediaId } : undefined,
+    });
+  }
+
   protected setTab(tab: MissionDetailTab): void {
     if (this.allowedTab(tab) !== tab) {
       this.activeTab.set('overview');
-      this.syncTabToUrl('overview');
+      if (this.mediaReviewActive()) {
+        const missionId = this.mission()?.id;
+        if (missionId) {
+          void this.router.navigate(['/missions', missionId], { queryParams: { tab: 'overview' } });
+        }
+      } else {
+        this.syncTabToUrl('overview');
+      }
       this.resetContentScrollTop();
       return;
     }
     this.activeTab.set(tab);
-    this.syncTabToUrl(tab);
-    this.resetContentScrollTop();
     const missionId = this.mission()?.id;
+    if (this.mediaReviewActive() && missionId) {
+      void this.router.navigate(['/missions', missionId], { queryParams: { tab } });
+    } else {
+      this.syncTabToUrl(tab);
+    }
+    this.resetContentScrollTop();
     if (!missionId) return;
 
     if (tab === 'results' || tab === 'processing') {

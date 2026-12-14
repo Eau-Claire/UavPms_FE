@@ -7,6 +7,8 @@ import { ROUTE_ROLES } from './core/auth/route-access';
 import { MissionsApi } from './features/missions/data-access/missions-api';
 import { FIELD_MISSIONS_API } from './features/monitor/data-access/field-dashboard';
 
+const missionMediaAccess = roleGuard(['Admin', 'SystemAdmin', 'Manager', 'Inspector', 'Analyst']);
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/pages/login/login').then((m) => m.Login), title: 'Đăng nhập | UAV-PMS' },
@@ -34,7 +36,7 @@ export const routes: Routes = [
       { path: 'ai-analysis/upload', redirectTo: 'missions', pathMatch: 'full' },
       { path: 'ai-analysis', redirectTo: 'missions', pathMatch: 'full' },
       { path: 'ai-review', canActivate: [roleGuard(ROUTE_ROLES.aiReview)], loadComponent: () => import('./features/analyst-review/pages/detection-list/detection-list').then((m) => m.DetectionList), title: 'Thẩm định khiếm khuyết | UAV-PMS' },
-      { path: 'ai-review/mission/:missionId', canActivate: [roleGuard(['Admin', 'SystemAdmin', 'Manager', 'Inspector', 'Analyst'])], loadComponent: () => import('./features/analyst-review/pages/detection-review/mission-media-review').then((m) => m.MissionMediaReview), title: 'Thẩm định tư liệu nhiệm vụ | UAV-PMS' },
+      { path: 'ai-review/mission/:missionId', canActivate: [missionMediaAccess], loadComponent: () => import('./features/analyst-review/pages/detection-review/mission-media-review').then((m) => m.MissionMediaReview), title: 'Thẩm định tư liệu nhiệm vụ | UAV-PMS' },
       { path: 'ai-review/:id', canActivate: [roleGuard(ROUTE_ROLES.aiReview)], loadComponent: () => import('./features/analyst-review/pages/detection-review/detection-review').then((m) => m.DetectionReview), title: 'Chi tiết thẩm định khiếm khuyết | UAV-PMS' },
       { path: 'field-reports/new', canActivate: [roleGuard(ROUTE_ROLES.fieldReportCreate)], loadComponent: () => import('./features/field-reports/pages/field-report-create/field-report-create').then((m) => m.FieldReportCreate), title: 'Tạo báo lỗi hiện trường | UAV-PMS' },
       { path: 'field-reports', canActivate: [roleGuard(ROUTE_ROLES.fieldReports)], loadComponent: () => import('./features/field-reports/pages/field-report-list/field-report-list').then((m) => m.FieldReportList), title: 'Báo lỗi hiện trường | UAV-PMS' },
@@ -73,7 +75,18 @@ export const routes: Routes = [
       { path: 'pre-mission/:id', canActivate: [roleGuard(ROUTE_ROLES.preMission)], loadComponent: () => import('./features/pre-mission/pages/assessment-workspace/assessment-workspace').then((m) => m.AssessmentWorkspace), title: 'Chi tiết kiểm tra tiền bay | UAV-PMS' },
       { path: 'missions/new', canActivate: [roleGuard(ROUTE_ROLES.planning)], loadComponent: () => import('./features/missions/pages/mission-create/mission-create').then((m) => m.MissionCreate), title: 'Tạo nhiệm vụ | UAV-PMS' },
       { path: 'missions/:id/inspector', canActivate: [roleGuard(ROUTE_ROLES.missionAssignee)], loadComponent: () => import('./features/missions/pages/mission-inspector/mission-inspector').then((m) => m.MissionInspector), title: 'Tiếp nhận nhiệm vụ | UAV-PMS' },
-      { path: 'missions/:id', loadComponent: () => import('./features/missions/pages/mission-detail/mission-detail').then((m) => m.MissionDetail), title: 'Chi tiết nhiệm vụ | UAV-PMS' },
+      {
+        path: 'missions/:id',
+        loadComponent: () => import('./features/missions/pages/mission-detail/mission-detail').then((m) => m.MissionDetail),
+        title: 'Chi tiết nhiệm vụ | UAV-PMS',
+        children: [{
+          path: 'media-review',
+          canActivate: [missionMediaAccess],
+          data: { embeddedMediaReview: true },
+          loadComponent: () => import('./features/analyst-review/pages/detection-review/mission-media-review').then((m) => m.MissionMediaReview),
+          title: 'Thẩm định tư liệu nhiệm vụ | UAV-PMS',
+        }],
+      },
       { path: 'missions', loadComponent: () => import('./features/missions/pages/mission-list/mission-list').then((m) => m.MissionList), title: 'Quản lý nhiệm vụ | UAV-PMS' },
       // The redirect target reuses the Reports role guard before any report request.
       { path: 'reports/mission/:id', pathMatch: 'full', redirectTo: ({ params }) => inject(Router).createUrlTree(['/reports'], { queryParams: { sourceId: params['id'] } }) },

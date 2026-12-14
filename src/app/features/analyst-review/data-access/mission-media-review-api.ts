@@ -1,7 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { SKIP_BACKEND_FALLBACK_RETRY } from '../../../core/http/backend-fallback-interceptor';
 import { unwrapApiData } from '../../../models/api.models';
 import { asRecord, readFirstString, readOptionalNumber, readOptionalString } from '../../../shared/utils';
 import { trustedMediaUrl } from '../../../shared/utils/trusted-media-url';
@@ -21,6 +22,7 @@ interface ManualFields {
   readonly categoryCode: string;
   readonly severity: 'Normal' | 'Emergency';
   readonly description: string;
+  readonly boundingBox?: string;
 }
 
 export type ManualAnomalyRequest = ManualFields & (
@@ -51,11 +53,15 @@ export class MissionMediaReviewApi {
     const form = new FormData();
     form.append('file', file, 'frame.jpg');
     form.append('timestampSeconds', String(timestampSeconds));
-    return this.http.post(this.mediaUrl(missionId, mediaId) + '/captured-frames', form);
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/captured-frames', form, {
+      context: new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true),
+    });
   }
 
   createManual(missionId: string, mediaId: string, payload: ManualAnomalyRequest): Observable<unknown> {
-    return this.http.post(this.mediaUrl(missionId, mediaId) + '/manual-anomalies', payload);
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/manual-anomalies', payload, {
+      context: new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true),
+    });
   }
 
   categories(): Observable<readonly { code: string; name: string }[]> {
