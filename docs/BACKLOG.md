@@ -31,3 +31,4 @@
 | B-28 | JUDGE FE-REQ-231, Human Owner Bu 2026-12-14 | Link kết quả thẩm định hiện mã lỗi thô (vd `BIRD_NEST`); hiện `categoryName` tiếng Việt, giữ mã ở title. |
 | B-29 | JUDGE FE-REQ-229/231, Human Owner Bu 2026-12-14 | Dọn CSS chết (`.priority-pill`, `.task-status-pill`, `.maint-task-open`, `.media-workbench-editing`, `.media-form-actions`) và tham số `mediaId` thừa của `openMediaReview`. |
 | B-30 | Control Tower FE-REQ-245, Human Owner Bu 2026-12-14 | gis-detail-panel.ts:58-59 và test khóa 245 dùng alias trạng thái BE không có (khuyết tật closed/dismissed; phiếu resolved/completed/canceled). Vô hại khi chạy; gọn theo enum BE (khuyết tật Resolved/Rejected, phiếu Closed/Cancelled) ở một pha RED sau. |
+| B-37 | FE-REQ-246 Q-246-1, Human Owner Bu 2026-12-14 | Chuyển tower-detail sang AssetHistoryTabs để bỏ phần hiển thị trùng (FE-REQ-246 Q-246-1). |
