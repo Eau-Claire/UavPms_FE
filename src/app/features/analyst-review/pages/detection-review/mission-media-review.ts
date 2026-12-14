@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, forkJoin, Observable } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { MissionReviewChanges } from '../../../../core/services/mission-review-changes';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { unwrapApiData } from '../../../../models/api.models';
@@ -65,6 +66,7 @@ export class MissionMediaReview {
   private readonly pendingVideoResume = new Map<string, VideoResumeState>();
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
   protected readonly embedded = this.route.snapshot.data?.['embeddedMediaReview'] === true;
   protected readonly reviewFile = this.route.snapshot.data?.['mediaReviewFile'] === true;
   protected readonly missionId =
@@ -227,16 +229,31 @@ export class MissionMediaReview {
   private setSelection(id: string | null): void {
     if (id === this.selectedId()) return;
     this.selectedId.set(id);
+    const handleNavigationFailure = (): void => {
+      this.toast.error('Không thể cập nhật địa chỉ trang.');
+    };
     if (this.reviewFile && id) {
-      void this.router.navigate(this.fileRoute(id), { replaceUrl: true })?.catch?.(() => undefined);
+      try {
+        void this.router
+          .navigate(this.fileRoute(id), { replaceUrl: true })
+          .catch(handleNavigationFailure);
+      } catch {
+        handleNavigationFailure();
+      }
       return;
     }
     if (this.embedded) {
-      void this.router.navigate([], {
-        relativeTo: this.route,
-        queryParams: { mediaId: id },
-        replaceUrl: true,
-      })?.catch?.(() => undefined);
+      try {
+        void this.router
+          .navigate([], {
+            relativeTo: this.route,
+            queryParams: { mediaId: id },
+            replaceUrl: true,
+          })
+          .catch(handleNavigationFailure);
+      } catch {
+        handleNavigationFailure();
+      }
     }
   }
 

@@ -4001,13 +4001,13 @@ export class MissionDetail {
     this.isAiProcessingComplete.set(completed);
     if (waiting || processing) {
       this.aiPipelineStep.set(processing ? 3 : 2);
-      this.aiPipelineStatusText.set(
-        failed
-          ? 'AI phân tích thất bại ở một số tệp; các tệp còn lại vẫn đang xử lý.'
-          : processing
-            ? 'Máy chủ đang phân tích dữ liệu.'
-            : 'Đã tải lên, đang chờ máy chủ phân tích.',
-      );
+      let statusText = 'Đã tải lên, đang chờ máy chủ phân tích.';
+      if (failed) {
+        statusText = 'AI phân tích thất bại ở một số tệp; các tệp còn lại vẫn đang xử lý.';
+      } else if (processing) {
+        statusText = 'Máy chủ đang phân tích dữ liệu.';
+      }
+      this.aiPipelineStatusText.set(statusText);
     } else if (failed) {
       this.aiPipelineStep.set(3);
       this.aiPipelineFailedStep.set(3);
