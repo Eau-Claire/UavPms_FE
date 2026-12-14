@@ -258,3 +258,8 @@ src/app/features/analyst-review/pages/detection-review/mission-media-review-231.
 src/app/features/analyst-review/pages/detection-review/mission-media-review-245.spec.ts
 src/app/features/missions/pages/mission-detail/mission-detail-245-tabs-ai.spec.ts
 src/app/features/gis/components/gis-detail-panel/gis-detail-panel-245-resolved.spec.ts
+# FE-REQ-246 Q-246-2 supersede (Bu duyệt 2026-12-14): entity-link.spec.ts span → /spans/:id cho 5 role; gis-monitoring-207.spec.ts:634-656 nhánh span → 'Chi tiết khoảng cột' + ['/spans', id].
+# FE-REQ-246 (Bu DUYỆT FROZEN 2026-12-14): RED 24/80 fail đúng lý do nghiệp vụ (0 lỗi compile, 0 lỗi lint).
+src/app/features/towers/data-access/spans-history-api-246.spec.ts
+src/app/features/towers/pages/span-detail/span-detail-246.spec.ts
+src/app/features/towers/pages/span-detail/span-entry-points-246.spec.ts

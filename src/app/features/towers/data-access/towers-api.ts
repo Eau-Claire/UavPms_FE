@@ -127,6 +127,8 @@ const toUtcIso = (value: string, endOfDay: boolean): string => {
 };
 const toIsoStart = (value: string): string => toUtcIso(value, false);
 const toIsoEnd = (value: string): string => toUtcIso(value, true);
+export const toHistoryIsoStart = toIsoStart;
+export const toHistoryIsoEnd = toIsoEnd;
 
 export const cleanTowerRequest = (request: TowerUpsertRequest): TowerUpsertRequest => ({
   regionId: request.regionId,

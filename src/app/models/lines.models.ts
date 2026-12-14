@@ -1,4 +1,10 @@
-import { PaginationMeta, TowerSummary } from './assets.models';
+import {
+  PaginationMeta,
+  TowerAnomaly,
+  TowerHistoryStats,
+  TowerMaintenanceRecord,
+  TowerSummary,
+} from './assets.models';
 
 /** GeoJSON LineString của khoảng cột (WGS84, `[lng, lat]`). */
 export interface SpanGeometry {
@@ -86,6 +92,16 @@ export interface TransmissionLineCreateRequest {
 /** Body of `PUT /lines/{id}` (`UpdateTransmissionLineRequest`). */
 export interface TransmissionLineUpdateRequest extends TransmissionLineCreateRequest {
   readonly isActive: boolean;
+}
+
+/** Mirrors BE `SpanHistoryDto` (FE-REQ-246). */
+export interface SpanHistory {
+  readonly span: SpanSummary;
+  readonly anomalies: readonly TowerAnomaly[];
+  readonly maintenanceHistory: readonly TowerMaintenanceRecord[];
+  readonly stats: TowerHistoryStats;
+  readonly anomaliesPagination: PaginationMeta;
+  readonly maintenancePagination: PaginationMeta;
 }
 
 /** Mirrors BE `ReorderLineTowersResponse`. */

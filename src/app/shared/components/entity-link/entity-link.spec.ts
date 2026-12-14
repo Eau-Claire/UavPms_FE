@@ -62,16 +62,17 @@ describe('FE-REQ-207 FR-024 app-entity-link', () => {
     expect(link!.textContent?.trim()).toBe('Mã X1');
   });
 
-  it('span → /lines/:lineId?span=:id', () => {
+  it('span → /spans/:id', () => {
     const link = render('span', { id: 's9', lineId: 'l3' }).querySelector('a');
-    expect(link!.getAttribute('href')).toBe('/lines/l3?span=s9');
+    expect(link!.getAttribute('href')).toBe('/spans/s9');
   });
 
   it('entityLinkTarget trả route tập trung (không nhân bản trong trang)', () => {
     expect(entityLinkTarget('tower', 't1')).toMatchObject({ commands: ['/towers', 't1'] });
-    expect(entityLinkTarget('span', 's1', 'l1')).toMatchObject({
-      commands: ['/lines', 'l1'],
-      queryParams: { span: 's1' },
+    expect(entityLinkTarget('span', 's1')).toMatchObject({
+      commands: ['/spans', 's1'],
+      queryParams: null,
+      access: null,
     });
     expect(entityLinkTarget('region', 'r1')).toMatchObject({
       commands: ['/admin/regions', 'r1'],
@@ -79,13 +80,18 @@ describe('FE-REQ-207 FR-024 app-entity-link', () => {
     });
   });
 
-  it('role không vào được route đích (Inspector + tuyến/khoảng cột/dự án) → chữ thường, không <a>', () => {
+  it('role không vào được route đích (Inspector + tuyến/dự án) → chữ thường; span mở cho cả 5 role', () => {
     role.set('Inspector');
-    for (const type of ['line', 'span', 'project'] as const) {
+    for (const type of ['line', 'project'] as const) {
       const root = render(type, { lineId: 'l1' });
       expect(root.querySelector('a'), type).toBeNull();
       expect(root.textContent?.trim()).toBe('Mã X1');
     }
+    for (const r of ['SystemAdmin', 'Manager', 'Inspector', 'Analyst', 'Technician'] as const) {
+      role.set(r);
+      expect(render('span', { id: 'x1' }).querySelector('a')?.getAttribute('href')).toBe('/spans/x1');
+    }
+    role.set('Inspector');
     // Inspector vẫn mở được cột và lỗi.
     expect(render('tower').querySelector('a')).not.toBeNull();
     expect(render('anomaly').querySelector('a')).not.toBeNull();
@@ -98,6 +104,6 @@ describe('FE-REQ-207 FR-024 app-entity-link', () => {
     const noLabel = render('tower', { label: null });
     expect(noLabel.textContent?.trim()).toBe('—');
     const spanWithoutLine = render('span', { id: 's1', lineId: null });
-    expect(spanWithoutLine.querySelector('a')).toBeNull();
+    expect(spanWithoutLine.querySelector('a')?.getAttribute('href')).toBe('/spans/s1');
   });
 });
