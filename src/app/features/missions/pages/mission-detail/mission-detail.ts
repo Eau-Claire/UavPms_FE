@@ -4208,7 +4208,7 @@ export class MissionDetail {
           ...curr,
           status: isAllConfirmed ? 'Confirmed' : 'PendingAcceptance',
           confirmedAt: isAllConfirmed
-            ? event.timestamp || new Date().toISOString()
+            ? (event.timestamp ?? curr.confirmedAt ?? null)
             : (curr.confirmedAt ?? null),
           allConfirmed: isAllConfirmed,
           confirmedCount: confCount,

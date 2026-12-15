@@ -459,7 +459,7 @@ export const towerInspectionStatusLabel = (status: string | null | undefined): s
     .replace(/[\s_-]/g, '')
     .toUpperCase();
   if (!key) return '—';
-  return TOWER_STATUS_LABELS[key] ?? (status?.trim() || '—');
+  return TOWER_STATUS_LABELS[key] ?? '—';
 };
 
 export const isTowerInspected = (status: string | null | undefined): boolean =>
