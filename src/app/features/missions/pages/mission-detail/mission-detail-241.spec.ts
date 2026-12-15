@@ -214,10 +214,10 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
       replaceUrl: true,
     }));
 
-    query$.next(convertToParamMap({ tab: 'activity' }));
+    query$.next(convertToParamMap({ tab: 'maintenance' }));
     f.detectChanges();
     const activeTabBtn = host.querySelector('.mission-detail-tabs button.active');
-    expect(activeTabBtn?.textContent).toContain('Hoạt động');
+    expect(activeTabBtn?.textContent).toContain('Bảo trì');
   });
 
   it('FR-002: renders full member matrix only in PendingAcceptance/Postponed, compact line in InProgress/Completed, and Inspector check-in progress in Confirmed', () => {

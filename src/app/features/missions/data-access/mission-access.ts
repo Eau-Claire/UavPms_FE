@@ -122,7 +122,7 @@ export const hasUserCheckedIn = (
 
 export const canCheckInMission = (
   mission: Mission | null,
-  role: RoleInput,
+  role: RoleInput | readonly string[],
   userId: string | null | undefined,
 ): boolean =>
   role === 'Inspector' &&

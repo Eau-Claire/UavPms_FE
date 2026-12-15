@@ -122,7 +122,7 @@ export class MaintenanceApi {
     id: string,
     file: File,
     technicianNotes: string,
-    proofType: MaintenanceProofType,
+    proofType: MaintenanceProofType = 'After',
   ): Observable<MaintenanceProof> {
     const form = new FormData();
     form.append('file', file, file.name);

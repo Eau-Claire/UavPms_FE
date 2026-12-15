@@ -247,35 +247,17 @@ describe('MaintenanceApi (V3 contract)', () => {
     cancelReq.flush({ data: { id: 't1', status: 'Cancelled' } });
   });
 
-  it('uploads proof as multipart with explicit Before or After proofType', () => {
-    let beforeType = '';
-    api
-      .uploadProof('t1', new File(['x'], 'before.jpg', { type: 'image/jpeg' }), ' Trước khi thay ', 'Before')
-      .subscribe((proof) => (beforeType = proof.proofType));
-    const reqBefore = http.expectOne(`${url}/t1/proof`);
-    expect(reqBefore.request.method).toBe('POST');
-    const bodyBefore = reqBefore.request.body as FormData;
-    expect(bodyBefore.get('file')).toBeInstanceOf(File);
-    expect(bodyBefore.get('technicianNotes')).toBe('Trước khi thay');
-    expect(bodyBefore.get('proofType')).toBe('Before');
-    reqBefore.flush({
-      data: {
-        id: 'p0',
-        proofType: 'Before',
-        fileUrl: 'http://minio/before.jpg',
-        technicianNotes: 'Trước khi thay',
-        uploadedAt: '2026-12-07T01:00:00Z',
-      },
-    });
-    expect(beforeType).toBe('Before');
-
+  it('uploads proof as multipart without proofType per BE-REQ-229', () => {
     let afterUrl = '';
     api
-      .uploadProof('t1', new File(['y'], 'after.jpg', { type: 'image/jpeg' }), ' Đã thay sứ ', 'After')
+      .uploadProof('t1', new File(['y'], 'after.jpg', { type: 'image/jpeg' }), ' Đã thay sứ ')
       .subscribe((proof) => (afterUrl = proof.fileUrl));
     const reqAfter = http.expectOne(`${url}/t1/proof`);
+    expect(reqAfter.request.method).toBe('POST');
     const bodyAfter = reqAfter.request.body as FormData;
-    expect(bodyAfter.get('proofType')).toBe('After');
+    expect(bodyAfter.get('file')).toBeInstanceOf(File);
+    expect(bodyAfter.get('technicianNotes')).toBe('Đã thay sứ');
+    expect(bodyAfter.has('proofType')).toBe(false);
     reqAfter.flush({
       data: {
         id: 'p1',
@@ -294,9 +276,12 @@ describe('MaintenanceApi (V3 contract)', () => {
     expect(maintenanceErrorMessage(error(403, { errorCode: 'TICKET_WORK_REQUIRES_TECHNICIAN' }), 'f')).toContain(
       'kỹ thuật viên',
     );
-    expect(maintenanceErrorMessage(error(400, { errorCode: 'REPAIR_PROOF_BEFORE_AFTER_REQUIRED' }), 'f')).toContain(
-      'Trước sửa',
-    );
+    const afterRequired = maintenanceErrorMessage(error(400, { errorCode: 'REPAIR_PROOF_AFTER_REQUIRED' }), 'f');
+    expect(afterRequired).toContain('ảnh sau sửa chữa');
+    expect(afterRequired).not.toContain('Trước sửa');
+    expect(
+      maintenanceErrorMessage(error(400, { errorCode: 'REPAIR_PROOF_BEFORE_AFTER_REQUIRED' }), 'f'),
+    ).toContain('ảnh sau sửa chữa');
     expect(maintenanceErrorMessage(error(400, { errorCode: 'ROOT_CAUSE_REQUIRED' }), 'f')).toContain('nguyên nhân');
     expect(maintenanceErrorMessage(error(400, { errorCode: 'INVALID_ROOT_CAUSE_LENGTH' }), 'f')).toContain('10');
     expect(maintenanceErrorMessage(error(400, { errorCode: 'CORRECTIVE_ACTION_REQUIRED' }), 'f')).toContain(

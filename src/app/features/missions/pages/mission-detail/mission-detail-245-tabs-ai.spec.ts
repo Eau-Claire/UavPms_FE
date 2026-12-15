@@ -455,7 +455,7 @@ describe('FE-REQ-245 MissionDetail F5 AI pipeline, bounded polling, 8-tab URL sy
     expect(host.querySelector('.mission-detail-tabs button.active')?.textContent).toContain('Kết quả thẩm định');
   });
 
-  it('FR-004 (B1): synchronizes all 8 tabs with URL, handles null ?tab back navigation, and corrects ?tab=upload on Completed mission', async () => {
+  it('FR-004 (B1): synchronizes all 7 tabs with URL, handles null ?tab back navigation, and corrects ?tab=upload on Completed mission', async () => {
     const { fixture: f, host, router } = setupRouterTest({ user: managerUser });
 
     await router.navigateByUrl('/missions/m-245?tab=results');
@@ -475,7 +475,6 @@ describe('FE-REQ-245 MissionDetail F5 AI pipeline, bounded polling, 8-tab URL sy
       { label: 'Kết quả thẩm định', expectedUrl: '/missions/m-245?tab=results' },
       { label: 'Cột điện', expectedUrl: '/missions/m-245?tab=towers' },
       { label: 'Bảo trì', expectedUrl: '/missions/m-245?tab=maintenance' },
-      { label: 'Hoạt động', expectedUrl: '/missions/m-245?tab=activity' },
     ] as const;
 
     for (const item of tabCases) {

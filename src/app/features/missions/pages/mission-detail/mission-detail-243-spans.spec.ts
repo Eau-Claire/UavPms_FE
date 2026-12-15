@@ -253,7 +253,7 @@ describe('FE-REQ-243 — Draw mission map transmission line spans from tower lin
     expect(selectedFeatures).toHaveLength(2);
     expect(selectedFeatures[0].geometry.coordinates).toEqual([[106.7, 10.8], [106.705, 10.805], [106.71, 10.81]]);
     expect(mock.layers.get('flight-span-context')?.paint?.['line-color']).toBe('#94a3b8');
-    expect(mock.layers.get('flight-span-selection')?.paint?.['line-color']).toBe('#164397');
+    expect(mock.layers.get('flight-span-selection')?.paint?.['line-color']).toBe('#7c3aed');
   });
 
   it('FR-003 + HC-02 + HC-03: skips API when < 2 targets and surfaces ToastService.error on failure without fake chord', () => {

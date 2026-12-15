@@ -24,7 +24,7 @@ describe('proofFileProblem', () => {
   });
 });
 
-describe('ProofUpload (V3 Before/After)', () => {
+describe('ProofUpload (BE-REQ-229 After-only)', () => {
   let fixture: ComponentFixture<ProofUpload>;
   let api: { uploadProof: ReturnType<typeof vi.fn> };
   const proof = (id: string, proofType: 'Before' | 'After'): MaintenanceProof => ({
@@ -36,12 +36,6 @@ describe('ProofUpload (V3 Before/After)', () => {
   });
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const setProofType = (value: string) => {
-    const select = el().querySelector('#proof-type') as HTMLSelectElement;
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-  };
   const setNotes = (value: string) => {
     const textarea = el().querySelector('#proof-notes') as HTMLTextAreaElement;
     textarea.value = value;
@@ -68,25 +62,20 @@ describe('ProofUpload (V3 Before/After)', () => {
     await fixture.whenStable();
   });
 
-  it('requires selecting Before or After proofType before uploading and shows role=alert error if omitted', () => {
+  it('hides Before/After selector and guides After-only repair proof upload', () => {
     const component = fixture.componentInstance as unknown as UploadHarness;
-    component.onFilesSelected(fileEvent(image('before.jpg')));
+    component.onFilesSelected(fileEvent(image('after.jpg')));
     fixture.detectChanges();
 
-    const select = el().querySelector('#proof-type') as HTMLSelectElement | null;
-    expect(select).not.toBeNull();
-    expect(select?.textContent).toContain('Trước sửa');
-    expect(select?.textContent).toContain('Sau sửa');
-
-    clickUpload();
-
-    expect(api.uploadProof).not.toHaveBeenCalled();
-    expect(el().querySelector('[role="alert"]')?.textContent).toContain('loại ảnh');
+    expect(el().querySelector('#proof-type')).toBeNull();
+    const hintText = el().querySelector('#proof-file-hint')?.textContent ?? '';
+    expect(hintText).toContain('Cần ít nhất 1 ảnh sau sửa chữa');
+    expect(hintText).not.toContain('Trước sửa');
   });
 
-  it('uploads selected images with explicit Before and After proofType and emits uploaded proofs', () => {
-    api.uploadProof.mockImplementation((_id: string, file: File, _notes: string, type: 'Before' | 'After') =>
-      of(proof(file.name, type)),
+  it('uploads selected images as After proofs without proofType and emits uploaded proofs', () => {
+    api.uploadProof.mockImplementation((_id: string, file: File) =>
+      of(proof(file.name, 'After')),
     );
     const emitted: MaintenanceProof[] = [];
     fixture.componentInstance.uploaded.subscribe((value) => emitted.push(value));
@@ -98,25 +87,16 @@ describe('ProofUpload (V3 Before/After)', () => {
     expect(el().textContent).toContain('notes.txt: chỉ hỗ trợ ảnh');
     expect(el().querySelectorAll('.proof-preview').length).toBe(2);
 
-    setProofType('Before');
-    setNotes('Trước khi thay sứ');
-    clickUpload();
-
-    expect(api.uploadProof).toHaveBeenCalledTimes(2);
-    expect(api.uploadProof).toHaveBeenCalledWith('t1', expect.any(File), 'Trước khi thay sứ', 'Before');
-    expect(emitted.map((item) => [item.id, item.proofType])).toEqual([
-      ['a.jpg', 'Before'],
-      ['b.png', 'Before'],
-    ]);
-    expect(component.pending()).toEqual([]);
-
-    component.onFilesSelected(fileEvent(image('after.jpg')));
-    fixture.detectChanges();
-    setProofType('After');
     setNotes('Đã thay sứ xong');
     clickUpload();
 
-    expect(api.uploadProof).toHaveBeenLastCalledWith('t1', expect.any(File), 'Đã thay sứ xong', 'After');
+    expect(api.uploadProof).toHaveBeenCalledTimes(2);
+    expect(api.uploadProof).toHaveBeenCalledWith('t1', expect.any(File), 'Đã thay sứ xong');
+    expect(emitted.map((item) => [item.id, item.proofType])).toEqual([
+      ['a.jpg', 'After'],
+      ['b.png', 'After'],
+    ]);
+    expect(component.pending()).toEqual([]);
   });
 
   it('keeps unuploaded files and surfaces backend 400/403 errors via role=alert', () => {
@@ -129,7 +109,6 @@ describe('ProofUpload (V3 Before/After)', () => {
     const component = fixture.componentInstance as unknown as UploadHarness;
     component.onFilesSelected(fileEvent(image('a.jpg')));
     fixture.detectChanges();
-    setProofType('After');
     clickUpload();
 
     expect(component.pending().length).toBe(1);
