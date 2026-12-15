@@ -10,7 +10,7 @@ import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { statusColorClass, statusLabel } from '../../../../shared/status/status';
-import { canManagePreMission, formatVietnamDateTime, MultiRolePrincipal } from '../../../../shared/utils';
+import { canManagePreMission, DEFAULT_PAGE_SIZE, formatVietnamDateTime, MultiRolePrincipal } from '../../../../shared/utils';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { PreMissionApi } from '../../data-access/pre-mission-api';
 
@@ -72,13 +72,13 @@ export class AssessmentList implements OnDestroy {
   protected readonly successMessage = signal('');
   protected readonly items = signal<readonly PreMissionAssessment[]>([]);
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly totalCount = signal(0);
   protected readonly totalPages = signal(1);
   protected readonly totalKnown = signal(true);
 
-  /** Fixed 10 skeleton rows matching pageSize to prevent layout shift (CLS = 0). */
-  protected readonly skeletonRows = readonlyRange(10);
+  /** Fixed 10 skeleton rows for loading state to prevent layout shift (CLS = 0). */
+  protected readonly skeletonRows = readonlyRange(DEFAULT_PAGE_SIZE);
 
   // Filters
   protected readonly statusFilter = signal('');

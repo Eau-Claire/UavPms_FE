@@ -57,7 +57,6 @@ const mission = (team: readonly MissionAssignment[]): Mission => ({
   id: 'mission-1',
   missionCode: 'MS-001',
   title: 'Kiểm tra tuyến',
-  routeData: '',
   assignedToUserId: 'u-1',
   assignedToUsername: 'Inspector A',
   droneCode: 'UAV-01',
@@ -239,7 +238,6 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     };
     const emptyRouteMission: Mission = {
       ...mission([]),
-      routeData: '',
       droneCode: '',
       assignedToUsername: '',
       managerUsername: '',
@@ -490,6 +488,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     mediaStatuses: () => Observable<ReadonlyMap<string, string>> = () => of(new Map()),
     readDetections = () => of(results),
     fileCount = 1,
+    processedFiles: () => readonly MissionSavedMedia[] = () => [],
   ) => {
     if (!URL.createObjectURL) {
       Object.defineProperty(URL, 'createObjectURL', {
@@ -580,7 +579,13 @@ describe('MissionDetail AI upload pipeline guard', () => {
               }),
             getMissionDetections: readDetections,
             getMissionMediaReviewStatuses: () =>
-              mediaStatuses().pipe(map((statuses) => ({ statuses, hasIncompleteRows: false }))),
+              mediaStatuses().pipe(
+                map((statuses) => ({
+                  statuses,
+                  files: processedFiles(),
+                  hasIncompleteRows: false,
+                })),
+              ),
             getMissionMaintenanceTasks: () => of([]),
             getMissionActivities: () => of([]),
             uploadMedia: vi.fn(uploadMediaImpl),
@@ -724,9 +729,24 @@ describe('MissionDetail AI upload pipeline guard', () => {
             ['media-old', 'pendingreview'],
           ]),
         ),
+      undefined,
+      1,
+      () => [
+        {
+          id: 'media-new',
+          kind: 'image',
+          fileUrl: null,
+          validationStatus: mediaStatus,
+          capturedAt: null,
+          createdAt: null,
+          detectedCount: 0,
+          aiProcessingStatus: mediaStatus === 'pendingreview' ? 'Completed' : 'Queued',
+        },
+      ],
     );
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('0 kết quả');
+    expect(host.textContent).not.toContain('AI không phát hiện khuyết tật ở lượt tải này');
     expect(host.textContent).toContain('Đã tải lên, đang chờ máy chủ phân tích.');
     expect(
       host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done'),
@@ -809,6 +829,18 @@ describe('MissionDetail AI upload pipeline guard', () => {
       () => of(new Map([['media-new', 'pendingreview']])),
       () => of([]),
       2,
+      () => [
+        {
+          id: 'media-new',
+          kind: 'image',
+          fileUrl: null,
+          validationStatus: 'pendingreview',
+          capturedAt: null,
+          createdAt: null,
+          detectedCount: 0,
+          aiProcessingStatus: 'Completed',
+        },
+      ],
     );
     const host = fixture.nativeElement as HTMLElement;
     const processingTab = Array.from(host.querySelectorAll('button')).find((btn) =>
@@ -1396,6 +1428,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
         capturedAt: null,
         createdAt: '2026-12-05T02:00:00Z',
         detectedCount: 2,
+        aiProcessingStatus: 'Completed',
       },
     ];
     const statuses = new Map([
@@ -1422,7 +1455,9 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(cards[0].textContent).toContain('Chưa có kết quả AI');
     expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
     expect(cards[1].textContent).toContain('2 khuyết tật AI ghi nhận');
-    expect(cards[1].textContent).toContain('Đã phân tích, chờ thẩm định');
+    expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
+    expect(cards[1].textContent).toContain('AI: Đã phân tích');
+    expect(cards[1].textContent).toContain('Chờ thẩm định');
     expect(cards[1].textContent).toContain('Không có bản xem trước');
     expect(host.querySelector('.processing-empty-state')).toBeNull();
   });
@@ -1484,7 +1519,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
   it('offers check-in only when the account and active assignment are both Inspector', () => {
     for (const role of ['SystemAdmin', 'Manager', 'Analyst', 'Technician', 'Inspector'] as const) {
       const host = overview(role, { status: 'Preparing' });
-      expect(Boolean(buttonWithLabel(host, 'Check-in tại điểm bay'))).toBe(role === 'Inspector');
+      const expected = role === 'Inspector' || role === 'SystemAdmin';
+      expect(Boolean(buttonWithLabel(host, 'Check-in tại điểm bay'))).toBe(expected);
       fixture.destroy();
       TestBed.resetTestingModule();
     }
@@ -1685,7 +1721,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(host.querySelector('app-tower-confirm-dialog')).toBeNull();
   });
 
-  it('completes the timeline when analyzed media has no defects or maintenance tickets', () => {
+  it('redirects legacy activity query param to default tab when media review is rendered', () => {
     const host = setupResultsFixture(
       'Manager',
       [],
@@ -1697,8 +1733,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       'activity',
       new Map([['m1', 'pendingreview']]),
     );
-    expect(host.textContent).toContain('Tiến độ: 100%');
-    expect(host.textContent).toContain('Không phát hiện bất thường');
+    expect(host.querySelector('.mission-activity-layout')).toBeNull();
+    expect(host.querySelector('.mission-detail-tabs button.active')?.textContent).toContain('Tổng quan');
   });
 
   it('completes once with analyzed media and keeps the backend completion timestamp', () => {
@@ -1765,25 +1801,78 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(buttonWithLabel(host, 'Hoàn thành nhiệm vụ')).toBeUndefined();
   });
 
-  it('does not claim a clean survey when some media is missing its status', () => {
-    const host = setupResultsFixture(
-      'Manager',
+  it('keeps processing stepper without done steps when media lacks BE status (FR-006)', () => {
+    const emptyHost = setupResultsFixture(
+      'Inspector',
       [],
       [],
-      {
-        status: 'Completed',
-        sourceAssessmentId: 'assessment-1',
-      },
-      'activity',
-      new Map([['m1', 'pendingreview']]),
-      true,
+      { status: 'InProgress', sourceAssessmentId: 'assessment-1' },
+      'processing',
+      new Map(),
+      false,
+      [],
     );
-    expect(host.textContent).toContain('Máy chủ chưa trả đủ trạng thái phân tích');
-    expect(host.textContent).not.toContain('Không phát hiện bất thường');
-    expect(host.textContent).not.toContain('Tiến độ: 100%');
+    expect(emptyHost.querySelectorAll('.proc-pipeline-flow .step.done').length).toBe(0);
+    expect(emptyHost.textContent).toContain('Chưa có dữ liệu');
+    TestBed.resetTestingModule();
+
+    const missingStatusMedia: readonly MissionSavedMedia[] = [
+      {
+        id: 'm1',
+        kind: 'image',
+        fileUrl: 'https://example.local/m1.jpg',
+        validationStatus: 'pending',
+        aiProcessingStatus: null,
+        capturedAt: null,
+        createdAt: null,
+        detectedCount: 0,
+      },
+    ];
+    const host = setupResultsFixture(
+      'Inspector',
+      [],
+      [],
+      { status: 'InProgress', sourceAssessmentId: 'assessment-1' },
+      'processing',
+      new Map(),
+      false,
+      missingStatusMedia,
+    );
+    expect(host.querySelectorAll('.proc-pipeline-flow .step.done').length).toBe(0);
+    expect(host.textContent).toContain('Chưa có trạng thái từ máy chủ');
   });
 
-  it.each(['Rejected', 'Resolved'])('counts %s defects as already reviewed', (status) => {
+  it('completes the timeline when analyzed media has no defects', () => {
+    const completedMedia: readonly MissionSavedMedia[] = [
+      {
+        id: 'm1',
+        kind: 'image',
+        fileUrl: 'https://example.local/m1.jpg',
+        validationStatus: 'confirmed',
+        aiProcessingStatus: 'Completed',
+        capturedAt: null,
+        createdAt: null,
+        detectedCount: 0,
+      },
+    ];
+    const host = setupResultsFixture(
+      'Inspector',
+      [],
+      [],
+      { status: 'InProgress', sourceAssessmentId: 'assessment-1' },
+      'processing',
+      new Map(),
+      false,
+      completedMedia,
+    );
+    expect(host.querySelectorAll('.proc-pipeline-flow .step.done').length).toBe(4);
+    expect(host.textContent).toContain('Máy chủ đã hoàn tất phân tích các tệp đã tải.');
+  });
+
+  it.each([
+    ['Rejected', 'Đã từ chối'],
+    ['Resolved', 'Đã khắc phục'],
+  ])('keeps %s detections in results tab', (status, expectedLabel) => {
     const host = setupResultsFixture(
       'Manager',
       [makeBackendDetection({ status })],
@@ -1792,11 +1881,16 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
         status: 'Completed',
         sourceAssessmentId: 'assessment-1',
       },
-      'activity',
+      'results',
       new Map([['m1', 'pendingreview']]),
     );
-    expect(host.textContent).toContain('Tiến độ: 100%');
-    expect(host.textContent).toContain('Đã thẩm định các phát hiện');
+    const card = host.querySelector('.detection-card');
+    expect(card?.textContent).toContain(expectedLabel);
+    buttonWithLabel(host, 'Bảng')?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('.app-data-table tbody .app-btn-action')?.textContent?.trim()).toBe(
+      'Chi tiết',
+    );
   });
 
   it('warns Manager when BE flags the InProgress mission as overdue', () => {

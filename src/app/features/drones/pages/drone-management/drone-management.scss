@@ -55,7 +55,7 @@
     height: 26px;
     min-height: 26px;
     padding: 0 8px;
-    font-size: 11.5px;
+    font-size: 12px;
   }
 
   &:disabled {
@@ -84,7 +84,7 @@
   }
 
   .uav-serial {
-    font-size: 11px;
+    font-size: 12px;
     color: #64748b;
     font-variant-numeric: tabular-nums;
   }
@@ -106,7 +106,7 @@
 
   .category-tag {
     display: inline-block;
-    font-size: 10.5px;
+    font-size: 12px;
     background: #f1f5f9;
     color: #475569;
     padding: 1px 6px;
@@ -116,7 +116,7 @@
   }
 
   .region-tag {
-    font-size: 10.5px;
+    font-size: 12px;
     color: #10387d;
     font-weight: 600;
   }
@@ -126,7 +126,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: #475569;
 
   .battery-bar {
@@ -147,7 +147,7 @@
       position: absolute;
       right: -30px;
       top: -5px;
-      font-size: 10px;
+      font-size: 12px;
       color: #64748b;
       font-weight: 600;
     }
@@ -158,7 +158,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 11px;
+  font-size: 12px;
 
   .fc-uid {
     font-variant-numeric: tabular-nums;
@@ -169,17 +169,17 @@
 
   .fc-meta {
     color: #64748b;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .fc-seen {
     color: #059669;
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 
 .fc-unpaired {
-  font-size: 11px;
+  font-size: 12px;
   color: #94a3b8;
   font-style: italic;
 }
@@ -191,7 +191,7 @@
   background: none;
   border: none;
   color: #10387d;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   padding: 2px 0;
@@ -215,7 +215,7 @@
 }
 
 .insp-cell {
-  font-size: 11px;
+  font-size: 12px;
 
   .insp-status {
     font-weight: 600;
@@ -228,12 +228,12 @@
 
   .insp-date {
     color: #94a3b8;
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 
 .critical-notice {
-  font-size: 10px;
+  font-size: 12px;
   color: #dc2626;
   font-weight: 600;
   margin-top: 2px;
@@ -473,7 +473,7 @@
   margin-bottom: 10px;
 
   label {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     color: #475569;
   }
@@ -552,7 +552,7 @@
         padding: 0;
         border: none;
         border-radius: 0;
-        font-size: 10.5px;
+        font-size: 12px;
         font-weight: 700;
         background-color: transparent;
         color: #b91c1c;
@@ -667,7 +667,7 @@
   }
 
   .spec-label {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 500;
     color: #64748b;
   }

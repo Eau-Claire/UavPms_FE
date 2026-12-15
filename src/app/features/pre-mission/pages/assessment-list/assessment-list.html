@@ -92,31 +92,31 @@
     <div class="app-table-scroll assessment-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 10%" />
-          <col style="width: 17.5%" />
-          <col style="width: 11.5%" />
-          <col style="width: 7%" />
-          <col style="width: 7.5%" />
-          <col style="width: 6.5%" />
-          <col style="width: 7.5%" />
-          <col style="width: 10.5%" />
-          <col style="width: 10%" />
-          <col style="width: 6%" />
-          <col style="width: 6%" />
+          <col style="width: 135px" />
+          <col style="width: auto" />
+          <col style="width: 145px" />
+          <col style="width: 84px" />
+          <col style="width: 84px" />
+          <col style="width: 76px" />
+          <col style="width: 84px" />
+          <col style="width: 120px" />
+          <col style="width: 145px" />
+          <col style="width: 96px" />
+          <col style="width: 92px" />
         </colgroup>
         <thead>
           <tr>
             <th>Mã đánh giá</th>
             <th>Phạm vi</th>
-            <th>Ngày dự kiến bay</th>
-            <th class="col-center">Mặt bằng</th>
-            <th class="col-center">Nhân sự</th>
-            <th class="col-center">UAV</th>
-            <th class="col-center">Kỹ thuật</th>
-            <th class="col-center">Trạng thái</th>
-            <th>Hiệu lực đến</th>
-            <th class="col-center">Nhiệm vụ</th>
-            <th class="col-center col-sticky-right">Thao tác</th>
+            <th class="col-date">Ngày dự kiến bay</th>
+            <th class="col-status">Mặt bằng</th>
+            <th class="col-status">Nhân sự</th>
+            <th class="col-status">UAV</th>
+            <th class="col-status">Kỹ thuật</th>
+            <th class="col-status">Trạng thái</th>
+            <th class="col-date">Hiệu lực đến</th>
+            <th class="col-status">Nhiệm vụ</th>
+            <th class="col-action col-sticky-right">Thao tác</th>
           </tr>
         </thead>
         <tbody [class.is-fetching]="fetching() && !initialLoading()">
@@ -125,15 +125,15 @@
               <tr aria-hidden="true">
                 <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-40"></span></td>
-                <td><span class="app-skeleton-bar w-36"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-12"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-12"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-12"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-12"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-24"></span></td>
-                <td><span class="app-skeleton-bar w-24"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
-                <td class="col-center col-sticky-right">
+                <td class="col-date"><span class="app-skeleton-bar w-36"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-12"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-12"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-12"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-12"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-date"><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-16"></span></td>
+                <td class="col-action col-sticky-right">
                   <span class="app-skeleton-bar w-14"></span>
                 </td>
               </tr>
@@ -157,7 +157,7 @@
                     {{ item.regionName }}
                   </span>
                 </td>
-                <td class="tabular-nums cell-secondary">
+                <td class="col-date cell-secondary">
                   <span
                     class="cell-truncate"
                     [title]="formatDateTime(item.plannedStart)"
@@ -165,7 +165,7 @@
                     {{ formatDateTime(item.plannedStart) }}
                   </span>
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   <span
                     [class]="readinessColorClass(isSiteReady(item))"
                     [title]="'Mặt bằng: ' + readinessLabel(isSiteReady(item))"
@@ -173,7 +173,7 @@
                     {{ readinessLabel(isSiteReady(item)) }}
                   </span>
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   <span
                     [class]="readinessColorClass(isPersonnelReady(item))"
                     [title]="'Nhân sự: ' + readinessLabel(isPersonnelReady(item))"
@@ -181,7 +181,7 @@
                     {{ readinessLabel(isPersonnelReady(item)) }}
                   </span>
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   <span
                     [class]="readinessColorClass(isUavReady(item))"
                     [title]="'Thiết bị UAV: ' + readinessLabel(isUavReady(item))"
@@ -189,7 +189,7 @@
                     {{ readinessLabel(isUavReady(item)) }}
                   </span>
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   <span
                     [class]="readinessColorClass(isTechnicalReady(item))"
                     [title]="'Kiểm định kỹ thuật: ' + readinessLabel(isTechnicalReady(item))"
@@ -197,7 +197,7 @@
                     {{ readinessLabel(isTechnicalReady(item)) }}
                   </span>
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   <span
                     [class]="statusColorClass(item.status)"
                     [title]="statusLabel(item.status)"
@@ -205,7 +205,7 @@
                     {{ statusLabel(item.status) }}
                   </span>
                 </td>
-                <td class="tabular-nums">
+                <td class="col-date">
                   @if (item.validUntil) {
                     <span
                       [class]="isExpiredTime(item) ? statusColorClass('EXPIRED') : 'cell-secondary'"
@@ -217,7 +217,7 @@
                     <span class="cell-muted">—</span>
                   }
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   @if (item.completedMissionId) {
                     <a
                       [routerLink]="['/missions', item.completedMissionId]"
@@ -230,7 +230,7 @@
                     <span class="cell-muted">—</span>
                   }
                 </td>
-                <td class="col-center col-sticky-right">
+                <td class="col-action col-sticky-right">
                   <a
                     [routerLink]="['/pre-mission', item.id]"
                     class="app-btn-action"

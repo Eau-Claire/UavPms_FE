@@ -634,7 +634,7 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     it.each([
       ['span', 's1', 'VT01–VT02', 'LN-110-HCM-182', '300 m'],
       ['line', 'l1', 'Tuyến 182', '3', '550 m'],
-    ] as const)('FR-028 %s có một nút chi tiết đường dây, giữ span query', (kind, id, title, meta1, meta2) => {
+    ] as const)('FR-028 %s có một nút chi tiết đúng đích (/spans/:id hoặc /lines/:id)', (kind, id, title, meta1, meta2) => {
       const { component, root } = setup();
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       component.onMapFeatureClick(kind, id);
@@ -649,10 +649,15 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
       expect(panel.querySelector('a[href^="/lines"], a[href^="/ai-review"]')).toBeNull();
       const actions = panel.querySelectorAll<HTMLButtonElement>('button.app-btn-primary');
       expect(actions).toHaveLength(1);
-      expect(text(actions[0])).toBe('Chi tiết đường dây');
-      actions[0].click();
-      const extras = kind === 'span' ? { queryParams: { span: id } } : {};
-      expect(navigate).toHaveBeenCalledWith(['/lines', 'l1'], extras);
+      if (kind === 'span') {
+        expect(text(actions[0])).toBe('Chi tiết khoảng cột');
+        actions[0].click();
+        expect(navigate).toHaveBeenCalledWith(['/spans', id]);
+      } else {
+        expect(text(actions[0])).toBe('Chi tiết đường dây');
+        actions[0].click();
+        expect(navigate).toHaveBeenCalledWith(['/lines', 'l1'], {});
+      }
     });
 
     it('Tuyến không lỗi mở → "Không có lỗi mở"', () => {

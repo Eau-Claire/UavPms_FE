@@ -42,8 +42,8 @@ describe('Operations dashboard direct scope and visual presentation', () => {
     flush('/regions', page([area('a', 'Phường A'), area('b', 'Phường B')]));
     flush('/users/owner/geographic-scopes', { regions: [{ regionId: 'a' }] });
     flush('/projects', page([
-      { id: 'p1', status: 'Active', regionId: 'a', name: 'Đợt trong vùng', totalScopeTowerCount: 10, inspectedTowerCount: 5 },
-      { id: 'p2', status: 'Active', regionId: 'b', name: 'Đợt ngoài vùng', totalScopeTowerCount: 10, inspectedTowerCount: 0 },
+      { id: 'p1', status: 'Active', regionId: 'a', name: 'Đợt trong vùng', eligibleMissionCount: 10, completedMissionCount: 5 },
+      { id: 'p2', status: 'Active', regionId: 'b', name: 'Đợt ngoài vùng', eligibleMissionCount: 10, completedMissionCount: 0 },
     ]));
     flush('/pre-mission-assessments', []);
     flush('/missions', page([
@@ -92,43 +92,29 @@ describe('Operations dashboard direct scope and visual presentation', () => {
     expect(http.match((request) => request.url.endsWith('/projects') && request.params.get('regionId') === 'b')).toHaveLength(1);
   });
 
-  it('shows localized audit entries and actor, but not refresh tokens', () => {
-    const { fixture, host, flush, tab } = setup('SystemAdmin');
-    tab('audit');
-    flush('/audit-logs', page([
-      { id: 'a1', operatorEmail: 'admin@example.test', tableName: 'Missions', actionType: 'Modified' },
-      { id: 'a2', tableName: 'InspectionMedia', actionType: 'MediaMarkedClean' },
-      { id: 'a3', operatorEmail: 'hidden@example.test', tableName: 'RefreshTokens', actionType: 'Added' },
-    ]));
-    fixture.detectChanges();
-    const audit = host.querySelector('[role="tabpanel"] table')?.textContent;
-    expect(audit).toContain('Người thực hiện');
-    expect(audit).toContain('admin@example.test');
-    expect(audit).toContain('Hệ thống');
-    expect(audit).toContain('Cập nhật');
-    expect(audit).toContain('Nhiệm vụ bay');
-    expect(audit).toContain('Đánh dấu đạt');
-    expect(audit).toContain('Tư liệu kiểm tra');
-    expect(audit).not.toContain('hidden@example.test');
-    expect(host.querySelector('a[href="/admin/audit-logs"]')?.textContent).toContain('Xem toàn bộ nhật ký');
+  it('does not render the removed audit tab or request /audit-logs for SystemAdmin', () => {
+    const { http, host } = setup('SystemAdmin');
+    expect(host.querySelector('[data-dashboard-view="audit"]')).toBeNull();
+    expect(host.textContent).not.toContain('Nhật ký quản trị');
+    http.expectNone((request) => request.url.endsWith('/audit-logs'));
   });
 
   it('orders active campaigns by progress and shows true per-campaign and weighted totals', () => {
     const { fixture, host, flush, area } = setup('SystemAdmin');
     flush('/regions', page([area('a', 'Phường A'), area('b', 'Phường B')]));
     flush('/projects', page([
-      { id: 'p1', name: 'Đợt A1', status: 'Active', regionId: 'a', totalScopeTowerCount: 10, inspectedTowerCount: 2 },
-      { id: 'p2', name: 'Đợt A2', status: 'Active', regionId: 'a', totalScopeTowerCount: 20, inspectedTowerCount: 4 },
-      { id: 'p3', name: 'Đợt B', status: 'Active', regionId: 'b', totalScopeTowerCount: 14, inspectedTowerCount: 0 },
+      { id: 'p1', name: 'Đợt A1', status: 'Active', regionId: 'a', eligibleMissionCount: 10, completedMissionCount: 2 },
+      { id: 'p2', name: 'Đợt A2', status: 'Active', regionId: 'a', eligibleMissionCount: 20, completedMissionCount: 4 },
+      { id: 'p3', name: 'Đợt B', status: 'Active', regionId: 'b', eligibleMissionCount: 14, completedMissionCount: 0 },
     ]));
     fixture.detectChanges();
     const progress = host.querySelector('[data-unified-chart="progress"]')?.textContent ?? '';
     expect(progress.indexOf('Đợt B')).toBeGreaterThanOrEqual(0);
     expect(progress.indexOf('Đợt B')).toBeLessThan(progress.indexOf('Đợt A1'));
-    expect(progress).toContain('0% (0/14 cột)');
-    expect(progress).toContain('20% (2/10 cột)');
-    expect(progress).toContain('20% (4/20 cột)');
-    expect(progress).toContain('13,6% (6/44 cột)');
+    expect(progress).toContain('0% (0/14 nhiệm vụ)');
+    expect(progress).toContain('20% (2/10 nhiệm vụ)');
+    expect(progress).toContain('20% (4/20 nhiệm vụ)');
+    expect(progress).toContain('13,6% (6/44 nhiệm vụ)');
   });
 
   it('does not show a past confirmed mission whose assigned inspector checked in', () => {

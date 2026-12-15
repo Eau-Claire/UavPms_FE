@@ -183,40 +183,6 @@ export interface UpdateUavRequest {
   readonly batteryLevel?: number;
 }
 
-/** Body `POST /drones/{id}/basic-technical-check` (`BasicTechnicalCheckRequest`). */
-export interface BasicTechnicalCheckRequest {
-  readonly frameBodyPassed: boolean;
-  readonly frameBodyNotes?: string;
-  readonly propellersPassed: boolean;
-  readonly propellersNotes?: string;
-  readonly motorsPassed: boolean;
-  readonly motorsNotes?: string;
-  readonly cameraPayloadPassed: boolean;
-  readonly cameraPayloadNotes?: string;
-  readonly batteryPassed: boolean;
-  readonly batteryVoltage?: number;
-  readonly batteryPercent?: number;
-  readonly batteryCellCount?: number;
-  readonly batteryNotes?: string;
-  readonly gpsPassed: boolean;
-  readonly gpsFixStatus?: string;
-  readonly gpsSatelliteCount?: number;
-  readonly gpsNotes?: string;
-  readonly communicationPassed: boolean;
-  readonly communicationConnected?: boolean;
-  readonly communicationSignalInfo?: string;
-  readonly communicationNotes?: string;
-  readonly flightControllerPassed: boolean;
-  readonly flightControllerUid?: string;
-  readonly flightControllerBoard?: string;
-  readonly flightControllerFirmware?: string;
-  readonly flightControllerConnected?: boolean;
-  readonly flightControllerNotes?: string;
-  readonly notes?: string;
-  readonly policyVersion?: string;
-  readonly preMissionAssessmentId?: string;
-}
-
 /** `GisDroneCapabilityItemDto`. */
 export interface GisDroneCapabilityItemDto {
   readonly droneId: string;

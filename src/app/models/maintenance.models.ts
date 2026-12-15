@@ -39,6 +39,12 @@ export interface MaintenanceTowerRef {
   readonly regionId?: string;
 }
 
+export interface MaintenanceSpanRef {
+  readonly id?: string;
+  readonly spanCode: string;
+  readonly regionId?: string;
+}
+
 /** Percentages (0..100) when `isNormalized`, otherwise pixels of the original image. */
 export interface MaintenanceBoundingBox {
   readonly x: number;
@@ -82,6 +88,7 @@ export interface MaintenanceTicket extends BaseAuditableEntity {
   readonly ticketCode: string;
   readonly anomalyId: string;
   readonly towerId?: string;
+  readonly spanId?: string;
   readonly managerId: string;
   readonly technicianId?: string;
   readonly status: TicketStatus | string;
@@ -104,6 +111,7 @@ export interface MaintenanceTicket extends BaseAuditableEntity {
   readonly updatedBy?: string | null;
   /** Only filled by GET /maintenance/tickets/{id}. */
   readonly tower?: MaintenanceTowerRef;
+  readonly span?: MaintenanceSpanRef;
   readonly anomaly?: MaintenanceAnomalyRef;
   readonly manager?: MaintenancePerson;
   readonly technician?: MaintenancePerson;

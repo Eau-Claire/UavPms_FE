@@ -202,9 +202,21 @@
               <span class="prop-label">Tài sản liên kết:</span>
               <span class="prop-value linked-asset-value" aria-live="polite">
                 @if (item.targetAssetType === 'Span' || (!item.towerId && item.spanId)) {
-                  {{ item.spanCode || (item.spanId ? 'Đã gắn khoảng cột' : 'Chưa gắn khoảng cột') }}
+                  @if (item.spanId) {
+                    <a class="detail-code-link" [routerLink]="['/spans', item.spanId]">{{
+                      item.spanCode || 'Đã gắn khoảng cột'
+                    }}</a>
+                  } @else {
+                    {{ item.spanCode || 'Chưa gắn khoảng cột' }}
+                  }
                 } @else {
-                  {{ item.towerCode || (item.towerId ? 'Đã gắn cột' : 'Chưa gắn cột') }}
+                  @if (item.towerId) {
+                    <a class="detail-code-link" [routerLink]="['/towers', item.towerId]">{{
+                      item.towerCode || 'Đã gắn cột'
+                    }}</a>
+                  } @else {
+                    {{ item.towerCode || 'Chưa gắn cột' }}
+                  }
                 }
               </span>
             </div>

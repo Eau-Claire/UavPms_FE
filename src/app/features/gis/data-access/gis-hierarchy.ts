@@ -1,4 +1,5 @@
 import type { RegionLookup } from '../../../models/assets.models';
+import { DEFAULT_PAGE_SIZE } from '../../../shared/utils';
 import {
   GisSeverityLevel,
   maxSeverityLevel,
@@ -14,7 +15,7 @@ import type { GisAnomalyFeature, GisAssetType, GisLine, GisSpan, GisTower } from
  */
 
 /** Helper thẻ chi tiết cũ (drawer đã bỏ) — giữ cho test khóa, dọn theo BACKLOG. */
-export const HISTORY_PAGE_SIZE = 10;
+export const HISTORY_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 /** Lỗi đã đóng: không tô màu, chỉ hiện ở tab Lịch sử (FR-001). */
 const CLOSED_STATUSES: ReadonlySet<string> = new Set(['resolved', 'rejected', 'dismissed']);
 

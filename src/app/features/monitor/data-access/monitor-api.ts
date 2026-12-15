@@ -4,7 +4,7 @@ import { forkJoin, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { DashboardSnapshot, DefectStatistic, InspectionFilters, InspectionRecord, MissionStatus, MonitorAlert, MonitorSummary, PagedResponse, RecentDefect } from '../../../models/monitor.models';
-import { asRecord, readArray, readBoolean, readFirstString, readNumber, readOptionalString, readString } from '../../../shared/utils';
+import { asRecord, DEFAULT_PAGE_SIZE, readArray, readBoolean, readFirstString, readNumber, readOptionalString, readString } from '../../../shared/utils';
 
 export const LOCAL_STORAGE_READ_ALERTS_KEY = 'uav_pms_read_alerts_v1';
 
@@ -51,7 +51,7 @@ export class MonitorApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/monitor`;
 
-  getDashboard(page = 1, pageSize = 5) {
+  getDashboard(page = 1, pageSize = DEFAULT_PAGE_SIZE) {
     return forkJoin({
       summary: this.get<unknown>('summary'),
       recentDefects: this.get<unknown>('recent-defects', { page, pageSize }),
@@ -87,7 +87,7 @@ export class MonitorApi {
   }
 
   /** `GET /monitor/recent-defects?page&pageSize` (system-wide). */
-  getRecentDefects(page = 1, pageSize = 5) {
+  getRecentDefects(page = 1, pageSize = DEFAULT_PAGE_SIZE) {
     return this.get<unknown>('recent-defects', { page, pageSize }).pipe(
       map((value) => {
         const recentDefectsPage = normalizePage(value, page, pageSize, normalizeDefect);
@@ -181,17 +181,10 @@ export function recentDefectPriorityRank(defect: RecentDefect): number {
 }
 
 function numericSeverityRank(severity: number): number {
-  if (severity > 1) {
-    if (severity >= 4) return 4;
-    if (severity >= 3) return 3;
-    if (severity >= 2) return 2;
-    if (severity > 0) return 1;
-    return 0;
-  }
-  if (severity >= 0.85) return 4;
-  if (severity >= 0.6) return 3;
-  if (severity >= 0.35) return 2;
-  if (severity > 0) return 1;
+  if (severity >= 4) return 4;
+  if (severity >= 3) return 3;
+  if (severity >= 2) return 2;
+  if (severity >= 1) return 1;
   return 0;
 }
 

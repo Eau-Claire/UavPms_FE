@@ -28,9 +28,14 @@ export interface InspectionProjectSummary {
   readonly endDate: string | null;
   readonly earlyCloseReason: string | null;
   readonly closedAt: string | null;
-  readonly totalScopeTowerCount: number | null;
-  readonly inspectedTowerCount: number | null;
-  readonly progressPercent: number | null;
+  readonly towerCount: number | null;
+  readonly completedMissionCount: number | null;
+  readonly eligibleMissionCount: number | null;
+  readonly draftMissionCount: number | null;
+  readonly cancelledMissionCount: number | null;
+  readonly missionProgressPercent: number | null;
+  readonly canComplete: boolean;
+  readonly requiresScopeReductionReason: boolean;
   readonly activeMissionCount: number | null;
   readonly createdAt: string | null;
   readonly updatedAt: string | null;
@@ -44,8 +49,6 @@ export interface ProjectTower {
   readonly transmissionLineCode: string | null;
   readonly sequenceOrder: number | null;
   readonly towerType: string | null;
-  readonly isInspected: boolean | null;
-  readonly lastConfirmedAt: string | null;
 }
 
 /** Mirrors BE `ProjectMissionSummaryDto`. */
@@ -120,6 +123,9 @@ export interface MissionSpan {
   readonly spanId: string;
   readonly spanCode: string;
   readonly sequenceOrder: number | null;
+  readonly fromTowerCode?: string | null;
+  readonly toTowerCode?: string | null;
+  readonly lengthMeters?: number | null;
   readonly geometry: SpanGeometry | null;
 }
 

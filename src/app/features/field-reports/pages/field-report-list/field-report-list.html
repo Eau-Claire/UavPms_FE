@@ -160,15 +160,33 @@
                 <td>
                   <div class="fr-asset-cell">
                     <span class="fr-asset-type">{{ assetTypeText(item.targetAssetType) }}</span>
-                    <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
-                      {{ assetCodeText(item) }}
-                    </span>
+                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
+                      <a
+                        class="detail-code-link fr-mono cell-truncate"
+                        [routerLink]="['/spans', item.spanId]"
+                        [title]="assetCodeText(item)"
+                      >
+                        {{ assetCodeText(item) }}
+                      </a>
+                    } @else if (item.towerId) {
+                      <a
+                        class="detail-code-link fr-mono cell-truncate"
+                        [routerLink]="['/towers', item.towerId]"
+                        [title]="assetCodeText(item)"
+                      >
+                        {{ assetCodeText(item) }}
+                      </a>
+                    } @else {
+                      <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
+                        {{ assetCodeText(item) }}
+                      </span>
+                    }
                   </div>
                 </td>
                 <td>
                   <div class="fr-desc-cell">
-                    <span class="cell-primary cell-truncate" [title]="item.categoryName || item.categoryCode || ''">
-                      {{ item.categoryName || item.categoryCode || '—' }}
+                    <span class="cell-primary cell-truncate" [title]="item.categoryCode || item.categoryName || ''">
+                      {{ categoryDisplayLabel(item) }}
                     </span>
                     @if (item.description) {
                       <span class="cell-secondary cell-truncate" [title]="item.description">

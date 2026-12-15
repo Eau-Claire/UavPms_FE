@@ -42,7 +42,7 @@ function ticketItem(ticket: MaintenanceTicket, now: number): DashboardItem {
   return {
     id: ticket.id,
     title: ticket.ticketCode || 'Phiếu bảo trì',
-    context: ticket.tower?.towerCode || '—',
+    context: ticket.tower?.towerCode || ticket.span?.spanCode || '—',
     meta: formatVietnamDateTime(ticket.dueDate, '—'),
     status,
     tone,

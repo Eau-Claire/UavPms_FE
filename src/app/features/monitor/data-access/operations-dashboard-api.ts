@@ -136,8 +136,4 @@ export class OperationsDashboardApi {
       return row;
     }));
   }
-
-  audit(page: number) {
-    return this.page('/audit-logs', page, 6, {}, 'page');
-  }
 }

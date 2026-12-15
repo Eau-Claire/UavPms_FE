@@ -14,10 +14,10 @@ trigger: always_on
 
 ## 2. Typography tiếng Việt & Số liệu
 
-- Phông chính: `'Be Vietnam Pro'` (Sentence case cho 100% nhãn, tiêu đề cột `th`, nút bấm, trạng thái, đường dẫn).
+- Phông chính: `'Be Vietnam Pro'` (`--font-sans`, nạp local weight `400..800`, **không dùng `font-weight: 900`**; áp đồng bộ cho cả control chọn `.ant-select` và `.ant-select-selection-search-input`). Sentence case cho 100% nhãn, tiêu đề cột `th`, nút bấm, trạng thái, đường dẫn.
 - **Cấm `text-transform: uppercase`** trên nhãn và tiêu đề cột tiếng Việt có dấu (chỉ in hoa mã định danh ASCII như `DKT-...`, `LN-...`, `HCM-...` và từ viết tắt chuyên ngành UAV, GPS, 110kV, AI, GIS).
-- **Mã kỹ thuật, ngày giờ, tọa độ GPS, số liệu**: bắt buộc dùng `--font-mono` (`ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace`) kèm `font-variant-numeric: tabular-nums` để thẳng hàng cột; không tải CDN font ngoài và giữ initial bundle `< 900 kB`.
-- `line-height`: tối thiểu `1.3–1.4` cho tiêu đề/nhãn, `1.5` cho văn bản mô tả nhiều dòng.
+- **Mã kỹ thuật, ngày giờ, số liệu định lượng**: dùng **`--font-sans` kèm `font-variant-numeric: tabular-nums`** (`.uav-code`, `.uav-num`, `.mono-value`, `.tabular-nums`) để đồng nhất một mặt chữ trên toàn hệ thống mà vẫn thẳng hàng cột số. **`--font-mono` (`ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace`) chỉ dùng riêng cho tọa độ GPS thô** (`.coord-mono`, `.gps-coords-text`). Không tải CDN font ngoài và giữ initial bundle `< 900 kB`.
+- **Cỡ chữ tối thiểu**: nội dung chính, ô bảng `td`, tiêu đề cột `th`, ô nhập liệu và nút bấm **tối thiểu `13px`**; nhãn phụ / metadata / chú thích **tối thiểu `12px`** (cấm dùng cỡ chữ `< 12px`). `line-height`: tối thiểu `1.3–1.4` cho tiêu đề/nhãn, `1.5` cho văn bản mô tả nhiều dòng.
 
 ## 3. Hệ màu chuẩn EVN / ISA-101 (WCAG 2.1 AA)
 
@@ -62,10 +62,10 @@ trigger: always_on
 
 - Toàn cục: `html { scrollbar-gutter: stable; }`. **Cấm** đặt `scrollbar-gutter: stable` lên vùng cuộn ngang của bảng (`.app-table-scroll`, `.detail-tab-stage`) để tránh tạo khoảng hụt mép phải ~15px trên header và đường kẻ dòng.
 - Cấu trúc bảng chuẩn: `table-layout: fixed` (dùng `<colgroup>` khóa cột cố định, cột tên để `auto`), `th` cao `40px` nền `#F1F5F9` Sentence case, dòng `td` cao `44px`, viền ngang `1px solid #D5DCE6`, zebra `#F8FAFC` dòng chẵn, hover `#EDF2FA`, **không kẻ dọc**.
-- Căn lề: chữ / mã / ngày căn trái; số liệu / thứ tự / tỷ lệ % / cột Thao tác căn phải hoặc giữa đồng nhất theo trang; `th` căn lề khớp `td`.
-- Mã đối tượng ở cột 1 dùng `<app-entity-link>` hoặc `<a class="detail-code-link" [routerLink]>` màu `#164397`, `hover:underline` (`--font-mono`). Cột **`Thao tác` (`Chi tiết`)** trong bảng bắt buộc dùng **link chữ `.app-btn-action`** (không dùng nút viền `.app-btn-secondary`).
+- **Căn lề theo bản chất dữ liệu (`th` luôn khớp `td`)**: văn bản tự do và mã định danh căn **trái**; dữ liệu ngắn biết trước độ dài gồm **ngày giờ (`.col-date`), số lượng / thứ tự / tỷ lệ % (`.col-num`), trạng thái (`.col-status`) và cột Thao tác (`.col-action`) bắt buộc căn GIỮA** (`text-align: center`, kết hợp `tabular-nums` cho `.col-date` và `.col-num`).
+- **Bảng danh sách tinh gọn**: chỉ hiển thị thông tin nhận diện cốt lõi dạng chữ phẳng kèm cột **`Thao tác`** ngoài cùng bên phải chứa duy nhất link chữ **`Chi tiết`** (`.app-btn-action`, không dùng nút viền `.app-btn-secondary`); toàn bộ thông tin đầy đủ và thao tác nghiệp vụ đặt ở trang Chi tiết. Mã đối tượng ở cột 1 dùng `<app-entity-link>` hoặc `<a class="detail-code-link" [routerLink]>` màu `#164397`, `hover:underline` (`--font-sans` + `tabular-nums`).
 - **Trang chi tiết có từ 2 danh sách con trở lên** (Đợt kiểm tra, Khu vực, Đường dây, Vị trí cột): đặt thông tin tổng quan ở trên, phía dưới gom thành **1 Card Tab ngang liền khối** (`.app-table-card.detail-tabs-card`: thanh `.detail-tab-bar` + thanh tìm kiếm/lọc `.detail-tab-toolbar` + bảng có cấu trúc cột đầy đủ nhất quán với trang danh sách chính bên ngoài). Mặc định mở Tab 1 và chỉ hiển thị bảng của tab đang chọn để trang gọn nhẹ.
-- **Phân trang chống nhảy div**: mặc định **`pageSize = 10`**, khóa vùng bảng bằng `.app-table-stage` hoặc `.detail-tab-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), vòng `@for` dùng `track` theo ID duy nhất. Thanh lọc/tìm kiếm đặt gọn trên **1 hàng** (`height: 36px`).
+- **Phân trang chống nhảy div**: mặc định **`pageSize = 20`** *(Human Owner Bu 2026-12-14)*, khóa vùng bảng bằng `.app-table-stage` hoặc `.detail-tab-stage` (`min-height: 480px`), luôn giữ `.app-pagination-footer` (`min-height: 44px`), vòng `@for` dùng `track` theo ID duy nhất. Thanh lọc/tìm kiếm đặt gọn trên **1 hàng** (`height: 36px`).
 
 ## 8. Form nhập liệu & Phân tách RBAC / Trạng thái
 

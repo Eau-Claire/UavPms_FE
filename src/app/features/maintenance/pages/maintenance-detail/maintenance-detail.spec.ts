@@ -179,17 +179,18 @@ describe('MaintenanceDetail (V3 FR-001..FR-009 & HC-01..HC-05)', () => {
     expect(element().querySelector('app-proof-upload')).toBeNull();
   });
 
-  it('FR-002: requires at least one Before AND one After proof before opening Gửi nghiệm thu and labels gallery items', async () => {
+  it('FR-002: opens Gửi nghiệm thu when at least one After proof exists and preserves legacy Before labels', async () => {
     await setup('Technician', ticket({ technicianId: 'u1', status: 'InProgress', proofs: [afterProof] }));
-    expect(button('Gửi nghiệm thu')).toBeUndefined();
+    expect(button('Gửi nghiệm thu')?.disabled).toBe(false);
     expect(text()).toContain('Sau sửa');
-    expect(element().querySelector('section[aria-labelledby="md-actions-title"]')?.textContent).toContain('Trước sửa');
 
     TestBed.resetTestingModule();
     await setup('Technician', ticket({ technicianId: 'u1', status: 'InProgress', proofs: [beforeProof] }));
     expect(button('Gửi nghiệm thu')).toBeUndefined();
     expect(text()).toContain('Trước sửa');
-    expect(element().querySelector('section[aria-labelledby="md-actions-title"]')?.textContent).toContain('Sau sửa');
+    const actionsText = element().querySelector('section[aria-labelledby="md-actions-title"]')?.textContent ?? '';
+    expect(actionsText).toContain('Cần ít nhất 1 ảnh sau sửa chữa');
+    expect(actionsText).not.toContain('Trước sửa');
 
     TestBed.resetTestingModule();
     await setup('Technician', ticket({ technicianId: 'u1', status: 'InProgress', proofs: [beforeProof, afterProof] }));

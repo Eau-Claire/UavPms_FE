@@ -5,7 +5,7 @@ import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { isLevel1RegionType, REGION_TYPE_WARD } from '../../../models/assets.models';
 import { formatVietnamDateTime } from '../../../shared/utils/date-format.util';
-import { asRecord, readArray, readOptionalNumber } from '../../../shared/utils';
+import { asRecord, DEFAULT_PAGE_SIZE, readArray, readOptionalNumber } from '../../../shared/utils';
 import {
   CreateMissionFromAssessmentRequest,
   CreatedMission,
@@ -99,7 +99,7 @@ export class PreMissionApi {
 
   list(filters: AssessmentFilterOptions = {}): Observable<AssessmentPage> {
     const page = filters.page ?? 1;
-    const pageSize = filters.pageSize ?? 20;
+    const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
     if (filters.status) params = params.set('status', filters.status);
     if (filters.search?.trim()) params = params.set('search', filters.search.trim());

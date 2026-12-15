@@ -10,16 +10,18 @@ import { businessErrorMessage } from '../../../../shared/errors/business-error-m
 import { ProjectsApi } from '../../data-access/projects-api';
 import { ProjectDetail } from './project-detail';
 
-const detail = (status: string, progressPercent: number | null): InspectionProjectDetail => ({
+const detail = (status: string, missionProgressPercent: number | null): InspectionProjectDetail => ({
   project: {
     id: 'p1', projectCode: 'DA-2026-01', name: 'Dự án thử nghiệm', description: null, regionId: 'r1', regionName: 'Khu vực A',
     managerId: null, managerName: null, status, startDate: '2026-12-01T00:00:00Z', endDate: '2026-12-31T00:00:00Z',
-    earlyCloseReason: null, closedAt: null, totalScopeTowerCount: 2, inspectedTowerCount: 1, progressPercent,
+    earlyCloseReason: null, closedAt: null, towerCount: 2, completedMissionCount: missionProgressPercent === 100 ? 2 : 1,
+    eligibleMissionCount: 2, draftMissionCount: 0, cancelledMissionCount: 0, missionProgressPercent,
+    canComplete: true, requiresScopeReductionReason: (missionProgressPercent ?? 0) < 100,
     activeMissionCount: 1, createdAt: null, updatedAt: null,
   },
   towers: [
-    { towerId: 't1', towerCode: 'C1', transmissionLineId: 'l1', transmissionLineCode: 'L110-A', sequenceOrder: 1, towerType: null, isInspected: true, lastConfirmedAt: null },
-    { towerId: 't2', towerCode: 'C2', transmissionLineId: 'l1', transmissionLineCode: 'L110-A', sequenceOrder: 2, towerType: null, isInspected: false, lastConfirmedAt: null },
+    { towerId: 't1', towerCode: 'C1', transmissionLineId: 'l1', transmissionLineCode: 'L110-A', sequenceOrder: 1, towerType: null },
+    { towerId: 't2', towerCode: 'C2', transmissionLineId: 'l1', transmissionLineCode: 'L110-A', sequenceOrder: 2, towerType: null },
   ],
   missions: [{ id: 'm1', missionCode: 'MS-1', title: 'Bay 1', status: 'Scheduled', plannedStart: null, plannedEnd: null, createdAt: null }],
 });

@@ -1,0 +1,189 @@
+<div class="ops-page span-detail-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        @if (from() === 'gis') {
+          <a routerLink="/gis">Bản đồ GIS</a>
+        } @else {
+          <a routerLink="/towers">Vị trí cột</a>
+        }
+        <span class="separator">/</span>
+        <strong>{{ span()?.spanCode || 'Chi tiết' }}</strong>
+      </nav>
+      <div class="page-title-row">
+        <h1>{{ span() ? 'Khoảng cột ' + (span()!.spanCode || '—') : 'Chi tiết khoảng cột' }}</h1>
+        @if (span()) {
+          <span [class]="spanStatusClass()">{{ spanStatusLabel() }}</span>
+        }
+      </div>
+      <p>Thông tin khoảng cột, khiếm khuyết phát hiện và lịch sử bảo trì</p>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/gis" [queryParams]="gisQueryParams()">
+        {{ from() === 'gis' ? 'Quay lại Bản đồ GIS' : 'Bản đồ GIS' }}
+      </a>
+      @if (canOpenLine() && span()?.transmissionLineId; as lineId) {
+        <a class="app-btn-secondary" [routerLink]="['/lines', lineId]">Chi tiết đường dây</a>
+      }
+      <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
+    </div>
+  </header>
+
+  @if (!history() && loading()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="loading" title="Đang tải lịch sử khoảng cột" />
+    </section>
+  } @else if (!history() && notFound()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state
+        kind="empty"
+        title="Không tìm thấy khoảng cột"
+        message="Khoảng cột không tồn tại hoặc nằm ngoài khu vực bạn được phân công."
+      />
+    </section>
+  } @else if (!history() && forbidden()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state
+        kind="error"
+        title="Không có quyền truy cập"
+        [message]="error() || 'Bạn không có quyền xem thông tin khoảng cột này.'"
+        (retry)="load()"
+      />
+    </section>
+  } @else if (!history() && error()) {
+    <section class="app-table-card line-state-box">
+      <app-data-state kind="error" [message]="error()" (retry)="load()" />
+    </section>
+  } @else if (history(); as data) {
+    @if (error()) {
+      <ng-container [appFeedbackToast]="error()" />
+      <div class="detail-inline-alert span-reload-alert" role="alert">
+        <span>{{ error() }}</span>
+        <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
+      </div>
+    }
+
+    <section class="line-overview-card" aria-labelledby="span-info-title">
+      <h2 id="span-info-title" class="sr-only">Thông tin khoảng cột</h2>
+      <div class="line-meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Mã khoảng cột</span>
+          <strong class="meta-val tabular-nums">{{ data.span.spanCode || '—' }}</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Đường dây</span>
+          <span class="meta-val">
+            <app-entity-link
+              type="line"
+              [id]="data.span.transmissionLineId"
+              [label]="data.span.transmissionLineCode"
+            />
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Cột đầu / cột cuối</span>
+          <span class="meta-val span-towers-cell">
+            <app-entity-link
+              type="tower"
+              [id]="data.span.fromTowerId"
+              [label]="data.span.fromTowerCode"
+            />
+            <span aria-hidden="true">→</span>
+            <app-entity-link
+              type="tower"
+              [id]="data.span.toTowerId"
+              [label]="data.span.toTowerCode"
+            />
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Thứ tự trên tuyến</span>
+          <span class="meta-val tabular-nums">{{ data.span.sequenceOrder ?? '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Chiều dài (m)</span>
+          <span class="meta-val tabular-nums">
+            {{ data.span.lengthMeters !== null ? (data.span.lengthMeters | number: '1.0-1') + ' m' : '—' }}
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Khu vực</span>
+          @if (!effectiveRegionId()) {
+            <span class="meta-val">—</span>
+          } @else if (regionError()) {
+            <span class="meta-val text-slate-600">Không tải được khu vực</span>
+          } @else if (regionName()) {
+            <span class="meta-val">
+              <app-entity-link type="region" [id]="effectiveRegionId()" [label]="regionName()" />
+            </span>
+          } @else {
+            <span class="meta-val">—</span>
+          }
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Lần phát hiện lỗi gần nhất</span>
+          <span class="meta-val tabular-nums">{{ formatDateTime(data.stats.lastInspectedAt, '—') }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Trạng thái hoạt động</span>
+          <span class="meta-val" [class]="spanStatusClass()">{{ spanStatusLabel() }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="span-stats-strip" aria-label="Thống kê khiếm khuyết và bảo trì">
+      <div class="span-stat-item">
+        <span class="span-stat-label">Tổng khiếm khuyết</span>
+        <strong class="span-stat-value tabular-nums">{{ data.stats.totalAnomalies }}</strong>
+      </div>
+      <div class="span-stat-item">
+        <span class="span-stat-label">Đang mở</span>
+        <strong class="span-stat-value tabular-nums">{{ data.stats.openAnomalies }}</strong>
+      </div>
+      <div class="span-stat-item">
+        <span class="span-stat-label">Chờ duyệt</span>
+        <strong class="span-stat-value tabular-nums">{{ data.stats.pendingAnomalies }}</strong>
+      </div>
+      <div class="span-stat-item">
+        <span class="span-stat-label">Đã xác nhận</span>
+        <strong class="span-stat-value tabular-nums">{{ data.stats.confirmedAnomalies }}</strong>
+      </div>
+      <div class="span-stat-item">
+        <span class="span-stat-label">Tổng phiếu bảo trì</span>
+        <strong class="span-stat-value tabular-nums">{{ data.stats.totalTickets }}</strong>
+      </div>
+      <div class="span-stat-item">
+        <span class="span-stat-label">Đang xử lý</span>
+        <strong class="span-stat-value tabular-nums">{{ data.stats.activeTickets }}</strong>
+      </div>
+    </section>
+
+    <app-asset-history-tabs
+      [assetLabel]="'khoảng cột ' + (data.span.spanCode || '—')"
+      [anomalies]="data.anomalies"
+      [maintenanceHistory]="data.maintenanceHistory"
+      [anomaliesPagination]="data.anomaliesPagination"
+      [maintenancePagination]="data.maintenancePagination"
+      [loading]="loading()"
+      [filterError]="filterError()"
+      [activeTab]="activeTab()"
+      [pageSize]="pageSize"
+      [validationStatus]="validationStatus()"
+      [fromDate]="fromDate()"
+      [toDate]="toDate()"
+      [dateRangeInvalid]="dateRangeInvalid()"
+      [canReview]="canReview()"
+      [canOpenTicket]="canOpenTicket()"
+      (tabChange)="onTabChange($event)"
+      (validationStatusChange)="onValidationStatusChange($event)"
+      (fromDateChange)="onFromDateChange($event)"
+      (toDateChange)="onToDateChange($event)"
+      (resetFilters)="onResetFilters()"
+      (refresh)="load()"
+      (anomalyPageChange)="onAnomalyPageChange($event)"
+      (maintenancePageChange)="onMaintenancePageChange($event)"
+    />
+  }
+</div>

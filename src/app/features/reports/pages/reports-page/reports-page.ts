@@ -7,11 +7,12 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import { REPORT_TYPE_LABELS, RegionOption, ReportItem } from '../../../../models/reports.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { AsiaDatePipe } from '../../../../shared/pipes/asia-date.pipe';
 import { pdfStatusLabel } from '../../data-access/report-pdf-state';
 import { ReportsApi } from '../../data-access/reports-api';
 
-const REPORT_PAGE_SIZE = 10;
+const REPORT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 @Component({
   selector: 'app-reports-page',

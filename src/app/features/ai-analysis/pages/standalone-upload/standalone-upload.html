@@ -78,7 +78,7 @@
               @if (workflowMode() === 'video') {
                 Hỗ trợ định dạng: <strong>MP4, MOV, WEBM, AVI</strong> (H.264/H.265 4K/FHD). Tối đa 2GB.
               } @else {
-                Hỗ trợ định dạng: <strong>JPG, JPEG, PNG, WEBP</strong> (Độ phân giải cao, tối đa 50MB/ảnh).
+                Hỗ trợ định dạng: <strong>JPG, JPEG, PNG, WEBP</strong> (Độ phân giải cao).
               }
             </p>
             <div class="dropzone-tags">
@@ -583,7 +583,7 @@
 
                   <div class="meta-row">
                     <span class="meta-label">Mã danh mục</span>
-                    <span class="meta-val tabular-nums">{{ selected.categoryCode || '—' }}</span>
+                    <span class="meta-val tabular-nums" [title]="selected.categoryCode || ''">{{ categoryCodeDisplay(selected.categoryCode) }}</span>
                   </div>
 
                   <div class="meta-row">

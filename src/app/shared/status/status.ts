@@ -139,10 +139,16 @@ const VIETNAMESE_STATUS_MAP: Readonly<Record<string, string>> = {
   DISMISSED: 'Đã từ chối',
   SUPERSEDED: 'Đã thay thế',
 
-  // AIAnalysisRun State Machine
+  // InspectionMedia & Review State Machine (BE InspectionMediaStates)
   QUEUED: 'Chờ xử lý',
   PROCESSING: 'Đang xử lý',
   FAILED: 'Không đạt',
+  SKIPPED: 'Không phân tích AI',
+  CLEAN: 'Không có bất thường',
+  HASANOMALIES: 'Phát hiện bất thường',
+  HAS_ANOMALIES: 'Phát hiện bất thường',
+  PENDINGREVIEW: 'Chờ thẩm định',
+  PENDING_REVIEW: 'Chờ thẩm định',
 
   // EmergencyAlert State Machine
   ACKNOWLEDGED: 'Đã tiếp nhận',
@@ -272,9 +278,74 @@ export const statusColorClass = (status: string): string => {
   return 'text-slate-600 font-medium';
 };
 
+const DEFECT_CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  BIRD_NEST: 'Tổ chim',
+  BROKEN_INSULATOR: 'Vỡ bát cách điện',
+  BROKEN_STRAND: 'Đứt sợi dây dẫn',
+  CORROSION: 'Ăn mòn kim loại',
+  CRACKED_INSULATOR: 'Nứt cách điện',
+  INSULATOR_CRACK: 'Nứt bát cách điện',
+  FLASHOVER: 'Phóng điện bề mặt',
+  FOREIGN_OBJECT: 'Vật thể lạ',
+  HOTSPOT: 'Điểm phát nhiệt',
+  VEGETATION: 'Cây cối vi phạm hành lang',
+  DAMAGED_CONDUCTOR: 'Hư hỏng dây dẫn',
+  LEANING_TOWER: 'Nghiêng cột',
+  LOOSE_FITTING: 'Lỏng phụ kiện',
+  INSULATOR_CONTAMINATION: 'Bẩn cách điện',
+  OTHER: 'Khiếm khuyết khác',
+};
+
+const MEDIA_SERVER_STATUS_LABELS: Readonly<Record<string, string>> = {
+  PENDING: 'Chưa có kết quả AI',
+  PENDINGREVIEW: 'Chờ thẩm định',
+  QUEUED: 'Đang chờ xử lý',
+  PROCESSING: 'Đang phân tích AI',
+  RUNNING: 'Đang phân tích AI',
+  COMPLETED: 'Đã phân tích xong',
+  FAILED: 'Phân tích lỗi',
+  SKIPPED: 'Không phân tích AI',
+  CLEAN: 'Không có bất thường',
+  HASANOMALIES: 'Phát hiện bất thường',
+  CONFIRMED: 'Đã thẩm định',
+  APPROVED: 'Đã thẩm định',
+  REJECTED: 'Đã thẩm định',
+};
+
+/** Chuẩn hóa tên loại khiếm khuyết tiếng Việt từ BE `categoryName` hoặc `categoryCode`; tuyệt đối không in thô mã ASCII. */
+export const defectCategoryLabel = (
+  categoryName?: string | null,
+  categoryCode?: string | null,
+): string => {
+  const cleanName = (categoryName ?? '').trim();
+  const normalizedCode = (categoryCode ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  const normalizedNameKey = cleanName.toUpperCase().replace(/[\s-]+/g, '_');
+  if (cleanName && !DEFECT_CATEGORY_LABELS[normalizedNameKey]) {
+    return cleanName;
+  }
+  if (normalizedCode && DEFECT_CATEGORY_LABELS[normalizedCode]) {
+    return DEFECT_CATEGORY_LABELS[normalizedCode];
+  }
+  if (cleanName && DEFECT_CATEGORY_LABELS[normalizedNameKey]) {
+    return DEFECT_CATEGORY_LABELS[normalizedNameKey];
+  }
+  if (normalizedCode) return 'Khiếm khuyết khác';
+  return '—';
+};
+
+/** Dịch trạng thái xử lý/thẩm định tệp của máy chủ sang tiếng Việt, không bao giờ in thô mã BE. */
+export const mediaServerStatusLabel = (status?: string | null): string => {
+  const raw = (status ?? '').trim();
+  if (!raw) return '—';
+  const compact = raw.toUpperCase().replace(/[\s_-]+/g, '');
+  return MEDIA_SERVER_STATUS_LABELS[compact] ?? 'Trạng thái khác';
+};
+
 /** Chuẩn hóa nhãn mức độ ưu tiên tiếng Việt thống nhất toàn hệ thống. */
 export const priorityLabel = (priority?: string | null): string => {
-  const key = (priority || 'NORMAL').trim().toUpperCase();
+  const trimmed = (priority ?? '').trim();
+  if (!trimmed) return '—';
+  const key = trimmed.toUpperCase();
   if (key === 'EMERGENCY' || key === 'CRITICAL') return 'Khẩn cấp';
   if (key === 'HIGH') return 'Cao';
   if (key === 'MEDIUM') return 'Trung bình';
@@ -284,7 +355,9 @@ export const priorityLabel = (priority?: string | null): string => {
 
 /** Class Tailwind chỉ đổi màu chữ cho mức độ ưu tiên (không viền màu, chuẩn WCAG AA). */
 export const priorityColorClass = (priority?: string | null): string => {
-  const key = (priority || 'NORMAL').trim().toUpperCase();
+  const trimmed = (priority ?? '').trim();
+  if (!trimmed) return 'text-slate-500 font-medium';
+  const key = trimmed.toUpperCase();
   if (key === 'EMERGENCY' || key === 'CRITICAL') return 'text-rose-600 font-medium';
   if (key === 'HIGH') return 'text-amber-700 font-medium';
   if (key === 'MEDIUM') return 'text-sky-600 font-medium';

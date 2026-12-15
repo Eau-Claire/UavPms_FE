@@ -125,7 +125,6 @@ function makeMission(
     id: MISSION_ID,
     missionCode: 'MS-DRAFT-FIX',
     title: 'Nhiệm vụ nháp D40 FIX',
-    routeData: '',
     assignedToUserId: 'u1',
     assignedToUsername: 'insp1',
     droneCode: 'UAV-01',

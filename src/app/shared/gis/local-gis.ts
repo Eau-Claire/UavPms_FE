@@ -85,6 +85,7 @@ interface RouteLineState {
   readonly color: string | ExpressionSpecification;
   readonly width: number | ExpressionSpecification;
   readonly dashed: boolean;
+  readonly hitWidthPx: number;
 }
 
 /** Tuple `[lng, lat]` cho một đỉnh của đường LineString. */
@@ -95,6 +96,8 @@ export interface LocalGisLinesOptions {
   width?: number | ExpressionSpecification;
   dashed?: boolean;
   featureColors?: readonly (string | undefined)[];
+  featureProperties?: readonly (Record<string, unknown> | undefined)[];
+  hitWidthPx?: number;
 }
 
 const routeLineStates = new WeakMap<MapLibreMap, Map<string, RouteLineState>>();
@@ -483,6 +486,23 @@ function applyRouteLine(map: MapLibreMap, id: string, state: RouteLineState): bo
       map.setPaintProperty(id, 'line-color', state.color);
       map.setPaintProperty(id, 'line-width', state.width);
     }
+    if (state.hitWidthPx > 0) {
+      const hitLayerId = `${id}-hit`;
+      const hasHitLayer = typeof map.getLayer === 'function' ? Boolean(map.getLayer(hitLayerId)) : false;
+      if (!hasHitLayer) {
+        map.addLayer({
+          id: hitLayerId,
+          type: 'line',
+          source: id,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#000000',
+            'line-width': state.hitWidthPx,
+            'line-opacity': 0,
+          },
+        });
+      }
+    }
     return true;
   } catch {
     // MapLibre chưa nạp xong stylesheet (style._loaded = false); sẽ tự vẽ lại khi style.load phát ra.
@@ -514,14 +534,17 @@ export function setLocalGisLines(
 ): void {
   const id = options.sourceId;
   const featureColors = options.featureColors;
+  const featureProperties = options.featureProperties;
   const features: Feature<LineString>[] = [];
   paths.forEach((path, index) => {
-    // Lọc sau khi đã gắn chỉ số để màu từng feature không bị lệch khi bỏ đường < 2 đỉnh.
+    // Lọc sau khi đã gắn chỉ số để màu và metadata từng feature không bị lệch khi bỏ đường < 2 đỉnh.
     if (path.length < 2) return;
     const color = featureColors?.[index];
+    const extra = featureProperties?.[index];
+    const props: Record<string, unknown> = { ...(extra ?? {}), ...(color ? { color } : {}) };
     features.push({
       type: 'Feature',
-      properties: color ? { color } : {},
+      properties: props,
       geometry: { type: 'LineString', coordinates: path.map(([lng, lat]) => [lng, lat]) },
     });
   });
@@ -531,6 +554,7 @@ export function setLocalGisLines(
     color: featureColors ? ['coalesce', ['get', 'color'], baseColor] : baseColor,
     width: options.width ?? DEFAULT_LINE_WIDTH,
     dashed: options.dashed ?? false,
+    hitWidthPx: options.hitWidthPx ?? 0,
   };
 
   let statesById = routeLineStates.get(map);

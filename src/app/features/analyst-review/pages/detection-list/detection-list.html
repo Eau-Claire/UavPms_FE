@@ -207,9 +207,27 @@
                     </span>
                   </td>
                   <td>
-                    @if (item.towerId) {
-                      <span class="cell-primary cell-truncate" [title]="item.towerCode || 'Đã gắn cột'">
+                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
+                      <a
+                        class="detail-code-link cell-truncate"
+                        [routerLink]="['/spans', item.spanId]"
+                        [title]="item.spanCode || '—'"
+                        (click)="$event.stopPropagation()"
+                      >
+                        {{ item.spanCode || '—' }}
+                      </a>
+                    } @else if (item.towerId) {
+                      <a
+                        class="detail-code-link cell-truncate"
+                        [routerLink]="['/towers', item.towerId]"
+                        [title]="item.towerCode || 'Đã gắn cột'"
+                        (click)="$event.stopPropagation()"
+                      >
                         {{ item.towerCode || 'Đã gắn cột' }}
+                      </a>
+                    } @else if (item.targetAssetType === 'Span') {
+                      <span class="cell-primary cell-truncate" [title]="item.spanCode || '—'">
+                        {{ item.spanCode || '—' }}
                       </span>
                     } @else {
                       <span class="text-red-700">Chưa gắn cột</span>
@@ -357,10 +375,29 @@
                     }
                   </div>
                   <div class="meta-row">
-                    <span>Cột</span>
-                    @if (item.towerId) {
-                      <strong>{{ item.towerCode || 'Đã gắn cột' }}</strong>
+                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
+                      <span>Khoảng cột</span>
+                      <a
+                        class="detail-code-link"
+                        [routerLink]="['/spans', item.spanId]"
+                        (click)="$event.stopPropagation()"
+                      >
+                        {{ item.spanCode || '—' }}
+                      </a>
+                    } @else if (item.towerId) {
+                      <span>Cột</span>
+                      <a
+                        class="detail-code-link"
+                        [routerLink]="['/towers', item.towerId]"
+                        (click)="$event.stopPropagation()"
+                      >
+                        {{ item.towerCode || 'Đã gắn cột' }}
+                      </a>
+                    } @else if (item.targetAssetType === 'Span') {
+                      <span>Khoảng cột</span>
+                      <strong>{{ item.spanCode || '—' }}</strong>
                     } @else {
+                      <span>Cột</span>
                       <strong class="text-red-700">Chưa gắn cột</strong>
                     }
                   </div>

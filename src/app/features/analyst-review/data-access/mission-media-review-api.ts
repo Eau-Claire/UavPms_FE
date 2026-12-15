@@ -1,10 +1,19 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { SKIP_BACKEND_FALLBACK_RETRY } from '../../../core/http/backend-fallback-interceptor';
 import { unwrapApiData } from '../../../models/api.models';
 import { asRecord, readFirstString, readOptionalNumber, readOptionalString } from '../../../shared/utils';
 import { trustedMediaUrl } from '../../../shared/utils/trusted-media-url';
+
+export interface MediaDetectionLink {
+  readonly id: string;
+  readonly code: string | null;
+  readonly name: string | null;
+  readonly towerCode?: string | null;
+  readonly spanCode?: string | null;
+}
 
 export interface ReviewMedia {
   readonly id: string;
@@ -15,12 +24,18 @@ export interface ReviewMedia {
   readonly parentMediaId: string | null;
   readonly timestampSeconds: number | null;
   readonly detectedCount: number | null;
+  readonly detections?: readonly MediaDetectionLink[];
+  readonly fileName?: string | null;
+  readonly towerCode?: string | null;
+  readonly spanCode?: string | null;
+  readonly createdAt?: string | null;
 }
 
 interface ManualFields {
   readonly categoryCode: string;
   readonly severity: 'Normal' | 'Emergency';
   readonly description: string;
+  readonly boundingBox?: string;
 }
 
 export type ManualAnomalyRequest = ManualFields & (
@@ -51,11 +66,15 @@ export class MissionMediaReviewApi {
     const form = new FormData();
     form.append('file', file, 'frame.jpg');
     form.append('timestampSeconds', String(timestampSeconds));
-    return this.http.post(this.mediaUrl(missionId, mediaId) + '/captured-frames', form);
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/captured-frames', form, {
+      context: new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true),
+    });
   }
 
   createManual(missionId: string, mediaId: string, payload: ManualAnomalyRequest): Observable<unknown> {
-    return this.http.post(this.mediaUrl(missionId, mediaId) + '/manual-anomalies', payload);
+    return this.http.post(this.mediaUrl(missionId, mediaId) + '/manual-anomalies', payload, {
+      context: new HttpContext().set(SKIP_BACKEND_FALLBACK_RETRY, true),
+    });
   }
 
   categories(): Observable<readonly { code: string; name: string }[]> {
@@ -88,6 +107,10 @@ function normalizeMedia(value: unknown): ReviewMedia {
   let kind: ReviewMedia['kind'] = null;
   if (type === 'image' || type === 'video') kind = type;
   const defects = row?.['detectedAnomalies'];
+  const fileName = readOptionalString(row, 'fileName');
+  const towerCode = readOptionalString(row, 'towerCode');
+  const spanCode = readOptionalString(row, 'spanCode');
+  const createdAt = readOptionalString(row, 'createdAt');
   return {
     id,
     kind,
@@ -97,5 +120,25 @@ function normalizeMedia(value: unknown): ReviewMedia {
     parentMediaId: readOptionalString(row, 'parentMediaId'),
     timestampSeconds: readOptionalNumber(row, 'timestampSeconds'),
     detectedCount: Array.isArray(defects) ? defects.length : null,
+    detections: Array.isArray(defects) ? defects.flatMap(normalizeDetectionLink) : undefined,
+    ...(fileName ? { fileName } : {}),
+    ...(towerCode ? { towerCode } : {}),
+    ...(spanCode ? { spanCode } : {}),
+    ...(createdAt ? { createdAt } : {}),
   };
+}
+
+function normalizeDetectionLink(value: unknown): MediaDetectionLink[] {
+  const row = asRecord(value);
+  const id = readOptionalString(row, 'id');
+  if (!id || id === '00000000-0000-0000-0000-000000000000') return [];
+  const towerCode = readOptionalString(row, 'towerCode');
+  const spanCode = readOptionalString(row, 'spanCode');
+  return [{
+    id,
+    code: readOptionalString(row, 'defectType'),
+    name: readOptionalString(row, 'categoryName'),
+    ...(towerCode ? { towerCode } : {}),
+    ...(spanCode ? { spanCode } : {}),
+  }];
 }

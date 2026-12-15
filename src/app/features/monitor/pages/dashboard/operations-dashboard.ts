@@ -5,7 +5,6 @@ import { isAdminRole, isManagerRole } from '../../../../core/auth/roles';
 import { RealtimeRefreshService } from '../../../../core/services/realtime-refresh.service';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { asRecord, formatVietnamDateTime } from '../../../../shared/utils';
-import { auditActionLabel, auditChangeSummary, auditTableLabel } from '../../../../shared/utils/audit-presentation';
 import { UnifiedDashboardShell } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
 import type { DashboardChart, DashboardItem, DashboardKpi, DashboardTab, DashboardView } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
 import { DashboardRow, IncompleteDashboardData, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
@@ -13,7 +12,6 @@ import {
   checkInLateCandidate, DAY, dateOf, lacksAcceptance, lacksCheckIn, numberLabel, pendingDispatch, percent,
   progressTotals, rowRegion, stillReady, textOf, ticketCohorts, todayMissions, unticketedEmergencies,
 } from '../../data-access/operations-dashboard-metrics';
-import { presentDashboardAudit } from '../../data-access/operations-dashboard-audit';
 
 const LABELS = {
   projects: 'đợt kiểm tra',
@@ -77,8 +75,6 @@ export class OperationsDashboard {
   private readonly region = signal('');
   private readonly source = signal(emptySources());
   private readonly coordination = signal<Load<readonly NeedsCoordination[]>>(pending());
-  private readonly audit = signal<Load<{ items: readonly DashboardItem[]; count: number | null }>>(pending());
-  private readonly auditOpened = signal(false);
   private readonly now = signal(Date.now());
   private readonly loadedAt = signal<number | null>(null);
 
@@ -126,7 +122,6 @@ export class OperationsDashboard {
     this.loadScope();
     this.subscriptions.set('realtime', this.refreshBus.events$.pipe(auditTime(300)).subscribe(() => {
       if (this.regions().data) this.refreshSources();
-      if (this.auditOpened()) this.loadAudit();
     }));
   }
 
@@ -160,7 +155,7 @@ export class OperationsDashboard {
     const withinDay = ready?.map((row) => dateOf(row, 'plannedStart'));
     const upcoming = withinDay?.every(Number.isFinite) ? withinDay.filter((start) => start >= now && start <= now + DAY).length : null;
     return [
-      { id: 'readiness', label: 'MF01 sẵn sàng lập nhiệm vụ', value: ready?.length ?? null,
+      { id: 'readiness', label: 'Hồ sơ sẵn sàng lập nhiệm vụ', value: ready?.length ?? null,
         detail: 'Bắt đầu trong 24 giờ: ' + numberLabel(upcoming), link: { label: 'Xem hồ sơ tiền bay', route: '/pre-mission', query: { status: 'Ready' } } },
       { id: 'missions', label: 'Nhiệm vụ hôm nay', value: this.today()?.length ?? null,
         detail: 'Chưa đủ xác nhận: ' + numberLabel(waiting), tone: waiting ? 'warning' : undefined,
@@ -181,13 +176,13 @@ export class OperationsDashboard {
       return {
         id: textOf(row, 'id'),
         label: textOf(row, 'name') || textOf(row, 'projectCode') || 'Đợt kiểm tra',
-        value: total?.value == null ? '—' : percent(total.value) + ' (' + numberLabel(total.inspected) + '/' + numberLabel(total.scope) + ' cột)',
+        value: total?.value == null ? '—' : percent(total.value) + ' (' + numberLabel(total.completed) + '/' + numberLabel(total.eligible) + ' nhiệm vụ)',
         segments: value == null ? [] : [{ value }],
       };
     }).sort((a, b) => (a.segments[0]?.value ?? Infinity) - (b.segments[0]?.value ?? Infinity) || a.label.localeCompare(b.label, 'vi'));
     return {
-      id: 'progress', label: 'Tiến độ cột theo đợt đang mở', max: 100, bars: bars.slice(0, PREVIEW_SIZE),
-      detail: totals?.value == null ? '—' : 'Tổng: ' + percent(totals.value) + ' (' + numberLabel(totals.inspected) + '/' + numberLabel(totals.scope) + ' cột)',
+      id: 'progress', label: 'Tiến độ nhiệm vụ theo đợt đang mở', max: 100, bars: bars.slice(0, PREVIEW_SIZE),
+      detail: totals?.value == null ? '—' : 'Tổng: ' + percent(totals.value) + ' (' + numberLabel(totals.completed) + '/' + numberLabel(totals.eligible) + ' nhiệm vụ)',
     };
   }
 
@@ -229,8 +224,8 @@ export class OperationsDashboard {
     const verification = this.tickets()?.verification;
     const defects = this.defects();
     const dispatch = this.coordination();
-    const tabs: DashboardTab[] = [
-      { id: 'readiness', label: 'MF01 sẵn sàng lập nhiệm vụ', count: ready?.length ?? null,
+    return [
+      { id: 'readiness', label: 'Hồ sơ sẵn sàng lập nhiệm vụ', count: ready?.length ?? null,
         loading: scope.loading || src.assessments.loading, error: this.tabError(scope.error || src.assessments.error, ready === null, scope.loading || src.assessments.loading),
         rows: (ready ?? []).slice(0, PREVIEW_SIZE).map((row) => ({
           id: textOf(row, 'id'), title: textOf(row, 'assessmentCode') || 'Hồ sơ tiền bay',
@@ -249,8 +244,6 @@ export class OperationsDashboard {
           action: { label: 'Mở điều phối', route: ['/missions', textOf(row, 'id')] },
         })), links: [{ label: 'Xem nhiệm vụ', route: '/missions' }] },
     ];
-    if (this.admin) tabs.push(this.auditTab());
-    return tabs;
   }
 
   private incidentTab(src: Record<Source, Load<DashboardRow[]>>, scope: Load<DashboardRow[]>, defects: DashboardRow[] | null, verification?: DashboardRow[]): DashboardTab {
@@ -272,16 +265,6 @@ export class OperationsDashboard {
     };
   }
 
-  private auditTab(): DashboardTab {
-    const audit = this.audit();
-    return {
-      id: 'audit', label: 'Nhật ký quản trị', count: audit.data?.count ?? null, rows: audit.data?.items ?? [],
-      columns: ['Hành động', 'Đối tượng', 'Người thực hiện', 'Chi tiết thay đổi', 'Thao tác'],
-      error: audit.error || undefined, loading: audit.loading,
-      links: [{ label: 'Xem toàn bộ nhật ký', route: '/admin/audit-logs' }],
-    };
-  }
-
   private tabError(error: string, unknown: boolean, loading: boolean): string | undefined {
     if (error) return error;
     return unknown && !loading ? unavailable : undefined;
@@ -294,35 +277,12 @@ export class OperationsDashboard {
 
   protected reloadDashboard() {
     this.loadScope();
-    if (this.auditOpened()) this.loadAudit();
   }
 
   protected selectRegion(value: string) {
     if (!this.regions().data || (value && !this.regionNames().has(value))) return;
     this.region.set(value);
     this.refreshSources();
-  }
-
-  protected onTab(id: string) {
-    if (!this.admin || id !== 'audit' || this.auditOpened()) return;
-    this.auditOpened.set(true);
-    this.loadAudit();
-  }
-
-  private loadAudit() {
-    if (!this.admin) return;
-    this.audit.set(pending());
-    const listing = this.api.audit(1).pipe(map(({ items, pages }) => {
-      const visible = presentDashboardAudit(items);
-      return {
-        count: pages <= 1 ? visible.length : null,
-        items: visible.slice(0, PREVIEW_SIZE).map((row): DashboardItem => ({
-          id: row.id, title: auditActionLabel(row.actionType), context: auditTableLabel(row.tableName),
-          meta: row.operatorEmail || 'Hệ thống', status: auditChangeSummary(row),
-        })),
-      };
-    }));
-    this.fetch('audit', listing, this.audit.set.bind(this.audit), 'nhật ký quản trị');
   }
 
   private loadScope() {

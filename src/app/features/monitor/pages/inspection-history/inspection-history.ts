@@ -14,6 +14,7 @@ type InspectionPage = PageResult<InspectionRecord>;
 import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
 import { MissionsApi } from '../../../missions/data-access/missions-api';
 import { MissionOption, resolveMissionInput } from '../../components/inspection-filters/inspection-filters';
@@ -26,7 +27,7 @@ interface CachedInspectionPage {
 
 const CACHE_TTL_MS = 60_000;
 const SEARCH_DEBOUNCE_MS = 300;
-const EMPTY_PAGE: InspectionPage = { items: [], totalCount: 0, page: 1, pageSize: 10, totalPages: 1 };
+const EMPTY_PAGE: InspectionPage = { items: [], totalCount: 0, page: 1, pageSize: DEFAULT_PAGE_SIZE, totalPages: 1 };
 
 /** Case- and accent-insensitive text for matching mission names ("Kiểm tra" ~ "kiem tra"). */
 const foldText = (value: string): string =>
@@ -71,7 +72,7 @@ export class InspectionHistory implements OnDestroy {
   protected readonly error = signal('');
   protected readonly pageData = signal<InspectionPage>(EMPTY_PAGE);
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
   // Filters
   protected readonly missionInput = signal('');

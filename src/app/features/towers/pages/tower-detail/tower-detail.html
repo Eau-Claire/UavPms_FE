@@ -262,8 +262,8 @@
                         }
                       </td>
                       <td>
-                        <span class="cell-primary cell-truncate" [title]="anomaly.categoryName || anomaly.categoryCode || 'Không xác định'">
-                          {{ anomaly.categoryName || anomaly.categoryCode || 'Không xác định' }}
+                        <span class="cell-primary cell-truncate" [title]="anomaly.categoryCode || anomaly.categoryName || ''">
+                          {{ anomalyCategoryLabel(anomaly) }}
                         </span>
                       </td>
                       <td class="col-center">

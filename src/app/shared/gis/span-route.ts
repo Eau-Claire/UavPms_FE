@@ -1,12 +1,21 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { GIS_BRAND_COLOR, GIS_LINE_COLOR } from './gis-style';
 import { isValidCoordinate, LocalGisLinePath, setLocalGisLines } from './local-gis';
 
 type Position = readonly [number, number];
 type Positions = ReadonlyMap<string, Position>;
 
+export const SPAN_HIT_WIDTH_PX = 12;
+
 export interface RouteSpan {
+  readonly id?: string | null;
+  readonly spanId?: string | null;
+  readonly spanCode?: string | null;
   readonly fromTowerId?: string | null;
   readonly toTowerId?: string | null;
+  readonly fromTowerCode?: string | null;
+  readonly toTowerCode?: string | null;
+  readonly sequenceOrder?: number | null;
   readonly geometry?: { readonly type: string; readonly coordinates: LocalGisLinePath } | null;
 }
 
@@ -28,12 +37,28 @@ export function renderSpanRoute(
   background: readonly RouteSpan[],
   selected: readonly RouteSpan[],
   positions: Positions,
+  selectedSpanId?: string | null,
 ): void {
   setLocalGisLines(map, background.map((span) => spanPath(span, positions)), {
     sourceId: 'flight-span-context', color: '#94a3b8', width: 2,
   });
+  const highlighted = selectedSpanId
+    ? selected.filter((span) => (span.spanId ?? span.id ?? '') === selectedSpanId)
+    : [];
+  setLocalGisLines(map, highlighted.map((span) => spanPath(span, positions)), {
+    sourceId: 'flight-span-halo', color: GIS_BRAND_COLOR, width: 10,
+  });
   setLocalGisLines(map, selected.map((span) => spanPath(span, positions)), {
-    sourceId: 'flight-span-selection', color: '#164397', width: 4,
+    sourceId: 'flight-span-selection',
+    color: GIS_LINE_COLOR,
+    width: 4,
+    hitWidthPx: SPAN_HIT_WIDTH_PX,
+    featureProperties: selected.map((span) => ({
+      spanId: span.spanId ?? span.id ?? '',
+      spanCode: span.spanCode ?? '',
+      fromTowerId: span.fromTowerId ?? '',
+      toTowerId: span.toTowerId ?? '',
+    })),
   });
 }
 
@@ -56,12 +81,13 @@ export function renderMissionSpanRoute(
   snapshots: readonly MissionRouteSpan[],
   context: readonly SpanContext[],
   positions: Positions,
+  selectedSpanId?: string | null,
 ): void {
   const byId = new Map(context.map((span) => [span.id, span]));
   const selected = snapshots.map((snapshot) => {
     const source = byId.get(snapshot.spanId);
     if (!source) return snapshot;
-    return { ...source, geometry: snapshot.geometry };
+    return { ...source, ...snapshot, geometry: snapshot.geometry ?? source.geometry };
   });
-  renderSpanRoute(map, context.filter((span) => span.isActive !== false), selected, positions);
+  renderSpanRoute(map, context.filter((span) => span.isActive !== false), selected, positions, selectedSpanId);
 }

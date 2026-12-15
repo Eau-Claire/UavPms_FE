@@ -1,0 +1,43 @@
+@use '../../../../../styles/detail-page';
+
+.detail-tab-btn:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.history-date-input {
+  width: 142px;
+  font-variant-numeric: tabular-nums;
+}
+
+.refresh-btn {
+  min-width: 90px;
+}
+
+.history-thumb {
+  width: 56px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-default, #cbd5e1);
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.is-resolved-row {
+  background-color: var(--color-surface-zebra, #f8fafc);
+
+  td {
+    color: var(--color-text-secondary, #475569);
+  }
+
+  .cell-primary {
+    color: var(--color-text-secondary, #475569);
+    font-weight: 500;
+  }
+}
+
+.resolved-muted {
+  color: var(--color-text-muted, #59677a);
+  font-weight: 500;
+}

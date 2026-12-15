@@ -92,7 +92,7 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
         { metricCode: 'BATTERY_PERCENT', numericValue: 86 },
         { metricCode: 'BATTERY_VOLTAGE', numericValue: 24 },
         { metricCode: 'GPS_SATELLITES', numericValue: 12 },
-        { metricCode: 'RF_SIGNAL_QUALITY', numericValue: 75 },
+        { metricCode: 'RF_LINK_TELEMETRY', numericValue: 75 },
         { metricCode: 'FRAME_INTEGRITY', boolValue: false },
         { metricCode: 'PROPELLERS_OK', boolValue: true },
         { metricCode: 'MOTORS_OK', boolValue: true },
@@ -107,7 +107,6 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     }
     expect(root.querySelector<HTMLTextAreaElement>('#bistNotes')?.value).toBe('Biên bản mẫu');
     expect(root.querySelector<HTMLSelectElement>('#bistSource')?.value).toBe('bist');
-    expect(root.querySelector<HTMLSelectElement>('#bistConclusion')?.value).toBe('Failed');
     expect(root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent).toContain('Cần bảo trì');
     expect(root.textContent).not.toContain('Đạt chuẩn');
     http.verify();
@@ -152,7 +151,7 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
       expect.objectContaining({ metricCode: 'BATTERY_PERCENT', numericValue: 86 }),
     ]));
     expect(retry.request.body.metrics).toHaveLength(1);
-    expect(retry.request.body.missingMetricCodes).toContain('RF_SIGNAL_QUALITY');
+    expect(retry.request.body.missingMetricCodes).toContain('RF_LINK_TELEMETRY');
     retry.flush({
       id: 'syn-inspection', readiness: 'MaintenanceRequired',
       missingMetrics: ['FLIGHT_CONTROLLER'],
@@ -183,13 +182,15 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     fixture.detectChanges();
 
     const conclusion = root.querySelector<HTMLSelectElement>('#bistConclusion')!;
-    expect(conclusion.value).toBe('Failed');
-    expect(conclusion.querySelector<HTMLOptionElement>('option[value="Passed"]')?.disabled).toBe(true);
-    expect(root.textContent).toContain('Camera / Gimbal');
+    expect(conclusion.querySelector<HTMLOptionElement>('option[value="Passed"]')?.disabled).toBe(false);
 
     root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
     const request = http.expectOne({ method: 'POST', url: inspectionsUrl });
-    expect(request.request.body.conclusion).toBe('Failed');
+    expect(request.request.body.metrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metricCode: 'CAMERA_PAYLOAD_OK', boolValue: false, passed: false }),
+      ]),
+    );
     request.flush({
       id: 'syn-inspection', status: 'Failed', conclusion: 'Failed', validUntil: '2099-01-01T00:00:00Z',
       metrics: [{ metricCode: 'CAMERA_PAYLOAD_OK', boolValue: false, passed: false }],
@@ -198,6 +199,25 @@ describe('Drone Detail — BRL-02 và BRL-04', () => {
     const badge = root.querySelector('[data-testid="drone-readiness-badge"]')?.textContent ?? '';
     expect(badge).toContain('Cần bảo trì');
     expect(badge).not.toContain('Đạt chuẩn');
+    http.verify();
+  });
+
+  it('gửi metricCode RF_LINK_TELEMETRY đúng với BE DroneTechnicalHealthEvaluationPolicy kèm unit % và passed null', () => {
+    const { root, http } = setup({ id: 'fc-1', flightControllerUid: 'SYN-FC', isActive: true });
+    enter(root, '#bistRf', '82');
+    root.querySelector<HTMLButtonElement>('[data-testid="bist-submit-btn"]')!.click();
+    const request = http.expectOne({ method: 'POST', url: inspectionsUrl });
+    expect(request.request.body.metrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          metricCode: 'RF_LINK_TELEMETRY',
+          numericValue: 82,
+          unit: '%',
+          passed: null,
+        }),
+      ]),
+    );
+    request.flush({ id: 'syn-rf', status: 'Passed', conclusion: 'Passed', metrics: [] });
     http.verify();
   });
 });

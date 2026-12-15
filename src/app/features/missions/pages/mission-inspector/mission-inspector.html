@@ -152,7 +152,7 @@
           <div class="hero-content">
             <div class="hero-details">
               <h2 id="acceptance-title">Bạn không được phân công trong nhiệm vụ này</h2>
-              <p>Trang này chỉ hiển thị thông tin tóm tắt. Xem chi tiết, kết quả và hoạt động qua nút Mở bảng điều khiển nhiệm vụ ở trên.</p>
+              <p>Trang này chỉ hiển thị thông tin tóm tắt. Xem chi tiết và kết quả qua nút Mở bảng điều khiển nhiệm vụ ở trên.</p>
             </div>
           </div>
         </section>
@@ -167,10 +167,6 @@
           <h2 id="specs-title">Thông tin nhiệm vụ</h2>
         </div>
         <dl class="specs-list">
-          <div class="spec-row">
-            <dt>Tuyến đường dây</dt>
-            <dd>{{ mission.routeData || 'Chưa cập nhật' }}</dd>
-          </div>
           <div class="spec-row">
             <dt>Khu vực</dt>
             <dd>{{ mission.regionName || 'Chưa cập nhật' }}</dd>
@@ -257,7 +253,6 @@
               <span class="waypoint-badge tabular-nums">{{ target.sequence || ($index + 1) }}</span>
               <div class="waypoint-info">
                 <strong>{{ target.towerCode }}</strong>
-                <span>{{ towerStatusLabel(target.inspectionStatus) }}</span>
                 @if (target.latitude && target.longitude) {
                   <small class="gps-text tabular-nums">GPS: {{ target.latitude.toFixed(4) }}, {{ target.longitude.toFixed(4) }}</small>
                 }
@@ -273,7 +268,6 @@
             <h4>Chi tiết cột đang chọn:</h4>
             <div class="target-quick-data">
               <div><span>Mã cột:</span><strong>{{ current.towerCode }}</strong></div>
-              <div><span>Trạng thái:</span><strong>{{ towerStatusLabel(current.inspectionStatus) }}</strong></div>
               @if (current.latitude && current.longitude) {
                 <div><span>Tọa độ:</span><strong class="tabular-nums">{{ current.latitude.toFixed(5) }}, {{ current.longitude.toFixed(5) }}</strong></div>
               }

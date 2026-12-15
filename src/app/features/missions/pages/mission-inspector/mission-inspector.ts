@@ -163,7 +163,7 @@ export class MissionInspector {
 
   protected readonly approverDisplay = computed(() => {
     const m = this.mission();
-    return m ? formatMissionApprover(m) || 'Chưa cập nhật' : 'Chưa cập nhật';
+    return m ? formatMissionApprover(m) || '—' : '—';
   });
 
   /** Only the assigned Inspector can check in. */

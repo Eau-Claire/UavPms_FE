@@ -1,0 +1,354 @@
+<section class="app-table-card detail-tabs-card">
+  <div class="detail-tab-bar" role="tablist" aria-label="Lịch sử tài sản">
+    <button
+      #anomaliesTab
+      id="span-tab-anomalies"
+      type="button"
+      role="tab"
+      class="detail-tab-btn"
+      aria-controls="span-panel-anomalies"
+      [attr.aria-selected]="activeTab() === 'anomalies'"
+      [attr.tabindex]="activeTab() === 'anomalies' ? 0 : -1"
+      [class.is-active]="activeTab() === 'anomalies'"
+      (click)="selectTab('anomalies')"
+      (keydown)="onTabKeydown($event, anomaliesTab, maintenanceTab)"
+    >
+      <span>Khiếm khuyết</span>
+      <span class="tab-count tabular-nums">({{ anomaliesPagination().totalItems }})</span>
+    </button>
+    <button
+      #maintenanceTab
+      id="span-tab-maintenance"
+      type="button"
+      role="tab"
+      class="detail-tab-btn"
+      aria-controls="span-panel-maintenance"
+      [attr.aria-selected]="activeTab() === 'maintenance'"
+      [attr.tabindex]="activeTab() === 'maintenance' ? 0 : -1"
+      [class.is-active]="activeTab() === 'maintenance'"
+      (click)="selectTab('maintenance')"
+      (keydown)="onTabKeydown($event, anomaliesTab, maintenanceTab)"
+    >
+      <span>Lịch sử bảo trì</span>
+      <span class="tab-count tabular-nums">({{ maintenancePagination().totalItems }})</span>
+    </button>
+  </div>
+
+  <div class="detail-tab-toolbar" role="search" aria-label="Lọc lịch sử">
+    <div class="toolbar-filters">
+      <div class="toolbar-search">
+        <input
+          id="span-history-search"
+          type="search"
+          aria-label="Tìm theo loại khiếm khuyết, nội dung"
+          placeholder="Tìm theo loại khiếm khuyết, người duyệt, mã phiếu, mô tả"
+          [value]="historySearch()"
+          (input)="onSearchEvent($event)"
+        />
+      </div>
+
+      @if (activeTab() === 'anomalies') {
+        <label class="toolbar-field">
+          <span class="toolbar-label">Trạng thái</span>
+          <select
+            id="span-history-status"
+            aria-label="Trạng thái khiếm khuyết"
+            [value]="validationStatus()"
+            (change)="onStatusChange($event)"
+          >
+            <option value="">Tất cả trạng thái</option>
+            @for (status of statuses; track status) {
+              <option [value]="status">{{ anomalyStatusLabel(status) }}</option>
+            }
+          </select>
+        </label>
+      }
+
+      <label for="span-history-from" class="toolbar-field">
+        <span class="toolbar-label">Từ ngày</span>
+        <app-date-input
+          inputId="span-history-from"
+          class="history-date-input"
+          [value]="fromDate()"
+          (valueChange)="fromDateChange.emit($event)"
+          [ariaInvalid]="dateRangeInvalid()"
+          [ariaDescribedBy]="dateRangeInvalid() || filterError() ? 'span-history-filter-alert' : null"
+        />
+      </label>
+
+      <label for="span-history-to" class="toolbar-field">
+        <span class="toolbar-label">Đến ngày</span>
+        <app-date-input
+          inputId="span-history-to"
+          class="history-date-input"
+          [value]="toDate()"
+          (valueChange)="toDateChange.emit($event)"
+          [ariaInvalid]="dateRangeInvalid()"
+          [ariaDescribedBy]="dateRangeInvalid() || filterError() ? 'span-history-filter-alert' : null"
+        />
+      </label>
+    </div>
+
+    <div class="toolbar-actions">
+      <button type="button" class="app-btn-secondary" [disabled]="!hasActiveFilters()" (click)="onResetClick()">
+        Xóa lọc
+      </button>
+      <button type="button" class="app-btn-secondary refresh-btn" (click)="refresh.emit()">
+        {{ loading() ? 'Đang tải...' : 'Làm mới' }}
+      </button>
+    </div>
+  </div>
+
+  @if (dateRangeInvalid() || filterError()) {
+    <div id="span-history-filter-alert" class="detail-inline-alert" role="alert">
+      <span>{{ dateRangeInvalid() ? '"Đến ngày" không được trước "Từ ngày".' : filterError() }}</span>
+    </div>
+  }
+
+  @if (activeTab() === 'anomalies') {
+    <div
+      id="span-panel-anomalies"
+      class="detail-tabpanel"
+      role="tabpanel"
+      aria-labelledby="span-tab-anomalies"
+      [attr.aria-busy]="loading()"
+    >
+      <div class="app-table-scroll detail-tab-stage">
+        <table class="app-data-table">
+          <caption class="sr-only">Khiếm khuyết của {{ assetLabel() }}</caption>
+          <colgroup>
+            <col style="width: 9%" />
+            <col style="width: 30%" />
+            <col style="width: 14%" />
+            <col style="width: 13%" />
+            <col style="width: 11%" />
+            <col style="width: 15%" />
+            <col style="width: 8%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" class="col-center">Ảnh</th>
+              <th scope="col">Loại khiếm khuyết</th>
+              <th scope="col" class="col-status">Trạng thái</th>
+              <th scope="col">Người duyệt</th>
+              <th scope="col" class="col-center">Mức độ</th>
+              <th scope="col" class="col-date">Phát hiện lúc</th>
+              <th scope="col" class="col-action col-sticky-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody [class.is-fetching]="loading()">
+            @if (!displayedAnomalies().length) {
+              <tr>
+                <td colspan="7" class="app-empty-cell">
+                  Không có khiếm khuyết phù hợp với bộ lọc.
+                </td>
+              </tr>
+            } @else {
+              @for (anomaly of displayedAnomalies(); track anomaly.id) {
+                @let resolved = isAnomalyResolved(anomaly.validationStatus);
+                <tr [class.is-resolved-row]="resolved">
+                  <td class="col-center">
+                    @if (anomaly.cropUrl || anomaly.imageUrl; as src) {
+                      <img
+                        class="history-thumb"
+                        [src]="src"
+                        [alt]="'Ảnh ' + (anomaly.categoryName || 'khiếm khuyết')"
+                        loading="lazy"
+                        decoding="async"
+                        fetchpriority="low"
+                        width="56"
+                        height="36"
+                      />
+                    } @else {
+                      <span class="cell-muted">—</span>
+                    }
+                  </td>
+                  <td>
+                    <span
+                      class="cell-primary cell-truncate"
+                      [title]="anomaly.categoryCode || anomaly.categoryName || '—'"
+                    >
+                      {{ anomalyCategoryLabel(anomaly) }}
+                    </span>
+                  </td>
+                  <td class="col-status">
+                    @if (resolved) {
+                      <span class="text-[#15803d] font-semibold">
+                        {{ resolvedAnomalyLabel(anomaly.validationStatus) }}
+                      </span>
+                    } @else {
+                      <span [class]="statusColorClass(anomaly.validationStatus)">
+                        {{ anomalyStatusLabel(anomaly.validationStatus) }}
+                      </span>
+                    }
+                  </td>
+                  <td class="cell-secondary">
+                    <span class="cell-truncate" [title]="anomalyReviewerName(anomaly)">
+                      {{ anomalyReviewerName(anomaly) }}
+                    </span>
+                  </td>
+                  <td class="col-center">
+                    @let severity = anomalySeverity(anomaly);
+                    @if (resolved) {
+                      <span class="resolved-muted">{{ severity.label }}</span>
+                    } @else {
+                      <span
+                        [style.color]="severity.color"
+                        [style.font-weight]="severity.fontWeight"
+                        style="background: transparent; border: none; padding: 0;"
+                      >
+                        {{ severity.label }}
+                      </span>
+                    }
+                  </td>
+                  <td class="col-date tabular-nums cell-secondary">
+                    {{ formatDateTime(anomaly.detectedAt, '—') }}
+                  </td>
+                  <td class="col-action col-sticky-right">
+                    @if (
+                      canReview() &&
+                      (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview')
+                    ) {
+                      <a class="app-btn-action" [routerLink]="['/ai-review', anomaly.id]">Thẩm định</a>
+                    } @else {
+                      <a class="app-btn-action" [routerLink]="['/ai-review', anomaly.id]">Chi tiết</a>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (anomaliesPagination().totalItems > 0) {
+        <footer class="app-pagination-footer">
+          <app-pagination
+            [page]="anomaliesPagination().page"
+            [totalPages]="anomaliesPagination().totalPages"
+            [totalCount]="anomaliesPagination().totalItems"
+            [pageSize]="pageSize()"
+            (pageChanged)="anomalyPageChange.emit($event)"
+          />
+        </footer>
+      }
+    </div>
+  } @else {
+    <div
+      id="span-panel-maintenance"
+      class="detail-tabpanel"
+      role="tabpanel"
+      aria-labelledby="span-tab-maintenance"
+      [attr.aria-busy]="loading()"
+    >
+      <div class="app-table-scroll detail-tab-stage">
+        <table class="app-data-table">
+          <caption class="sr-only">Lịch sử bảo trì của {{ assetLabel() }}</caption>
+          <colgroup>
+            <col style="width: 14%" />
+            <col style="width: 26%" />
+            <col style="width: 11%" />
+            <col style="width: 13%" />
+            <col style="width: 12%" />
+            <col style="width: 14%" />
+            <col style="width: 10%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Mã phiếu</th>
+              <th scope="col">Mô tả</th>
+              <th scope="col" class="col-center">Ưu tiên</th>
+              <th scope="col" class="col-status">Trạng thái</th>
+              <th scope="col" class="col-date">Hạn xử lý</th>
+              <th scope="col" class="col-date">Hoàn thành</th>
+              <th scope="col" class="col-action col-sticky-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody [class.is-fetching]="loading()">
+            @if (!displayedMaintenance().length) {
+              <tr>
+                <td colspan="7" class="app-empty-cell">
+                  Không có phiếu bảo trì trong khoảng thời gian đã chọn.
+                </td>
+              </tr>
+            } @else {
+              @for (ticket of displayedMaintenance(); track ticket.id) {
+                @let resolved = isTicketResolved(ticket.status);
+                <tr [class.is-resolved-row]="resolved">
+                  <td>
+                    @if (canOpenTicket()) {
+                      <a
+                        class="detail-code-link cell-truncate"
+                        [routerLink]="['/maintenance', ticket.id]"
+                        [title]="ticket.ticketCode || '—'"
+                      >
+                        {{ ticket.ticketCode || '—' }}
+                      </a>
+                    } @else {
+                      <span class="cell-primary cell-truncate" [title]="ticket.ticketCode || '—'">
+                        {{ ticket.ticketCode || '—' }}
+                      </span>
+                    }
+                  </td>
+                  <td>
+                    <span
+                      class="cell-secondary cell-truncate"
+                      [title]="cleanTicketDescription(ticket.description)"
+                    >
+                      {{ cleanTicketDescription(ticket.description) }}
+                    </span>
+                  </td>
+                  <td class="col-center">
+                    @if (resolved) {
+                      <span class="resolved-muted">{{ ticketPriorityLabel(ticket.priority) }}</span>
+                    } @else {
+                      <span [class]="priorityColorClass(ticket.priority)">
+                        {{ ticketPriorityLabel(ticket.priority) }}
+                      </span>
+                    }
+                  </td>
+                  <td class="col-status">
+                    @if (resolved) {
+                      <span class="text-[#15803d] font-semibold">
+                        {{ resolvedTicketLabel(ticket.status) }}
+                      </span>
+                    } @else {
+                      <span [class]="statusColorClass(ticket.status)">
+                        {{ ticketStatusLabel(ticket.status) }}
+                      </span>
+                    }
+                  </td>
+                  <td class="col-date tabular-nums cell-secondary">
+                    {{ formatDate(ticket.dueDate, '—') }}
+                  </td>
+                  <td class="col-date tabular-nums cell-secondary">
+                    @if (ticket.resolvedAt) {
+                      {{ formatDate(ticket.resolvedAt, '—') }}
+                    } @else if (ticket.proofs.length) {
+                      {{ ticket.proofs.length }} minh chứng
+                    } @else {
+                      <span class="cell-muted">—</span>
+                    }
+                  </td>
+                  <td class="col-action col-sticky-right">
+                    <a class="app-btn-action" [routerLink]="['/maintenance', ticket.id]">Chi tiết</a>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (maintenancePagination().totalItems > 0) {
+        <footer class="app-pagination-footer">
+          <app-pagination
+            [page]="maintenancePagination().page"
+            [totalPages]="maintenancePagination().totalPages"
+            [totalCount]="maintenancePagination().totalItems"
+            [pageSize]="pageSize()"
+            (pageChanged)="maintenancePageChange.emit($event)"
+          />
+        </footer>
+      }
+    </div>
+  }
+</section>

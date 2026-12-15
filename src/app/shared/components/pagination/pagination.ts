@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { DEFAULT_PAGE_SIZE } from '../../utils';
 
 export type PageItem = number | '...';
 
@@ -12,7 +13,7 @@ export class Pagination {
   readonly page = input.required<number>();
   readonly totalPages = input.required<number>();
   readonly totalCount = input<number>(0);
-  readonly pageSize = input<number>(10);
+  readonly pageSize = input<number>(DEFAULT_PAGE_SIZE);
   readonly totalKnown = input<boolean>(true);
   readonly itemCount = input<number | null>(null);
   readonly pageChanged = output<number>();

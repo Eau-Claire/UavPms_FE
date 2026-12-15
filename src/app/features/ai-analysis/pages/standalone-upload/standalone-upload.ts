@@ -13,6 +13,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Auth } from '../../../../core/auth/auth';
 import { isAnalystRole, isManagerRole } from '../../../../core/auth/roles';
+import { defectCategoryLabel } from '../../../../shared/status/status';
 import { AiDetection, VideoTimelineMarker } from '../../data-access/ai-analysis-api';
 import {
   AiAnalysisSessionStore,
@@ -358,6 +359,10 @@ export class StandaloneUpload {
     const minutes = Math.floor(total / 60);
     const remaining = total % 60;
     return `${minutes.toString().padStart(2, '0')}:${remaining.toString().padStart(2, '0')}`;
+  }
+
+  protected categoryCodeDisplay(code?: string | null): string {
+    return code ? defectCategoryLabel(null, code) : '—';
   }
 
   private formatFileSize(bytes: number): string {

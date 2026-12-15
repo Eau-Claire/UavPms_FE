@@ -127,6 +127,8 @@ const toUtcIso = (value: string, endOfDay: boolean): string => {
 };
 const toIsoStart = (value: string): string => toUtcIso(value, false);
 const toIsoEnd = (value: string): string => toUtcIso(value, true);
+export const toHistoryIsoStart = toIsoStart;
+export const toHistoryIsoEnd = toIsoEnd;
 
 export const cleanTowerRequest = (request: TowerUpsertRequest): TowerUpsertRequest => ({
   regionId: request.regionId,
@@ -183,6 +185,7 @@ const normalizePagination = readPaginationMeta;
 export interface TowerAnomalyWithSeverity extends TowerAnomaly {
   readonly severity?: string | number | null;
   readonly severityWeight?: number | null;
+  readonly confidenceScore?: number | null;
   readonly isEmergency?: boolean;
 }
 
@@ -222,16 +225,21 @@ export const resolveTowerAnomalySeverity = (anomaly: TowerAnomaly): TowerAnomaly
     return mapNumericSeverity(raw);
   }
 
+  if (typeof extended.confidenceScore === 'number' && Number.isFinite(extended.confidenceScore) && extended.confidenceScore > 0) {
+    return formatConfidenceLabel(extended.confidenceScore);
+  }
+
   return { label: '—', color: '#475569', fontWeight: 400 };
 };
 
+const formatConfidenceLabel = (score: number): TowerAnomalySeverityView => {
+  const pct = score <= 1 ? Math.round(score * 100) : Math.round(score);
+  return { label: `Độ tin cậy ${pct}%`, color: '#475569', fontWeight: 500 };
+};
+
 const mapNumericSeverity = (score: number): TowerAnomalySeverityView => {
-  // Hỗ trợ cả thang điểm chuẩn hóa 0..1 và thang điểm 1..5 từ backend.
   if (score <= 1) {
-    if (score >= 0.85) return { label: 'Khẩn cấp', color: '#b91c1c', fontWeight: 700 };
-    if (score >= 0.65) return { label: 'Cao', color: '#b45309', fontWeight: 600 };
-    if (score >= 0.4) return { label: 'Trung bình', color: '#1d4ed8', fontWeight: 600 };
-    return { label: 'Thấp', color: '#475569', fontWeight: 600 };
+    return formatConfidenceLabel(score);
   }
   if (score >= 4) return { label: 'Khẩn cấp', color: '#b91c1c', fontWeight: 700 };
   if (score >= 3) return { label: 'Cao', color: '#b45309', fontWeight: 600 };
@@ -260,10 +268,11 @@ const readOptionalPositiveNumber = (source: Record<string, unknown> | null, key:
   return null;
 };
 
-const normalizeAnomaly = (value: unknown): TowerAnomalyWithSeverity => {
+export const normalizeAssetAnomaly = (value: unknown): TowerAnomalyWithSeverity => {
   const source = asRecord(value);
   const severity = readSeverityValue(source);
   const severityWeight = readOptionalPositiveNumber(source, 'severityWeight');
+  const confidenceScore = readOptionalPositiveNumber(source, 'confidenceScore');
   const isEmergency = source?.['isEmergency'] === true || source?.['isEmergencyClass'] === true;
 
   return {
@@ -281,11 +290,12 @@ const normalizeAnomaly = (value: unknown): TowerAnomalyWithSeverity => {
     validatedByName: readFirstString(source, ['validatedByName', 'reviewedByName', 'approvedByName', 'reviewerName']) || undefined,
     ...(severity !== null ? { severity } : {}),
     ...(severityWeight !== null ? { severityWeight } : {}),
+    ...(confidenceScore !== null ? { confidenceScore } : {}),
     ...(isEmergency ? { isEmergency: true } : {}),
   };
 };
 
-const normalizeMaintenance = (value: unknown): TowerMaintenanceRecord => {
+export const normalizeAssetMaintenance = (value: unknown): TowerMaintenanceRecord => {
   const source = asRecord(value);
   return {
     id: readString(source, 'id'),
@@ -313,7 +323,7 @@ const normalizeMaintenance = (value: unknown): TowerMaintenanceRecord => {
   };
 };
 
-const normalizeStats = (value: unknown): TowerHistoryStats => {
+export const normalizeAssetHistoryStats = (value: unknown): TowerHistoryStats => {
   const source = asRecord(value);
   return {
     totalAnomalies: readNumber(source, 'totalAnomalies'),
@@ -330,13 +340,13 @@ const normalizeStats = (value: unknown): TowerHistoryStats => {
 
 const normalizeHistory = (value: unknown, filters: TowerHistoryFilters): TowerHistory => {
   const source = asRecord(value);
-  const anomalies = readArray(source?.['anomalies']).map(normalizeAnomaly);
-  const maintenanceHistory = readArray(source?.['maintenanceHistory']).map(normalizeMaintenance);
+  const anomalies = readArray(source?.['anomalies']).map(normalizeAssetAnomaly);
+  const maintenanceHistory = readArray(source?.['maintenanceHistory']).map(normalizeAssetMaintenance);
   return {
     tower: normalizeTower(source?.['tower']),
     anomalies,
     maintenanceHistory,
-    stats: normalizeStats(source?.['stats']),
+    stats: normalizeAssetHistoryStats(source?.['stats']),
     anomaliesPagination: normalizePagination(source?.['anomaliesPagination'], filters.page, filters.pageSize, anomalies.length),
     maintenancePagination: normalizePagination(source?.['maintenancePagination'], filters.page, filters.pageSize, maintenanceHistory.length),
   };

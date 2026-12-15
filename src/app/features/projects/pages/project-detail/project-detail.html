@@ -63,8 +63,8 @@
         <div class="meta-item">
           <span class="meta-label">Tiến độ kiểm tra</span>
           <span class="meta-val mono-value tabular-nums">
-            @if (data.project.progressPercent !== null) {
-              {{ data.project.progressPercent | number: '1.0-1' }}% ({{ data.project.inspectedTowerCount ?? '—' }}/{{ data.project.totalScopeTowerCount ?? '—' }} cột)
+            @if (data.project.missionProgressPercent !== null) {
+              {{ data.project.missionProgressPercent | number: '1.0-1' }}% ({{ data.project.completedMissionCount ?? '—' }}/{{ data.project.eligibleMissionCount ?? '—' }} nhiệm vụ)
             } @else {
               —
             }
@@ -163,14 +163,6 @@
                   (input)="onTowerSearch($event)"
                 />
               </div>
-              <label class="toolbar-field" for="project-tower-status-filter">
-                <span class="toolbar-label">Kết quả</span>
-                <select id="project-tower-status-filter" [value]="towerStatusFilter()" (change)="onTowerStatusChange($event)">
-                  <option value="all">Tất cả</option>
-                  <option value="uninspected">Chưa kiểm tra</option>
-                  <option value="inspected">Đã kiểm tra</option>
-                </select>
-              </label>
               <label class="toolbar-field" for="project-tower-sort">
                 <span class="toolbar-label">Sắp xếp</span>
                 <select id="project-tower-sort" [value]="towerSort()" (change)="onTowerSortChange($event)">
@@ -184,35 +176,29 @@
             <div class="app-table-scroll tab-table-scroll">
               <table class="app-data-table">
                 <colgroup>
-                  <col style="width: 175px" />
-                  <col style="width: 84px" />
-                  <col style="width: 185px" />
+                  <col style="width: 190px" />
+                  <col style="width: 96px" />
+                  <col style="width: 210px" />
                   <col style="width: auto" />
-                  <col style="width: 135px" />
-                  <col style="width: 165px" />
                 </colgroup>
                 <thead>
                   <tr>
                     <th scope="col">Đường dây</th>
-                    <th scope="col" class="col-right">Thứ tự</th>
+                    <th scope="col" class="col-num">Thứ tự</th>
                     <th scope="col">Mã cột</th>
                     <th scope="col">Loại cột</th>
-                    <th scope="col">Kết quả</th>
-                    <th scope="col">Xác nhận lúc</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (tower of pagedTowers(); track tower.towerId) {
                     <tr>
                       <td class="cell-secondary mono-value tabular-nums">{{ tower.transmissionLineCode || '—' }}</td>
-                      <td class="col-right mono-value tabular-nums">{{ tower.sequenceOrder ?? '—' }}</td>
+                      <td class="col-num mono-value">{{ tower.sequenceOrder ?? '—' }}</td>
                       <td><a class="code-link" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode || '—' }}</a></td>
                       <td class="cell-secondary" [title]="tower.towerType || ''">{{ tower.towerType || '—' }}</td>
-                      <td><span [class]="inspectedClass(tower.isInspected)">{{ inspectedLabel(tower.isInspected) }}</span></td>
-                      <td class="mono-value tabular-nums cell-secondary">{{ formatDateTime(tower.lastConfirmedAt) }}</td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" class="app-empty-cell">{{ data.towers.length ? 'Không có cột phù hợp với bộ lọc.' : 'Đợt kiểm tra chưa có cột trong phạm vi.' }}</td></tr>
+                    <tr><td colspan="4" class="app-empty-cell">{{ data.towers.length ? 'Không có cột phù hợp với bộ lọc.' : 'Đợt kiểm tra chưa có cột trong phạm vi.' }}</td></tr>
                   }
                 </tbody>
               </table>
@@ -259,9 +245,9 @@
                   <tr>
                     <th scope="col">Mã nhiệm vụ</th>
                     <th scope="col">Tiêu đề</th>
-                    <th scope="col">Thời gian dự kiến</th>
-                    <th scope="col">Trạng thái</th>
-                    <th scope="col" class="col-right col-sticky-right">Thao tác</th>
+                    <th scope="col" class="col-date">Thời gian dự kiến</th>
+                    <th scope="col" class="col-status">Trạng thái</th>
+                    <th scope="col" class="col-action col-sticky-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -269,9 +255,9 @@
                     <tr>
                       <td><a class="code-link" [routerLink]="['/missions', mission.id]">{{ mission.missionCode || '—' }}</a></td>
                       <td class="cell-secondary" [title]="mission.title || ''">{{ mission.title || '—' }}</td>
-                      <td class="mono-value tabular-nums cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
-                      <td><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
-                      <td class="col-right col-sticky-right">
+                      <td class="col-date cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
+                      <td class="col-status"><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>
+                      <td class="col-action col-sticky-right">
                         <a class="app-btn-action" [routerLink]="['/missions', mission.id]" [attr.aria-label]="'Chi tiết nhiệm vụ ' + mission.missionCode">Chi tiết</a>
                       </td>
                     </tr>
@@ -303,7 +289,7 @@
   @if (pendingAction() === 'complete') {
     <app-project-reason-dialog
       title="Đóng đợt kiểm tra"
-      [message]="needsEarlyCloseReason() ? 'Đợt kiểm tra chưa kiểm tra đủ 100% cột. Vui lòng nhập lý do đóng sớm.' : 'Đóng đợt kiểm tra đã kiểm tra đủ phạm vi.'"
+      [message]="needsEarlyCloseReason() ? 'Đợt kiểm tra chưa hoàn thành 100% nhiệm vụ hợp lệ hoặc còn phạm vi chưa bay. Vui lòng nhập lý do đóng sớm.' : 'Đóng đợt kiểm tra đã hoàn thành đủ nhiệm vụ.'"
       reasonLabel="Lý do đóng sớm"
       confirmLabel="Đóng đợt kiểm tra"
       [reasonRequired]="needsEarlyCloseReason()"

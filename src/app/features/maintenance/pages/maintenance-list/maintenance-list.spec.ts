@@ -93,7 +93,7 @@ describe('MaintenanceList (V3 FR-008 & 1-based pagination)', () => {
 
   it('loads page 1 (1-based) and renders FR-008 priority labels without Khẩn cấp, Bình thường, or N/A', async () => {
     await setup('Manager');
-    expect(api.list).toHaveBeenCalledWith({ page: 1, pageSize: 10, status: '', priority: '' });
+    expect(api.list).toHaveBeenCalledWith({ page: 1, pageSize: 20, status: '', priority: '' });
     expect(api.mine).not.toHaveBeenCalled();
 
     expect(text()).toContain('TKT-HIGH');
@@ -114,13 +114,13 @@ describe('MaintenanceList (V3 FR-008 & 1-based pagination)', () => {
     const page2Btn = el().querySelector('app-pagination button[aria-label="Trang 2"]') as HTMLButtonElement;
     page2Btn.click();
     fixture.detectChanges();
-    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 10 }));
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 20 }));
 
     setSelect('maintenance-status', 'PendingVerification');
     setSelect('maintenance-priority', 'Emergency');
     expect(api.list).toHaveBeenLastCalledWith({
       page: 1,
-      pageSize: 10,
+      pageSize: 20,
       status: 'PendingVerification',
       priority: 'Emergency',
     });
@@ -134,7 +134,7 @@ describe('MaintenanceList (V3 FR-008 & 1-based pagination)', () => {
     setSelect('maintenance-priority', 'Normal');
     expect(api.list).toHaveBeenLastCalledWith({
       page: 1,
-      pageSize: 10,
+      pageSize: 20,
       status: '',
       priority: '',
     });

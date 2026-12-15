@@ -7,8 +7,9 @@ import { TowerSummary } from '../../../models/assets.models';
 import { SpanSummary } from '../../../models/lines.models';
 import { MissionTarget } from '../../../models/missions.models';
 import { MissionSpan } from '../../../models/projects.models';
-import { normalizeSpanGeometry } from '../../../core/services/lines-api';
-import { parseGpsCoordinates } from '../../../shared/utils';
+import { LinesApi, normalizeSpanGeometry } from '../../../core/services/lines-api';
+import { selectedSpans } from '../../../shared/gis/span-route';
+import { DEFAULT_PAGE_SIZE, parseGpsCoordinates } from '../../../shared/utils';
 import { humanReviewNote } from '../../../shared/utils/human-review-note';
 import { AnomalyHistoryService } from './anomaly-history.service';
 
@@ -226,13 +227,14 @@ export const anomalyErrorMessage = (error: unknown, fallback = 'Đã xảy ra l�
 export class AnomalyApi {
   private readonly http = inject(HttpClient);
   private readonly history = inject(AnomalyHistoryService);
+  private readonly linesApi = inject(LinesApi);
   private readonly baseUrl = environment.apiBaseUrl;
   private readonly pendingCountState = signal<number | null>(null);
   readonly pendingCount = this.pendingCountState.asReadonly();
 
   listPending(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 12;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
 
@@ -291,7 +293,7 @@ export class AnomalyApi {
     params?: AnomalyListParams,
   ): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 15;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
     const search = params?.search?.trim();
@@ -378,7 +380,7 @@ export class AnomalyApi {
    */
   listAll(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 15;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
     const search = params?.search?.trim();
@@ -455,7 +457,7 @@ export class AnomalyApi {
     if (GUID_RE.test(clean)) {
       return this.http
         .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(clean)}`)
-        .pipe(map((response) => normalizeMissionSpans(unwrapApiData(response))));
+        .pipe(switchMap((response) => this.resolveMissionSpansFromDetail(unwrapApiData(response))));
     }
     return this.http
       .get<unknown>(`${this.baseUrl}/missions`, { params: { search: clean, page: 1, pageSize: 10 } })
@@ -475,9 +477,41 @@ export class AnomalyApi {
           if (!matchedId) return of([] as readonly MissionSpan[]);
           return this.http
             .get<unknown>(`${this.baseUrl}/missions/${encodeURIComponent(matchedId)}`)
-            .pipe(map((detail) => normalizeMissionSpans(unwrapApiData(detail))));
+            .pipe(switchMap((detail) => this.resolveMissionSpansFromDetail(unwrapApiData(detail))));
         }),
       );
+  }
+
+  private resolveMissionSpansFromDetail(detail: unknown): Observable<readonly MissionSpan[]> {
+    const directSpans = normalizeMissionSpans(detail);
+    if (directSpans.length > 0) return of(directSpans);
+    const targets = normalizeMissionTargets(detail);
+    const towerIds = Array.from(
+      new Set(
+        [...targets]
+          .sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0))
+          .map((item) => item.towerId.trim())
+          .filter(Boolean),
+      ),
+    );
+    if (towerIds.length < 2) return of([]);
+    return this.linesApi.getSpansForTowerLine(towerIds[0]).pipe(
+      map((lineSpans) =>
+        selectedSpans(
+          lineSpans.filter((span) => span.isActive !== false),
+          towerIds,
+        ).map((span, index): MissionSpan => ({
+          id: span.id,
+          spanId: span.id,
+          spanCode: span.spanCode,
+          sequenceOrder: span.sequenceOrder ?? index + 1,
+          fromTowerCode: span.fromTowerCode,
+          toTowerCode: span.toTowerCode,
+          lengthMeters: span.lengthMeters,
+          geometry: span.geometry,
+        })),
+      ),
+    );
   }
 
   searchSpans(search: string, pageSize = 10): Observable<readonly SpanSummary[]> {
@@ -547,7 +581,7 @@ export class AnomalyApi {
   /** Lấy danh sách các phát hiện khuyết tật đã được thẩm định & xác nhận (Confirmed) */
   listConfirmed(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
-    const pageSize = params?.pageSize ?? 15;
+    const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;
     const sortBy = params?.sortBy ?? 'createdAt';
     const sortOrder = params?.sortOrder ?? 'desc';
     return this.http

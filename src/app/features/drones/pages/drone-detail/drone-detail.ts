@@ -23,12 +23,13 @@ import {
   canEditDroneFleet,
   canManageDroneFleet,
   canViewDroneTechnicalHistory,
+  DEFAULT_PAGE_SIZE,
   formatVietnamDateTime,
   MultiRolePrincipal,
 } from '../../../../shared/utils';
 import { DroneManagementApi, UavInspectionWithMetrics } from '../../data-access/drone-management-api';
 import {
-  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, watchBistFailures, flightControllerForm,
+  BIST_CHECK_FIELDS, BIST_NUMERIC_FIELDS, droneTechnicalState, flightControllerForm,
   flightControllerPayload, inspectionForm, inspectionPayload, isSameActiveController,
 } from '../../data-access/drone-technical-check';
 
@@ -42,7 +43,6 @@ const METRIC_LABELS = new Map<string, string>([
   ...[...BIST_NUMERIC_FIELDS, ...BIST_CHECK_FIELDS].map(({ code, label }) => [code, label] as const),
   ['BATTERY_HEALTH', 'Tình trạng pin'],
   ['GPS_RTK_FIX', 'Định vị GNSS'],
-  ['RF_LINK_TELEMETRY', 'Liên kết vô tuyến'],
   ['FLIGHT_CONTROLLER', 'Flight Controller'],
   ['FRAME_BODY', 'Khung thân'],
   ['PROP_INTEGRITY', 'Cánh quạt'],
@@ -142,7 +142,6 @@ export class DroneDetail {
   });
   protected readonly fcForm = flightControllerForm(this.fb);
   protected readonly bistForm = inspectionForm(this.fb);
-  protected readonly bistFailures = watchBistFailures(this.bistForm, this.destroyRef);
 
   protected readonly editForm = this.fb.nonNullable.group({
     name: ['', Validators.required],
@@ -368,7 +367,7 @@ export class DroneDetail {
     this.historyLoading.set(true);
     this.historyError.set('');
     this.api
-      .getTechnicalInspections(this.droneId, 1, 20)
+      .getTechnicalInspections(this.droneId, 1, DEFAULT_PAGE_SIZE)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.historyLoading.set(false)),

@@ -51,7 +51,7 @@ describe('LineList (FE-REQ-201)', () => {
 
   it('loads page 1 and renders line code, tower count and status as text', () => {
     setup();
-    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }));
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('L110-A');
     expect(text).toContain('110 kV');

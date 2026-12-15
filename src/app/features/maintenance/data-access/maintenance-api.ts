@@ -19,7 +19,7 @@ import {
   MaintenanceAnomalyRef,
   MaintenancePerson,
   MaintenanceProof,
-  MaintenanceProofType,
+  MaintenanceSpanRef,
   MaintenanceTicket,
   MaintenanceTicketFilters,
   MaintenanceTicketPage,
@@ -116,17 +116,15 @@ export class MaintenanceApi {
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
-  /** Upload ảnh minh chứng Trước sửa (`Before`) hoặc Sau sửa (`After`). */
+  /** Upload ảnh minh chứng Sau sửa (`BE-REQ-229`: chỉ cần ảnh sau sửa chữa, không gửi `proofType`). */
   uploadProof(
     id: string,
     file: File,
     technicianNotes: string,
-    proofType: MaintenanceProofType,
   ): Observable<MaintenanceProof> {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('technicianNotes', technicianNotes.trim());
-    form.append('proofType', proofType);
     return this.http
       .post<unknown>(`${this.url}/${id}/proof`, form)
       .pipe(map((response) => normalizeProof(unwrapApiData(response))));
@@ -185,8 +183,12 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
     'Chỉ kỹ thuật viên được giao phiếu mới có quyền thực hiện thao tác sửa chữa này.',
   ],
   [
+    'REPAIR_PROOF_AFTER_REQUIRED',
+    'Cần tải lên ít nhất 1 ảnh sau sửa chữa trước khi gửi nghiệm thu.',
+  ],
+  [
     'REPAIR_PROOF_BEFORE_AFTER_REQUIRED',
-    'Cần tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa trước khi gửi nghiệm thu.',
+    'Cần tải lên ít nhất 1 ảnh sau sửa chữa trước khi gửi nghiệm thu.',
   ],
   ['ROOT_CAUSE_REQUIRED', 'Vui lòng nhập nguyên nhân sự cố.'],
   ['INVALID_ROOT_CAUSE_LENGTH', 'Nguyên nhân sự cố phải từ 10 đến 2000 ký tự.'],
@@ -225,12 +227,12 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['Cannot start progress on ticket', 'Chỉ có thể bắt đầu sửa chữa phiếu đang chờ xử lý.'],
   [
     'without repair proof photo',
-    'Cần tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa trước khi gửi nghiệm thu.',
+    'Cần tải lên ít nhất 1 ảnh sau sửa chữa trước khi gửi nghiệm thu.',
   ],
   ['already closed ticket', 'Phiếu đã đóng, không thể thay đổi trạng thái.'],
   ['Cannot transition ticket', 'Trạng thái hiện tại của phiếu không cho phép thao tác này.'],
   ['Cannot close ticket from status', 'Chỉ có thể nghiệm thu phiếu đang chờ nghiệm thu.'],
-  ['cannot exceed 50MB', 'Ảnh minh chứng không được rỗng và tối đa 50MB.'],
+  ['cannot exceed', 'Ảnh minh chứng vượt quá dung lượng tối đa cho phép.'],
   ['File extension is prohibited', 'Định dạng tệp không được hỗ trợ (chỉ JPG, PNG, WEBP, TIFF).'],
   ['not assigned to this ticket', 'Bạn không được giao phiếu bảo trì này.'],
 ];
@@ -264,6 +266,12 @@ export const maintenanceErrorMessage = (error: unknown, fallback: string): strin
   const body = asRecord(source?.['error']);
   const code = readString(body, 'errorCode');
   const message = readFirstString(body, ['message', 'title', 'detail']);
+  if (status === 413) {
+    const match = message.match(/cannot exceed\s+(\d+)\s*MB/i);
+    return match
+      ? `Ảnh minh chứng vượt quá giới hạn ${match[1]}MB của máy chủ.`
+      : 'Ảnh minh chứng vượt quá dung lượng tối đa máy chủ cho phép.';
+  }
   const haystack = `${code} ${message}`.toLowerCase();
   const known = ERROR_MESSAGES.find(([needle]) => haystack.includes(needle.toLowerCase()));
   if (known) return known[1];
@@ -276,7 +284,6 @@ export const maintenanceErrorMessage = (error: unknown, fallback: string): strin
   if (status === 404) return 'Không tìm thấy phiếu bảo trì.';
   if (status === 409) return 'Trạng thái phiếu đang xung đột dữ liệu. Vui lòng tải lại.';
   if (status === 410) return 'Tính năng ghi nhận vật tư đã ngừng hỗ trợ trong quy trình V3.';
-  if (status === 413) return 'Ảnh quá lớn (tối đa 50MB).';
   return fallback;
 };
 
@@ -341,6 +348,19 @@ const normalizeTower = (value: unknown): MaintenanceTowerRef | undefined => {
     towerCode: readString(source, 'towerCode'),
     towerType: optionalText(source, 'towerType'),
     regionId: optionalId(source, 'regionId'),
+  };
+};
+
+const normalizeSpan = (value: unknown): MaintenanceSpanRef | undefined => {
+  const source = asRecord(value);
+  const spanCode = readString(source, 'spanCode');
+  if (!spanCode) return undefined;
+  const id = optionalId(source, 'id');
+  const regionId = optionalId(source, 'regionId');
+  return {
+    ...(id ? { id } : {}),
+    spanCode,
+    ...(regionId ? { regionId } : {}),
   };
 };
 
@@ -431,6 +451,8 @@ const normalizeRework = (value: unknown): MaintenanceTicketRework => {
 export const normalizeTicket = (value: unknown): MaintenanceTicket => {
   const source = asRecord(value);
   const tower = normalizeTower(source?.['tower']);
+  const span = normalizeSpan(source?.['span']);
+  const spanId = optionalId(source, 'spanId') ?? span?.id;
   const technicianFallbackName = readFirstString(source, [
     'technicianFullName',
     'technicianName',
@@ -454,6 +476,7 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     ticketCode: readString(source, 'ticketCode'),
     anomalyId: readString(source, 'anomalyId'),
     towerId: optionalId(source, 'towerId') ?? tower?.id,
+    ...(spanId ? { spanId } : {}),
     managerId: readString(source, 'managerId'),
     technicianId: optionalId(source, 'technicianId') ?? optionalId(source, 'assignedToUserId'),
     status: readString(source, 'status'),
@@ -472,6 +495,7 @@ export const normalizeTicket = (value: unknown): MaintenanceTicket => {
     reworks: readArray(source?.['reworks']).map(normalizeRework),
     createdAt: readString(source, 'createdAt'),
     tower,
+    ...(span ? { span } : {}),
     anomaly: normalizeAnomaly(source?.['anomaly']),
     manager: normalizePerson(source?.['manager'], managerFallbackName),
     technician: normalizePerson(source?.['technician'], technicianFallbackName),

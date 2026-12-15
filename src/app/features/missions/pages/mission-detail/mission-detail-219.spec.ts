@@ -50,7 +50,6 @@ const makeMission = (
   id: 'mission-219',
   missionCode: 'MS-219',
   title: 'Nhiệm vụ hạn xác nhận advisory',
-  routeData: '',
   assignedToUserId: 'inspector-1',
   assignedToUsername: 'Inspector A',
   droneCode: 'UAV-01',

@@ -32,7 +32,6 @@ const MISSING_LABEL = '—';
 export function entityLinkTarget(
   type: EntityLinkType,
   id: string | null | undefined,
-  lineId?: string | null,
 ): EntityLinkTarget | null {
   if (!id) return null;
   switch (type) {
@@ -41,12 +40,10 @@ export function entityLinkTarget(
     case 'line':
       return { commands: ['/lines', id], queryParams: null, access: ROUTE_ROLES.lineManagement };
     case 'span':
-      // Trang tuyến chưa làm nổi khoảng cột (BACKLOG B-07) nhưng vẫn mở đúng tuyến.
-      if (!lineId) return null;
       return {
-        commands: ['/lines', lineId],
-        queryParams: { span: id },
-        access: ROUTE_ROLES.lineManagement,
+        commands: ['/spans', id],
+        queryParams: null,
+        access: null,
       };
     case 'anomaly':
       return { commands: ['/ai-review', id], queryParams: null, access: ROUTE_ROLES.aiReview };
@@ -104,7 +101,7 @@ export class EntityLink {
 
   /** `null` khi thiếu id hoặc role không vào được trang đích → hiện chữ thường. */
   protected readonly target = computed(() => {
-    const target = entityLinkTarget(this.type(), this.id(), this.lineId());
+    const target = entityLinkTarget(this.type(), this.id());
     if (!target) return null;
     if (target.access && !canAccess(this.auth.user()?.role, target.access)) return null;
     return target;

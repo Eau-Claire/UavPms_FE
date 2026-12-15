@@ -28,8 +28,8 @@ describe('Operations dashboard aggregation', () => {
   });
 
   it('does not manufacture a fraction with unavailable project counts', () => {
-    expect(progress([{ inspectedTowerCount: 0, totalScopeTowerCount: 0 }])).toBeNull();
-    expect(progress([{ totalScopeTowerCount: 2 }])).toBeNull();
-    expect(progress([{ inspectedTowerCount: 1, totalScopeTowerCount: 5 }])).toBe(20);
+    expect(progress([{ completedMissionCount: 0, eligibleMissionCount: 0 }])).toBeNull();
+    expect(progress([{ eligibleMissionCount: 2 }])).toBeNull();
+    expect(progress([{ completedMissionCount: 1, eligibleMissionCount: 5 }])).toBe(20);
   });
 });

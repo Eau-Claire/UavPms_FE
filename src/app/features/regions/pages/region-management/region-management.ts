@@ -15,6 +15,7 @@ import {
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 
 type RegionStatusFilter = '' | 'active' | 'inactive';
 
@@ -48,7 +49,7 @@ export class RegionManagement {
   );
 
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly skeletonRows = Array.from({ length: 8 }, (_, i) => i + 1);
 
   protected readonly modalOpen = signal(false);

@@ -25,6 +25,7 @@ import {
 } from '../../../../models/missions.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import {
   priorityColorClass,
   priorityLabel,
@@ -78,7 +79,7 @@ export class MissionList implements OnDestroy {
   protected readonly fetching = signal(false);
   protected readonly error = signal('');
   protected readonly page = signal(1);
-  protected readonly pageSize = signal(10);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly search = signal('');
   protected readonly status = signal('');
   protected readonly awaitingOnly = signal(false);
@@ -92,7 +93,7 @@ export class MissionList implements OnDestroy {
   protected readonly response = signal<MissionPage>({
     items: [],
     page: 1,
-    pageSize: 10,
+    pageSize: DEFAULT_PAGE_SIZE,
     totalCount: 0,
     totalPages: 1,
   });

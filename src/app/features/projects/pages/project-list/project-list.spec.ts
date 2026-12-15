@@ -12,7 +12,8 @@ import { ProjectList } from './project-list';
 const project: InspectionProjectSummary = {
   id: 'p1', projectCode: 'DA-2026-01', name: 'Dự án thử nghiệm', description: null, regionId: 'r1', regionName: 'Khu vực A',
   managerId: null, managerName: null, status: 'Active', startDate: '2026-12-01T00:00:00Z', endDate: '2026-12-31T00:00:00Z',
-  earlyCloseReason: null, closedAt: null, totalScopeTowerCount: 4, inspectedTowerCount: 1, progressPercent: 25,
+  earlyCloseReason: null, closedAt: null, towerCount: 4, completedMissionCount: 1, eligibleMissionCount: 4,
+  draftMissionCount: 0, cancelledMissionCount: 0, missionProgressPercent: 25, canComplete: true, requiresScopeReductionReason: true,
   activeMissionCount: 0, createdAt: null, updatedAt: null,
 };
 const page: ProjectPage = { items: [project], pagination: { page: 1, pageSize: 10, totalItems: 1, totalPages: 1 } };

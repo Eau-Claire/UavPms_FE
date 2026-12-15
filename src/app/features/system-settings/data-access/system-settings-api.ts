@@ -35,164 +35,355 @@ interface CanonicalSettingMeta {
 }
 
 const CANONICAL_SETTING_META: Readonly<Record<string, CanonicalSettingMeta>> = {
+  otpexpiryminutes: {
+    group: 'UploadSession',
+    unit: 'phút',
+    dataType: 'Int',
+    category: 'Otp',
+    description: 'Thời gian hiệu lực mã OTP (1–60 phút)',
+  },
+  otpcooldownseconds: {
+    group: 'UploadSession',
+    unit: 'giây',
+    dataType: 'Int',
+    category: 'Otp',
+    description: 'Thời gian chờ gửi lại mã OTP (1–3600 giây)',
+  },
+  otpmaxattempts: {
+    group: 'UploadSession',
+    unit: 'lần',
+    dataType: 'Int',
+    category: 'Otp',
+    description: 'Số lần nhập sai OTP tối đa (1–20 lần)',
+  },
+  authaccesstokenexpiryminutes: {
+    group: 'UploadSession',
+    unit: 'phút',
+    dataType: 'Int',
+    category: 'Auth',
+    description: 'Thời gian hiệu lực của Access Token (1–1440 phút)',
+  },
+  authrefreshtokenexpirydays: {
+    group: 'UploadSession',
+    unit: 'ngày',
+    dataType: 'Int',
+    category: 'Auth',
+    description: 'Thời gian hiệu lực của Refresh Token (1–90 ngày)',
+  },
+  authdevicetrustdays: {
+    group: 'UploadSession',
+    unit: 'ngày',
+    dataType: 'Int',
+    category: 'Auth',
+    description: 'Số ngày tin cậy thiết bị (1–365 ngày)',
+  },
+  authstepuptokenexpiryminutes: {
+    group: 'UploadSession',
+    unit: 'phút',
+    dataType: 'Int',
+    category: 'Auth',
+    description: 'Thời gian hiệu lực Step-Up Token (1–60 phút)',
+  },
+  authverificationtokenexpiryminutes: {
+    group: 'UploadSession',
+    unit: 'phút',
+    dataType: 'Int',
+    category: 'Auth',
+    description: 'Thời gian hiệu lực Verification Token (1–1440 phút)',
+  },
+  aicriticalscorethreshold: {
+    group: 'DroneAi',
+    unit: 'điểm',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Ngưỡng điểm AI mức khẩn cấp (0–100 điểm)',
+  },
+  aihighscorethreshold: {
+    group: 'DroneAi',
+    unit: 'điểm',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Ngưỡng điểm AI mức cao (0–100 điểm)',
+  },
+  aimediumscorethreshold: {
+    group: 'DroneAi',
+    unit: 'điểm',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Ngưỡng điểm AI mức trung bình (0–100 điểm)',
+  },
+  aiemergencyweight: {
+    group: 'DroneAi',
+    unit: 'điểm',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Trọng số lớp khẩn cấp khi chấm điểm AI (0–100 điểm)',
+  },
+  aimaxconfidenceweight: {
+    group: 'DroneAi',
+    unit: 'điểm',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Trọng số độ tin cậy cực đại khi chấm điểm AI (0–100 điểm)',
+  },
+  aitimeoutseconds: {
+    group: 'DroneAi',
+    unit: 'giây',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Thời gian chờ tối đa cho 1 yêu cầu AI (1–3600 giây)',
+  },
+  airuntimeoutminutes: {
+    group: 'DroneAi',
+    unit: 'phút',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Thời gian chờ tối đa cho 1 phiên chạy AI (1–1440 phút)',
+  },
+  dronecriticalbatterythreshold: {
+    group: 'DroneAi',
+    unit: '%',
+    dataType: 'Double',
+    category: 'Drone',
+    description: 'Ngưỡng pin UAV nguy kịch (0–100%)',
+  },
+  dronewarningbatterythreshold: {
+    group: 'DroneAi',
+    unit: '%',
+    dataType: 'Double',
+    category: 'Drone',
+    description: 'Ngưỡng pin UAV cảnh báo (0–100%)',
+  },
+  droneminrflinkthreshold: {
+    group: 'DroneAi',
+    unit: '%',
+    dataType: 'Double',
+    category: 'Drone',
+    description: 'Ngưỡng chất lượng liên kết RF tối thiểu (0–100%)',
+  },
+  droneinspectionvaliditydays: {
+    group: 'DroneAi',
+    unit: 'ngày',
+    dataType: 'Int',
+    category: 'Drone',
+    description: 'Hiệu lực kiểm tra kỹ thuật UAV (1–3650 ngày)',
+  },
   assessmentvalidityhours: {
     group: 'PreMission',
     unit: 'giờ',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Hiệu lực hồ sơ MF01 từ 1 đến 168 giờ',
+    description: 'Hiệu lực hồ sơ tiền bay (1–168 giờ)',
+  },
+  assessmentmaxwindmeterspersecond: {
+    group: 'PreMission',
+    unit: 'm/s',
+    dataType: 'Double',
+    category: 'Mission',
+    description: 'Tốc độ gió tối đa cho phép khi đánh giá tiền bay (>0 đến 60 m/s)',
+  },
+  assessmentaveragespeedkmh: {
+    group: 'PreMission',
+    unit: 'km/h',
+    dataType: 'Double',
+    category: 'Mission',
+    description: 'Tốc độ bay trung bình để ước lượng hành trình (>0 đến 200 km/h)',
   },
   assessmentreservebatterypercent: {
     group: 'PreMission',
     unit: '%',
     dataType: 'Double',
     category: 'Mission',
-    description: 'Tỷ lệ pin dự phòng khi ước tính chuyến bay MF01',
+    description: 'Tỷ lệ pin dự phòng khi đánh giá tiền bay (>0% và <100%)',
   },
-  checkinradiusmeters: {
-    group: 'CheckIn',
-    unit: 'm',
-    dataType: 'Int',
-    category: 'Mission',
-    description: 'Bán kính GPS Check-in cho phép tại cột điện số 1',
-  },
-  missionstarttoleranceminutes: {
-    group: 'CheckIn',
+  assessmentinspectionminutespertower: {
+    group: 'PreMission',
     unit: 'phút',
+    dataType: 'Double',
+    category: 'Mission',
+    description: 'Thời gian kiểm tra trung bình mỗi vị trí cột (>0 đến 600 phút)',
+  },
+  assessmentmaxsplitflights: {
+    group: 'PreMission',
+    unit: 'chuyến',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Thời gian cho phép bắt đầu nhiệm vụ trước giờ dự kiến',
+    description: 'Số chuyến bay tách tối đa trong hồ sơ tiền bay (1–20 chuyến)',
+  },
+  assessmentfallbacktowerspacingkm: {
+    group: 'PreMission',
+    unit: 'km',
+    dataType: 'Double',
+    category: 'Mission',
+    description: 'Khoảng cách cột dự phòng khi thiếu tọa độ (>0 đến 10 km)',
+  },
+  scheduledefaultplanneddurationhours: {
+    group: 'PreMission',
+    unit: 'giờ',
+    dataType: 'Int',
+    category: 'Mission',
+    description: 'Thời lượng bay dự kiến mặc định của lịch bay (1–24 giờ)',
+  },
+  mediamaxuploadsizemb: {
+    group: 'UploadSession',
+    unit: 'MB',
+    dataType: 'Int',
+    category: 'AI',
+    description: 'Dung lượng tối đa mỗi tệp media tải lên (1–50 MB)',
   },
   missionconfirmationdeadlinehours: {
     group: 'CheckIn',
     unit: 'giờ',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Thời hạn xác nhận mặc định sau khi giao nhiệm vụ',
+    description: 'Thời hạn xác nhận mặc định sau khi giao nhiệm vụ (1–720 giờ)',
   },
-  premissionmaxvaliditydays: {
-    group: 'PreMission',
-    unit: 'ngày',
+  missionstarttoleranceminutes: {
+    group: 'CheckIn',
+    unit: 'phút',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Thời hạn hiệu lực tối đa của hồ sơ đánh giá tiền nhiệm vụ',
+    description: 'Thời gian cho phép bắt đầu nhiệm vụ trước giờ dự kiến (0–1440 phút)',
   },
-  premissionvaliditydays: {
-    group: 'PreMission',
-    unit: 'ngày',
-    dataType: 'Int',
-    category: 'Mission',
-    description: 'Thời hạn hiệu lực tối đa của hồ sơ đánh giá tiền nhiệm vụ',
-  },
-  premissionmaxwindspeedms: {
-    group: 'PreMission',
-    unit: 'm/s',
+  missioncheckingeofenceradiusmeters: {
+    group: 'CheckIn',
+    unit: 'm',
     dataType: 'Double',
     category: 'Mission',
-    description: 'Tốc độ gió tối đa cho phép khi đánh giá tiền nhiệm vụ',
+    description: 'Bán kính GPS Check-in cho phép tại cột điện (>0 đến 10000 m)',
   },
-  premissionminbatterypct: {
-    group: 'PreMission',
-    unit: '%',
+  maintenanceemergencysladays: {
+    group: 'Hangfire',
+    unit: 'ngày',
+    dataType: 'Int',
+    category: 'Mission',
+    description: 'SLA xử lý phiếu bảo trì khẩn cấp (1–365 ngày)',
+  },
+  maintenancestandardsladays: {
+    group: 'Hangfire',
+    unit: 'ngày',
+    dataType: 'Int',
+    category: 'Mission',
+    description: 'SLA xử lý phiếu bảo trì thông thường (1–365 ngày)',
+  },
+  defectothernormalriskscore: {
+    group: 'DroneAi',
+    unit: '',
     dataType: 'Double',
-    category: 'Drone',
-    description: 'Mức pin UAV tối thiểu cho phép thực hiện nhiệm vụ',
+    category: 'AI',
+    description: 'Điểm rủi ro mặc định cho khuyết tật khác mức thường (0–1)',
   },
-  remindbeforeflightminutes: {
+  defectotheremergencyriskscore: {
+    group: 'DroneAi',
+    unit: '',
+    dataType: 'Double',
+    category: 'AI',
+    description: 'Điểm rủi ro mặc định cho khuyết tật khác mức khẩn cấp (0–1)',
+  },
+  remindercheckinupcomingminutes: {
     group: 'Hangfire',
     unit: 'phút',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Thời gian nhắc trước giờ bay dự kiến',
+    description: 'Nhắc trước khi sắp đến hạn Check-in (1–1440 phút)',
   },
-  checkinoverdueminutes: {
+  remindercheckinoverdueminutes: {
     group: 'Hangfire',
     unit: 'phút',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Mốc cảnh báo quá hạn Check-in hiện trường sau giờ bay dự kiến',
+    description: 'Mốc cảnh báo quá hạn Check-in hiện trường (1–1440 phút)',
   },
-  emergencyaireviewoverdueminutes: {
+  remindermissionoverdueminutes: {
+    group: 'Hangfire',
+    unit: 'phút',
+    dataType: 'Int',
+    category: 'Mission',
+    description: 'Mốc cảnh báo nhiệm vụ quá hạn (1–1440 phút)',
+  },
+  reminderemergencyreviewminutes: {
     group: 'Hangfire',
     unit: 'phút',
     dataType: 'Int',
     category: 'AI',
-    description: 'Mốc nhắc duyệt khuyết tật khẩn cấp quá hạn',
+    description: 'Mốc nhắc duyệt khuyết tật khẩn cấp quá hạn (1–1440 phút)',
   },
-  inprogressoverduehours: {
+  remindermaintenanceduehours: {
     group: 'Hangfire',
     unit: 'giờ',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Thời gian quá giờ kết thúc dự kiến (InProgress) để gửi cảnh báo Mức 1 nhắc đóng hoặc hủy nhiệm vụ',
+    description: 'Thời gian nhắc trước hạn phiếu bảo trì thông thường (1–720 giờ)',
   },
-  maintenanceremindnormalhours: {
+  remindermaintenanceemergencyduehours: {
     group: 'Hangfire',
     unit: 'giờ',
     dataType: 'Int',
     category: 'Mission',
-    description: 'Thời gian nhắc trước hạn phiếu bảo trì thông thường',
+    description: 'Thời gian nhắc trước hạn phiếu bảo trì khẩn cấp (1–720 giờ)',
   },
-  maintenanceremindemergencyhours: {
-    group: 'Hangfire',
-    unit: 'giờ',
-    dataType: 'Int',
-    category: 'Mission',
-    description: 'Thời gian nhắc trước hạn phiếu bảo trì khẩn cấp',
-  },
-  standalonemediaretentiondays: {
+  remindermaintenanceverificationdays: {
     group: 'Hangfire',
     unit: 'ngày',
     dataType: 'Int',
-    category: 'AI',
-    description: 'Thời gian lưu giữ tệp kiểm thử trước khi dọn tự động',
-  },
-  maximagesizemb: {
-    group: 'UploadSession',
-    unit: 'MB',
-    dataType: 'Int',
-    category: 'AI',
-    description: 'Dung lượng tối đa cho phép mỗi tệp ảnh tải lên',
-  },
-  maxvideosizemb: {
-    group: 'UploadSession',
-    unit: 'MB',
-    dataType: 'Int',
-    category: 'AI',
-    description: 'Dung lượng tối đa cho phép mỗi tệp video tải lên',
-  },
-  accesstokenexpiryminutes: {
-    group: 'UploadSession',
-    unit: 'phút',
-    dataType: 'Int',
-    category: 'Auth',
-    description: 'Thời gian hiệu lực của Access Token',
-  },
-  refreshtokenexpirydays: {
-    group: 'UploadSession',
-    unit: 'ngày',
-    dataType: 'Int',
-    category: 'Auth',
-    description: 'Thời gian hiệu lực của Refresh Token',
+    category: 'Mission',
+    description: 'Thời hạn xác minh nghiệm thu phiếu bảo trì (1–30 ngày)',
   },
 };
 
-const POSITIVE_DURATION_KEYS = new Set([
-  'remindbeforeflightminutes',
-  'checkinoverdueminutes',
-  'emergencyaireviewoverdueminutes',
-  'inprogressoverduehours',
-  'maintenanceremindnormalhours',
-  'maintenanceremindemergencyhours',
-  'standalonemediaretentiondays',
-  'accesstokenexpiryminutes',
-  'refreshtokenexpirydays',
-  'stepuptokenexpiryminutes',
-  'verificationtokenexpiryminutes',
-  'devicetrustdays',
-  'expiryminutes',
-  'cooldownseconds',
-]);
+interface NumericDomainRule {
+  readonly integer?: boolean;
+  readonly min: number;
+  readonly max: number;
+  readonly minExclusive?: boolean;
+  readonly maxExclusive?: boolean;
+  readonly unit: string;
+}
+
+const NUMERIC_DOMAIN_RULES: Readonly<Record<string, NumericDomainRule>> = {
+  otpexpiryminutes: { integer: true, min: 1, max: 60, unit: 'phút' },
+  otpcooldownseconds: { integer: true, min: 1, max: 3600, unit: 'giây' },
+  otpmaxattempts: { integer: true, min: 1, max: 20, unit: 'lần' },
+  authaccesstokenexpiryminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  authrefreshtokenexpirydays: { integer: true, min: 1, max: 90, unit: 'ngày' },
+  authdevicetrustdays: { integer: true, min: 1, max: 365, unit: 'ngày' },
+  authstepuptokenexpiryminutes: { integer: true, min: 1, max: 60, unit: 'phút' },
+  authverificationtokenexpiryminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  aicriticalscorethreshold: { integer: true, min: 0, max: 100, unit: 'điểm' },
+  aihighscorethreshold: { integer: true, min: 0, max: 100, unit: 'điểm' },
+  aimediumscorethreshold: { integer: true, min: 0, max: 100, unit: 'điểm' },
+  aiemergencyweight: { integer: true, min: 0, max: 100, unit: 'điểm' },
+  aimaxconfidenceweight: { integer: true, min: 0, max: 100, unit: 'điểm' },
+  aitimeoutseconds: { integer: true, min: 1, max: 3600, unit: 'giây' },
+  airuntimeoutminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  dronecriticalbatterythreshold: { min: 0, max: 100, unit: '%' },
+  dronewarningbatterythreshold: { min: 0, max: 100, unit: '%' },
+  droneminrflinkthreshold: { min: 0, max: 100, unit: '%' },
+  droneinspectionvaliditydays: { integer: true, min: 1, max: 3650, unit: 'ngày' },
+  assessmentvalidityhours: { integer: true, min: 1, max: 168, unit: 'giờ' },
+  assessmentmaxwindmeterspersecond: { min: 0, max: 60, minExclusive: true, unit: 'm/s' },
+  assessmentaveragespeedkmh: { min: 0, max: 200, minExclusive: true, unit: 'km/h' },
+  assessmentreservebatterypercent: { min: 0, max: 100, minExclusive: true, maxExclusive: true, unit: '%' },
+  assessmentinspectionminutespertower: { min: 0, max: 600, minExclusive: true, unit: 'phút' },
+  assessmentmaxsplitflights: { integer: true, min: 1, max: 20, unit: 'chuyến' },
+  assessmentfallbacktowerspacingkm: { min: 0, max: 10, minExclusive: true, unit: 'km' },
+  scheduledefaultplanneddurationhours: { integer: true, min: 1, max: 24, unit: 'giờ' },
+  mediamaxuploadsizemb: { integer: true, min: 1, max: 50, unit: 'MB' },
+  missionconfirmationdeadlinehours: { integer: true, min: 1, max: 720, unit: 'giờ' },
+  missionstarttoleranceminutes: { integer: true, min: 0, max: 1440, unit: 'phút' },
+  missioncheckingeofenceradiusmeters: { min: 0, max: 10000, minExclusive: true, unit: 'm' },
+  maintenanceemergencysladays: { integer: true, min: 1, max: 365, unit: 'ngày' },
+  maintenancestandardsladays: { integer: true, min: 1, max: 365, unit: 'ngày' },
+  defectothernormalriskscore: { min: 0, max: 1, unit: '' },
+  defectotheremergencyriskscore: { min: 0, max: 1, unit: '' },
+  remindercheckinupcomingminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  remindercheckinoverdueminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  remindermissionoverdueminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  reminderemergencyreviewminutes: { integer: true, min: 1, max: 1440, unit: 'phút' },
+  remindermaintenanceduehours: { integer: true, min: 1, max: 720, unit: 'giờ' },
+  remindermaintenanceemergencyduehours: { integer: true, min: 1, max: 720, unit: 'giờ' },
+  remindermaintenanceverificationdays: { integer: true, min: 1, max: 30, unit: 'ngày' },
+};
 
 // Che kín hoàn toàn thông tin nhạy cảm nội bộ và mã bypass bị cấm theo C-03.
 const INTERNAL_SECRET_KEY_PATTERN =
@@ -268,22 +459,17 @@ export function validateSystemSettingValue(
   const numericValue = Number(trimmed);
   if (item.key === 'Assessment:ValidityHours') {
     const validHours = /^[+-]?\d+$/.test(trimmed) && numericValue >= 1 && numericValue <= 168;
-    return validHours ? null : 'Hiệu lực MF01 phải là số nguyên từ 1 đến 168 giờ.';
+    return validHours ? null : 'Hiệu lực hồ sơ tiền bay phải là số nguyên từ 1 đến 168 giờ.';
   }
   if (item.key === 'Assessment:ReserveBatteryPercent') {
     const isDecimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed);
     const validPercent = isDecimal && numericValue > 0 && numericValue < 100;
-    return validPercent ? null : 'Pin dự phòng MF01 phải lớn hơn 0% và nhỏ hơn 100%.';
+    return validPercent ? null : 'Pin dự phòng tiền bay phải lớn hơn 0% và nhỏ hơn 100%.';
   }
 
-  const suffixKey = normalizeSettingSuffix(item.key);
   const fullKey = normalizeSettingKey(item.key);
-  const isPreMissionValidity =
-    suffixKey === 'premissionmaxvaliditydays' ||
-    suffixKey === 'premissionvaliditydays' ||
-    (fullKey.includes('premission') && fullKey.includes('validity'));
 
-  if (item.dataType === 'Int' || item.dataType === 'Double' || isPreMissionValidity) {
+  if (item.dataType === 'Int' || item.dataType === 'Double') {
     const num = Number(trimmed);
     if (!trimmed || !Number.isFinite(num)) {
       return `Tham số ${item.key} yêu cầu giá trị số hợp lệ.`;
@@ -291,40 +477,29 @@ export function validateSystemSettingValue(
     if (item.dataType === 'Int' && !Number.isInteger(num)) {
       return `Tham số ${item.key} yêu cầu số nguyên.`;
     }
-    return validateNumericDomainBounds(suffixKey, isPreMissionValidity, num);
+    return validateNumericDomainBounds(fullKey, item.key, num);
   }
 
   return null;
 }
 
 function validateNumericDomainBounds(
-  suffixKey: string,
-  isPreMissionValidity: boolean,
+  fullKey: string,
+  displayKey: string,
   num: number,
 ): string | null {
-  if (isPreMissionValidity) {
-    if (!Number.isInteger(num) || num < 1 || num > 7) {
-      return 'Hiệu lực đánh giá tiền nhiệm vụ phải là số nguyên từ 1 đến tối đa 7 ngày.';
-    }
-    return null;
+  const rule = NUMERIC_DOMAIN_RULES[fullKey];
+  if (!rule) return null;
+  if (rule.integer && !Number.isInteger(num)) {
+    return `Tham số ${displayKey} yêu cầu số nguyên.`;
   }
-  if (suffixKey === 'checkinradiusmeters' && num <= 0) {
-    return 'Bán kính Check-in GPS phải lớn hơn 0 mét.';
-  }
-  if (suffixKey === 'premissionmaxwindspeedms' && num <= 0) {
-    return 'Tốc độ gió tối đa phải lớn hơn 0 m/s.';
-  }
-  if (suffixKey === 'premissionminbatterypct' && (num <= 0 || num > 100)) {
-    return 'Mức pin tối thiểu phải nằm trong khoảng từ 1 đến 100%.';
-  }
-  if (suffixKey === 'maximagesizemb' && (num <= 0 || num > 20)) {
-    return 'Giới hạn tệp ảnh phải lớn hơn 0 và không vượt quá 20 MB.';
-  }
-  if (suffixKey === 'maxvideosizemb' && (num <= 0 || num > 200)) {
-    return 'Giới hạn tệp video phải lớn hơn 0 và không vượt quá 200 MB.';
-  }
-  if (POSITIVE_DURATION_KEYS.has(suffixKey) && num <= 0) {
-    return 'Thời gian cấu hình phải lớn hơn 0.';
+  const lowOk = rule.minExclusive ? num > rule.min : num >= rule.min;
+  const highOk = rule.maxExclusive ? num < rule.max : num <= rule.max;
+  if (!lowOk || !highOk) {
+    const unitSuffix = rule.unit ? ` ${rule.unit}` : '';
+    const minOp = rule.minExclusive ? '>' : '≥';
+    const maxOp = rule.maxExclusive ? '<' : '≤';
+    return `Tham số ${displayKey} phải thỏa ${minOp} ${rule.min}${unitSuffix} và ${maxOp} ${rule.max}${unitSuffix}.`;
   }
   return null;
 }

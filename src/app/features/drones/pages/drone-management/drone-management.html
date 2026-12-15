@@ -321,12 +321,7 @@
                   </select>
                 </label>
                 <label class="form-group">Kết luận kiểm định
-                  <select formControlName="conclusion"><option value="Passed" [disabled]="bistFailures().length > 0">Đạt</option><option value="Failed">Không đạt</option></select>
-                  @if (bistFailures().length > 0) {
-                    <small class="field-hint" role="status">
-                      Kết luận tự đặt là Không đạt vì có hạng mục không đạt: {{ bistFailures().join(', ') }}.
-                    </small>
-                  }
+                  <select formControlName="conclusion"><option value="Passed">Đạt</option><option value="Failed">Không đạt</option></select>
                 </label>
               </div>
               <div class="form-row">

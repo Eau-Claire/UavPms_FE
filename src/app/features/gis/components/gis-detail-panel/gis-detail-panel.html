@@ -489,60 +489,126 @@
         </div>
       } @else {
         <div class="gis-detail-section">
-          <h3 class="gis-detail-section-title">Khiếm khuyết ({{ anomalies().length }})</h3>
-          <ul class="gis-detail-list">
-            @for (item of anomalies(); track item.id) {
-              @let link = anomalyLink(item.id);
-              <li>
-                @if (link) {
-                  <a
-                    class="gis-detail-item is-link"
-                    [routerLink]="link.commands"
-                    [queryParams]="link.queryParams"
-                    (click)="openingDetail.emit()"
-                  >
-                    <ng-container *ngTemplateOutlet="anomalyBody; context: { $implicit: item }" />
-                  </a>
-                } @else {
-                  <div class="gis-detail-item">
-                    <ng-container *ngTemplateOutlet="anomalyBody; context: { $implicit: item }" />
-                  </div>
-                }
-              </li>
-            } @empty {
+          <h3 class="gis-detail-section-title">
+            Khiếm khuyết ({{ openAnomalies().length }} đang mở · {{ resolvedAnomalies().length }} đã
+            xử lý)
+          </h3>
+          @if (openAnomalies().length === 0 && resolvedAnomalies().length === 0) {
+            <ul class="gis-detail-list">
               <li class="gis-detail-empty">Không có khiếm khuyết nào.</li>
+            </ul>
+          } @else {
+            @if (openAnomalies().length > 0) {
+              <ul class="gis-detail-list">
+                @for (item of openAnomalies(); track item.id) {
+                  <ng-container
+                    *ngTemplateOutlet="anomalyRow; context: { $implicit: item, resolved: false }"
+                  />
+                }
+              </ul>
             }
-          </ul>
+            @if (resolvedAnomalies().length > 0) {
+              @if (openAnomalies().length > 0) {
+                <button
+                  type="button"
+                  class="gis-resolved-toggle"
+                  [attr.aria-expanded]="isResolvedOpen('anomalies')"
+                  aria-controls="gis-resolved-anomalies"
+                  (click)="toggleResolved('anomalies')"
+                >
+                  <span>Đã xử lý ({{ resolvedAnomalies().length }})</span>
+                  <svg
+                    class="gis-resolved-chevron"
+                    [class.is-open]="isResolvedOpen('anomalies')"
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 6l4 4 4-4"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              }
+              @if (openAnomalies().length === 0 || isResolvedOpen('anomalies')) {
+                <ul id="gis-resolved-anomalies" class="gis-detail-list gis-detail-list--resolved">
+                  @for (item of resolvedAnomalies(); track item.id) {
+                    <ng-container
+                      *ngTemplateOutlet="anomalyRow; context: { $implicit: item, resolved: true }"
+                    />
+                  }
+                </ul>
+              }
+            }
+          }
         </div>
 
         <div class="gis-detail-section">
-          <h3 class="gis-detail-section-title">Phiếu bảo trì ({{ tickets().length }})</h3>
+          <h3 class="gis-detail-section-title">
+            Phiếu bảo trì ({{ openTickets().length }} đang mở · {{ resolvedTickets().length }} đã xử
+            lý)
+          </h3>
           @if (tab2Notice()) {
             <p class="gis-detail-empty">{{ tab2Notice() }}</p>
-          } @else {
+          } @else if (openTickets().length === 0 && resolvedTickets().length === 0) {
             <ul class="gis-detail-list">
-              @for (ticket of tickets(); track ticket.id) {
-                @let link = ticketLink(ticket.id);
-                <li>
-                  @if (link) {
-                    <a
-                      class="gis-detail-item is-link"
-                      [routerLink]="link.commands"
-                      [queryParams]="link.queryParams"
-                      (click)="openingDetail.emit()"
-                    >
-                      <ng-container *ngTemplateOutlet="ticketBody; context: { $implicit: ticket }" />
-                    </a>
-                  } @else {
-                    <div class="gis-detail-item">
-                      <ng-container *ngTemplateOutlet="ticketBody; context: { $implicit: ticket }" />
-                    </div>
-                  }
-                </li>
-              } @empty {
-                <li class="gis-detail-empty">Không có phiếu bảo trì nào.</li>
-              }
+              <li class="gis-detail-empty">Không có phiếu bảo trì nào.</li>
             </ul>
+          } @else {
+            @if (openTickets().length > 0) {
+              <ul class="gis-detail-list">
+                @for (ticket of openTickets(); track ticket.id) {
+                  <ng-container
+                    *ngTemplateOutlet="ticketRow; context: { $implicit: ticket, resolved: false }"
+                  />
+                }
+              </ul>
+            }
+            @if (resolvedTickets().length > 0) {
+              @if (openTickets().length > 0) {
+                <button
+                  type="button"
+                  class="gis-resolved-toggle"
+                  [attr.aria-expanded]="isResolvedOpen('tickets')"
+                  aria-controls="gis-resolved-tickets"
+                  (click)="toggleResolved('tickets')"
+                >
+                  <span>Đã xử lý ({{ resolvedTickets().length }})</span>
+                  <svg
+                    class="gis-resolved-chevron"
+                    [class.is-open]="isResolvedOpen('tickets')"
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 6l4 4 4-4"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              }
+              @if (openTickets().length === 0 || isResolvedOpen('tickets')) {
+                <ul id="gis-resolved-tickets" class="gis-detail-list gis-detail-list--resolved">
+                  @for (ticket of resolvedTickets(); track ticket.id) {
+                    <ng-container
+                      *ngTemplateOutlet="ticketRow; context: { $implicit: ticket, resolved: true }"
+                    />
+                  }
+                </ul>
+              }
+            }
           }
         </div>
       }
@@ -550,45 +616,109 @@
   }
 </aside>
 
-<ng-template #anomalyBody let-item>
+<ng-template #anomalyRow let-item let-resolved="resolved">
+  @let link = anomalyLink(item.id);
+  <li>
+    @if (link) {
+      <a
+        class="gis-detail-item is-link"
+        [class.is-resolved]="resolved"
+        [routerLink]="link.commands"
+        [queryParams]="link.queryParams"
+        (click)="openingDetail.emit()"
+      >
+        <ng-container
+          *ngTemplateOutlet="anomalyBody; context: { $implicit: item, resolved: resolved }"
+        />
+      </a>
+    } @else {
+      <div class="gis-detail-item" [class.is-resolved]="resolved">
+        <ng-container
+          *ngTemplateOutlet="anomalyBody; context: { $implicit: item, resolved: resolved }"
+        />
+      </div>
+    }
+  </li>
+</ng-template>
+
+<ng-template #ticketRow let-ticket let-resolved="resolved">
+  @let link = ticketLink(ticket.id);
+  <li>
+    @if (link) {
+      <a
+        class="gis-detail-item is-link"
+        [class.is-resolved]="resolved"
+        [routerLink]="link.commands"
+        [queryParams]="link.queryParams"
+        (click)="openingDetail.emit()"
+      >
+        <ng-container
+          *ngTemplateOutlet="ticketBody; context: { $implicit: ticket, resolved: resolved }"
+        />
+      </a>
+    } @else {
+      <div class="gis-detail-item" [class.is-resolved]="resolved">
+        <ng-container
+          *ngTemplateOutlet="ticketBody; context: { $implicit: ticket, resolved: resolved }"
+        />
+      </div>
+    }
+  </li>
+</ng-template>
+
+<ng-template #anomalyBody let-item let-resolved="resolved">
   <div class="gis-detail-item-head">
     <span class="gis-detail-item-title">{{ item.categoryName }}</span>
-    <span
-      class="gis-status-text"
-      [class.grade-emergency]="item.isEmergency"
-      [class.grade-watch]="!item.isEmergency"
-    >
-      {{ item.isEmergency ? severityLabels.emergency : severityLabels.watch }}
-    </span>
+    @if (resolved) {
+      <span class="gis-status-text is-muted">
+        {{ item.isEmergency ? severityLabels.emergency : severityLabels.watch }}
+      </span>
+    } @else {
+      <span
+        class="gis-status-text"
+        [class.grade-emergency]="item.isEmergency"
+        [class.grade-watch]="!item.isEmergency"
+      >
+        {{ item.isEmergency ? severityLabels.emergency : severityLabels.watch }}
+      </span>
+    }
   </div>
   <div class="gis-detail-item-meta">
-    <span>{{ anomalyStatusText(item.status) }}</span>
+    @if (resolved) {
+      <span class="gis-resolved-status">{{ resolvedAnomalyStatusText(item.status) }}</span>
+    } @else {
+      <span>{{ anomalyStatusText(item.status) }}</span>
+    }
     @if (item.detectedAt) {
       <span class="tabular-nums">{{ formatDateTime(item.detectedAt) }}</span>
     }
   </div>
 </ng-template>
 
-<ng-template #ticketBody let-ticket>
+<ng-template #ticketBody let-ticket let-resolved="resolved">
   <div class="gis-detail-item-head">
     <span class="gis-detail-item-title tabular-nums">{{ ticket.ticketCode || ticket.id }}</span>
-    <span
-      class="gis-status-text"
-      [class.grade-emergency]="
-        ticket.priority === 'Emergency' || ticket.priority === 'Critical'
-      "
-      [class.grade-watch]="
-        ticket.priority !== 'Emergency' && ticket.priority !== 'Critical'
-      "
-    >
-      {{ ticketPriorityText(ticket.priority) }}
-    </span>
+    @if (resolved) {
+      <span class="gis-status-text is-muted">{{ ticketPriorityText(ticket.priority) }}</span>
+    } @else {
+      <span
+        class="gis-status-text"
+        [class.grade-emergency]="isCriticalTicketPriority(ticket.priority)"
+        [class.grade-watch]="!isCriticalTicketPriority(ticket.priority)"
+      >
+        {{ ticketPriorityText(ticket.priority) }}
+      </span>
+    }
   </div>
   @if (ticket.description) {
     <p class="gis-detail-item-desc">{{ ticket.description }}</p>
   }
   <div class="gis-detail-item-meta">
-    <span>{{ ticketStatusText(ticket.status) }}</span>
+    @if (resolved) {
+      <span class="gis-resolved-status">{{ resolvedTicketStatusText(ticket.status) }}</span>
+    } @else {
+      <span>{{ ticketStatusText(ticket.status) }}</span>
+    }
     @if (ticket.dueDate) {
       <span class="tabular-nums">Hạn: {{ formatDateOnly(ticket.dueDate) }}</span>
     }

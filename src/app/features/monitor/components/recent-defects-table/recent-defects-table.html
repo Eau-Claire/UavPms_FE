@@ -62,6 +62,6 @@
   [page]="data().page"
   [totalPages]="data().totalPages"
   [totalCount]="data().totalCount"
-  [pageSize]="data().pageSize || 5"
+  [pageSize]="data().pageSize || defaultPageSize"
   (pageChanged)="pageChanged.emit($event)"
 />

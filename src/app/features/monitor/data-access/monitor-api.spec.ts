@@ -95,14 +95,30 @@ describe('MonitorApi (field dashboards and inspection filter guard)', () => {
       success: true,
       data: {
         items: [
-          { anomalyId: 'normal-new', missionTitle: 'M1', defectType: 'Tổ chim', detectedAt: '2026-12-02T22:23:00Z', isEmergency: false, severity: 0.4 },
-          { anomalyId: 'emerg-old', missionTitle: 'M2', defectType: 'Vật thể lạ', detectedAt: '2026-11-27T09:36:00Z', isEmergency: true, severity: 0.9 },
-          { anomalyId: 'emerg-new', missionTitle: 'M3', defectType: 'Đứt sợi dây dẫn', detectedAt: '2026-12-01T21:38:00Z', isEmergency: true, severity: 0.95 },
-          { anomalyId: 'high-mid', missionTitle: 'M4', defectType: 'Ăn mòn', detectedAt: '2026-12-01T10:00:00Z', isEmergency: false, severity: 0.7 },
+          { anomalyId: 'normal-new', missionTitle: 'M1', defectType: 'Tổ chim', detectedAt: '2026-12-02T22:23:00Z', isEmergency: false, severity: 2 },
+          { anomalyId: 'emerg-old', missionTitle: 'M2', defectType: 'Vật thể lạ', detectedAt: '2026-11-27T09:36:00Z', isEmergency: true, severity: 5 },
+          { anomalyId: 'emerg-new', missionTitle: 'M3', defectType: 'Đứt sợi dây dẫn', detectedAt: '2026-12-01T21:38:00Z', isEmergency: true, severity: 5 },
+          { anomalyId: 'high-mid', missionTitle: 'M4', defectType: 'Ăn mòn', detectedAt: '2026-12-01T10:00:00Z', isEmergency: false, severity: 3 },
         ],
         pagination: { page: 1, pageSize: 5, totalItems: 4, totalPages: 1 },
       },
     });
     expect(ids).toEqual(['emerg-new', 'emerg-old', 'high-mid', 'normal-new']);
+  });
+
+  it('ranks integer severity 1 (Thấp) above unranked decimal/missing severity', () => {
+    let ids: string[] = [];
+    api.getRecentDefects(1, 5).subscribe((page) => (ids = page.items.map((d) => d.id)));
+    http.expectOne((item) => item.url.endsWith('/monitor/recent-defects')).flush({
+      success: true,
+      data: {
+        items: [
+          { anomalyId: 'decimal-newer', missionTitle: 'M1', defectType: 'Tổ chim', detectedAt: '2026-12-03T10:00:00Z', isEmergency: false, severity: 0.9 },
+          { anomalyId: 'low-int', missionTitle: 'M2', defectType: 'Ăn mòn nhẹ', detectedAt: '2026-12-01T10:00:00Z', isEmergency: false, severity: 1 },
+        ],
+        pagination: { page: 1, pageSize: 5, totalItems: 2, totalPages: 1 },
+      },
+    });
+    expect(ids).toEqual(['low-int', 'decimal-newer']);
   });
 });

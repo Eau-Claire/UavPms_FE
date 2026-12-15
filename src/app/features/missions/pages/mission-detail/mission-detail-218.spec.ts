@@ -41,7 +41,6 @@ const makeMission = (status: string): Mission => ({
   id: 'mission-218',
   missionCode: 'MS-218',
   title: 'Kiểm tra tuyến sau hoàn thành',
-  routeData: '',
   assignedToUserId: 'inspector-1',
   assignedToUsername: 'Phi công A',
   droneCode: 'UAV-01',

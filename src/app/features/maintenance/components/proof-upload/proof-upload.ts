@@ -2,18 +2,16 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { concatMap, finalize, from, tap } from 'rxjs';
-import { MaintenanceProof, MaintenanceProofType } from '../../../../models/maintenance.models';
+import { MaintenanceProof } from '../../../../models/maintenance.models';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
 
-export const MAX_PROOF_BYTES = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'];
 
-/** Backend UploadProofAsync accepts these extensions only, up to 50MB. */
+/** Backend UploadProofAsync validates allowed extensions and non-empty files; size limit is enforced by BE (Media:MaxUploadSizeMb). */
 export const proofFileProblem = (file: File): string | null => {
   const name = file.name.toLowerCase();
   if (!ALLOWED_EXTENSIONS.some((extension) => name.endsWith(extension))) return `${file.name}: chỉ hỗ trợ ảnh JPG, PNG, WEBP, TIFF.`;
   if (file.size === 0) return `${file.name}: tệp rỗng.`;
-  if (file.size > MAX_PROOF_BYTES) return `${file.name}: vượt quá 50MB.`;
   return null;
 };
 
@@ -23,7 +21,7 @@ interface PendingProof {
   readonly previewUrl: string;
 }
 
-/** Chọn ảnh Trước sửa / Sau sửa, xem trước rồi POST từng ảnh tới `/maintenance/tickets/{id}/proof`. */
+/** Chọn ảnh minh chứng sau sửa chữa, xem trước rồi POST từng ảnh tới `/maintenance/tickets/{id}/proof`. */
 @Component({
   selector: 'app-proof-upload',
   imports: [ReactiveFormsModule],
@@ -44,7 +42,6 @@ export class ProofUpload {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly status = signal('');
-  protected readonly proofType = new FormControl<MaintenanceProofType | ''>('', { nonNullable: true });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] });
 
   constructor() {
@@ -78,11 +75,6 @@ export class ProofUpload {
   protected upload(): void {
     const items = this.pending();
     if (!items.length || this.busy() || this.notes.invalid) return;
-    const selectedType = this.proofType.value;
-    if (selectedType !== 'Before' && selectedType !== 'After') {
-      this.error.set('Vui lòng chọn loại ảnh minh chứng (Trước sửa hoặc Sau sửa).');
-      return;
-    }
 
     const notes = this.notes.value;
     let done = 0;
@@ -92,7 +84,7 @@ export class ProofUpload {
     from(items)
       .pipe(
         concatMap((item) =>
-          this.api.uploadProof(this.ticketId(), item.file, notes, selectedType).pipe(
+          this.api.uploadProof(this.ticketId(), item.file, notes).pipe(
             tap((proof) => {
               done++;
               this.remove(item);
@@ -106,7 +98,6 @@ export class ProofUpload {
       .subscribe({
         complete: () => {
           this.notes.reset('');
-          this.proofType.reset('');
           this.status.set(`Đã tải lên ${done} ảnh minh chứng.`);
         },
         error: (error: unknown) => {

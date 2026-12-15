@@ -160,7 +160,7 @@ describe('MissionCreate D-28 FR-001', () => {
     pending.next(draft);
     pending.complete();
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith(DRAFT_ID, expect.stringMatching(/Z$/));
+    expect(dispatch).toHaveBeenCalledWith(DRAFT_ID, null);
     expect(navigate).toHaveBeenCalledWith(['/missions', DRAFT_ID], { queryParams: { created: 'true' } });
   });
 
@@ -184,5 +184,14 @@ describe('MissionCreate D-28 FR-001', () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(dispatch).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/missions', DRAFT_ID]);
+  });
+
+  it('passes a UTC ISO string ending in Z to dispatchDraft when the user enters a confirmation deadline', () => {
+    const { component, create, dispatch } = setup();
+    component['form'].patchValue({ confirmationDeadline: '2098-12-31T10:00' });
+    create.mockReturnValue(of(draft));
+    component['submit']();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith(DRAFT_ID, expect.stringMatching(/Z$/));
   });
 });

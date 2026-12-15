@@ -28,9 +28,14 @@ describe('ProjectsApi (FE-REQ-202, BE-REQ-202)', () => {
     endDate: '2026-12-31T00:00:00Z',
     earlyCloseReason: null,
     closedAt: null,
-    totalScopeTowerCount: 4,
-    inspectedTowerCount: 1,
-    progressPercent: 25,
+    towerCount: 4,
+    completedMissionCount: 1,
+    eligibleMissionCount: 4,
+    draftMissionCount: 0,
+    cancelledMissionCount: 0,
+    missionProgressPercent: 25,
+    canComplete: true,
+    requiresScopeReductionReason: false,
     activeMissionCount: 1,
     createdAt: '2026-11-30T00:00:00Z',
     updatedAt: null,
@@ -71,7 +76,8 @@ describe('ProjectsApi (FE-REQ-202, BE-REQ-202)', () => {
       },
     });
     expect(result?.items[0].projectCode).toBe('DA-2026-01');
-    expect(result?.items[0].progressPercent).toBe(25);
+    expect(result?.items[0].missionProgressPercent).toBe(25);
+    expect(result?.items[0].towerCount).toBe(4);
     expect(result?.pagination.totalItems).toBe(1);
   });
 
@@ -83,7 +89,8 @@ describe('ProjectsApi (FE-REQ-202, BE-REQ-202)', () => {
       regionId: 'r1',
       status: 'Draft',
     });
-    expect(project.progressPercent).toBeNull();
+    expect(project.missionProgressPercent).toBeNull();
+    expect(project.towerCount).toBeNull();
     expect(project.startDate).toBeNull();
     expect(project.managerName).toBeNull();
     expect(normalizeProject(null).status).toBe('');
@@ -116,8 +123,6 @@ describe('ProjectsApi (FE-REQ-202, BE-REQ-202)', () => {
             transmissionLineCode: 'L110-A',
             sequenceOrder: 1,
             towerType: 'Thép',
-            isInspected: true,
-            lastConfirmedAt: null,
           },
         ],
         missions: [
@@ -134,7 +139,7 @@ describe('ProjectsApi (FE-REQ-202, BE-REQ-202)', () => {
       },
     });
     expect(detail?.project.id).toBe('p1');
-    expect(detail?.towers[0].isInspected).toBe(true);
+    expect(detail?.towers[0].towerType).toBe('Thép');
     expect(detail?.missions[0].missionCode).toBe('MS-1');
   });
 

@@ -30,6 +30,11 @@ textarea {
 .ant-input-affix-wrapper,
 .ant-btn,
 .ant-select,
+.ant-select-selector,
+.ant-select-selection-search-input,
+.ant-select-selection-item,
+.ant-select-selection-placeholder,
+.ant-select-item,
 .ant-modal,
 .ant-dropdown,
 .ant-menu,
@@ -93,6 +98,12 @@ textarea {
 .uav-code,
 .uav-num,
 .mono-value {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.coord-mono,
+.gps-coords-text {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -343,7 +354,7 @@ textarea {
     .kpi-bar-label,
     .status-label {
       display: block !important;
-      font-size: 11.5px !important;
+      font-size: 12px !important;
       font-weight: 600 !important;
       color: #64748b !important;
       text-transform: none !important;

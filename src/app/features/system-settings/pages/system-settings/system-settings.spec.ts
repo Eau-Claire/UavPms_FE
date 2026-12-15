@@ -19,28 +19,28 @@ describe('SystemSettingsPage', () => {
   const mockSettings = [
     {
       id: 's1',
-      key: 'CheckInRadiusMeters',
+      key: 'Mission:CheckInGeofenceRadiusMeters',
       value: '50',
       category: 'Mission',
-      dataType: 'Int',
+      dataType: 'Double',
     },
     {
       id: 's2',
-      key: 'PreMissionMaxValidityDays',
-      value: '7',
+      key: 'Assessment:ValidityHours',
+      value: '24',
       category: 'Mission',
       dataType: 'Int',
     },
     {
       id: 's3',
-      key: 'MaxImageSizeMb',
+      key: 'Media:MaxUploadSizeMb',
       value: '20',
       category: 'AI',
       dataType: 'Int',
     },
     {
       id: 's4',
-      key: 'RemindBeforeFlightMinutes',
+      key: 'Reminder:CheckInUpcomingMinutes',
       value: '30',
       category: 'Mission',
       dataType: 'Int',
@@ -93,22 +93,22 @@ describe('SystemSettingsPage', () => {
     }
   });
 
-  it('filters out internal secret keys and blocks saving PreMission validity > 7 days', () => {
+  it('filters out internal secret keys and blocks saving Assessment:ValidityHours > 168 hours', () => {
     fixture.detectChanges();
     const getReq = http.expectOne(primaryUrl);
     getReq.flush({ data: mockSettings });
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('CheckInRadiusMeters');
-    expect(text).toContain('PreMissionMaxValidityDays');
-    expect(text).toContain('RemindBeforeFlightMinutes');
+    expect(text).toContain('Mission:CheckInGeofenceRadiusMeters');
+    expect(text).toContain('Assessment:ValidityHours');
+    expect(text).toContain('Reminder:CheckInUpcomingMinutes');
     expect(text).not.toContain('Smtp:Password');
     expect(text).not.toContain('top-secret-password');
     expect(text).not.toContain('Otp:BypassCode');
 
     const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'));
-    const validityRow = rows.find((row) => row.textContent?.includes('PreMissionMaxValidityDays'));
+    const validityRow = rows.find((row) => row.textContent?.includes('Assessment:ValidityHours'));
     expect(validityRow).toBeDefined();
 
     validityRow?.querySelector<HTMLButtonElement>('button')?.click();
@@ -117,7 +117,7 @@ describe('SystemSettingsPage', () => {
     const editInput = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.inline-edit-input');
     expect(editInput).not.toBeNull();
     if (editInput) {
-      editInput.value = '8';
+      editInput.value = '169';
       editInput.dispatchEvent(new Event('input'));
     }
     fixture.detectChanges();
@@ -127,8 +127,8 @@ describe('SystemSettingsPage', () => {
     saveBtn?.click();
     fixture.detectChanges();
 
-    http.expectNone(`${primaryUrl}/PreMissionMaxValidityDays`);
-    expect(toast.toasts().some((item) => item.type === 'error' && item.message.includes('7 ngày'))).toBe(true);
+    http.expectNone(`${primaryUrl}/${encodeURIComponent('Assessment:ValidityHours')}`);
+    expect(toast.toasts().some((item) => item.type === 'error' && item.message.includes('168 giờ'))).toBe(true);
   });
 
   it('surfaces real HTTP 403 on load() and HTTP 500 on saveEdit() without swallowing', () => {
@@ -148,7 +148,7 @@ describe('SystemSettingsPage', () => {
     fixture.detectChanges();
 
     const checkInRow = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'))
-      .find((row) => row.textContent?.includes('CheckInRadiusMeters'));
+      .find((row) => row.textContent?.includes('Mission:CheckInGeofenceRadiusMeters'));
     checkInRow?.querySelector<HTMLButtonElement>('button')?.click();
     fixture.detectChanges();
 
@@ -163,12 +163,12 @@ describe('SystemSettingsPage', () => {
       .find((btn) => btn.textContent?.trim() === 'Lưu');
     saveBtn?.click();
 
-    const putReq = http.expectOne(`${primaryUrl}/CheckInRadiusMeters`);
+    const putReq = http.expectOne(`${primaryUrl}/${encodeURIComponent('Mission:CheckInGeofenceRadiusMeters')}`);
     expect(putReq.request.method).toBe('PUT');
     putReq.flush({ message: 'Internal Server Error' }, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
 
-    expect(toast.toasts().some((item) => item.type === 'error' && item.message.includes('CheckInRadiusMeters'))).toBe(true);
+    expect(toast.toasts().some((item) => item.type === 'error' && item.message.includes('Mission:CheckInGeofenceRadiusMeters'))).toBe(true);
     expect((fixture.nativeElement as HTMLElement).querySelector('.inline-edit-input')).not.toBeNull();
   });
 

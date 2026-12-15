@@ -122,10 +122,6 @@ export function auditTableLabel(value: string): string {
   return TABLES.get(tableKey(value)) ?? 'Đối tượng khác';
 }
 
-export function hideDashboardAuditTable(value: string): boolean {
-  return /^(?:dbo|public)?refreshtokens?$/.test(normalize(value));
-}
-
 /** The payload is data, never UI copy. Null/invalid/array values have nothing safe to interpret. */
 export function parseAuditValues(raw: string | null): Record<string, unknown> {
   if (!raw) return {};

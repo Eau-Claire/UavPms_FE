@@ -362,7 +362,6 @@ test.describe('Full System UX/UI, Performance & Real Data Audit', () => {
         { id: '11d_mission_detail_detections', text: 'Kết quả giám định' },
         { id: '11e_mission_detail_towers', text: 'Cột điện' },
         { id: '11f_mission_detail_maintenance', text: 'Bảo trì' },
-        { id: '11g_mission_detail_activity', text: 'Hoạt động' },
       ];
       for (const t of missionTabs) {
         const btn = page.locator(`button:has-text("${t.text}")`).first();

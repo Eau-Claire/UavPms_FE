@@ -11,13 +11,14 @@ import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/conf
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
+import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { LineFormDialog } from '../../components/line-form-dialog/line-form-dialog';
 import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
 
-const TOWER_PAGE_SIZE = 10;
-const SPAN_PAGE_SIZE = 20;
+const TOWER_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const SPAN_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const HTTP_NOT_FOUND = 404;
 const EMPTY_SPANS: SpanPage = { items: [], pagination: { page: 1, pageSize: SPAN_PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 
