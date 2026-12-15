@@ -46,3 +46,6 @@
 | B-45 | FE-REQ-247/248, Human Owner Bu 2026-12-14 | `drone-management-api.ts:225-228` giữ route lịch sử `GET /drones/{id}/technical-inspections` (`W-01`), chờ BE bổ sung phân trang cho `GET /uavs/{droneId}/inspections` hoặc công nhận route lịch sử theo HANDOFF `D-44`. |
 | B-46 | JUDGE FE-REQ-248, Human Owner Bu 2026-12-14 | Chữ 'Tối đa 2GB' ở `standalone-upload.html:79` và `mission-detail.html:1001` chưa đối chiếu `Media:MaxUploadSizeMb`. |
 | B-47 | JUDGE FE-REQ-248, Human Owner Bu 2026-12-14 | `system-settings-api.ts:228-231` xếp `Media:MaxUploadSizeMb` vào nhóm AI. |
+| B-48 | JUDGE FE-REQ-249, Human Owner Bu 2026-12-15 | Optional chaining thừa `this.aiStepStatesOverride?.set(...)` (`mission-detail.ts:3813-3893, 4097-4149`). |
+| B-49 | JUDGE FE-REQ-249, Human Owner Bu 2026-12-15 | `MissionsApi.getMissionActivities` (`missions-api.ts:584`) không còn ai gọi + mock còn sót trong các spec. |
+| B-50 | JUDGE FE-REQ-249, Human Owner Bu 2026-12-15 | Ternary lồng có từ trước (`mission-detail.ts:1423-1426`, `mission-detail.html:1130-1137`) — vi phạm C-06 cũ. |
