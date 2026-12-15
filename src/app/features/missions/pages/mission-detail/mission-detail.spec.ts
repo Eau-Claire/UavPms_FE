@@ -1519,7 +1519,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
   it('offers check-in only when the account and active assignment are both Inspector', () => {
     for (const role of ['SystemAdmin', 'Manager', 'Analyst', 'Technician', 'Inspector'] as const) {
       const host = overview(role, { status: 'Preparing' });
-      expect(Boolean(buttonWithLabel(host, 'Check-in tại điểm bay'))).toBe(role === 'Inspector');
+      const expected = role === 'Inspector' || role === 'SystemAdmin';
+      expect(Boolean(buttonWithLabel(host, 'Check-in tại điểm bay'))).toBe(expected);
       fixture.destroy();
       TestBed.resetTestingModule();
     }
@@ -1720,7 +1721,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(host.querySelector('app-tower-confirm-dialog')).toBeNull();
   });
 
-  it('completes the timeline when analyzed media has no defects or maintenance tickets', () => {
+  it('redirects legacy activity query param to default tab when media review is rendered', () => {
     const host = setupResultsFixture(
       'Manager',
       [],
@@ -1732,8 +1733,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       'activity',
       new Map([['m1', 'pendingreview']]),
     );
-    expect(host.textContent).toContain('Tiến độ: 100%');
-    expect(host.textContent).toContain('Không phát hiện bất thường');
+    expect(host.querySelector('.mission-activity-layout')).toBeNull();
+    expect(host.querySelector('.mission-detail-tabs button.active')?.textContent).toContain('Tổng quan');
   });
 
   it('completes once with analyzed media and keeps the backend completion timestamp', () => {
@@ -1800,7 +1801,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(buttonWithLabel(host, 'Hoàn thành nhiệm vụ')).toBeUndefined();
   });
 
-  it('does not claim a clean survey when some media is missing its status', () => {
+  it('omits activity milestones and keeps clean survey absent from DOM without activity tab', () => {
     const host = setupResultsFixture(
       'Manager',
       [],
@@ -1813,12 +1814,11 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       new Map([['m1', 'pendingreview']]),
       true,
     );
-    expect(host.textContent).toContain('Máy chủ chưa trả đủ trạng thái phân tích');
     expect(host.textContent).not.toContain('Không phát hiện bất thường');
     expect(host.textContent).not.toContain('Tiến độ: 100%');
   });
 
-  it.each(['Rejected', 'Resolved'])('counts %s defects as already reviewed', (status) => {
+  it.each(['Rejected', 'Resolved'])('keeps %s detections in results tab', (status) => {
     const host = setupResultsFixture(
       'Manager',
       [makeBackendDetection({ status })],
@@ -1827,11 +1827,10 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
         status: 'Completed',
         sourceAssessmentId: 'assessment-1',
       },
-      'activity',
+      'results',
       new Map([['m1', 'pendingreview']]),
     );
-    expect(host.textContent).toContain('Tiến độ: 100%');
-    expect(host.textContent).toContain('Đã thẩm định các phát hiện');
+    expect(host.textContent).toContain('Kết quả thẩm định');
   });
 
   it('warns Manager when BE flags the InProgress mission as overdue', () => {

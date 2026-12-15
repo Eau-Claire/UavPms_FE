@@ -32,7 +32,8 @@ describe('Mission media result links', () => {
     const host = fixture.nativeElement as HTMLElement;
     const links = () => Array.from(host.querySelectorAll<HTMLAnchorElement>('.media-result-links a'));
     const href = (link: HTMLAnchorElement) => new URL(link.href);
-    expect(links().map(t => t.textContent?.trim())).toEqual([expect.stringContaining('BIRD_NEST')]);
+    expect(links().map(t => t.textContent?.trim())).toEqual(['Tổ chim']);
+    expect(links()[0].getAttribute('title')).toContain('BIRD_NEST');
     expect(href(links()[0]).pathname).toBe('/ai-review/anomaly-photo');
     expect(href(links()[0]).searchParams.get('returnUrl')).toBe('/ai-review/mission/m1?mediaId=photo');
     host.querySelector<HTMLButtonElement>('[data-media-id="clip"]')?.click();

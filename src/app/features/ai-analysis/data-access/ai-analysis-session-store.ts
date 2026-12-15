@@ -401,7 +401,6 @@ export class AiAnalysisSessionStore {
       if (runToken !== this.runToken) return;
 
       this.pollCount++;
-      this.processingStep.set(3);
       this.progressPercent.set(computePollingPhaseProgress(this.pollCount, POLL_MAX_ATTEMPTS));
       this.processingMessage.set(`Đang phân tích và xử lý mô hình AI (lần ${this.pollCount}/${POLL_MAX_ATTEMPTS})...`);
 
@@ -410,6 +409,9 @@ export class AiAnalysisSessionStore {
           if (runToken !== this.runToken) return;
 
           const status = (res.status || '').trim().toLowerCase();
+          if (status === 'processing' || status === 'running') {
+            this.processingStep.set(3);
+          }
           if (status === 'failed' || status === 'error') {
             this.failAnalysis(runToken, res.errorMessage || 'Quá trình phân tích AI thất bại. Vui lòng thử lại.');
             return;

@@ -13,7 +13,7 @@ import {
 } from '../../../../models/field-reports.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { defectCategoryLabel, statusColorClass, statusLabel } from '../../../../shared/status/status';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DEFAULT_PAGE_SIZE, formatVietnamDateTime } from '../../../../shared/utils';
 import { FieldReportsApi } from '../../data-access/field-reports-api';
@@ -122,6 +122,10 @@ export class FieldReportList implements OnDestroy {
   protected openCreate(): void {
     if (!this.canCreate()) return;
     void this.router.navigate(['/field-reports/new']);
+  }
+
+  protected categoryDisplayLabel(item: FieldReportItem): string {
+    return defectCategoryLabel(item.categoryName, item.categoryCode);
   }
 
   protected onSearchEvent(event: Event): void {

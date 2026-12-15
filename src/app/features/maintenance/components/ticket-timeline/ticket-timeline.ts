@@ -29,6 +29,7 @@ export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[
   const technicianName = cleanPersonName(ticket.technician?.fullName) || ticket.technician?.email;
   const doneFlags = [true, assigned, stage >= 1, stage >= 2, isClosedStatus(ticket.status)];
   const firstOpen = doneFlags.indexOf(false);
+  const isCancelled = ticket.status.trim().toLowerCase().startsWith('cancel');
   const startedAt = ticket.actualStartedAt ?? ticket.startedAt ?? undefined;
   const steps: Omit<TimelineStep, 'state'>[] = [
     { key: 'created', label: 'Tạo phiếu', at: ticket.createdAt },
@@ -43,7 +44,7 @@ export const buildTimeline = (ticket: MaintenanceTicket): readonly TimelineStep[
   ];
   return steps.map((step, index) => ({
     ...step,
-    state: doneFlags[index] ? 'done' : index === firstOpen ? 'current' : 'pending',
+    state: doneFlags[index] ? 'done' : (!isCancelled && index === firstOpen ? 'current' : 'pending'),
   }));
 };
 

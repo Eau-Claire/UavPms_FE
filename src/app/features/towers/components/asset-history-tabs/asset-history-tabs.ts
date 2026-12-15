@@ -8,7 +8,7 @@ import {
 } from '../../../../models/assets.models';
 import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
+import { defectCategoryLabel, priorityColorClass, statusColorClass } from '../../../../shared/status/status';
 import { DEFAULT_PAGE_SIZE, formatVietnamDate, formatVietnamDateTime } from '../../../../shared/utils';
 import {
   ANOMALY_STATUSES,
@@ -141,6 +141,10 @@ export class AssetHistoryTabs {
       return '—';
     }
     return anomaly.validatedByName?.trim() || '—';
+  }
+
+  protected anomalyCategoryLabel(anomaly: TowerAnomaly): string {
+    return defectCategoryLabel(anomaly.categoryName, anomaly.categoryCode);
   }
 
   protected cleanTicketDescription(description?: string | null): string {

@@ -1854,117 +1854,23 @@
   color: #1d4f91;
 }
 
-.mission-activity-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 320px;
-  gap: 16px;
-  align-items: start;
+.mission-spans-panel {
+  margin-top: 12px;
 }
-.comm-panel-header,
-.audit-panel-header {
-  padding-bottom: 10px;
-  border-bottom: 1px solid #e2e8f0;
-  margin-bottom: 12px;
+.mission-span-row {
+  border-radius: 4px;
+  padding: 2px 4px;
 }
-.comm-messages-feed {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 360px;
-  overflow-y: auto;
-  margin-bottom: 12px;
+.mission-span-row.selected {
+  background: #eff6ff;
 }
-.comm-message-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-.sender-identity {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.sender-name {
-  color: #0f172a;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.sender-sep {
-  color: #cbd5e1;
-}
-.sender-role {
-  font-size: 12px;
-  font-weight: 500;
-  color: #1d4f91;
-}
-.comm-input-field {
-  flex: 1;
-  height: 36px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  padding: 0 10px;
-}
-.audit-milestones-list {
-  list-style: none;
-  margin: 0;
+.mission-span-select-btn {
+  border: none;
+  background: transparent;
   padding: 0;
-}
-.milestone-item {
-  position: relative;
-  display: flex;
-  gap: 10px;
-  padding: 0 0 14px;
-  align-items: flex-start;
-}
-.milestone-item:last-child {
-  padding-bottom: 0;
-}
-.milestone-item:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  top: 16px;
-  bottom: 0;
-  left: 6px;
-  width: 2px;
-  background: #e2e8f0;
-}
-.milestone-item.completed:not(:last-child)::before {
-  background: #16a34a;
-}
-.milestone-bullet {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
-  border: 2px solid #94a3b8;
-  border-radius: 50%;
-  background: #fff;
-}
-.milestone-item.completed .milestone-bullet {
-  border-color: #16a34a;
-  background: #16a34a;
-}
-.milestone-item.active .milestone-bullet {
-  border-color: #1d4f91;
-  box-shadow: 0 0 0 3px rgba(29, 79, 145, 0.18);
-}
-.milestone-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
-}
-.milestone-item strong {
-  color: #526b82;
-  font-weight: 600;
-}
-.milestone-item.completed strong {
-  color: #17324d;
-}
-.milestone-item.active strong {
-  color: #10387d;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
 .modal-overlay {
@@ -2039,8 +1945,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dispatch-summary-grid,
-  .asset-review-view.mission-tab-results.has-detail,
-  .mission-activity-layout {
+  .asset-review-view.mission-tab-results.has-detail {
     grid-template-columns: 1fr;
   }
 }

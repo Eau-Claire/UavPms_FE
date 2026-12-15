@@ -583,7 +583,7 @@
 
                   <div class="meta-row">
                     <span class="meta-label">Mã danh mục</span>
-                    <span class="meta-val tabular-nums">{{ selected.categoryCode || '—' }}</span>
+                    <span class="meta-val tabular-nums" [title]="selected.categoryCode || ''">{{ categoryCodeDisplay(selected.categoryCode) }}</span>
                   </div>
 
                   <div class="meta-row">

@@ -166,9 +166,9 @@
                   <td>
                     <span
                       class="cell-primary cell-truncate"
-                      [title]="anomaly.categoryName || anomaly.categoryCode || '—'"
+                      [title]="anomaly.categoryCode || anomaly.categoryName || '—'"
                     >
-                      {{ anomaly.categoryName || anomaly.categoryCode || '—' }}
+                      {{ anomalyCategoryLabel(anomaly) }}
                     </span>
                   </td>
                   <td class="col-status">

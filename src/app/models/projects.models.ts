@@ -123,6 +123,9 @@ export interface MissionSpan {
   readonly spanId: string;
   readonly spanCode: string;
   readonly sequenceOrder: number | null;
+  readonly fromTowerCode?: string | null;
+  readonly toTowerCode?: string | null;
+  readonly lengthMeters?: number | null;
   readonly geometry: SpanGeometry | null;
 }
 

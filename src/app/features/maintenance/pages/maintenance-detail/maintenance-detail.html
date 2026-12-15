@@ -174,7 +174,7 @@
                   <dl class="md-meta md-meta-compact md-defect-meta">
                     <div>
                       <dt>Loại khuyết tật</dt>
-                      <dd>{{ anomaly.categoryName || anomaly.categoryCode || 'Không xác định' }}</dd>
+                      <dd [title]="anomaly.categoryCode || anomaly.categoryName || ''">{{ defectCategoryDisplay(anomaly.categoryName, anomaly.categoryCode) }}</dd>
                     </div>
                     @if (anomaly.isEmergencyClass && priorityLabel(data.priority) !== 'Nghiêm trọng') {
                       <div>
@@ -237,7 +237,7 @@
                   }
                 </ul>
               } @else {
-                <p class="md-empty">Chưa có ảnh minh chứng Trước/Sau sửa chữa.</p>
+                <p class="md-empty">Chưa có ảnh minh chứng sau sửa chữa.</p>
               }
               @if (canAddEvidence()) {
                 <div class="md-subform">
@@ -322,7 +322,7 @@
             <div class="md-card-head"><h2 id="md-actions-title">Thao tác</h2></div>
 
             @if (needsEvidence) {
-              <p class="md-note">Cần ảnh Trước sửa và Sau sửa để gửi nghiệm thu.</p>
+              <p class="md-note">Cần ít nhất 1 ảnh sau sửa chữa để gửi nghiệm thu.</p>
               <button type="button" class="app-btn-secondary" (click)="activeDetailTab.set('evidence'); evidenceTab.focus()">
                 Mở tab minh chứng
               </button>

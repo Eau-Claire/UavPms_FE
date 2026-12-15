@@ -29,8 +29,7 @@ export type MissionTab =
   | 'processing'
   | 'results'
   | 'towers'
-  | 'maintenance'
-  | 'activity';
+  | 'maintenance';
 
 export interface MissionLink {
   readonly commands: readonly string[];
@@ -43,9 +42,21 @@ export const canViewAllMissions = isManagerRole;
 /** Remind, suspend, resume, cancel, reassign, priority, drone and scope endpoints: SystemAdmin and Manager. */
 export const canManageMission = (role: RoleInput): boolean => isManagerRole(role);
 
-/** Quyền thao tác hiện hành; Complete có gate riêng theo D-27. */
+/** Quyền thao tác hiện hành; giữ cho banner quá hạn, flight-log và incidents (FR-009). */
 export const canOperateFlight = (role: RoleInput): boolean =>
   isManagerRole(role) || isInspectorRole(role);
+
+/** Quyền bấm "Bắt đầu nhiệm vụ" (`MissionController.cs:159-161`): chỉ SystemAdmin hoặc Inspector thuộc đội bay. */
+export const canStartMissionFlight = (
+  mission: Mission | null | undefined,
+  userId: string | null | undefined,
+  roles: readonly string[],
+): boolean => {
+  if (!mission) return false;
+  if (roles.some(isAdminRole)) return true;
+  if (!roles.some(isInspectorRole) || !userId) return false;
+  return Boolean(findMyAssignment(mission, userId)) || mission.assignedToUserId === userId;
+};
 
 export function canCompleteMission(
   mission: Pick<Mission, 'status' | 'regionId' | 'team'> | null,
@@ -120,15 +131,33 @@ export const hasUserCheckedIn = (
   return Boolean(findMyAssignment(mission, userId)?.checkedInAt);
 };
 
+const CHECK_IN_ELIGIBLE_RAW_STATUSES = new Set([
+  'pendingacceptance',
+  'pendingconfirmation',
+  'assigned',
+  'confirmed',
+  'preparing',
+]);
+
 export const canCheckInMission = (
   mission: Mission | null,
   role: RoleInput | readonly string[],
   userId: string | null | undefined,
-): boolean =>
-  role === 'Inspector' &&
-  !!userId &&
-  !hasUserCheckedIn(mission, userId) &&
-  (mission?.team ?? []).some(
+): boolean => {
+  const roles = Array.isArray(role) ? role : [role];
+  const hasPermission = roles.some((r) => isInspectorRole(r) || isAdminRole(r));
+  const rawStatus = (mission?.status ?? '').trim().toLowerCase();
+  if (
+    !mission ||
+    !hasPermission ||
+    !userId ||
+    missionHasStarted(mission) ||
+    !CHECK_IN_ELIGIBLE_RAW_STATUSES.has(rawStatus) ||
+    hasUserCheckedIn(mission, userId)
+  ) {
+    return false;
+  }
+  return (mission.team ?? []).some(
     (member) =>
       member.userId === userId &&
       member.assignmentRole === 'INSPECTOR' &&
@@ -136,6 +165,7 @@ export const canCheckInMission = (
       member.responseStatus !== 'REPLACED' &&
       member.responseStatus !== 'CANCELLED',
   );
+};
 
 export const parseValidDate = (value: string | null | undefined): Date | null => {
   if (!value) return null;
@@ -211,7 +241,10 @@ export const missionStartBlocker = (
 ): string | null => {
   if (!mission) return 'Chưa tải được nhiệm vụ.';
   if (!STARTABLE_STATUSES.includes(normalizeMissionStatus(mission.status))) {
-    return 'Chỉ bắt đầu nhiệm vụ khi nhiệm vụ ở trạng thái Đã phân công / Chuẩn bị / Sẵn sàng.';
+    return 'Chỉ bắt đầu nhiệm vụ khi nhiệm vụ ở trạng thái Đã phân công / Đã xác nhận / Chuẩn bị / Sẵn sàng.';
+  }
+  if (missionHasStarted(mission)) {
+    return 'Nhiệm vụ đã được bắt đầu trước đó.';
   }
   const pending = pendingRequiredMembers(mission);
   if (pending.length || (!mission.team?.length && mission.allConfirmed === false)) {
@@ -225,6 +258,9 @@ export const missionStartBlocker = (
     const pad = (n: number) => String(n).padStart(2, '0');
     const at = `${pad(earliest.getHours())}:${pad(earliest.getMinutes())} ${pad(earliest.getDate())}/${pad(earliest.getMonth() + 1)}`;
     return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất ${mission.startToleranceMinutes} phút trước giờ bay dự kiến).`;
+  }
+  if (mission.status.trim().toLowerCase() !== 'ready') {
+    return 'Cần Phi công hoàn tất Check-in tại điểm bay để chuyển sang trạng thái Sẵn sàng trước khi bắt đầu.';
   }
   return null;
 };
@@ -416,13 +452,14 @@ const TOWER_STATUS_LABELS: Record<string, string> = {
   SKIPPED: 'Bỏ qua',
 };
 
-/** Vietnamese label for `MissionTargetInspectionStatus` (Pending, InProgress, Inspected, Skipped). */
+/** Vietnamese label for `MissionTargetInspectionStatus` (returns '—' when missing per D-34/C-03). */
 export const towerInspectionStatusLabel = (status: string | null | undefined): string => {
   const key = (status ?? '')
     .toString()
     .replace(/[\s_-]/g, '')
     .toUpperCase();
-  return TOWER_STATUS_LABELS[key] ?? (status || 'Chờ kiểm tra');
+  if (!key) return '—';
+  return TOWER_STATUS_LABELS[key] ?? (status?.trim() || '—');
 };
 
 export const isTowerInspected = (status: string | null | undefined): boolean =>
@@ -433,9 +470,9 @@ export const isTowerInspected = (status: string | null | undefined): boolean =>
       .toUpperCase(),
   );
 
-/** Label for a maintenance ticket status matching unified Vietnamese dictionary. */
+/** Label for a maintenance ticket status matching unified Vietnamese dictionary ('—' when missing). */
 export const maintenanceStatusLabel = (status: string | null | undefined): string => {
-  if (!status || !status.trim()) return statusLabel('Open');
+  if (!status || !status.trim()) return '—';
   return statusLabel(status);
 };
 

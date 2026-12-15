@@ -19,7 +19,6 @@ import {
   MaintenanceAnomalyRef,
   MaintenancePerson,
   MaintenanceProof,
-  MaintenanceProofType,
   MaintenanceSpanRef,
   MaintenanceTicket,
   MaintenanceTicketFilters,
@@ -117,17 +116,15 @@ export class MaintenanceApi {
       .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
   }
 
-  /** Upload ảnh minh chứng Trước sửa (`Before`) hoặc Sau sửa (`After`). */
+  /** Upload ảnh minh chứng Sau sửa (`BE-REQ-229`: chỉ cần ảnh sau sửa chữa, không gửi `proofType`). */
   uploadProof(
     id: string,
     file: File,
     technicianNotes: string,
-    proofType: MaintenanceProofType = 'After',
   ): Observable<MaintenanceProof> {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('technicianNotes', technicianNotes.trim());
-    form.append('proofType', proofType);
     return this.http
       .post<unknown>(`${this.url}/${id}/proof`, form)
       .pipe(map((response) => normalizeProof(unwrapApiData(response))));
@@ -186,8 +183,12 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
     'Chỉ kỹ thuật viên được giao phiếu mới có quyền thực hiện thao tác sửa chữa này.',
   ],
   [
+    'REPAIR_PROOF_AFTER_REQUIRED',
+    'Cần tải lên ít nhất 1 ảnh sau sửa chữa trước khi gửi nghiệm thu.',
+  ],
+  [
     'REPAIR_PROOF_BEFORE_AFTER_REQUIRED',
-    'Cần tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa trước khi gửi nghiệm thu.',
+    'Cần tải lên ít nhất 1 ảnh sau sửa chữa trước khi gửi nghiệm thu.',
   ],
   ['ROOT_CAUSE_REQUIRED', 'Vui lòng nhập nguyên nhân sự cố.'],
   ['INVALID_ROOT_CAUSE_LENGTH', 'Nguyên nhân sự cố phải từ 10 đến 2000 ký tự.'],
@@ -226,7 +227,7 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['Cannot start progress on ticket', 'Chỉ có thể bắt đầu sửa chữa phiếu đang chờ xử lý.'],
   [
     'without repair proof photo',
-    'Cần tải lên ít nhất 1 ảnh Trước sửa và 1 ảnh Sau sửa trước khi gửi nghiệm thu.',
+    'Cần tải lên ít nhất 1 ảnh sau sửa chữa trước khi gửi nghiệm thu.',
   ],
   ['already closed ticket', 'Phiếu đã đóng, không thể thay đổi trạng thái.'],
   ['Cannot transition ticket', 'Trạng thái hiện tại của phiếu không cho phép thao tác này.'],

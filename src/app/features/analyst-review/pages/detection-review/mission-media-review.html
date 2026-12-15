@@ -280,8 +280,8 @@
                     <li>
                       <a class="app-btn-action" [routerLink]="['/ai-review', detection.id]"
                          [queryParams]="{ returnUrl: mediaReturnUrl(media.id) }"
-                         [title]="detection.name ?? detection.id">
-                        {{ detection.code }} <span class="media-number">#{{ detection.id.slice(0, 8) }}</span>
+                         [title]="detectionTooltip(detection)">
+                        {{ detectionDisplayLabel(detection) }}
                       </a>
                     </li>
                   }
@@ -329,12 +329,24 @@
                 </label>
                 <label>Vị trí phát hiện
                   <select name="assetId" formControlName="assetId" required>
-                    <option value="">Chọn vị trí</option>
+                    @if (form.controls.assetType.value === 'Span' && spansLoading()) {
+                      <option value="">Đang tải khoảng cột…</option>
+                    } @else if (form.controls.assetType.value === 'Span' && !spansError() && !spans().length) {
+                      <option value="">Nhiệm vụ không có khoảng cột</option>
+                    } @else {
+                      <option value="">Chọn vị trí</option>
+                    }
                     @for (asset of (form.controls.assetType.value === 'Tower' ? towers() : spans()); track asset.id) {
                       <option [value]="asset.id">{{ asset.label }}</option>
                     }
                   </select>
                 </label>
+                @if (form.controls.assetType.value === 'Span' && spansError()) {
+                  <div class="media-message media-error media-description" role="alert">
+                    <span>{{ spansError() }}</span>
+                    <button type="button" class="app-btn-secondary" (click)="retryLoadSpans()">Thử lại</button>
+                  </div>
+                }
                 <label>Loại khiếm khuyết
                   <select name="categoryCode" formControlName="categoryCode" required>
                     <option value="">Chọn loại</option>
@@ -353,7 +365,7 @@
                 </label>
                 <div class="media-actions media-description">
                   <button type="button" class="app-btn-secondary" (click)="closeManual()">Hủy bỏ</button>
-                  <button type="submit" class="app-btn-primary" [disabled]="busy()">Lưu khiếm khuyết</button>
+                  <button type="submit" class="app-btn-primary" [disabled]="busy() || isManualSpanBlocked()">Lưu khiếm khuyết</button>
                 </div>
               </form>
           }

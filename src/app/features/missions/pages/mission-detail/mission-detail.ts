@@ -1,6 +1,7 @@
 import { LinesApi } from '../../../../core/services/lines-api';
 import { MissionReviewChanges } from '../../../../core/services/mission-review-changes';
 import { SpanSummary } from '../../../../models/lines.models';
+import { MissionSpan } from '../../../../models/projects.models';
 import { renderMissionSpanRoute, renderSpanRoute, selectedSpans } from '../../../../shared/gis/span-route';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
@@ -37,6 +38,7 @@ import {
 import { Observable, Subscription, concatMap, filter, finalize, from, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
+  mediaServerStatusLabel,
   priorityColorClass,
   statusColorClass,
   statusLabel as globalStatusLabel,
@@ -50,7 +52,6 @@ import {
   MissionBackendDetection,
   MissionMediaReviewSnapshot,
   MissionSavedMedia,
-  MissionCommunicationLog,
   MissionPriority,
   MissionTarget,
   PRIORITY_DEFECT_CATEGORIES,
@@ -86,12 +87,11 @@ import {
   MissionTab,
   acquireCurrentGpsPosition,
   activitySenderKind,
-  activitySenderLabel,
-  activitySenderRole,
   assignmentRoleLabel,
   canOpenMaintenanceTicket,
   canOpenPreMissionAssessment,
   canReviewDetections,
+  canStartMissionFlight,
   canUploadMissionMedia,
   canCheckInMission,
   canViewMission,
@@ -108,7 +108,6 @@ import {
   haversineDistanceMeters,
   isAwaitingMyResponse,
   isConfirmationDeadlineExpired,
-  isTowerInspected,
   missionCanBePostponed,
   missionHasStarted,
   parseValidDate,
@@ -306,13 +305,6 @@ export const resolveAiPipelineStepState = (
   return 'pending';
 };
 
-/** A step of the mission lifecycle shown in the activity sidebar and used for the progress bar. */
-export interface MissionMilestone {
-  readonly key: string;
-  readonly title: string;
-  readonly detail: string;
-  readonly state: 'completed' | 'active' | 'pending';
-}
 export type DetectionReviewDecision = 'Approved' | 'Rejected';
 export type ResultStatusFilter = 'ALL' | 'Pending' | 'Approved' | 'Rejected';
 export type ResultPriorityFilter = '' | 'emergency' | 'normal';
@@ -546,12 +538,18 @@ export class MissionDetail {
     const uid = this.auth.user()?.id;
     return hasUserCheckedIn(this.mission(), uid) || Boolean(uid && this.localCheckedInUsers()[uid]);
   });
+  private readonly effectiveRoles = computed<readonly string[]>(() => {
+    const roles = this.auth.roles?.();
+    if (roles?.length) return roles;
+    const role = this.userRole();
+    return role ? [role] : [];
+  });
   protected readonly canCheckIn = computed(() => {
     const uid = this.auth.user()?.id;
-    return !this.hasCheckedIn() && canCheckInMission(this.mission(), this.userRole(), uid);
+    return !this.hasCheckedIn() && canCheckInMission(this.mission(), this.effectiveRoles(), uid);
   });
 
-  /** Giữ gate Start hiện hành; Complete kiểm quyền riêng. */
+  /** Giữ gate quá hạn/flight-log/incidents hiện hành (`Manager` + `Inspector` + `SystemAdmin`). */
   protected readonly canOperateFlight = computed(() => {
     if (this.isManager()) return true;
     if (!this.isFlightCrew()) return false;
@@ -559,6 +557,13 @@ export class MissionDetail {
     const userId = this.auth.user()?.id;
     return !!userId && (!!this.myAssignment() || m?.assignedToUserId === userId);
   });
+  protected readonly canStartFlight = computed(() =>
+    canStartMissionFlight(this.mission(), this.auth.user()?.id, this.effectiveRoles()),
+  );
+  protected readonly normalizedStatus = computed(() =>
+    normalizeMissionStatus(this.mission()?.status),
+  );
+  protected readonly hasMissionStarted = computed(() => missionHasStarted(this.mission()));
   protected readonly showReschedule = signal(false);
   protected readonly scheduleWindow = signal<MissionScheduleWindow | null>(null);
   protected readonly scheduleStart = signal('');
@@ -611,14 +616,6 @@ export class MissionDetail {
   /** The command console is for managers and the flight crew; Analyst/Technician only see the read-only summary. */
   protected readonly showCommandConsole = computed(() => this.isManager() || this.isFlightCrew() || this.canCompleteFlight());
   protected readonly consoleTitle = computed(() => roleLabel(this.userRole()));
-  /** Role sent with a new activity message (the backend re-checks it). */
-  protected readonly senderRole = computed(() =>
-    activitySenderRole(this.userRole(), this.myAssignment()),
-  );
-  protected readonly senderName = computed(() => {
-    const user = this.auth.user();
-    return user?.fullName || user?.email || 'Bạn';
-  });
   private static readonly MEDIA_STATUS_POLL_INTERVAL_MS = 5000;
   private static readonly MAX_MEDIA_STATUS_POLLS = 24;
   private readonly aiStatusEvents = new Map<string, AiAnalysisStatusChangedEvent>();
@@ -636,9 +633,10 @@ export class MissionDetail {
   private droneMarker: Marker | null = null;
   private hasFocusedDroneOnce = false;
   private readonly spanInjector = inject(Injector);
-  private spanContext = [] as readonly SpanSummary[];
+  private readonly spanContext = signal<readonly SpanSummary[]>([]);
   private spanContextKey = '';
   private spanContextSub?: Subscription;
+  private boundSpanClickMap: MapLibreMap | null = null;
   private mapResizeObserver: ResizeObserver | null = null;
   private mapInitTimer: ReturnType<typeof setTimeout> | null = null;
   private mapResizeTimers: ReturnType<typeof setTimeout>[] = [];
@@ -653,12 +651,30 @@ export class MissionDetail {
     if (!current?.projectCode) return '—';
     return current.projectName ? `${current.projectCode} — ${current.projectName}` : current.projectCode;
   });
-  /** Khoảng cột BE sinh từ thứ tự cột của nhiệm vụ, hiển thị theo `sequenceOrder`. */
-  protected readonly missionSpans = computed(() =>
-    [...(this.mission()?.spans ?? [])].sort(
-      (left, right) => (left.sequenceOrder ?? Number.MAX_SAFE_INTEGER) - (right.sequenceOrder ?? Number.MAX_SAFE_INTEGER),
-    ),
-  );
+  /** Khoảng cột BE sinh từ thứ tự cột hoặc suy từ các cột mục tiêu theo FE-REQ-243/249. */
+  protected readonly missionSpans = computed<readonly MissionSpan[]>(() => {
+    const m = this.mission();
+    const snapshots = m?.spans ?? [];
+    if (snapshots.length) {
+      return [...snapshots].sort(
+        (left, right) => (left.sequenceOrder ?? Number.MAX_SAFE_INTEGER) - (right.sequenceOrder ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
+    const targets = [...(m?.targets ?? [])].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+    const towerIds = targets.map((t) => t.towerId).filter(Boolean);
+    if (towerIds.length < 2) return [];
+    const activeSpans = this.spanContext().filter((span) => span.isActive !== false);
+    return selectedSpans(activeSpans, towerIds).map((span, index): MissionSpan => ({
+      id: span.id,
+      spanId: span.id,
+      spanCode: span.spanCode,
+      sequenceOrder: span.sequenceOrder ?? index + 1,
+      fromTowerCode: span.fromTowerCode,
+      toTowerCode: span.toTowerCode,
+      lengthMeters: span.lengthMeters,
+      geometry: span.geometry,
+    }));
+  });
   protected readonly headerInfo = computed<MissionHeaderInfo>(() => {
     const current = this.mission();
     if (!current) return { displayTitle: '', assessmentCode: null };
@@ -681,18 +697,6 @@ export class MissionDetail {
   protected readonly showCancelModal = signal(false);
   protected readonly cancelReason = signal('');
   private cancelInitiatedLocally = false;
-  protected readonly chatMessage = signal('');
-  // Theo dõi ID tin nhắn đã hiển thị và tin nhắn vừa gửi từ phiên hiện tại để chống nhân đôi khi SignalR broadcast lại.
-  private readonly seenActivityMessageIds = new Set<string>();
-  private readonly pendingLocalChatMessages = new Map<
-    string,
-    {
-      readonly content: string;
-      readonly senderId: string;
-      readonly sentAtMs: number;
-      receivedViaRealtime: boolean;
-    }
-  >();
   protected readonly currentTime = signal(Date.now());
 
   // Multi-Role Team & Reassign State (MF02)
@@ -914,11 +918,6 @@ export class MissionDetail {
     return `Còn ${hours > 0 ? `${hours}h ` : ''}${minutes} phút`;
   });
 
-  protected readonly communicationLogs = computed(() => {
-    const m = this.mission();
-    if (!m) return [];
-    return m.communicationLogs ?? [];
-  });
   protected readonly flightCrewDisplay = computed(() => {
     const m = this.mission();
     return m ? formatMissionFlightCrew(m) : '';
@@ -946,11 +945,18 @@ export class MissionDetail {
     () => this.targetsInEvnspcCoverage().length !== this.targetsWithCoordinates().length,
   );
   protected readonly selectedTargetId = signal('');
+  protected readonly selectedAssetKind = signal<'tower' | 'span'>('tower');
+  protected readonly selectedSpanId = signal('');
   protected readonly selectedTarget = computed(() => {
     const targets = this.mission()?.targets ?? [];
     return (
       targets.find((target) => target.towerId === this.selectedTargetId()) ?? targets[0] ?? null
     );
+  });
+  protected readonly selectedSpan = computed<MissionSpan | null>(() => {
+    const id = this.selectedSpanId();
+    if (!id) return null;
+    return this.missionSpans().find((span) => (span.spanId || span.id) === id) ?? null;
   });
   private readonly currentRouterUrl = signal(this.router?.url ?? '');
   protected readonly activeTab = signal<MissionDetailTab>('overview');
@@ -980,34 +986,25 @@ export class MissionDetail {
   protected readonly isAiProcessing = signal<boolean>(false);
   protected readonly isSavedAiProcessing = signal<boolean>(false);
   protected readonly isAiProcessingComplete = signal<boolean>(false);
-  protected readonly aiPipelineStatusText = signal<string>('');
+  protected readonly aiPipelineStatusText = signal<string>('Chưa có dữ liệu');
+  private readonly aiStepStatesOverride = signal<readonly AiPipelineStepState[] | null>(null);
   protected readonly aiPipelineSteps = computed(() => {
+    const override = this.aiStepStatesOverride();
     const currentStep = this.aiPipelineStep();
     const isProcessing = this.uploadBusy() || this.isAiProcessing() || this.isSavedAiProcessing();
     const isComplete = this.isAiProcessingComplete();
     const failedStep = this.aiPipelineFailedStep();
-    return [
-      {
-        index: 1 as const,
-        label: 'Tải dữ liệu',
-        state: resolveAiPipelineStepState(1, currentStep, isProcessing, isComplete, failedStep),
-      },
-      {
-        index: 2 as const,
-        label: 'Chuẩn bị dữ liệu',
-        state: resolveAiPipelineStepState(2, currentStep, isProcessing, isComplete, failedStep),
-      },
-      {
-        index: 3 as const,
-        label: 'Phát hiện khuyết tật',
-        state: resolveAiPipelineStepState(3, currentStep, isProcessing, isComplete, failedStep),
-      },
-      {
-        index: 4 as const,
-        label: 'Hoàn tất phân tích',
-        state: resolveAiPipelineStepState(4, currentStep, isProcessing, isComplete, failedStep),
-      },
+    const labels: readonly [1 | 2 | 3 | 4, string][] = [
+      [1, 'Tải dữ liệu'],
+      [2, 'Chuẩn bị dữ liệu'],
+      [3, 'Phát hiện khuyết tật'],
+      [4, 'Hoàn tất phân tích'],
     ];
+    return labels.map(([index, label], i) => ({
+      index,
+      label,
+      state: override?.[i] ?? resolveAiPipelineStepState(index, currentStep, isProcessing, isComplete, failedStep),
+    }));
   });
 
   // Detections & AI Results State
@@ -1226,123 +1223,6 @@ export class MissionDetail {
     () => this.missionTowers().filter((t) => t.defectCount > 0).length,
   );
 
-  /** Lifecycle steps derived from the mission's real state (no step is assumed done). */
-  protected readonly milestones = computed<readonly MissionMilestone[]>(() => {
-    const m = this.mission();
-    if (!m) return [];
-    const status = normalizeMissionStatus(m.status);
-    const teamDone =
-      this.allRolesConfirmed() ||
-      ['Confirmed', 'Ready', 'InProgress', 'Completed'].includes(status);
-    const anomalies = this.detections().filter((item) => item.categoryCode !== 'NORMAL');
-    const files = this.persistedMediaReview();
-    const analysisDone =
-      files !== null &&
-      !files.hasIncompleteRows &&
-      this.hasAnalyzedMedia() &&
-      !this.mediaStatusLoadError() &&
-      Array.from(files.statuses.values()).every((fileStatus) =>
-        this.canShowNormalResult(fileStatus),
-      );
-    const resultsAvailable =
-      analysisDone && !this.detectionsLoading() && !this.detectionsLoadError();
-    const reviewPending = anomalies.some((item) => !this.isDetectionFinalized(item.status));
-    const reviewDone = resultsAvailable && !reviewPending;
-    let analysisDetail = 'Chưa có ảnh hoặc video đã phân tích';
-    if (analysisDone) analysisDetail = 'Đã phân tích dữ liệu khảo sát';
-    else if (this.hasAnalyzedMedia()) analysisDetail = 'Còn tệp chưa phân tích thành công';
-    if (files?.hasIncompleteRows)
-      analysisDetail = 'Máy chủ chưa trả đủ trạng thái phân tích của tệp khảo sát';
-    if (this.mediaStatusLoadError()) analysisDetail = this.mediaStatusLoadError();
-
-    let reviewDetail = 'Chờ kết quả phân tích';
-    if (resultsAvailable) {
-      if (!anomalies.length) reviewDetail = 'Không phát hiện bất thường';
-      else if (reviewPending) reviewDetail = 'Còn phát hiện chờ thẩm định';
-      else reviewDetail = 'Đã thẩm định các phát hiện';
-    }
-    if (this.detectionsLoadError()) reviewDetail = this.detectionsLoadError();
-    const step = (
-      key: string,
-      title: string,
-      detail: string,
-      done: boolean,
-      active: boolean,
-    ): MissionMilestone => ({
-      key,
-      title,
-      detail,
-      state: done ? 'completed' : active ? 'active' : 'pending',
-    });
-
-    let teamDetail =
-      this.myAssignment()?.responseStatus === 'ACCEPTED' ? 'Bạn đã xác nhận' : 'Tiếp nhận nhiệm vụ';
-    if (this.isManager()) {
-      teamDetail = `Đang chờ thành viên phản hồi (${m.confirmedCount ?? 0}/${m.totalRequiredCount ?? 0})`;
-      if (teamDone) teamDetail = 'Các thành viên bắt buộc đã tiếp nhận';
-      else if (this.postponedMember()) teamDetail = 'Có thành viên xin hoãn, chờ Quản lý xử lý';
-      else if (this.isDeadlineOverdue()) teamDetail = 'Đã quá hạn xác nhận';
-    }
-
-    return [
-      step(
-        'assessment',
-        'Đánh giá tiền nhiệm vụ',
-        m.sourceAssessmentId
-          ? 'Nhiệm vụ được lập từ hồ sơ đánh giá'
-          : 'Không có hồ sơ đánh giá liên kết',
-        !!m.sourceAssessmentId,
-        false,
-      ),
-      step(
-        'created',
-        'Khởi tạo và giao nhiệm vụ',
-        status === 'Draft' ? 'Chưa giao cho đội' : `Mã ${m.missionCode}`,
-        status !== 'Draft',
-        status === 'Draft',
-      ),
-      step(
-        'team',
-        'Đội ngũ tiếp nhận',
-        teamDetail,
-        teamDone,
-        ['PendingAcceptance', 'Postponed'].includes(status),
-      ),
-      step(
-        'flight',
-        'Bay khảo sát hiện trường',
-        status === 'InProgress'
-          ? 'Đang bay ngoài hiện trường'
-          : status === 'Completed'
-            ? 'Chuyến bay đã hoàn tất'
-            : 'Chưa cất cánh',
-        status === 'Completed',
-        status === 'InProgress',
-      ),
-      step(
-        'processing',
-        'Nạp dữ liệu và phát hiện khuyết tật',
-        analysisDetail,
-        analysisDone,
-        status === 'InProgress' || status === 'Completed',
-      ),
-      step(
-        'review',
-        'Thẩm định kết quả',
-        reviewDetail,
-        reviewDone,
-        resultsAvailable && reviewPending,
-      ),
-    ];
-  });
-
-  /** Share of lifecycle steps completed. */
-  protected readonly progressPct = computed(() => {
-    const steps = this.milestones();
-    if (!steps.length) return 0;
-    return Math.round((steps.filter((s) => s.state === 'completed').length / steps.length) * 100);
-  });
-
   protected readonly emergencyReviewAvailable = signal(false);
   private audioCtx: AudioContext | null = null;
   private sirenInterval: ReturnType<typeof setInterval> | null = null;
@@ -1548,13 +1428,15 @@ export class MissionDetail {
             this.syncTabToUrl(targetTab);
           }
           this.selectedTargetId.set(mission.targets[0]?.towerId ?? '');
+          this.selectedAssetKind.set('tower');
+          this.selectedSpanId.set('');
+          this.ensureMissionSpanContext(mission);
           this.loadAssignmentsOverview(mission.id);
           this.loadDetections(mission.id);
           if (['InProgress', 'Completed'].includes(normalizeMissionStatus(mission.status))) {
             this.loadMediaReviewStatuses(mission.id);
           }
           this.loadMaintenanceTasks(mission.id);
-          this.loadActivities(mission.id);
         },
         error: (error: unknown) => {
           this.loading.set(false);
@@ -1697,14 +1579,17 @@ export class MissionDetail {
     }
 
     if (!this.isTab(nextRaw)) {
-      if (this.activeTab() !== 'overview') {
-        this.activeTab.set('overview');
+      const fallback = this.allowedTab(
+        currentMission ? defaultMissionTab(this.userRole(), currentMission.status) : 'overview',
+      );
+      if (this.activeTab() !== fallback) {
+        this.activeTab.set(fallback);
         if (!this.navigatingFromMediaReview) {
-          this.onTabActivated('overview', currentMission?.id);
+          this.onTabActivated(fallback, currentMission?.id);
         }
       }
       if (currentMission) {
-        this.syncTabToUrl('overview');
+        this.syncTabToUrl(fallback);
       }
       return;
     }
@@ -1811,8 +1696,6 @@ export class MissionDetail {
     this.syncMediaStatusPolling?.();
     if (tab === 'maintenance') {
       this.loadMaintenanceTasks(missionId);
-    } else if (tab === 'activity') {
-      this.loadActivities(missionId);
     } else if (tab === 'overview') {
       this.loadAssignmentsOverview(missionId);
     }
@@ -1847,10 +1730,28 @@ export class MissionDetail {
   }
 
   protected selectTarget(towerId: string): void {
+    this.selectedAssetKind.set('tower');
+    this.selectedSpanId.set('');
     this.selectedTargetId.set(towerId);
+    this.drawMissionSpans();
     const target = this.mission()?.targets.find((item) => item.towerId === towerId);
     if (!target || !isValidCoordinate(target.latitude, target.longitude) || !this.map) return;
     this.map.easeTo({ center: [target.longitude!, target.latitude!], duration: 500 });
+  }
+
+  protected selectSpan(spanId: string): void {
+    const cleanId = spanId.trim();
+    if (!cleanId) return;
+    this.selectedAssetKind.set('span');
+    this.selectedSpanId.set(cleanId);
+    this.drawMissionSpans();
+    const span = this.missionSpans().find((item) => (item.spanId || item.id) === cleanId);
+    const coords = span?.geometry?.coordinates;
+    if (!coords?.length || !this.map) return;
+    const mid = coords[Math.floor(coords.length / 2)];
+    if (mid && isValidCoordinate(mid[1], mid[0])) {
+      this.map.easeTo({ center: [mid[0], mid[1]], duration: 500 });
+    }
   }
 
   private renderMissionMap(): void {
@@ -1894,6 +1795,65 @@ export class MissionDetail {
     this.updateDroneMarker(untracked(() => this.telemetryService.telemetry()));
   }
 
+  private ensureMissionSpanContext(mission: Mission | null = this.mission()): void {
+    if (!mission) return;
+    const snapshots = mission.spans ?? [];
+    const spanId = snapshots.find((span) => span.spanId)?.spanId;
+    if (spanId) {
+      const key = `${mission.id}:${spanId}`;
+      if (key !== this.spanContextKey) {
+        this.spanContextKey = key;
+        this.spanContextSub?.unsubscribe();
+        this.spanContext.set([]);
+        this.loadMissionSpanContext(spanId);
+      }
+      return;
+    }
+
+    const validTargets = filterValidCoordinates(mission.targets ?? [], (target) => ({
+      latitude: target.latitude,
+      longitude: target.longitude,
+    }));
+    if (validTargets.length < 2) {
+      this.spanContextKey = '';
+      this.spanContextSub?.unsubscribe();
+      this.spanContextSub = undefined;
+      this.spanContext.set([]);
+      return;
+    }
+
+    const targetIds = validTargets.map((tower) => tower.towerId);
+    const key = `${mission.id}:targets:${targetIds.join(',')}`;
+    if (key !== this.spanContextKey) {
+      this.spanContextKey = key;
+      this.spanContextSub?.unsubscribe();
+      this.spanContext.set([]);
+      this.loadTargetLineSpans(targetIds[0]);
+    }
+  }
+
+  private bindSpanMapInteractions(map: MapLibreMap): void {
+    if (this.boundSpanClickMap === map || typeof map.on !== 'function') return;
+    this.boundSpanClickMap = map;
+    const pickSpanId = (event: unknown): string => {
+      const rec = event as { features?: readonly { properties?: Record<string, unknown> }[] } | null;
+      const raw = rec?.features?.[0]?.properties?.['spanId'];
+      return typeof raw === 'string' ? raw.trim() : '';
+    };
+    map.on('click', 'flight-span-selection-hit', (event: unknown) => {
+      const id = pickSpanId(event);
+      if (id) this.selectSpan(id);
+    });
+    map.on('mouseenter', 'flight-span-selection-hit', () => {
+      const canvas = typeof map.getCanvas === 'function' ? map.getCanvas() : null;
+      if (canvas) canvas.style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'flight-span-selection-hit', () => {
+      const canvas = typeof map.getCanvas === 'function' ? map.getCanvas() : null;
+      if (canvas) canvas.style.cursor = '';
+    });
+  }
+
   private drawMissionSpans(): void {
     if (!this.map) return;
     const mission = this.mission();
@@ -1902,43 +1862,34 @@ export class MissionDetail {
     const validTargets = this.targetsWithCoordinates();
     const positions = new Map(validTargets.map((tower) =>
       [tower.towerId, [tower.longitude!, tower.latitude!] as const]));
+    const activeSelectedSpanId = this.selectedAssetKind() === 'span' ? this.selectedSpanId() : null;
+
+    this.ensureMissionSpanContext(mission);
 
     if (spanId) {
-      const key = mission ? `${mission.id}:${spanId}` : '';
-      if (key !== this.spanContextKey) {
-        this.spanContextKey = key;
-        this.spanContextSub?.unsubscribe();
-        this.spanContext = [];
-        this.loadMissionSpanContext(spanId);
-      }
-      renderMissionSpanRoute(this.map, snapshots, this.spanContext, positions);
+      renderMissionSpanRoute(this.map, snapshots, this.spanContext(), positions, activeSelectedSpanId);
+      this.bindSpanMapInteractions(this.map);
       return;
     }
 
     if (validTargets.length < 2) {
-      this.spanContextKey = '';
-      this.spanContextSub?.unsubscribe();
-      this.spanContextSub = undefined;
-      this.spanContext = [];
-      renderSpanRoute(this.map, [], [], positions);
+      renderSpanRoute(this.map, [], [], positions, null);
       return;
     }
 
     const targetIds = validTargets.map((tower) => tower.towerId);
-    const key = `${mission?.id ?? ''}:targets:${targetIds.join(',')}`;
-    if (key !== this.spanContextKey) {
-      this.spanContextKey = key;
-      this.spanContextSub?.unsubscribe();
-      this.spanContext = [];
-      this.loadTargetLineSpans(targetIds[0]);
-    }
-    const activeSpans = this.spanContext.filter((span) => span.isActive !== false);
+    const activeSpans = this.spanContext().filter((span) => span.isActive !== false);
     const missionSpans = selectedSpans(activeSpans, targetIds);
-    renderSpanRoute(this.map, activeSpans, missionSpans, positions);
+    renderSpanRoute(this.map, activeSpans, missionSpans, positions, activeSelectedSpanId);
+    this.bindSpanMapInteractions(this.map);
   }
 
-  private resolveLinesApi(): LinesApi {
-    return this.spanInjector.get(LinesApi);
+  private resolveLinesApi(): LinesApi | null {
+    try {
+      return this.spanInjector.get(LinesApi, null);
+    } catch {
+      return null;
+    }
   }
 
   private loadMissionSpanContext(spanId: string): void {
@@ -1946,7 +1897,7 @@ export class MissionDetail {
     if (!linesApi) return;
     this.spanContextSub = linesApi.getMissionSpanContext(spanId).subscribe({
       next: (spans) => {
-        this.spanContext = spans;
+        this.spanContext.set(spans);
         this.drawMissionSpans();
       },
       error: (err: unknown) =>
@@ -1959,7 +1910,7 @@ export class MissionDetail {
     if (!linesApi) return;
     this.spanContextSub = linesApi.getSpansForTowerLine(towerId).subscribe({
       next: (spans) => {
-        this.spanContext = spans;
+        this.spanContext.set(spans);
         this.drawMissionSpans();
       },
       error: (err: unknown) =>
@@ -2275,7 +2226,8 @@ export class MissionDetail {
     this.spanContextSub?.unsubscribe();
     this.spanContextSub = undefined;
     this.spanContextKey = '';
-    this.spanContext = [];
+    this.spanContext.set([]);
+    this.boundSpanClickMap = null;
     this.mapResizeObserver?.disconnect();
     this.mapResizeObserver = null;
     this.targetMarkers.forEach((m) => m.remove());
@@ -3139,7 +3091,6 @@ export class MissionDetail {
         next: () => {
           // Kết nối telemetry chỉ sau khi đọc được trạng thái InProgress thật từ máy chủ.
           this.reloadMission(currentMission.id);
-          this.loadActivities(currentMission.id);
           this.toast.success('Đã bắt đầu nhiệm vụ. Trạng thái: Đang thực hiện.');
         },
         error: (err: unknown) => {
@@ -3178,7 +3129,6 @@ export class MissionDetail {
           this.completionAcceptedMissionId.set(currentMission.id);
           this.toast.success('Đã hoàn thành nhiệm vụ.');
           this.reloadMission(currentMission.id, 'Đã hoàn thành nhiệm vụ, nhưng chưa tải lại được dữ liệu. Vui lòng tải lại trang.');
-          this.loadActivities(currentMission.id);
         },
         error: (err: unknown) => {
           const { status, code } = readBackendError(err);
@@ -3406,112 +3356,6 @@ export class MissionDetail {
       });
   }
 
-  protected sendChatMessage(): void {
-    const currentMission = this.mission();
-    const content = this.chatMessage().trim();
-    if (!currentMission || !content) return;
-
-    // The backend resolves the sender's role itself; we send the real one for consistency.
-    const role = this.senderRole();
-    const senderName = this.senderName();
-    const senderId = this.auth.user()?.id ?? '';
-    const clientMessageId = this.createClientMessageId();
-    const sentAtMs = Date.now();
-
-    this.pruneExpiredPendingChatMessages(sentAtMs);
-    this.pendingLocalChatMessages.set(clientMessageId, {
-      content,
-      senderId,
-      sentAtMs,
-      receivedViaRealtime: false,
-    });
-
-    this.actionBusy.set(true);
-    this.api
-      .addMissionActivity(currentMission.id, content, role)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.actionBusy.set(false)),
-      )
-      .subscribe({
-        next: (res) => {
-          const pending = this.pendingLocalChatMessages.get(clientMessageId);
-          const serverMessageId = this.extractActivityMessageId(res);
-          if (serverMessageId) {
-            this.seenActivityMessageIds.add(serverMessageId);
-          }
-
-          if (res && typeof res === 'object' && 'id' in res && 'targets' in res) {
-            const updatedMission = res as Mission;
-            for (const log of updatedMission.communicationLogs ?? []) {
-              if (log.id) this.seenActivityMessageIds.add(log.id);
-            }
-            this.mission.set(updatedMission);
-          } else if (!pending?.receivedViaRealtime) {
-            const resolvedId = serverMessageId || clientMessageId;
-            this.seenActivityMessageIds.add(resolvedId);
-            const newLog: MissionCommunicationLog = {
-              id: resolvedId,
-              senderId,
-              senderName,
-              senderRole: activitySenderKind(role),
-              type: 'MESSAGE',
-              content,
-              timestamp: new Date().toISOString(),
-            };
-            this.mission.update((curr) => {
-              if (!curr) return null;
-              const existing = curr.communicationLogs ?? [];
-              const alreadyPresent = existing.some(
-                (item) =>
-                  item.id === resolvedId ||
-                  item.id === clientMessageId ||
-                  (item.content.trim() === content &&
-                    (!senderId || !item.senderId || item.senderId === senderId) &&
-                    Math.abs(Date.parse(item.timestamp) - sentAtMs) < 15_000),
-              );
-              if (alreadyPresent) return curr;
-              return {
-                ...curr,
-                communicationLogs: [newLog, ...existing],
-              };
-            });
-          }
-          this.chatMessage.set('');
-        },
-        error: (err: unknown) => {
-          this.pendingLocalChatMessages.delete(clientMessageId);
-          this.toast.error(this.errorMessage(err));
-        },
-      });
-  }
-
-  private createClientMessageId(): string {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return `client-${crypto.randomUUID()}`;
-    }
-    return `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  }
-
-  private extractActivityMessageId(res: unknown): string {
-    if (!res || typeof res !== 'object') return '';
-    const record = res as Record<string, unknown>;
-    const nested =
-      record['data'] && typeof record['data'] === 'object'
-        ? (record['data'] as Record<string, unknown>)
-        : null;
-    const rawId = record['id'] ?? record['messageId'] ?? nested?.['id'] ?? nested?.['messageId'];
-    return typeof rawId === 'string' && rawId.trim() ? rawId.trim() : '';
-  }
-
-  private pruneExpiredPendingChatMessages(nowMs: number): void {
-    for (const [id, entry] of this.pendingLocalChatMessages.entries()) {
-      if (nowMs - entry.sentAtMs > 15_000) {
-        this.pendingLocalChatMessages.delete(id);
-      }
-    }
-  }
-
   protected priorityLabel(priority?: MissionPriority): string {
     switch ((priority || '').toUpperCase()) {
       case 'EMERGENCY':
@@ -3666,10 +3510,6 @@ export class MissionDetail {
     return towerInspectionStatusLabel(status);
   }
 
-  protected isTowerDone(status: string): boolean {
-    return isTowerInspected(status);
-  }
-
   protected maintenancePriorityText(priority: string): string {
     switch (priority) {
       case 'Urgent':
@@ -3691,18 +3531,6 @@ export class MissionDetail {
 
   protected maintenanceStatusTone(status: string): string {
     return /^cancel{1,2}ed$/i.test(status) ? 'cancelled' : maintenanceStatusTone(status);
-  }
-
-  protected formatSenderName(name: string): string {
-    return cleanMissionDisplayName(name) || 'Thành viên';
-  }
-
-  protected senderBadge(senderRole: string): string {
-    return activitySenderLabel(activitySenderKind(senderRole));
-  }
-
-  protected senderClass(senderRole: string): string {
-    return activitySenderKind(senderRole).toLowerCase();
   }
 
   protected setResultStatusFilter(status: ResultStatusFilter): void {
@@ -3766,7 +3594,8 @@ export class MissionDetail {
     if (s === 'rejected' || s === 'dismissed') return 'Đã từ chối';
     if (s === 'resolved' || s === 'closed') return 'Đã khắc phục';
     if (s === 'inreview' || s === 'underreview') return 'Đang thẩm định';
-    return 'Chờ duyệt';
+    if (s === 'pending') return 'Chờ duyệt';
+    return '—';
   }
 
   protected displayValue(value: string | null | undefined): string {
@@ -3826,10 +3655,7 @@ export class MissionDetail {
                 (curr.status === 'PendingAcceptance' || curr.status === 'Assigned')
                   ? 'Confirmed'
                   : curr.status,
-              confirmedAt:
-                overview.allConfirmed && !curr.confirmedAt
-                  ? new Date().toISOString()
-                  : curr.confirmedAt,
+              confirmedAt: curr.confirmedAt,
               team: mergedTeam,
               totalRequiredCount: overview.totalRequiredCount,
               confirmedCount: overview.confirmedCount,
@@ -3979,19 +3805,28 @@ export class MissionDetail {
   }
 
   private updateAiPipelineFromSavedMedia(files: readonly MissionSavedMedia[]): void {
-    if (!files.length) return;
     if (this.aiPipelineFailedStep() === 1 && this.processingQueue().length > 0) return;
     if (this.processingQueue().some((item) => item.accepted)) return;
 
     this.aiPipelineFailedStep.set(0);
+    if (!files.length) {
+      this.aiStepStatesOverride?.set(null);
+      this.aiPipelineStep.set(0);
+      this.isSavedAiProcessing?.set(false);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set('Chưa có dữ liệu');
+      return;
+    }
+
     const phases = files.map((file) => readAiPhase(file.aiProcessingStatus));
     const hasProcessing = phases.includes('processing');
     const hasWaiting = phases.includes('waiting');
     const hasFailed = phases.includes('failed');
-    const allCompleted = phases.every((phase) => phase === 'completed');
-    const hasSkipped = phases.includes('skipped');
+    const completedCount = phases.filter((phase) => phase === 'completed').length;
+    const skippedCount = phases.filter((phase) => phase === 'skipped').length;
 
     if (hasProcessing) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(3);
       this.isSavedAiProcessing?.set(true);
       this.isAiProcessingComplete.set(false);
@@ -4004,6 +3839,7 @@ export class MissionDetail {
     }
 
     if (hasWaiting) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(2);
       this.isSavedAiProcessing?.set(true);
       this.isAiProcessingComplete.set(false);
@@ -4016,6 +3852,7 @@ export class MissionDetail {
     }
 
     if (hasFailed) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(3);
       this.aiPipelineFailedStep.set(3);
       this.isSavedAiProcessing?.set(false);
@@ -4024,7 +3861,8 @@ export class MissionDetail {
       return;
     }
 
-    if (allCompleted) {
+    if (completedCount > 0 && skippedCount === 0 && completedCount === files.length) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(4);
       this.isSavedAiProcessing?.set(false);
       this.isAiProcessingComplete.set(true);
@@ -4032,14 +3870,27 @@ export class MissionDetail {
       return;
     }
 
-    if (hasSkipped) {
-      this.aiPipelineStep.set(2);
+    if (completedCount > 0 && skippedCount > 0 && completedCount + skippedCount === files.length) {
+      this.aiStepStatesOverride?.set(null);
+      this.aiPipelineStep.set(4);
       this.isSavedAiProcessing?.set(false);
-      this.isAiProcessingComplete.set(false);
-      this.aiPipelineStatusText.set('Một số tệp không được AI phân tích.');
+      this.isAiProcessingComplete.set(true);
+      this.aiPipelineStatusText.set(
+        `Đã hoàn tất phân tích ${completedCount} tệp; ${skippedCount} tệp không được AI phân tích.`,
+      );
       return;
     }
 
+    if (skippedCount > 0 && completedCount === 0) {
+      this.aiStepStatesOverride?.set(['done', 'pending', 'pending', 'pending']);
+      this.aiPipelineStep.set(1);
+      this.isSavedAiProcessing?.set(false);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set(`${skippedCount} tệp không được AI phân tích.`);
+      return;
+    }
+
+    this.aiStepStatesOverride?.set(null);
     this.aiPipelineStep.set(0);
     this.isSavedAiProcessing?.set(false);
     this.isAiProcessingComplete.set(false);
@@ -4144,53 +3995,6 @@ export class MissionDetail {
       });
   }
 
-  private loadActivities(missionId: string): void {
-    this.api
-      .getMissionActivities(missionId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (activities) => {
-          if (!activities || !activities.length) return;
-          const logs: MissionCommunicationLog[] = activities.map((a) => ({
-            id: a.id,
-            senderId: a.senderUserId || 'user',
-            senderName: a.senderName,
-            senderRole: activitySenderKind(a.senderRole),
-            type: 'MESSAGE',
-            content: a.content,
-            timestamp: a.timestamp,
-          }));
-          for (const log of logs) {
-            if (log.id) this.seenActivityMessageIds.add(log.id);
-          }
-          this.mission.update((curr) => {
-            if (!curr) return null;
-            const existing = curr.communicationLogs ?? [];
-            const merged = [...logs];
-            for (const l of existing) {
-              if (
-                !merged.some(
-                  (m) =>
-                    m.id === l.id ||
-                    (m.content.trim() === l.content.trim() &&
-                      Math.abs(new Date(m.timestamp).getTime() - new Date(l.timestamp).getTime()) <
-                        15_000),
-                )
-              ) {
-                merged.push(l);
-              }
-            }
-            merged.sort(
-              (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-            );
-            return { ...curr, communicationLogs: merged };
-          });
-        },
-        error: (err: unknown) =>
-          this.toast.error(this.errorMessage(err, 'Không thể tải nhật ký hoạt động.')),
-      });
-  }
-
   private mapDetection(item: MissionBackendDetection): MissionDetectionView {
     const isNoDetection = item.categoryCode === 'NORMAL';
     const tsSec = item.timestampSeconds ?? null;
@@ -4289,15 +4093,26 @@ export class MissionDetail {
   private updateAiPipelineFromMedia(): void {
     if (this.aiPipelineFailedStep() === 1) return;
     const accepted = this.processingQueue().filter((item) => item.accepted);
-    if (!accepted.length) return;
+    if (!accepted.length) {
+      this.aiStepStatesOverride?.set(null);
+      this.aiPipelineStep.set(0);
+      this.isAiProcessing.set(false);
+      this.isAiProcessingComplete.set(false);
+      this.aiPipelineStatusText.set('Chưa có dữ liệu');
+      return;
+    }
     const waiting = accepted.some((item) => item.aiPhase === 'waiting');
     const processing = accepted.some((item) => item.aiPhase === 'processing');
     const failed = accepted.find((item) => item.aiPhase === 'failed');
-    const completed = accepted.every((item) => item.aiPhase === 'completed');
+    const completedCount = accepted.filter((item) => item.aiPhase === 'completed').length;
+    const skippedCount = accepted.filter((item) => item.aiPhase === 'skipped').length;
+    const completedAll = completedCount === accepted.length;
+    const completedWithSkipped = completedCount > 0 && skippedCount > 0 && completedCount + skippedCount === accepted.length;
     this.isSavedAiProcessing?.set(false);
     this.isAiProcessing.set(waiting || processing);
-    this.isAiProcessingComplete.set(completed);
+    this.isAiProcessingComplete.set(completedAll || completedWithSkipped);
     if (waiting || processing) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(processing ? 3 : 2);
       let statusText = 'Đã tải lên, đang chờ máy chủ phân tích.';
       if (failed) {
@@ -4307,22 +4122,33 @@ export class MissionDetail {
       }
       this.aiPipelineStatusText.set(statusText);
     } else if (failed) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(3);
       this.aiPipelineFailedStep.set(3);
       this.aiPipelineStatusText.set(failed.errorMessage || 'Có tệp xử lý AI thất bại.');
-    } else if (completed) {
+    } else if (completedAll) {
+      this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(4);
       this.aiPipelineFailedStep.set(0);
       this.aiPipelineStatusText.set('Máy chủ đã hoàn tất phân tích các tệp đã tải.');
       // Tự động xóa hàng đợi nháp ở tab Tải dữ liệu để sẵn sàng cho lượt tải tiếp theo.
       this.clearUploadDraft();
-    } else {
-      this.aiPipelineStep.set(2);
+    } else if (completedWithSkipped) {
+      this.aiStepStatesOverride?.set(null);
+      this.aiPipelineStep.set(4);
+      this.aiPipelineFailedStep.set(0);
       this.aiPipelineStatusText.set(
-        accepted.some((item) => item.aiPhase === 'skipped')
-          ? 'Một số tệp không được AI phân tích.'
-          : 'Chưa xác nhận được trạng thái AI của lượt tải này.',
+        `Đã hoàn tất phân tích ${completedCount} tệp; ${skippedCount} tệp không được AI phân tích.`,
       );
+      this.clearUploadDraft();
+    } else if (skippedCount > 0) {
+      this.aiStepStatesOverride?.set(['done', 'pending', 'pending', 'pending']);
+      this.aiPipelineStep.set(1);
+      this.aiPipelineStatusText.set(`${skippedCount} tệp không được AI phân tích.`);
+    } else {
+      this.aiStepStatesOverride?.set(null);
+      this.aiPipelineStep.set(0);
+      this.aiPipelineStatusText.set('Chưa xác nhận được trạng thái AI của lượt tải này.');
     }
   }
 
@@ -4498,66 +4324,6 @@ export class MissionDetail {
       this.reloadMission(currentMission.id, undefined, event.type === 'COMPLETED');
       this.loadAssignmentsOverview(currentMission.id);
       if (event.type === 'CHECKED_IN') this.showMemberUpdateToast(event);
-    } else if (event.type === 'COMMUNICATION') {
-      const content = (event.log?.content ?? event.message ?? '').trim();
-      if (content) {
-        const nowMs = Date.now();
-        this.pruneExpiredPendingChatMessages(nowMs);
-
-        const serverId = event.log?.id?.trim() ?? '';
-        if (serverId && this.seenActivityMessageIds.has(serverId)) {
-          return;
-        }
-
-        const actorId = event.log?.senderId || event.actorId || '';
-        const currentUserId = this.auth.user()?.id ?? '';
-        const newLog: MissionCommunicationLog = {
-          id: serverId || `log-${nowMs}-${Math.random().toString(36).substring(2, 6)}`,
-          senderId: actorId || 'user',
-          senderRole: activitySenderKind(event.log?.senderRole ?? event.actorRole),
-          senderName: event.log?.senderName || event.actorName || 'Thành viên',
-          type: 'MESSAGE',
-          content,
-          timestamp: event.log?.timestamp || event.timestamp || new Date().toISOString(),
-        };
-
-        // Nếu tin nhắn này là bản SignalR broadcast lại của chính client vừa gửi, đánh dấu đã nhận và không thêm trùng.
-        let matchedLocalClientId: string | null = null;
-        for (const [clientId, pending] of this.pendingLocalChatMessages.entries()) {
-          const sameContent = pending.content === content;
-          const sameSender =
-            !actorId || !currentUserId || actorId === currentUserId || pending.senderId === actorId;
-          if (sameContent && sameSender) {
-            matchedLocalClientId = clientId;
-            pending.receivedViaRealtime = true;
-            break;
-          }
-        }
-
-        this.mission.update((curr) => {
-          if (!curr) return null;
-          const existing = curr.communicationLogs ?? [];
-          const duplicateIndex = existing.findIndex(
-            (l) =>
-              (serverId && l.id === serverId) ||
-              (matchedLocalClientId !== null && l.id === matchedLocalClientId) ||
-              (l.content.trim() === content &&
-                Math.abs(Date.parse(l.timestamp) - Date.parse(newLog.timestamp)) < 15_000),
-          );
-          if (duplicateIndex >= 0) {
-            if (serverId) {
-              this.seenActivityMessageIds.add(serverId);
-            }
-            return curr;
-          }
-
-          this.seenActivityMessageIds.add(newLog.id);
-          return {
-            ...curr,
-            communicationLogs: [newLog, ...existing],
-          };
-        });
-      }
     } else if (event.type === 'DETECTION_REVIEWED') {
       this.toast.info(
         `${event.actorName || 'Chuyên viên'} đã ${event.status === 'Approved' ? 'xác nhận' : 'từ chối'} khuyết tật.`,
@@ -4662,8 +4428,7 @@ export class MissionDetail {
       value === 'processing' ||
       value === 'results' ||
       value === 'towers' ||
-      value === 'maintenance' ||
-      value === 'activity'
+      value === 'maintenance'
     );
   }
 
@@ -4690,12 +4455,7 @@ export class MissionDetail {
   }
 
   protected savedMediaStatusLabel(status: string): string {
-    if (status === 'pending') return 'Chưa có kết quả AI';
-    if (status === 'pendingreview') return 'Chờ thẩm định';
-    if (status === 'confirmed' || status === 'approved' || status === 'rejected') {
-      return 'Đã thẩm định';
-    }
-    return status ? `Trạng thái máy chủ: ${status}` : 'Thiếu dữ liệu';
+    return mediaServerStatusLabel(status);
   }
 
   protected savedMediaStatusTone(status: string): 'success' | 'info' | 'warning' | 'neutral' {

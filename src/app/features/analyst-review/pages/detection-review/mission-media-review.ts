@@ -9,6 +9,7 @@ import { MissionReviewChanges } from '../../../../core/services/mission-review-c
 import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
+import { defectCategoryLabel } from '../../../../shared/status/status';
 import { unwrapApiData } from '../../../../models/api.models';
 import { asRecord, readFirstString } from '../../../../shared/utils';
 import { NormalizedBox } from '../../active-learning/active-learning.models';
@@ -164,6 +165,8 @@ export class MissionMediaReview {
   protected readonly feedback = signal('');
   protected readonly manualMediaId = signal('');
   protected readonly lookupLoading = signal(false);
+  protected readonly spansLoading = signal(false);
+  protected readonly spansError = signal('');
   protected readonly categories = signal<readonly {code: string; name: string}[]>([]);
   protected readonly towers = signal<readonly {id: string; label: string}[]>([]);
   protected readonly spans = signal<readonly {id: string; label: string}[]>([]);
@@ -178,7 +181,10 @@ export class MissionMediaReview {
   protected readonly reviewLabels = REVIEW_LABELS;
 
   constructor() {
-    this.form.controls.assetType.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.form.controls.assetId.reset());
+    this.form.controls.assetType.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.form.controls.assetId.reset('');
+      this.syncAssetSelectState();
+    });
     const mediaParams = this.reviewFile ? this.route.paramMap : this.route.queryParamMap;
     mediaParams?.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('mediaId');
@@ -528,24 +534,83 @@ export class MissionMediaReview {
     });
   }
 
+  protected detectionDisplayLabel(detection: { readonly code: string | null; readonly name: string | null }): string {
+    return defectCategoryLabel(detection.name, detection.code);
+  }
+
+  protected detectionTooltip(detection: { readonly id: string; readonly code: string | null; readonly name: string | null }): string {
+    const shortId = '#' + detection.id.slice(0, 8);
+    return detection.code ? `${detection.code} ${shortId}` : shortId;
+  }
+
+  protected retryLoadSpans(): void {
+    this.loadMissionSpans();
+  }
+
+  protected isManualSpanBlocked(): boolean {
+    return (
+      this.form.controls.assetType.value === 'Span' &&
+      (this.spansLoading() || Boolean(this.spansError()) || this.spans().length === 0)
+    );
+  }
+
+  private syncAssetSelectState(): void {
+    if (this.isManualSpanBlocked()) {
+      this.form.controls.assetId.disable({ emitEvent: false });
+      return;
+    }
+    this.form.controls.assetId.enable({ emitEvent: false });
+  }
+
+  private loadMissionSpans(): void {
+    this.spansLoading.set(true);
+    this.spansError.set('');
+    this.syncAssetSelectState();
+    this.lookup
+      .getMissionSpans(this.missionId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.spansLoading.set(false);
+          this.syncAssetSelectState();
+        }),
+      )
+      .subscribe({
+        next: (spans) => {
+          this.spansLoading.set(false);
+          this.spans.set(
+            spans.flatMap((item) => (item.spanId ? [{ id: item.spanId, label: item.spanCode || item.spanId }] : [])),
+          );
+          this.syncAssetSelectState();
+        },
+        error: (err: unknown) => {
+          this.spansLoading.set(false);
+          this.spans.set([]);
+          this.spansError.set(this.httpMessage(err, 'Không tải được khoảng cột của nhiệm vụ.'));
+          this.syncAssetSelectState();
+        },
+      });
+  }
+
   protected openManual(mediaId: string): void {
     if (!this.canReview() || this.busy() || this.lookupLoading()) return;
     if (this.selectedMedia()?.kind === 'video') return;
     this.actionError.set('');
     this.feedback.set('');
+    this.spansError.set('');
     this.form.reset();
     this.clearManualBox();
     this.manualMediaId.set(mediaId);
     this.lookupLoading.set(true);
+    this.loadMissionSpans();
     forkJoin({
       categories: this.api.categories(),
       towers: this.lookup.getMissionTargets(this.missionId),
-      spans: this.lookup.getMissionSpans(this.missionId),
     }).pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.lookupLoading.set(false))).subscribe({
-      next: ({ categories, towers, spans }) => {
+      next: ({ categories, towers }) => {
         this.categories.set(categories);
         this.towers.set(towers.flatMap((item) => item.towerId ? [{ id: item.towerId, label: item.towerCode || item.towerId }] : []));
-        this.spans.set(spans.flatMap((item) => item.spanId ? [{ id: item.spanId, label: item.spanCode || item.spanId }] : []));
+        this.syncAssetSelectState();
       },
       error: (err: unknown) => {
         this.manualMediaId.set('');

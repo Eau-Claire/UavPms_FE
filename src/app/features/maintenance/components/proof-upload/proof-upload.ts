@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { concatMap, finalize, from, tap } from 'rxjs';
-import { MaintenanceProof, MaintenanceProofType } from '../../../../models/maintenance.models';
+import { MaintenanceProof } from '../../../../models/maintenance.models';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
 
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'];
@@ -21,7 +21,7 @@ interface PendingProof {
   readonly previewUrl: string;
 }
 
-/** Chọn ảnh Trước sửa / Sau sửa, xem trước rồi POST từng ảnh tới `/maintenance/tickets/{id}/proof`. */
+/** Chọn ảnh minh chứng sau sửa chữa, xem trước rồi POST từng ảnh tới `/maintenance/tickets/{id}/proof`. */
 @Component({
   selector: 'app-proof-upload',
   imports: [ReactiveFormsModule],
@@ -42,7 +42,6 @@ export class ProofUpload {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly status = signal('');
-  protected readonly proofType = new FormControl<MaintenanceProofType | ''>('', { nonNullable: true });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] });
 
   constructor() {
@@ -76,11 +75,6 @@ export class ProofUpload {
   protected upload(): void {
     const items = this.pending();
     if (!items.length || this.busy() || this.notes.invalid) return;
-    const selectedType = this.proofType.value;
-    if (selectedType !== 'Before' && selectedType !== 'After') {
-      this.error.set('Vui lòng chọn loại ảnh minh chứng (Trước sửa hoặc Sau sửa).');
-      return;
-    }
 
     const notes = this.notes.value;
     let done = 0;
@@ -90,7 +84,7 @@ export class ProofUpload {
     from(items)
       .pipe(
         concatMap((item) =>
-          this.api.uploadProof(this.ticketId(), item.file, notes, selectedType).pipe(
+          this.api.uploadProof(this.ticketId(), item.file, notes).pipe(
             tap((proof) => {
               done++;
               this.remove(item);
@@ -104,7 +98,6 @@ export class ProofUpload {
       .subscribe({
         complete: () => {
           this.notes.reset('');
-          this.proofType.reset('');
           this.status.set(`Đã tải lên ${done} ảnh minh chứng.`);
         },
         error: (error: unknown) => {

@@ -192,14 +192,6 @@
           <span class="tab-count-bubble tabular-nums">{{ maintenanceTasks().length }}</span>
         }
       </button>
-      <button
-        type="button"
-        [class.active]="shownTab() === 'activity'"
-        [attr.aria-current]="shownTab() === 'activity' ? 'page' : null"
-        (click)="setTab('activity')"
-      >
-        Hoạt động
-      </button>
     </nav>
 
     @if (canOpenMediaReview(mission.status)) {
@@ -417,11 +409,10 @@
                 }
 
                 <!-- Flight lifecycle primary step -->
-                @if (canOperateFlight()) {
+                @if (canStartFlight()) {
                   @if (
-                    mission.status === 'Ready' ||
-                    mission.status === 'Preparing' ||
-                    (!allRolesConfirmed() && mission.status === 'Assigned')
+                    !hasMissionStarted() &&
+                    (normalizedStatus() === 'Ready' || normalizedStatus() === 'Confirmed')
                   ) {
                     <button
                       type="button"
@@ -438,7 +429,6 @@
                       </p>
                     }
                   }
-
                 }
 
                 @if (canCompleteFlight()) {
@@ -631,28 +621,56 @@
           </div>
         </dl>
 
-        @if (mission.targets.length) {
+        @if (mission.targets.length || missionSpans().length) {
           <section class="mission-targets" aria-label="Tài sản mục tiêu kiểm tra">
             <div class="mission-targets-header">
               <h2>Tài sản đang chọn</h2>
             </div>
-            @if (selectedTarget(); as target) {
+            @if (selectedAssetKind() === 'span' && selectedSpan(); as span) {
+              <article class="selected-target-card">
+                <div class="selected-target-heading">
+                  <span class="waypoint-index">#{{ span.sequenceOrder ?? '—' }}</span>
+                  <div>
+                    <strong>{{ span.spanCode || '—' }}</strong>
+                  </div>
+                </div>
+                <dl>
+                  <div>
+                    <dt>Mã khoảng cột</dt>
+                    <dd>
+                      @if (span.spanId) {
+                        <a class="detail-code-link" [routerLink]="['/spans', span.spanId]">{{ span.spanCode || '—' }}</a>
+                      } @else {
+                        {{ span.spanCode || '—' }}
+                      }
+                    </dd>
+                  </div>
+                  @if (span.fromTowerCode || span.toTowerCode) {
+                    <div>
+                      <dt>Từ cột – Đến cột</dt>
+                      <dd>{{ span.fromTowerCode || '—' }} → {{ span.toTowerCode || '—' }}</dd>
+                    </div>
+                  }
+                  @if (span.lengthMeters !== null && span.lengthMeters !== undefined) {
+                    <div>
+                      <dt>Chiều dài</dt>
+                      <dd class="tabular-nums">{{ span.lengthMeters }} m</dd>
+                    </div>
+                  }
+                </dl>
+              </article>
+            } @else if (selectedTarget(); as target) {
               <article class="selected-target-card">
                 <div class="selected-target-heading">
                   <span class="waypoint-index">{{ target.sequence || 1 }}</span>
                   <div>
-                    <strong>{{ target.towerCode }}</strong
-                    ><small>{{ towerStatusLabel(target.inspectionStatus) }}</small>
+                    <strong>{{ target.towerCode }}</strong>
                   </div>
                 </div>
                 <dl>
                   <div>
                     <dt>Vị trí</dt>
                     <dd>{{ target.towerCode ? 'Cột ' + target.towerCode : 'Chưa xác định' }}</dd>
-                  </div>
-                  <div>
-                    <dt>Trạng thái</dt>
-                    <dd>{{ towerStatusLabel(target.inspectionStatus) }}</dd>
                   </div>
                   @if (target.latitude && target.longitude) {
                     <div>
@@ -663,30 +681,6 @@
                 </dl>
               </article>
             }
-          </section>
-        }
-
-        @if (missionSpans().length) {
-          <section class="mission-targets" aria-labelledby="mission-spans-title">
-            <div class="mission-targets-header">
-              <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
-            </div>
-            <dl>
-              @for (span of missionSpans(); track span.id) {
-                <div>
-                  <dt class="tabular-nums">#{{ span.sequenceOrder ?? '—' }}</dt>
-                  <dd>
-                    @if (span.spanId) {
-                      <a class="detail-code-link" [routerLink]="['/spans', span.spanId]">{{
-                        span.spanCode || '—'
-                      }}</a>
-                    } @else {
-                      {{ span.spanCode || '—' }}
-                    }
-                  </dd>
-                </div>
-              }
-            </dl>
           </section>
         }
       </aside>
@@ -815,9 +809,8 @@
             <button
               type="button"
               class="waypoint"
-              [class.selected]="selectedTargetId() === target.towerId"
-              [class.done]="isTowerDone(target.inspectionStatus)"
-              [attr.aria-pressed]="selectedTargetId() === target.towerId"
+              [class.selected]="selectedAssetKind() === 'tower' && selectedTargetId() === target.towerId"
+              [attr.aria-pressed]="selectedAssetKind() === 'tower' && selectedTargetId() === target.towerId"
               (click)="selectTarget(target.towerId)"
             >
               <span class="waypoint-index">{{ target.sequence || $index + 1 }}</span>
@@ -827,6 +820,49 @@
             <p class="waypoint-empty">Chưa có điểm kiểm tra.</p>
           }
         </section>
+
+        @if (missionSpans().length) {
+          <section class="mission-targets mission-spans-panel" aria-labelledby="mission-spans-title">
+            <div class="mission-targets-header">
+              <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
+            </div>
+            <dl>
+              @for (span of missionSpans(); track span.id) {
+                <div
+                  class="mission-span-row"
+                  [class.selected]="selectedAssetKind() === 'span' && selectedSpanId() === (span.spanId || span.id)"
+                >
+                  <dt class="tabular-nums">
+                    <button
+                      type="button"
+                      class="mission-span-select-btn"
+                      (click)="selectSpan(span.spanId || span.id)"
+                    >
+                      #{{ span.sequenceOrder ?? '—' }}
+                    </button>
+                  </dt>
+                  <dd>
+                    @if (span.spanId) {
+                      <a
+                        class="detail-code-link"
+                        [routerLink]="['/spans', span.spanId]"
+                        (click)="selectSpan(span.spanId)"
+                      >{{ span.spanCode || '—' }}</a>
+                    } @else {
+                      <button
+                        type="button"
+                        class="mission-span-select-btn"
+                        (click)="selectSpan(span.id)"
+                      >
+                        {{ span.spanCode || '—' }}
+                      </button>
+                    }
+                  </dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
       </aside>
     } @else {
       <section class="mission-ai-workbench">
@@ -1248,8 +1284,8 @@
                     </div>
                     <div class="mission-processing-info">
                       <h3 [title]="media.name">{{ media.name }}</h3>
-                      <p [title]="media.size + ' - ' + media.kind + ' - ' + media.resolution">
-                        {{ media.size }} - {{ media.kind }} - {{ media.resolution }}
+                      <p [title]="media.size + ' - ' + savedMediaKindLabel(media.kind) + ' - ' + media.resolution">
+                        {{ media.size }} - {{ savedMediaKindLabel(media.kind) }} - {{ media.resolution }}
                       </p>
                       <small class="font-semibold" [title]="media.status">{{ media.status }}</small>
                       @if (media.mediaId && canOpenMediaReview(mission.status)) {
@@ -1310,6 +1346,7 @@
                         <p>AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}</p>
                         <small
                           class="mission-saved-media-status"
+                          [attr.title]="file.validationStatus"
                           [class.tone-success]="
                             savedMediaStatusTone(file.validationStatus) === 'success'
                           "
@@ -2061,7 +2098,6 @@
                   <tr>
                     <th scope="col">Thứ tự</th>
                     <th scope="col">Mã cột</th>
-                    <th scope="col">Trạng thái kiểm tra</th>
                     <th scope="col">Khuyết tật đã duyệt</th>
                     <th scope="col">Tọa độ</th>
                   </tr>
@@ -2072,11 +2108,6 @@
                       <td class="tabular-nums">{{ tower.sequence }}</td>
                       <td>
                         <strong>{{ tower.towerCode }}</strong>
-                      </td>
-                      <td>
-                        <span [class]="statusColorClass(tower.inspectionStatus)">{{
-                          towerStatusLabel(tower.inspectionStatus)
-                        }}</span>
                       </td>
                       <td class="tabular-nums">
                         @if (tower.defectCount > 0) {
@@ -2097,7 +2128,7 @@
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="5">Nhiệm vụ chưa có cột điện trong phạm vi.</td>
+                      <td colspan="4">Nhiệm vụ chưa có cột điện trong phạm vi.</td>
                     </tr>
                   }
                 </tbody>
@@ -2181,106 +2212,6 @@
               </div>
             }
           </section>
-
-          <!-- TAB 7: ACTIVITY & COMMUNICATION STREAM -->
-        } @else if (shownTab() === 'activity') {
-          <div class="mission-activity-layout">
-            <!-- Left/Main: Manager <-> Inspector Communication Thread -->
-            <div class="mission-communication-panel">
-              <header class="comm-panel-header">
-                <div>
-                  <h2>Ghi chú</h2>
-                </div>
-                <span class="comm-log-count">{{ communicationLogs().length }} bản ghi</span>
-              </header>
-
-              <!-- Communication Message Feed -->
-              <div class="comm-messages-feed" role="log" aria-label="Danh sách ghi chú">
-                @for (log of communicationLogs(); track log.id) {
-                  <div class="comm-message-item {{ senderClass(log.senderRole) }}">
-                    <div class="comm-message-header">
-                      <div class="sender-identity">
-                        <strong class="sender-name">{{ formatSenderName(log.senderName) }}</strong>
-                        <span class="sender-sep" aria-hidden="true">·</span>
-                        <span class="sender-role {{ senderClass(log.senderRole) }}">{{
-                          senderBadge(log.senderRole)
-                        }}</span>
-                      </div>
-                      <time class="message-timestamp">{{
-                        log.timestamp | date: 'HH:mm:ss dd/MM/yyyy'
-                      }}</time>
-                    </div>
-                    <div class="comm-message-body">
-                      {{ log.content }}
-                    </div>
-                  </div>
-                }
-
-                @if (!communicationLogs().length) {
-                  <div class="comm-empty-feed">
-                    <p>Chưa có ghi chú nào.</p>
-                  </div>
-                }
-              </div>
-
-              <!-- Quick Communication Composer -->
-              <form
-                class="comm-composer-form"
-                (submit)="$event.preventDefault(); sendChatMessage()"
-              >
-                <div class="composer-input-row">
-                  <input
-                    type="text"
-                    class="comm-input-field"
-                    aria-label="Nội dung ghi chú"
-                    placeholder="Nhập ghi chú..."
-                    [value]="chatMessage()"
-                    (input)="chatMessage.set($any($event.target).value)"
-                    [disabled]="actionBusy()"
-                  />
-                  <button
-                    type="submit"
-                    class="btn-send-message"
-                    [disabled]="actionBusy() || !chatMessage().trim()"
-                  >
-                    Gửi
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            <!-- Right: System Milestone Audit Trail -->
-            <div class="mission-audit-sidebar">
-              <header class="audit-panel-header">
-                <h3>Tiến trình thực hiện</h3>
-                <small>Tiến độ: {{ progressPct() }}%</small>
-              </header>
-
-              <ol class="audit-milestones-list">
-                @for (step of milestones(); track step.key) {
-                  <li
-                    class="milestone-item"
-                    [class.completed]="step.state === 'completed'"
-                    [class.active]="step.state === 'active'"
-                    [attr.aria-current]="step.state === 'active' ? 'step' : null"
-                  >
-                    <span class="milestone-bullet" aria-hidden="true"></span>
-                    <div class="milestone-text">
-                      <strong>{{ step.title }}</strong>
-                      <small>{{ step.detail }}</small>
-                      <span class="sr-only">{{
-                        step.state === 'completed'
-                          ? 'Đã hoàn thành'
-                          : step.state === 'active'
-                            ? 'Đang thực hiện'
-                            : 'Chưa thực hiện'
-                      }}</span>
-                    </div>
-                  </li>
-                }
-              </ol>
-            </div>
-          </div>
         }
       </section>
     }

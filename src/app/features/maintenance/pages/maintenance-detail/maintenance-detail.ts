@@ -22,7 +22,7 @@ import {
 } from '../../../../models/maintenance.models';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
-import { statusColorClass } from '../../../../shared/status/status';
+import { defectCategoryLabel, statusColorClass } from '../../../../shared/status/status';
 import { SignedMediaRefreshGuard, isAuthDeniedStatus } from '../../../../shared/utils/signed-media-refresh';
 import {
   formatVietnamDate,
@@ -187,13 +187,10 @@ export class MaintenanceDetail {
   private readonly status = computed(() => this.ticket()?.status ?? '');
   protected readonly isClosed = computed(() => isClosedStatus(this.status()));
   protected readonly isCancelled = computed(() => this.status() === 'Cancelled');
-  protected readonly hasBeforeProof = computed(() =>
-    (this.ticket()?.proofs ?? []).some((proof) => proof.proofType.trim().toUpperCase() === 'BEFORE'),
-  );
   protected readonly hasAfterProof = computed(() =>
     (this.ticket()?.proofs ?? []).some((proof) => proof.proofType.trim().toUpperCase() === 'AFTER'),
   );
-  protected readonly hasRequiredProofs = computed(() => this.hasBeforeProof() && this.hasAfterProof());
+  protected readonly hasRequiredProofs = computed(() => this.hasAfterProof());
   /** Chỉ duy nhất Technician được giao phiếu mới có quyền bắt đầu sửa chữa, tải minh chứng và gửi nghiệm thu (D-07). */
   protected readonly canWork = computed(() => this.isAssignedTechnician());
   protected readonly canAssign = computed(() => this.isManager() && (this.status() === 'Open' || this.status() === 'Assigned'));
@@ -231,6 +228,10 @@ export class MaintenanceDetail {
         this.isClosed(),
     );
   });
+
+  protected defectCategoryDisplay(name?: string | null, code?: string | null): string {
+    return defectCategoryLabel(name, code);
+  }
 
   protected ticketDescription(ticket: MaintenanceTicket): string {
     const description = this.cleanNote(ticket.description);

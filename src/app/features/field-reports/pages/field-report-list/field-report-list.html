@@ -185,8 +185,8 @@
                 </td>
                 <td>
                   <div class="fr-desc-cell">
-                    <span class="cell-primary cell-truncate" [title]="item.categoryName || item.categoryCode || ''">
-                      {{ item.categoryName || item.categoryCode || '—' }}
+                    <span class="cell-primary cell-truncate" [title]="item.categoryCode || item.categoryName || ''">
+                      {{ categoryDisplayLabel(item) }}
                     </span>
                     @if (item.description) {
                       <span class="cell-secondary cell-truncate" [title]="item.description">

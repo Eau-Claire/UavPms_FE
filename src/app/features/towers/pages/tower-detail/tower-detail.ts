@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/conf
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { DateInput } from '../../../../shared/components/date-input/date-input';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { priorityColorClass, statusColorClass } from '../../../../shared/status/status';
+import { defectCategoryLabel, priorityColorClass, statusColorClass } from '../../../../shared/status/status';
 import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
 import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
@@ -302,6 +302,10 @@ export class TowerDetail {
         this.load(id);
       });
     });
+  }
+
+  protected anomalyCategoryLabel(anomaly: TowerAnomaly): string {
+    return defectCategoryLabel(anomaly.categoryName, anomaly.categoryCode);
   }
 
   protected onSearchEvent(event: Event): void {
