@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../../../environments/environment';
 import { Auth } from '../../../../core/auth/auth';
 import { LinesApi } from '../../../../core/services/lines-api';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { AuthUser } from '../../../../models/auth.models';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
 import { Mission, MissionAssignment, MissionMediaReviewSnapshot } from '../../../../models/missions.models';
@@ -326,7 +327,8 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
     });
     await mgrOverdue.router.navigateByUrl('/missions/m-249?tab=overview');
     await flush(mgrOverdue.fixture);
-    expect(mgrOverdue.host.textContent).toContain('Nhiệm vụ đang bay đã vượt quá thời gian dự kiến.');
+    expect(TestBed.inject(ToastService).toasts().some((t) => t.message.includes('Nhiệm vụ đã quá giờ kết thúc dự kiến'))).toBe(true);
+    TestBed.inject(ToastService).clear();
     TestBed.resetTestingModule();
 
     // 3. Assigned Inspector on Confirmed mission -> button rendered disabled + Check-in blocker reason
