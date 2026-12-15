@@ -1,7 +1,7 @@
 # [FE-REQ-249] Sửa lỗi UAT hội đồng: nghiệm thu bảo trì, nhãn mã BE, vị trí khoảng cột, tab Hoạt động, tiến trình AI, khoảng cột trên bản đồ nhiệm vụ
 
 - **Req ID**: `FE-REQ-249` *(bất biến, không tái sử dụng)*
-- **Status**: `DRAFT`
+- **Status**: `FROZEN (Approved by Human Owner Bu 2026-12-15 — Q-249-1=PA1, Q-249-2=PA1, Q-249-3=PA1)`
 - **Risk Tier**: `Tier 2 (UI/Business — kèm kiểm soát chặt RBAC/GIS local-only C-01/C-02/C-03/C-07)`
 - **Owner (BA/PO)**: Human Owner (Bu, 2026-12-14)
 - **Named Approver (Judge / Tech-Security)**: Human Owner (Bu) + Independent Judge
@@ -152,17 +152,18 @@ Khắc phục đồng bộ 8 lỗi UAT hội đồng phát hiện ngày 2026-12-
   - **WHEN** `maintenanceStatusLabel`, `detectionStatusLabel`, `priorityLabel` nhận giá trị rỗng/`null`/`undefined`, **THE** hệ thống **SHALL** trả `'—'` thay vì tự bịa `'Đang mở'`, `'Chờ duyệt'`, `'Bình thường'`; đồng thời `loadAssignmentsOverview` **SHALL** không tự gán `new Date().toISOString()` cho `confirmedAt` khi BE chưa trả.
 - **Test RED dự kiến**: `src/app/features/missions/pages/mission-detail/no-raw-be-codes-249.spec.ts`.
 
-### `FR-009 [State]` — Đồng bộ điều kiện bật nút `"Bắt đầu nhiệm vụ"` & `"Check-in"` với RBAC/State Machine BE (Rà mục a)
+### `FR-009 [State]` — Thu hẹp nút `"Bắt đầu nhiệm vụ"` & đồng bộ `canCheckInMission` với RBAC/State Machine BE (Rà mục a)
 - **Nguồn BE (`origin/main`)**:
-  - `MissionController.cs:155-158, 173-176`: cả `CheckIn` và `Start` đều gắn `[Authorize(Roles = UserRoles.AdminInspector)]` (`Manager` thuần nhận `403 Forbidden`).
+  - `MissionController.cs:125-127` (`check-in`), `MissionController.cs:159-161` (`start`): đều gắn `[Authorize(Roles = UserRoles.AdminInspector)]` (`Manager` thuần nhận `403 Forbidden`; dòng `174` là `flight-log` giữ `AdminManagerInspector`).
   - `MissionLifecycleService.cs:496-506`: `StartAsync` chỉ chấp nhận `m.Status == MissionStatus.Ready && m.StartedAt == null` và `EnsureCheckedInInspectorOrAdmin`.
 - **File FE tác động**:
-  - `src/app/features/missions/data-access/mission-access.ts:47-48,123-138,174,208-230`
-  - `src/app/features/missions/pages/mission-detail/mission-detail.ts:555-561`
+  - `src/app/features/missions/data-access/mission-access.ts:47-55,123-138,208-235`
+  - `src/app/features/missions/pages/mission-detail/mission-detail.ts:555-566`
   - `src/app/features/missions/pages/mission-detail/mission-detail.html:420-442`
 - **Hành vi EARS**:
-  - **THE** `canOperateFlight` **SHALL** chỉ trả `true` cho `SystemAdmin` hoặc `Inspector` thuộc đội bay của nhiệm vụ (ẩn nút `"Bắt đầu nhiệm vụ"` với `Manager` thuần không kiêm `Admin`/`Inspector`).
-  - **THE** `missionStartBlocker` **SHALL** yêu cầu nhiệm vụ đạt trạng thái `'Ready'` trước khi mở nút `"Bắt đầu nhiệm vụ"` (khi đang `'Confirmed'`/`'Preparing'`/`'Assigned'` thì khóa nút kèm lý do chờ Phi công hoàn tất Check-in), và `canCheckInMission` **SHALL** hỗ trợ đầy đủ multi-role `Inspector`/`SystemAdmin` được giao vai trò `INSPECTOR` khi nhiệm vụ chưa bắt đầu/kết thúc/hủy.
+  - **THE** hệ thống **SHALL** giữ nguyên `canOperateFlight` cho `Manager` ở khối xử lý quá hạn (`mission-detail.html:566`), `flight-log` và báo cáo sự cố (`incidents`); đồng thời tách riêng hàm/tín hiệu `canStartMissionFlight` (`canStartFlight`) cho nút `"Bắt đầu nhiệm vụ"` để chỉ trả `true` cho `SystemAdmin` hoặc `Inspector` thuộc đội bay của nhiệm vụ (ẩn nút `"Bắt đầu nhiệm vụ"` với `Manager` thuần).
+  - **WHILE** người dùng thỏa `canStartFlight()` và `!missionHasStarted(mission)`: ở các trạng thái `Assigned`, `Preparing`, `Confirmed`, **THE** `MissionDetail` **SHALL** vẫn hiển thị nút `"Bắt đầu nhiệm vụ"` ở trạng thái `disabled` kèm `#start-blocker-reason` giải thích chờ Phi công hoàn tất Check-in tại điểm bay; nút chỉ bật (`enabled`) khi `mission.status === 'Ready'` và `startBlocker() === null`.
+  - **THE** `canCheckInMission` **SHALL** hỗ trợ đầy đủ multi-role `Inspector`/`SystemAdmin` được giao vai trò `INSPECTOR` khi nhiệm vụ chưa bắt đầu/kết thúc/hủy.
 - **Test RED dự kiến**: `src/app/features/missions/pages/mission-detail/mission-detail-no-activity-ai-249.spec.ts`.
 
 ---
@@ -172,9 +173,9 @@ Khắc phục đồng bộ 8 lỗi UAT hội đồng phát hiện ngày 2026-12-
 | Nhóm rà | File & dòng FE | Hiện trạng sai lệch | Chân lý BE (`origin/main`) | Map |
 |---|---|---|---|---|
 | **a) Luật `canXxx`** | `maintenance-detail.ts:196,203` + `proof-upload.{ts:79-83,html:11-22}` | Đòi `Before + After`, bắt chọn `#proof-type` | `MaintenanceTicketService.cs:506,607`: chỉ cần `>= 1` ảnh `After`, BE bỏ qua `proofType` | `FR-001` |
-| **a) Luật `canXxx`** | `mission-access.ts:47` + `mission-detail.ts:555-561` | `canOperateFlight` trả `true` cho `Manager` | `MissionController.cs:174`: `[Authorize(Roles = UserRoles.AdminInspector)]` (Manager bị `403`) | `FR-009` |
-| **a) Luật `canXxx`** | `mission-access.ts:174,213` + `mission-detail.html:421-425` | `STARTABLE_STATUSES` gồm `Assigned\|Preparing\|Confirmed` | `MissionLifecycleService.cs:501`: chỉ `MissionStatus.Ready && StartedAt == null` | `FR-009` |
-| **a) Luật `canXxx`** | `mission-access.ts:128` | `canCheckInMission` so cứng `role === 'Inspector'`, bỏ sót multi-role & `SystemAdmin` | `MissionController.cs:157`: `[Authorize(Roles = UserRoles.AdminInspector)]` | `FR-009` |
+| **a) Luật `canXxx`** | `mission-access.ts` (`canStartMissionFlight` riêng) + `mission-detail.ts:555-566` + `mission-detail.html:420-442` | `Manager` thấy nút `"Bắt đầu nhiệm vụ"` dù `POST /missions/{id}/start` trả `403` | `MissionController.cs:159-161` (`AdminInspector`; dòng `174` là `flight-log` giữ `AdminManagerInspector`, `mission-detail.html:566` giữ `canOperateFlight`) | `FR-009` |
+| **a) Luật `canXxx`** | `mission-access.ts:208-235` + `mission-detail.html:421-442` | Cho phép bật nút Start ở `Assigned\|Preparing\|Confirmed` | `MissionLifecycleService.cs:501`: chỉ enabled khi `Ready && StartedAt == null`; giữ nút `disabled` + lý do ở `Assigned\|Preparing\|Confirmed` | `FR-009` |
+| **a) Luật `canXxx`** | `mission-access.ts:128` | `canCheckInMission` so cứng `role === 'Inspector'`, bỏ sót multi-role & `SystemAdmin` | `MissionController.cs:125-127`: `[Authorize(Roles = UserRoles.AdminInspector)]` | `FR-009` |
 | **a) Đã khớp BE** | `canCompleteMission` (`mission-access.ts:50`), `canRescheduleMission` (`mission-reschedule.ts:5`), `canReview` (`mission-detail.ts:492`), `canProceedToMf02` (`assessment-workspace.ts:307`), `canCreate` (`field-report-list.ts:51`) | Khớp RBAC + state BE hiện hành | `MissionController`, `PreMissionAssessmentV2Controller`, `FieldReportsController` | Giữ nguyên |
 | **b) Mã BE thô** | `mission-media-review.html:284` (`B-28`) | Hiển thị `{{ detection.code }} #{{ detection.id.slice(0, 8) }}` | `InspectionReportDto.cs:57` có `CategoryName` | `FR-002` |
 | **b) Mã BE thô** | `mission-detail.ts:4698` | In thô ``Trạng thái máy chủ: ${status}`` (`skipped/completed/hasanomalies/clean`) | `InspectionMediaStates.cs:12-48` | `FR-002` |
@@ -217,13 +218,11 @@ Khắc phục đồng bộ 8 lỗi UAT hội đồng phát hiện ngày 2026-12-
 
 ---
 
-## 7. Câu hỏi mở kèm Khuyến nghị (`Q-249-1`..`Q-249-3`)
+## 7. Quyết định đã chốt (`Q-249-1`..`Q-249-3` — Human Owner Bu duyệt 2026-12-15)
 
-1. **`Q-249-1` (BUG-4 — Nhãn `"Mô tả"` ở Chi tiết phiếu bảo trì)**:
-   - Qua kiểm tra BE `origin/main`: chuỗi `"Vật lạ vướng trên dây dẫn hoặc cột do AI phát hiện (nhãn foreign_object)"` là `DefectCategories.Description` (`20261206182030_AddFieldReportsAndAnomalyMedia.cs:144`) được `MissionLifecycleService.cs:1364` gán vào `MaintenanceTicket.Description`, trong khi phiếu tạo tay (`POST /maintenance/tickets`) cũng dùng đúng trường `Description` và `MaintenanceTicketDto` không có cờ phân biệt nguồn tự sinh.
-   - **Đề xuất (PA1 — khuyến nghị)**: Giữ nguyên nhãn `"Mô tả"` và dữ liệu BE trả (không đoán nguồn tự sinh theo nội dung chuỗi), đồng thời ghi `HANDOFF.md` (`D-45`) để BE thống nhất `MissionLifecycleService.cs:1364` hoặc thêm `isAutoGenerated`. *(PA2: Đổi nhãn chung sang `"Mô tả / Ghi chú sự cố"` cho mọi phiếu).*
-2. **`Q-249-2` (BUG-7 — Đường nối trên bản đồ Tổng quan nhiệm vụ)**:
-   - Hiện `MissionDetail` vẽ `flight-span-context` (toàn tuyến `#94a3b8` mảnh `2px`) và `flight-span-selection` (khoảng cột nhiệm vụ `#164397` dày `4px` — khác màu tím `#7c3aed` của trang GIS và chưa bấm được).
-   - **Đề xuất (PA1 — khuyến nghị)**: Không vẽ đường nối thứ tự bay giả `1→2→3` (thứ tự cột đã hiển thị bằng số trên marker cột và danh sách bên phải); đồng bộ `flight-span-selection` sang đúng màu & kiểu nét khoảng cột của trang GIS (`GIS_LINE_COLOR = '#7c3aed'`, kèm lớp bấm `12px` và highlight khi chọn), giữ `flight-span-context` (`#94a3b8` mảnh mờ) làm ngữ cảnh tuyến. *(PA2: Bỏ luôn `flight-span-context`, chỉ vẽ đúng khoảng cột thuộc nhiệm vụ).*
-3. **`Q-249-3` (BUG-6 — Nhiệm vụ hỗn hợp có cả ảnh `Completed` và video/frame `Skipped`)**:
-   - **Đề xuất (PA1 — khuyến nghị)**: Khi chỉ có tệp `Skipped` (`0` tệp `Completed`) → chỉ Bước 1 `'done'`, Bước 2–4 `'pending'`, hiện `"N tệp không được AI phân tích."`. Khi có `M > 0` tệp `Completed` và `N > 0` tệp `Skipped` (không còn tệp đang chờ/lỗi) → hoàn tất 4 bước cho nhóm `M` tệp AI đã phân tích xong và hiển thị rõ `"Đã hoàn tất phân tích M tệp; N tệp không được AI phân tích."`. *(PA2: Hễ có `>= 1` tệp `Skipped` thì giữ Bước 4 `'pending'`).*
+1. **`Q-249-1` = `PA1` (BUG-4 — Nhãn `"Mô tả"` ở Chi tiết phiếu bảo trì)**:
+   - Giữ nguyên nhãn `"Mô tả"` và dữ liệu BE trả (không đoán nguồn tự sinh theo nội dung chuỗi), đồng thời ghi `HANDOFF.md` (`D-45`) về việc `MissionLifecycleService.cs:1364` chép `DefectCategories.Description` khác `ConfirmedAnomalySideEffects.cs:91` (`FromDefectName`) và `MaintenanceTicketDto` chưa có cờ `isAutoGenerated`.
+2. **`Q-249-2` = `PA1` (BUG-7 — Khoảng cột trên bản đồ Tổng quan nhiệm vụ)**:
+   - Không vẽ đường nối thứ tự bay `1→2→3`; vẽ khoảng cột nhiệm vụ (`flight-span-selection`) bằng màu chuẩn GIS `#7c3aed` kèm lớp vùng bấm trong suốt `12px`, giữ `flight-span-context` (`#94a3b8` mảnh mờ) làm ngữ cảnh tuyến.
+3. **`Q-249-3` = `PA1` (BUG-6 — Tiến trình AI)**:
+   - 0 tệp → cả 4 bước `pending` + `"Chưa có dữ liệu"`. Chỉ có `N` tệp `Skipped` (`0` `Completed`) → chỉ Bước 1 `done`, Bước 2–4 `pending`, hiện `"N tệp không được AI phân tích."`. Có `M > 0` tệp `Completed` và `N > 0` tệp `Skipped` (không còn tệp chờ/lỗi) → 4 bước `done` cho nhóm `M` tệp và hiển thị `"Đã hoàn tất phân tích M tệp; N tệp không được AI phân tích."`.
