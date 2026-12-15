@@ -240,18 +240,18 @@ describe('FE-REQ-249 FR-002 & FR-008: Eliminates raw BE enum/code strings and in
     // FR-008: loadAssignmentsOverview must NOT invent confirmedAt timestamp via new Date()
     const internal = fixture.componentInstance as unknown as {
       mission: () => Mission | null;
-      selectTab: (tab: string) => void;
+      setTab: (tab: string) => void;
     };
     expect(internal.mission()?.confirmedAt).toBeNull();
 
     // Switch to towers tab -> must not render Trạng thái kiểm tra / Chờ kiểm tra
-    internal.selectTab('towers');
+    internal.setTab('towers');
     fixture.detectChanges();
     expect(host.textContent).not.toContain('Trạng thái kiểm tra');
     expect(host.textContent).not.toContain('Chờ kiểm tra');
 
     // Switch to processing tab -> saved media status must translate cleanly without "Trạng thái máy chủ:"
-    internal.selectTab('processing');
+    internal.setTab('processing');
     fixture.detectChanges();
     const savedStatuses = Array.from(host.querySelectorAll('.mission-saved-media-status')).map(
       (el) => el.textContent?.trim() ?? '',
@@ -345,6 +345,8 @@ describe('FE-REQ-249 FR-002 & FR-008: Eliminates raw BE enum/code strings and in
             connect: vi.fn(),
             joinMaintenance: vi.fn(),
             leaveMaintenance: vi.fn(),
+            joinMission: vi.fn(),
+            leaveMission: vi.fn(),
             maintenanceEvents$: new Subject().asObservable(),
             notifications$: new Subject().asObservable(),
             status$: new Subject().asObservable(),

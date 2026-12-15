@@ -154,6 +154,7 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
           useValue: {
             telemetry: signal(null),
             status: signal('disconnected'),
+            errorMessage: signal(''),
             connect: vi.fn(),
             disconnect: vi.fn(),
           },

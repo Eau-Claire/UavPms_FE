@@ -43,7 +43,7 @@ describe('FE-REQ-249 FR-003: Mission span derivation & manual defect Span dropdo
     towerReq.flush({ data: { id: 't1', transmissionLineId: 'line-1' } });
 
     const spansReq = http.expectOne(
-      `${environment.apiBaseUrl}/spans?transmissionLineId=line-1&includeInactive=true&pageSize=100`,
+      `${environment.apiBaseUrl}/spans?page=1&pageSize=100&transmissionLineId=line-1`,
     );
     spansReq.flush({
       data: {
