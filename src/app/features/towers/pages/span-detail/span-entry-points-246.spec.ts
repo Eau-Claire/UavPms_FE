@@ -443,8 +443,10 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     expect(text(rows[0])).not.toContain('Chưa gắn cột');
     expect(rows[1].querySelector('a[href^="/spans"]')).toBeNull();
     expect(text(rows[1])).toContain('—');
-    expect(text(rows[2])).toContain('Tài sản');
-    expect(text(rows[2])).toContain('—');
+    const headers = Array.from(host.querySelectorAll('thead th'));
+    const assetColIdx = headers.findIndex((th) => text(th) === 'Tài sản');
+    expect(assetColIdx).toBeGreaterThanOrEqual(0);
+    expect(rows[2].querySelectorAll('td')[assetColIdx]?.textContent?.trim()).toBe('—');
   });
 
   it('MissionDetail (Q-246-3) links mission spans with spanId to /spans/:id and renders plain text without spanId', () => {
