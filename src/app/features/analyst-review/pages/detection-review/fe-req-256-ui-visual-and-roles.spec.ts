@@ -173,8 +173,8 @@ describe('FE-REQ-256 UI visual calibration & role labels (K1, K3, K4, K5)', () =
   it('FR-001 (K1): pins "Mở tư liệu" to the bottom of media cards with 0px left padding', () => {
     const styles = ((MissionMediaReview as unknown as CompiledComponentMeta).ɵcmp?.styles ?? []).join('\n');
     expect(styles).toMatch(/\.media-catalog-card[^{]*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column/s);
-    expect(styles).toMatch(/\.media-catalog-body\s+a\.app-btn-action[^{]*\{[^}]*margin-top:\s*auto/s);
-    expect(styles).toMatch(/\.media-catalog-body\s+a\.app-btn-action[^{]*\{[^}]*padding-left:\s*0/s);
+    expect(styles).toMatch(/\.media-catalog-body[^{]*a\.app-btn-action[^{]*\{[^}]*margin-top:\s*auto/s);
+    expect(styles).toMatch(/\.media-catalog-body[^{]*a\.app-btn-action[^{]*\{[^}]*padding-left:\s*0/s);
   });
 
   it('FR-002 (K3): formats video timestamps via shared floor mm:ss helper', () => {

@@ -314,3 +314,4 @@ src/app/features/missions/pages/mission-detail/fe-req-255-remove-mission-inspect
 #   - src/app/features/missions/pages/mission-detail/mission-detail-d28-state.spec.ts:7,100-116 (gỡ import và 1 test MissionInspector.prototype; giữ nguyên toàn bộ test MissionDetail dòng 79-91 và các ca còn lại)
 # FE-REQ-256 (Bu DUYỆT FROZEN 2026-12-19 + quyết định giữ "Quản lý vận hành" cho Manager): RED 6/6 fail đúng lý do nghiệp vụ (FR-001 K1 thẻ tư liệu, FR-002 K3 helper mm:ss + Chụp thủ công + D8 + màu dd, FR-003 K4/D6 modal Thêm người dùng, FR-004 K5/D1 Kiểm tra viên; 0 lỗi compile).
 src/app/features/analyst-review/pages/detection-review/fe-req-256-ui-visual-and-roles.spec.ts
+# FE-REQ-256 C-07 (Bu duyệt 2026-12-19): chỉ sửa fe-req-256-ui-visual-and-roles.spec.ts:176-177 đổi `\s+` -> `[^{]*` để khớp selector Angular ViewEncapsulation `[_ngcontent-%COMP%]`; giữ nguyên 100% assertion `margin-top: auto` và `padding-left: 0`.
