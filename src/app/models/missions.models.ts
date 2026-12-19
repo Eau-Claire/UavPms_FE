@@ -12,12 +12,12 @@ export type InspectionObjective =
   | string;
 
 export const PRIORITY_DEFECT_CATEGORIES = [
-  { key: 'Insulator', label: 'Khiếm khuyết cách điện (Insulator defects)' },
-  { key: 'Conductor', label: 'Khiếm khuyết dây dẫn (Conductor defects)' },
-  { key: 'SurgeArrester', label: 'Chống sét van (Surge arrester defects)' },
-  { key: 'ForeignObject', label: 'Tổ chim / Dị vật (Foreign objects)' },
-  { key: 'TowerCorrosion', label: 'Ăn mòn cột (Tower corrosion)' },
-  { key: 'Other', label: 'Khác (Other)' },
+  { key: 'Insulator', label: 'Khiếm khuyết cách điện' },
+  { key: 'Conductor', label: 'Khiếm khuyết dây dẫn' },
+  { key: 'SurgeArrester', label: 'Chống sét van' },
+  { key: 'ForeignObject', label: 'Tổ chim / Dị vật' },
+  { key: 'TowerCorrosion', label: 'Ăn mòn cột' },
+  { key: 'Other', label: 'Khác' },
 ] as const;
 
 /** Trạng thái nhiệm vụ theo Mission State Machine doc. */

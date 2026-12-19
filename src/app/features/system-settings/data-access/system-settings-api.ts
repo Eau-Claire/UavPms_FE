@@ -591,7 +591,7 @@ function normalizeSingleSetting(rawItem: unknown): SystemSettingViewItem | null 
     id: readFirstString(source, ['id', 'Id'], key),
     key,
     value,
-    description: readFirstString(source, ['description', 'Description']) || meta?.description || '',
+    description: meta?.description || readFirstString(source, ['description', 'Description']) || '',
     category,
     dataType,
     group,

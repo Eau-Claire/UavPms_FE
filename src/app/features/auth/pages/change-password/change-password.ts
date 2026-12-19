@@ -174,7 +174,7 @@ export class ChangePassword {
           this.trustedDevices.set([]);
           this.devicesError.set(
             isTrustedDeviceEndpointUnavailable(err)
-              ? 'Không thể tải danh sách thiết bị đăng nhập (API chưa sẵn sàng trên máy chủ).'
+              ? 'Chức năng thiết bị đăng nhập hiện chưa khả dụng.'
               : describeHttpError(err, 'Không thể tải danh sách thiết bị đăng nhập.'),
           );
         },
