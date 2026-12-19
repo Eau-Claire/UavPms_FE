@@ -265,7 +265,7 @@ export const computeDefectCropStyle = (
   };
 };
 
-/** Chỉ cho phép lập phiếu bảo trì với phát hiện đã được xác nhận có khuyết tật (loại bỏ ảnh sạch/chờ duyệt/từ chối). */
+/** Chỉ cho phép lập phiếu bảo trì với phát hiện đã được xác nhận có khiếm khuyết (loại bỏ ảnh sạch/chờ duyệt/từ chối). */
 export const canCreateMaintenanceForDetection = (
   detection: Pick<MissionDetectionView, 'status' | 'title'> | null | undefined,
 ): boolean => {
@@ -386,7 +386,7 @@ export interface MissionDetectionView {
   readonly validatedAt: string;
 }
 
-/** Cột điện của nhiệm vụ kèm số khuyết tật đã được duyệt. */
+/** Cột điện của nhiệm vụ kèm số khiếm khuyết đã được duyệt. */
 export interface MissionTowerItem {
   readonly towerId: string;
   readonly towerCode: string;
@@ -1004,7 +1004,7 @@ export class MissionDetail {
     const labels: readonly [1 | 2 | 3 | 4, string][] = [
       [1, 'Tải dữ liệu'],
       [2, 'Chuẩn bị dữ liệu'],
-      [3, 'Phát hiện khuyết tật'],
+      [3, 'Phát hiện khiếm khuyết'],
       [4, 'Hoàn tất phân tích'],
     ];
     return labels.map(([index, label], i) => ({
@@ -1093,7 +1093,7 @@ export class MissionDetail {
       return haystack.includes(query);
     });
 
-    // Mặc định như danh sách duyệt khuyết tật: khẩn cấp trước, rồi phát hiện gần nhất trước.
+    // Mặc định như danh sách duyệt khiếm khuyết: khẩn cấp trước, rồi phát hiện gần nhất trước.
     return [...matching].sort((a, b) => {
       if (a.isEmergency !== b.isEmergency) return a.isEmergency ? -1 : 1;
       return (Date.parse(b.detectedAt) || 0) - (Date.parse(a.detectedAt) || 0);
@@ -1209,7 +1209,7 @@ export class MissionDetail {
     return t !== null && t.lat !== null && t.lng !== null && isValidCoordinate(t.lat, t.lng);
   });
 
-  /** Cột điện của nhiệm vụ kèm số khuyết tật đã duyệt. */
+  /** Cột điện của nhiệm vụ kèm số khiếm khuyết đã duyệt. */
   protected readonly missionTowers = computed<readonly MissionTowerItem[]>(() => {
     const approved = this.detections().filter(
       (item) =>
@@ -2769,11 +2769,11 @@ export class MissionDetail {
           this.detections.update((items) =>
             items.map((it) => (it.id === updated.id ? updated : it)),
           );
-          this.resultMessage.set(`Đã gán cột ${nextTowerCode} cho khuyết tật.`);
+          this.resultMessage.set(`Đã gán cột ${nextTowerCode} cho khiếm khuyết.`);
           this.toast.success(`Đã gán cột ${nextTowerCode}.`);
         },
         error: (err: unknown) => {
-          const msg = this.errorMessage(err, 'Không thể gán cột điện cho khuyết tật.');
+          const msg = this.errorMessage(err, 'Không thể gán cột điện cho khiếm khuyết.');
           this.resultMessage.set(msg);
           this.toast.error(msg);
         },
@@ -2833,7 +2833,7 @@ export class MissionDetail {
             );
           } else {
             this.resultMessage.set(
-              backendStatus === 'Approved' ? 'Đã xác nhận khuyết tật.' : 'Đã từ chối phát hiện AI.',
+              backendStatus === 'Approved' ? 'Đã xác nhận khiếm khuyết.' : 'Đã từ chối phát hiện AI.',
             );
           }
           this.loadMaintenanceTasks(missionId);
@@ -2841,7 +2841,7 @@ export class MissionDetail {
         error: (err: unknown) => {
           const message = this.errorMessage(
             err,
-            'Không thể thẩm định kết quả phát hiện khuyết tật.',
+            'Không thể thẩm định kết quả phát hiện khiếm khuyết.',
           );
           this.resultMessage.set(message);
           this.toast.error(message);
@@ -3723,7 +3723,7 @@ export class MissionDetail {
           this.resultPage.set(1);
           this.detections.set([]);
           this.selectedDetection.set(null);
-          const msg = this.errorMessage(err, 'Không thể tải danh sách khuyết tật.');
+          const msg = this.errorMessage(err, 'Không thể tải danh sách khiếm khuyết.');
           this.detectionsLoadError.set(msg);
           this.toast.error(msg);
         },
@@ -4014,7 +4014,7 @@ export class MissionDetail {
     return {
       id: item.id,
       mediaId: item.mediaId || '',
-      title: isNoDetection ? 'AI chưa ghi nhận khuyết tật' : item.title,
+      title: isNoDetection ? 'AI chưa ghi nhận khiếm khuyết' : item.title,
       timestampLabel: tsLabel,
       timestampSeconds: tsSec,
       frameIndex: item.frameIndex ?? null,
@@ -4333,7 +4333,7 @@ export class MissionDetail {
       if (event.type === 'CHECKED_IN') this.showMemberUpdateToast(event);
     } else if (event.type === 'DETECTION_REVIEWED') {
       this.toast.info(
-        `${event.actorName || 'Chuyên viên'} đã ${event.status === 'Approved' ? 'xác nhận' : 'từ chối'} khuyết tật.`,
+        `${event.actorName || 'Chuyên viên'} đã ${event.status === 'Approved' ? 'xác nhận' : 'từ chối'} khiếm khuyết.`,
       );
       this.loadDetections(currentMission.id, true);
       this.loadMaintenanceTasks(currentMission.id);

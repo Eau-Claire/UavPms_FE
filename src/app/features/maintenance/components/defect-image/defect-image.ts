@@ -27,11 +27,11 @@ interface BoxStyle {
         @if (failed()) {
           <figcaption class="defect-caption">Không tải được ảnh. <a [href]="src()" target="_blank" rel="noopener">Mở ảnh gốc</a></figcaption>
         } @else if (boxStyle()) {
-          <figcaption class="defect-caption">Khung đỏ đánh dấu vị trí khuyết tật do AI phát hiện.</figcaption>
+          <figcaption class="defect-caption">Khung đỏ đánh dấu vị trí khiếm khuyết do AI phát hiện.</figcaption>
         }
       </figure>
     } @else {
-      <p class="defect-empty">Không có ảnh khuyết tật.</p>
+      <p class="defect-empty">Không có ảnh khiếm khuyết.</p>
     }
   `,
   styles: `
@@ -51,7 +51,7 @@ interface BoxStyle {
 })
 export class DefectImage {
   readonly src = input<string | undefined>();
-  readonly alt = input('Ảnh khuyết tật');
+  readonly alt = input('Ảnh khiếm khuyết');
   readonly label = input('');
   readonly box = input<MaintenanceBoundingBox | undefined>();
   readonly imageFailed = output<string>();

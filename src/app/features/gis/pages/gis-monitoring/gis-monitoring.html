@@ -45,7 +45,10 @@
         <p class="gis-map-status" role="status">Không có dữ liệu bản đồ</p>
       }
       @if (error()) {
-        <p class="gis-map-status is-error" role="alert">{{ error() }}</p>
+        <div class="gis-map-status is-error" role="alert">
+          <span>{{ error() }}</span>
+          <button type="button" class="app-btn-secondary" (click)="loadGisData()">Thử lại</button>
+        </div>
       }
     </div>
 

@@ -56,9 +56,9 @@ export const MISSION_CONFIRMATIONS: Record<MissionConfirmKey, MissionConfirmCopy
     tone: 'primary',
   },
   approveDetection: {
-    title: 'Xác nhận khuyết tật',
+    title: 'Xác nhận khiếm khuyết',
     message:
-      'Xác nhận phát hiện này là khuyết tật thật? Quyết định sẽ được ghi nhận vào kết quả thẩm định.',
+      'Xác nhận phát hiện này là khiếm khuyết thật? Quyết định sẽ được ghi nhận vào kết quả thẩm định.',
     confirmLabel: 'Xác nhận',
     tone: 'primary',
   },

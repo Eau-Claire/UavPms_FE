@@ -276,7 +276,7 @@ export class DetectionReview {
       .map((id) => String(id).trim())
       .filter((id) => Boolean(id) && id !== '00000000-0000-0000-0000-000000000000');
 
-    // Khi mở từ tab Kết quả của nhiệm vụ, chỉ giữ hàng đợi khuyết tật của nhiệm vụ đó.
+    // Khi mở từ tab Kết quả của nhiệm vụ, chỉ giữ hàng đợi khiếm khuyết của nhiệm vụ đó.
     if (scopedQueue.length > 0) {
       this.missionQueueIds.set(scopedQueue);
       this.queueIds.set(scopedQueue);
@@ -625,7 +625,7 @@ export class DetectionReview {
   // --- APPROVE FLOW (CHẤP NHẬN) ---
   protected openConfirmModal(): void {
     if (!this.canReview() || !this.isReviewable() || this.actionBusy()) return;
-    this.confirmNotes.set(this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khuyết tật chính xác.');
+    this.confirmNotes.set(this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khiếm khuyết chính xác.');
     this.showConfirmModal.set(true);
   }
 
@@ -638,7 +638,7 @@ export class DetectionReview {
     const item = this.detection();
     if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
-    const notes = this.confirmNotes().trim() || this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khuyết tật chính xác.';
+    const notes = this.confirmNotes().trim() || this.generalNotes().trim() || 'Xác nhận kết quả phát hiện khiếm khuyết chính xác.';
     this.actionBusy.set(true);
     this.feedbackMessage.set('');
     this.maintenanceLinkVisible.set(false);
@@ -664,14 +664,14 @@ export class DetectionReview {
           this.towerRequired.set(false);
 
           const at = formatVietnamDateTime(new Date().toISOString());
-          const itemLabel = item.categoryName || 'khuyết tật';
+          const itemLabel = item.categoryName || 'khiếm khuyết';
           const next = this.nextPendingId();
           this.syncQueueCountersAfterReview(item.id);
           if (next && next !== item.id && next !== '00000000-0000-0000-0000-000000000000') {
-            this.toast.success(`Đã xác nhận khuyết tật "${itemLabel}" thành công lúc ${at}.`);
+            this.toast.success(`Đã xác nhận khiếm khuyết "${itemLabel}" thành công lúc ${at}.`);
             this.navigateToNext(next);
           } else {
-            this.toast.success(`Đã xác nhận khuyết tật "${itemLabel}" thành công lúc ${at} và hoàn tất hàng đợi thẩm định.`);
+            this.toast.success(`Đã xác nhận khiếm khuyết "${itemLabel}" thành công lúc ${at} và hoàn tất hàng đợi thẩm định.`);
             this.goBack();
           }
         },
@@ -752,7 +752,7 @@ export class DetectionReview {
           );
 
           const at = formatVietnamDateTime(new Date().toISOString());
-          const itemLabel = item.categoryName || 'khuyết tật';
+          const itemLabel = item.categoryName || 'khiếm khuyết';
           const next = this.nextPendingId();
           this.syncQueueCountersAfterReview(item.id);
           const validNext =

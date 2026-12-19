@@ -150,7 +150,7 @@
           <div class="detail-tab-bar" role="tablist" aria-label="Nội dung phiếu bảo trì">
             <button #evidenceTab type="button" class="detail-tab-btn" id="md-evidence-tab" role="tab" aria-controls="md-evidence-panel" (keydown)="onDetailTabKeydown($event)"
               [attr.aria-selected]="activeDetailTab() === 'evidence'" [attr.tabindex]="activeDetailTab() === 'evidence' ? 0 : -1"
-              [class.is-active]="activeDetailTab() === 'evidence'" (click)="activeDetailTab.set('evidence')">Khuyết tật &amp; Minh chứng</button>
+              [class.is-active]="activeDetailTab() === 'evidence'" (click)="activeDetailTab.set('evidence')">Khiếm khuyết &amp; Minh chứng</button>
             <button type="button" class="detail-tab-btn" id="md-report-tab" role="tab" aria-controls="md-report-panel" (keydown)="onDetailTabKeydown($event)"
               [attr.aria-selected]="activeDetailTab() === 'report'" [attr.tabindex]="activeDetailTab() === 'report' ? 0 : -1"
               [class.is-active]="activeDetailTab() === 'report'" (click)="activeDetailTab.set('report')">Báo cáo kỹ thuật &amp; Nghiệm thu</button>
@@ -159,7 +159,7 @@
             [hidden]="activeDetailTab() !== 'evidence'">
             <section class="md-tab-section" aria-labelledby="md-defect-title">
               <div class="md-card-head">
-                <h2 id="md-defect-title">Khuyết tật cần sửa chữa</h2>
+                <h2 id="md-defect-title">Khiếm khuyết cần sửa chữa</h2>
               </div>
               @if (data.anomaly; as anomaly) {
                 <div class="md-defect">
@@ -167,18 +167,18 @@
                     [src]="anomaly.imageUrl || anomaly.cropUrl"
                     [box]="anomaly.imageUrl ? anomaly.boundingBox : undefined"
                     [alt]="
-                      'Ảnh khuyết tật ' + (anomaly.categoryName || '') + ' của phiếu ' + data.ticketCode
+                      'Ảnh khiếm khuyết ' + (anomaly.categoryName || '') + ' của phiếu ' + data.ticketCode
                     "
                     (imageFailed)="onProofImageError('defect:' + data.id, $event)"
                   />
                   <dl class="md-meta md-meta-compact md-defect-meta">
                     <div>
-                      <dt>Loại khuyết tật</dt>
+                      <dt>Loại khiếm khuyết</dt>
                       <dd [title]="anomaly.categoryCode || anomaly.categoryName || ''">{{ defectCategoryDisplay(anomaly.categoryName, anomaly.categoryCode) }}</dd>
                     </div>
                     @if (anomaly.isEmergencyClass && priorityLabel(data.priority) !== 'Nghiêm trọng') {
                       <div>
-                        <dt>Mức độ khuyết tật</dt>
+                        <dt>Mức độ khiếm khuyết</dt>
                         <dd class="text-rose-600">Nghiêm trọng</dd>
                       </div>
                     }
@@ -195,7 +195,7 @@
                   </dl>
                 </div>
               } @else {
-                <p class="md-empty">Không có thông tin khuyết tật.</p>
+                <p class="md-empty">Không có thông tin khiếm khuyết.</p>
               }
             </section>
 
@@ -423,7 +423,7 @@
             maxlength="2000"
             [value]="submitRootCause()"
             (input)="onSubmitRootCauseInput($event)"
-            placeholder="Mô tả nguyên nhân kỹ thuật gây ra khuyết tật..."
+            placeholder="Mô tả nguyên nhân kỹ thuật gây ra khiếm khuyết..."
             [disabled]="submitBusy()"
           ></textarea>
 

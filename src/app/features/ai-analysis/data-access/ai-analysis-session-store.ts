@@ -80,7 +80,7 @@ export class AiAnalysisSessionStore {
   readonly processingStep = signal<number>(1);
   readonly processingMessage = signal<string>('Đang tải tệp lên máy chủ...');
 
-  // Kết quả & thẩm định tạm thời (hiển thị 100% khuyết tật BE trả về, chỉ lọc theo loại nếu chọn)
+  // Kết quả & thẩm định tạm thời (hiển thị 100% khiếm khuyết BE trả về, chỉ lọc theo loại nếu chọn)
   readonly allDetections = signal<readonly AiDetection[]>([]);
   readonly selectedCategoryFilter = signal<string>('ALL');
   readonly selectedDetection = signal<AiDetection | null>(null);
@@ -383,7 +383,7 @@ export class AiAnalysisSessionStore {
     // Tải tệp HTTP xong mới đạt 40%; phần 40% -> 95% dành cho polling kết quả AI theo runId.
     this.progressPercent.set(40);
     this.processingStep.set(2);
-    this.processingMessage.set('Máy chủ đang nhận diện khuyết tật thiết bị bằng AI...');
+    this.processingMessage.set('Máy chủ đang nhận diện khiếm khuyết thiết bị bằng AI...');
     this.startPollingAnalysisResult(runId, runContext.missionId, runContext.mediaIds, isVideo, userMediaUrl, runToken);
   }
 
@@ -424,7 +424,7 @@ export class AiAnalysisSessionStore {
             const targetMediaIds = Array.from(
               new Set([...mediaIds, ...(res.mediaId ? [res.mediaId] : [])].filter(Boolean)),
             );
-            // GET /ai-analysis/{runId} chỉ trả metadata; lấy khuyết tật thật ở GET /missions/{missionId}/detections.
+            // GET /ai-analysis/{runId} chỉ trả metadata; lấy khiếm khuyết thật ở GET /missions/{missionId}/detections.
             if (!hasDetections && resolvedMissionId) {
               this.activeSubscription = this.api
                 .getMissionDetections(resolvedMissionId, targetMediaIds, userMediaUrl)
@@ -435,10 +435,10 @@ export class AiAnalysisSessionStore {
                   },
                   error: (err: unknown) => {
                     if (runToken !== this.runToken) return;
-                    const detail = describeHttpError(err, 'Không thể tải danh sách khuyết tật từ máy chủ.');
+                    const detail = describeHttpError(err, 'Không thể tải danh sách khiếm khuyết từ máy chủ.');
                     const message =
                       err instanceof HttpErrorResponse && err.status === 403
-                        ? `Không có quyền xem kết quả khuyết tật (403): ${detail}`
+                        ? `Không có quyền xem kết quả khiếm khuyết (403): ${detail}`
                         : detail;
                     this.failAnalysis(runToken, message);
                   },

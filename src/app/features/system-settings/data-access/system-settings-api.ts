@@ -271,14 +271,14 @@ const CANONICAL_SETTING_META: Readonly<Record<string, CanonicalSettingMeta>> = {
     unit: '',
     dataType: 'Double',
     category: 'AI',
-    description: 'Điểm rủi ro mặc định cho khuyết tật khác mức thường (0–1)',
+    description: 'Điểm rủi ro mặc định cho khiếm khuyết khác mức thường (0–1)',
   },
   defectotheremergencyriskscore: {
     group: 'DroneAi',
     unit: '',
     dataType: 'Double',
     category: 'AI',
-    description: 'Điểm rủi ro mặc định cho khuyết tật khác mức khẩn cấp (0–1)',
+    description: 'Điểm rủi ro mặc định cho khiếm khuyết khác mức khẩn cấp (0–1)',
   },
   remindercheckinupcomingminutes: {
     group: 'Hangfire',
@@ -306,7 +306,7 @@ const CANONICAL_SETTING_META: Readonly<Record<string, CanonicalSettingMeta>> = {
     unit: 'phút',
     dataType: 'Int',
     category: 'AI',
-    description: 'Mốc nhắc duyệt khuyết tật khẩn cấp quá hạn (1–1440 phút)',
+    description: 'Mốc nhắc duyệt khiếm khuyết khẩn cấp quá hạn (1–1440 phút)',
   },
   remindermaintenanceduehours: {
     group: 'Hangfire',

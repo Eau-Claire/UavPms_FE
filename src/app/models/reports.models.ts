@@ -4,7 +4,7 @@ export const CLOSED_TICKET_TYPE = 'closedticket';
 export const REPORT_TYPE_LABELS: Readonly<Record<string, string>> = {
   [MISSION_AUDIT_TYPE]: 'Biên bản kiểm tra nhiệm vụ bay',
   [CLOSED_TICKET_TYPE]: 'Biên bản nghiệm thu phiếu bảo trì',
-  defect: 'Báo cáo tổng hợp khuyết tật',
+  defect: 'Báo cáo tổng hợp khiếm khuyết',
   periodic: 'Báo cáo kiểm tra định kỳ',
   corridor: 'Báo cáo giám sát hành lang',
   thermal: 'Báo cáo kiểm tra nhiệt hồng ngoại',

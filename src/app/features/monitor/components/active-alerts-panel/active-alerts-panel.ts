@@ -69,7 +69,7 @@ export class ActiveAlertsPanel {
     const missionsMatch = message.match(/Tổng nhiệm vụ:\s*(\d+)/i);
     const inspectionsMatch = message.match(/Tổng kiểm tra:\s*(\d+)/i);
     const alertsMatch = message.match(/Cảnh báo đang xử lý:\s*(\d+)/i);
-    const defectsMatch = message.match(/Khuyết tật phát hiện:\s*(\d+)(?:\s*\(nghiêm trọng:\s*(\d+)\))?/i);
+    const defectsMatch = message.match(/(?:Khuyết tật|Khiếm khuyết) phát hiện:\s*(\d+)(?:\s*\(nghiêm trọng:\s*(\d+)\))?/i);
     if (!missionsMatch && !inspectionsMatch && !alertsMatch && !defectsMatch) return null;
     return {
       missions: missionsMatch ? Number(missionsMatch[1]) : 0,

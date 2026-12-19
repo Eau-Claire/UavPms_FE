@@ -133,6 +133,7 @@ export class ChangePassword {
   protected readonly complexity = computed(() => checkPasswordComplexity(this.newPassword()));
   protected readonly trustedDevices = signal<readonly TrustedDevice[]>([]);
   protected readonly devicesLoading = signal(false);
+  protected readonly devicesError = signal('');
   protected readonly revokingDeviceId = signal<string | null>(null);
   protected readonly revokingAllDevices = signal(false);
   protected readonly hasOtherDevices = computed(() => this.trustedDevices().some((item) => !item.isCurrentDevice));
@@ -154,9 +155,10 @@ export class ChangePassword {
     }
   }
 
-  private loadMyTrustedDevices(): void {
+  protected loadMyTrustedDevices(): void {
     if (!this.usersApi) return;
     this.devicesLoading.set(true);
+    this.devicesError.set('');
     this.usersApi
       .getMyTrustedDevices()
       .pipe(
@@ -164,12 +166,17 @@ export class ChangePassword {
         finalize(() => this.devicesLoading.set(false)),
       )
       .subscribe({
-        next: (devices) => this.trustedDevices.set(devices),
+        next: (devices) => {
+          this.devicesError.set('');
+          this.trustedDevices.set(devices);
+        },
         error: (err: unknown) => {
           this.trustedDevices.set([]);
-          if (!isTrustedDeviceEndpointUnavailable(err)) {
-            this.toast.error(describeHttpError(err, 'Không thể tải danh sách thiết bị đăng nhập.'));
-          }
+          this.devicesError.set(
+            isTrustedDeviceEndpointUnavailable(err)
+              ? 'Không thể tải danh sách thiết bị đăng nhập (API chưa sẵn sàng trên máy chủ).'
+              : describeHttpError(err, 'Không thể tải danh sách thiết bị đăng nhập.'),
+          );
         },
       });
   }

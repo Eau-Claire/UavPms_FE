@@ -102,7 +102,7 @@ export class AiAnalysisApi {
       .pipe(map((response) => normalizeAnalysisResult(unwrapApiData(response), id)));
   }
 
-  /** Lấy danh sách phát hiện khuyết tật thật của mission và lọc chặt theo mediaId của đợt tải lên. */
+  /** Lấy danh sách phát hiện khiếm khuyết thật của mission và lọc chặt theo mediaId của đợt tải lên. */
   getMissionDetections(
     missionId: string,
     mediaIds?: string | readonly string[],

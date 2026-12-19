@@ -12,8 +12,8 @@ export type InspectionObjective =
   | string;
 
 export const PRIORITY_DEFECT_CATEGORIES = [
-  { key: 'Insulator', label: 'Khuyết tật cách điện (Insulator defects)' },
-  { key: 'Conductor', label: 'Khuyết tật dây dẫn (Conductor defects)' },
+  { key: 'Insulator', label: 'Khiếm khuyết cách điện (Insulator defects)' },
+  { key: 'Conductor', label: 'Khiếm khuyết dây dẫn (Conductor defects)' },
   { key: 'SurgeArrester', label: 'Chống sét van (Surge arrester defects)' },
   { key: 'ForeignObject', label: 'Tổ chim / Dị vật (Foreign objects)' },
   { key: 'TowerCorrosion', label: 'Ăn mòn cột (Tower corrosion)' },

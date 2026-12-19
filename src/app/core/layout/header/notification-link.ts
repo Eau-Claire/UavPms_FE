@@ -58,7 +58,7 @@ export const notificationLink = (notification: NotificationRef, role: RoleInput)
       if (!canAccess(role, ROUTE_ROLES.aiReview)) return null;
       return id
         ? { commands: ['/ai-review', id], label: 'Thẩm định phát hiện AI' }
-        : { commands: ['/ai-review'], label: 'Mở danh sách duyệt khuyết tật' };
+        : { commands: ['/ai-review'], label: 'Mở danh sách duyệt khiếm khuyết' };
     default:
       return null;
   }

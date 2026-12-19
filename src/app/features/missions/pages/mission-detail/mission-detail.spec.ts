@@ -720,7 +720,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
           missionId: 'mission-1',
           mediaId: 'media-new',
           categoryCode: 'NORMAL',
-          title: 'Bình thường - Không phát hiện khuyết tật',
+          title: 'Bình thường - Không phát hiện khiếm khuyết',
           status: 'Pending',
         },
       ],
@@ -748,7 +748,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     );
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('0 kết quả');
-    expect(host.textContent).not.toContain('AI không phát hiện khuyết tật ở lượt tải này');
+    expect(host.textContent).not.toContain('AI không phát hiện khiếm khuyết ở lượt tải này');
     expect(host.textContent).toContain('Đã tải lên, đang chờ máy chủ phân tích.');
     expect(
       host.querySelector('.proc-pipeline-flow .step:last-child')?.classList.contains('done'),
@@ -771,8 +771,8 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(resultsButton?.disabled).toBe(false);
     resultsButton?.click();
     fixture.detectChanges();
-    expect(host.textContent).toContain('AI chưa ghi nhận khuyết tật');
-    expect(host.textContent).not.toContain('Bình thường - Không phát hiện khuyết tật');
+    expect(host.textContent).toContain('AI chưa ghi nhận khiếm khuyết');
+    expect(host.textContent).not.toContain('Bình thường - Không phát hiện khiếm khuyết');
     expect(host.textContent).not.toContain('98%');
   });
 
@@ -784,7 +784,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       missionId: 'mission-1',
       mediaId: 'media-new',
       categoryCode: 'NORMAL',
-      title: 'Bình thường - Không phát hiện khuyết tật',
+      title: 'Bình thường - Không phát hiện khiếm khuyết',
       status: 'Pending',
     };
     let rows = [staleNormal];
@@ -815,7 +815,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     resultsButton?.click();
     fixture.detectChanges();
     expect(host.textContent).toContain('Đứt sợi dây dẫn');
-    expect(host.textContent).not.toContain('AI chưa ghi nhận khuyết tật');
+    expect(host.textContent).not.toContain('AI chưa ghi nhận khiếm khuyết');
   });
 
   it('continues following an accepted file if a later upload fails without a realtime event', () => {
@@ -1200,7 +1200,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       missionId: 'mission-1',
       mediaId: 'media-normal',
       categoryCode: 'NORMAL',
-      title: 'Bình thường - Không phát hiện khuyết tật',
+      title: 'Bình thường - Không phát hiện khiếm khuyết',
       status: 'Pending',
     };
     let workerCompleted = false;
@@ -1275,7 +1275,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
     expect(resultsBtn?.disabled).toBe(false);
     resultsBtn!.click();
     fixture.detectChanges();
-    expect(host.textContent).toContain('AI chưa ghi nhận khuyết tật');
+    expect(host.textContent).toContain('AI chưa ghi nhận khiếm khuyết');
   });
 });
 
@@ -1456,7 +1456,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(cards[0].textContent).toContain('Video');
     expect(cards[0].textContent).toContain('Chưa có kết quả AI');
     expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
-    expect(cards[1].textContent).toContain('2 khuyết tật AI ghi nhận');
+    expect(cards[1].textContent).toContain('2 khiếm khuyết AI ghi nhận');
     expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
     expect(cards[1].textContent).toContain('AI: Đã phân tích');
     expect(cards[1].textContent).toContain('Chờ thẩm định');
@@ -1942,7 +1942,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(canCreateMaintenanceForDetection({ status: 'Pending', title: 'Sứ vỡ' })).toBe(false);
     expect(canCreateMaintenanceForDetection({ status: 'Rejected', title: 'Sứ vỡ' })).toBe(false);
     expect(
-      canCreateMaintenanceForDetection({ status: 'Approved', title: 'Không phát hiện khuyết tật' }),
+      canCreateMaintenanceForDetection({ status: 'Approved', title: 'Không phát hiện khiếm khuyết' }),
     ).toBe(false);
     expect(canCreateMaintenanceForDetection({ status: 'Approved', title: 'Sứ vỡ' })).toBe(true);
 

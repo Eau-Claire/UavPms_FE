@@ -35,7 +35,9 @@
 .report-region-col { width: 134px; }
 .report-date-col { width: 156px; }
 .report-action-col { width: 96px; }
-.report-truncate, .detail-code-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-code-link { display: block; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.35; }
+.report-source-code { display: block; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.35; }
 .detail-code-link { color: var(--color-brand-primary); }
 .detail-code-link:hover { text-decoration: underline; }
 .report-mono { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }

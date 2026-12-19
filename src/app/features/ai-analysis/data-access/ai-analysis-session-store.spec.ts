@@ -276,7 +276,7 @@ describe('AiAnalysisSessionStore', () => {
     vi.useFakeTimers();
     const errorToastSpy = vi.spyOn(toast, 'error');
     const forbiddenMsg =
-      'CHỈ CHUYÊN VIÊN PHÂN TÍCH (ANALYST) ĐƯỢC PHÂN CÔNG TRONG NHIỆM VỤ MỚI CÓ QUYỀN XEM KẾT QUẢ KHUYẾT TẬT';
+      'CHỈ CHUYÊN VIÊN PHÂN TÍCH (ANALYST) ĐƯỢC PHÂN CÔNG TRONG NHIỆM VỤ MỚI CÓ QUYỀN XEM KẾT QUẢ KHIẾM KHUYẾT';
     store.setFiles([makePreview()]);
     store.startAnalysis();
 
@@ -308,7 +308,7 @@ describe('AiAnalysisSessionStore', () => {
     expect(store.uploadSuccessResult()).toBeNull();
     expect(store.uploadError()).toContain('(403)');
     expect(store.uploadError()).toContain(forbiddenMsg);
-    expect(errorToastSpy).toHaveBeenCalledWith(`Không có quyền xem kết quả khuyết tật (403): ${forbiddenMsg}`);
+    expect(errorToastSpy).toHaveBeenCalledWith(`Không có quyền xem kết quả khiếm khuyết (403): ${forbiddenMsg}`);
   });
 
   it('transitions to inspected clean state only when getMissionDetections returns 200 OK with empty []', () => {

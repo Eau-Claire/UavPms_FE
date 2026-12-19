@@ -463,11 +463,10 @@ export class GisMonitoring implements OnInit, AfterViewInit, OnDestroy {
           this.afterLoad(after);
           restore?.();
         },
-        // Không nuốt lỗi (HC-05): báo lỗi thật, bản đồ trống.
+        // Không nuốt lỗi (HC-05): báo lỗi thật ngay trên bản đồ (không gọi toast trùng — FE-REQ-251 FR-005).
         error: (error: unknown) => {
           const message = httpStatus(error) === HTTP_FORBIDDEN ? DATA_FORBIDDEN : DATA_LOAD_ERROR;
           this.error.set(message);
-          this.toast.error(message);
           this.towers.set([]);
           this.lines.set([]);
           this.spans.set([]);

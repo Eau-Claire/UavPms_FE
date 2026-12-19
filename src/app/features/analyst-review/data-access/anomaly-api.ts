@@ -159,17 +159,17 @@ export const REJECT_REASONS = [
   {
     value: 'ImageNoise',
     label: 'Nhiễu ảnh / Góc chụp không rõ ràng',
-    suggestion: 'Nhiễu ảnh / Góc chụp không rõ ràng — không đủ căn cứ xác nhận khuyết tật.',
+    suggestion: 'Nhiễu ảnh / Góc chụp không rõ ràng — không đủ căn cứ xác nhận khiếm khuyết.',
   },
   {
     value: 'ShadowReflection',
     label: 'Bóng đổ / Phản xạ bề mặt kim loại',
-    suggestion: 'Bóng đổ / Phản xạ bề mặt kim loại trên chi tiết cột điện, không phải khuyết tật.',
+    suggestion: 'Bóng đổ / Phản xạ bề mặt kim loại trên chi tiết cột điện, không phải khiếm khuyết.',
   },
   {
     value: 'NotPowerlineDefect',
-    label: 'Không phải khuyết tật lưới điện',
-    suggestion: 'Không phải khuyết tật lưới điện — đối tượng nhận diện nằm ngoài phạm vi hư hỏng thiết bị.',
+    label: 'Không phải khiếm khuyết lưới điện',
+    suggestion: 'Không phải khiếm khuyết lưới điện — đối tượng nhận diện nằm ngoài phạm vi hư hỏng thiết bị.',
   },
   {
     value: 'Duplicate',
@@ -578,7 +578,7 @@ export class AnomalyApi {
       .pipe(map((response) => normalizeAnalysisRun(unwrapApiData(response))));
   }
 
-  /** Lấy danh sách các phát hiện khuyết tật đã được thẩm định & xác nhận (Confirmed) */
+  /** Lấy danh sách các phát hiện khiếm khuyết đã được thẩm định & xác nhận (Confirmed) */
   listConfirmed(params?: AnomalyListParams): Observable<AnomalyPage> {
     const pageIndex = params?.pageIndex ?? 1;
     const pageSize = params?.pageSize ?? DEFAULT_PAGE_SIZE;

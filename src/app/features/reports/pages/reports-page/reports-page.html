@@ -59,7 +59,7 @@
                 <td><div class="report-truncate" [title]="row.typeName">{{ row.typeName }}</div></td>
                 <td class="col-num">{{ row.version ?? '—' }}</td>
                 <td class="col-status"><span class="report-pdf-state" [class.report-pdf-ready]="row.pdfReady === true">{{ pdfStatusLabel(row) }}</span></td>
-                <td><div class="report-truncate report-mono" [title]="row.sourceId ?? ''">{{ row.sourceId || '—' }}</div></td>
+                <td><div class="report-source-code report-mono" [title]="row.sourceId ?? ''">{{ row.sourceId || '—' }}</div></td>
                 <td><div class="report-truncate" [title]="row.region?.name ?? ''">{{ row.region?.name || '—' }}</div></td>
                 <td class="col-date">{{ (row.createdAt | asiaDate) || '—' }}</td>
                 <td class="col-action col-sticky-right">
