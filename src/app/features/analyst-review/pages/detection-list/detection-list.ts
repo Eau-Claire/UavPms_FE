@@ -13,7 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } from 'rxjs';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
@@ -318,23 +318,8 @@ export class DetectionList {
 
   protected statusText(item: AnomalyItem): string {
     if (item.supersededById) return 'Đã thay thế';
-    switch (item.validationStatus) {
-      case 'Confirmed':
-        return 'Đã xác nhận';
-      case 'Resolved':
-        return 'Đã khắc phục';
-      case 'Rejected':
-        return 'Đã từ chối';
-      case 'InReview':
-        return 'Đang thẩm định';
-      case 'Pending':
-        return statusLabel('Pending');
-      case 'Unknown':
-      case '':
-        return 'Thiếu dữ liệu';
-      default:
-        return statusLabel(item.validationStatus);
-    }
+    if (!item.validationStatus || item.validationStatus === 'Unknown') return 'Thiếu dữ liệu';
+    return detectionStatusLabel(item.validationStatus);
   }
 
   protected itemStatusColorClass(item: AnomalyItem): string {

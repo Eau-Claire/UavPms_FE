@@ -365,6 +365,29 @@ export const priorityColorClass = (priority?: string | null): string => {
   return 'text-slate-600 font-medium';
 };
 
+/**
+ * Nhãn trạng thái thẩm định phát hiện / khiếm khuyết dùng chung (Single Source of Truth).
+ * Khớp `audit-presentation.ts`: Pending / InReview / UnderReview / PendingReview → "Chờ thẩm định".
+ * Không ảnh hưởng `statusLabel('PENDING')` ("Chờ duyệt") của báo cáo hiện trường hay luồng khác.
+ */
+export const detectionStatusLabel = (
+  status?: string | null,
+  superseded = false,
+): string => {
+  if (superseded) return 'Đã thay thế';
+  const raw = (status ?? '').trim();
+  const key = raw.toLowerCase().replace(/[\s_-]/g, '');
+  if (!key || key === 'unknown') return '—';
+  if (key === 'superseded') return 'Đã thay thế';
+  if (key === 'confirmed' || key === 'approved' || key === 'accepted') return 'Đã xác nhận';
+  if (key === 'rejected' || key === 'dismissed') return 'Đã từ chối';
+  if (key === 'resolved' || key === 'closed') return 'Đã khắc phục';
+  if (key === 'pending' || key === 'inreview' || key === 'underreview' || key === 'pendingreview') {
+    return 'Chờ thẩm định';
+  }
+  return statusLabel(raw);
+};
+
 /** Chuẩn hóa nhãn vai trò người dùng / nhân sự sang tiếng Việt thống nhất (Single Source of Truth). */
 export const roleLabelVietnamese = (role?: string | null): string => {
   const key = (role ?? '').toString().trim().toUpperCase().replace(/[\s_-]/g, '');

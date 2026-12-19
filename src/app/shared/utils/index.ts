@@ -50,3 +50,10 @@ export {
   sameTowerSequence,
   toggleContiguousTower,
 } from './contiguous-tower-range';
+
+export {
+  type DetectionAssetInput,
+  type DetectionAssetLookups,
+  type ResolvedDetectionAsset,
+  resolveDetectionAsset,
+} from './detection-asset.util';

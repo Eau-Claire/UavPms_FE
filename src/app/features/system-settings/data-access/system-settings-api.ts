@@ -20,7 +20,7 @@ export interface SystemSettingViewItem extends SystemSettingItem {
 
 export const SYSTEM_SETTING_GROUP_LABELS: Readonly<Record<Exclude<SystemSettingGroup, 'ALL'>, string>> = {
   CheckIn: 'Check-in GPS',
-  PreMission: 'Ngưỡng Pre-Mission',
+  PreMission: 'Ngưỡng kiểm tra tiền bay',
   Hangfire: 'Nhắc hạn tự động',
   UploadSession: 'Tải tệp & Phiên',
   DroneAi: 'UAV & Phân tích AI',

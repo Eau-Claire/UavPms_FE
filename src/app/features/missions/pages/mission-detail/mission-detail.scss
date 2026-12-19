@@ -1876,14 +1876,10 @@
   font-size: 13px;
   font-weight: 600;
   color: #0f172a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mission-span-detail-link {
-  flex-shrink: 0;
-  font-size: 12.5px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
 }
 
 .modal-overlay {

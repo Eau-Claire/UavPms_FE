@@ -699,9 +699,9 @@
             }
             <span
               class="telemetry-status-pill"
-              [class.connected]="telemetryService.status() === 'connected'"
-              [class.connecting]="telemetryService.status() === 'connecting'"
-              [class.error]="telemetryService.status() === 'error'"
+              [class.connected]="telemetryStatus() === 'connected'"
+              [class.connecting]="telemetryStatus() === 'connecting'"
+              [class.error]="telemetryStatus() === 'error'"
             >
               {{ telemetryStatusLabel() }}
             </span>
@@ -838,13 +838,6 @@
                     <span class="waypoint-index">{{ span.sequenceOrder ?? $index + 1 }}</span>
                     <span class="mission-span-label" [title]="span.spanCode || ''">{{ spanDisplayLabel(span) }}</span>
                   </button>
-                  @if (span.spanId) {
-                    <a
-                      class="app-btn-action mission-span-detail-link"
-                      [routerLink]="['/spans', span.spanId]"
-                      [attr.aria-label]="'Xem chi tiết khoảng cột ' + (span.spanCode || span.spanId)"
-                    >Chi tiết</a>
-                  }
                 </div>
               }
             </div>
@@ -1612,14 +1605,13 @@
                                 </span>
                               </td>
                               <td>
-                                @if (item.tower && item.tower !== '—') {
-                                  <span class="cell-primary cell-truncate" [title]="item.tower">{{
-                                    item.tower
-                                  }}</span>
-                                } @else if (item.towerId) {
-                                  <span class="cell-primary cell-truncate">Đã gắn cột</span>
+                                @let asset = detectionAsset(item);
+                                @if (asset.kind !== 'none') {
+                                  <span class="cell-primary cell-code-wrap" [title]="asset.label + ': ' + asset.code">{{
+                                    asset.label
+                                  }}: {{ asset.code }}</span>
                                 } @else {
-                                  <span class="text-red-700">Chưa gắn cột</span>
+                                  <span class="cell-muted">—</span>
                                 }
                               </td>
                               <td class="col-center">
@@ -1759,15 +1751,14 @@
                                 }
                               </div>
                               <div class="meta-row">
-                                <span>Cột điện</span>
-                                @if (item.tower && item.tower !== '—') {
-                                  <strong class="meta-value-truncate" [title]="item.tower">{{
-                                    item.tower
+                                @let cardAsset = detectionAsset(item);
+                                <span>{{ cardAsset.label }}</span>
+                                @if (cardAsset.code !== '—') {
+                                  <strong class="meta-value-truncate" [title]="cardAsset.code">{{
+                                    cardAsset.code
                                   }}</strong>
-                                } @else if (item.towerId) {
-                                  <strong class="meta-value-truncate">Đã gắn cột</strong>
                                 } @else {
-                                  <strong class="text-red-700">Chưa gắn cột</strong>
+                                  <strong class="cell-muted">—</strong>
                                 }
                               </div>
                             </div>

@@ -177,9 +177,10 @@
               <table class="app-data-table">
                 <colgroup>
                   <col style="width: 190px" />
-                  <col style="width: 96px" />
+                  <col style="width: 88px" />
                   <col style="width: 210px" />
                   <col style="width: auto" />
+                  <col style="width: 100px" />
                 </colgroup>
                 <thead>
                   <tr>
@@ -187,6 +188,7 @@
                     <th scope="col" class="col-num">Thứ tự</th>
                     <th scope="col">Mã cột</th>
                     <th scope="col">Loại cột</th>
+                    <th scope="col" class="col-action">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -194,11 +196,18 @@
                     <tr>
                       <td class="cell-secondary mono-value tabular-nums">{{ tower.transmissionLineCode || '—' }}</td>
                       <td class="col-num mono-value">{{ tower.sequenceOrder ?? '—' }}</td>
-                      <td><a class="code-link" [routerLink]="['/towers', tower.towerId]">{{ tower.towerCode || '—' }}</a></td>
+                      <td><span class="cell-primary cell-code-wrap tabular-nums">{{ tower.towerCode || '—' }}</span></td>
                       <td class="cell-secondary" [title]="tower.towerType || ''">{{ tower.towerType || '—' }}</td>
+                      <td class="col-action">
+                        <a
+                          class="app-btn-action"
+                          [routerLink]="['/towers', tower.towerId]"
+                          [attr.aria-label]="'Chi tiết cột ' + (tower.towerCode || tower.towerId)"
+                        >Chi tiết</a>
+                      </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="4" class="app-empty-cell">{{ data.towers.length ? 'Không có cột phù hợp với bộ lọc.' : 'Đợt kiểm tra chưa có cột trong phạm vi.' }}</td></tr>
+                    <tr><td colspan="5" class="app-empty-cell">{{ data.towers.length ? 'Không có cột phù hợp với bộ lọc.' : 'Đợt kiểm tra chưa có cột trong phạm vi.' }}</td></tr>
                   }
                 </tbody>
               </table>

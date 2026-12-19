@@ -129,13 +129,12 @@
             @for (drone of paginatedDrones(); track drone.id) {
               <tr>
                 <td class="management-code-cell">
-                  <a
-                    class="cell-primary cell-truncate"
-                    [routerLink]="['/drones', drone.id]"
+                  <span
+                    class="cell-primary cell-code-wrap tabular-nums"
                     [title]="drone.code + (drone.serialNumber ? ' · S/N: ' + drone.serialNumber : '')"
                   >
                     {{ drone.code }}
-                  </a>
+                  </span>
                 </td>
                 <td>
                   <span class="cell-primary cell-truncate" [title]="drone.name + ' · ' + drone.model">
@@ -212,7 +211,7 @@
         <fieldset class="create-asset-fields" [disabled]="busy() || !!createdDrone()" aria-label="Thông tin tài sản UAV">
         <div class="form-row">
           <div class="form-group">
-            <label for="drone-code">Mã UAV (Drone Code) <span class="req">*</span></label>
+            <label for="drone-code">Mã UAV <span class="req">*</span></label>
             <input id="drone-code" type="text" formControlName="code" placeholder="Ví dụ: UAV-001" />
           </div>
           <div class="form-group">

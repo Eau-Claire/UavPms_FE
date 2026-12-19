@@ -518,6 +518,14 @@
     white-space: nowrap;
   }
 
+  .cell-code-wrap {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.35;
+  }
+
   .col-center,
   .col-status,
   .col-action {

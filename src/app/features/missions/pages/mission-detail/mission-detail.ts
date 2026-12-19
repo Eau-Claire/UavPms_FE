@@ -42,8 +42,14 @@ import {
   priorityColorClass,
   statusColorClass,
   statusLabel as globalStatusLabel,
+  detectionStatusLabel as sharedDetectionStatusLabel,
 } from '../../../../shared/status/status';
-import { DEFAULT_PAGE_SIZE, parseGpsCoordinates } from '../../../../shared/utils';
+import {
+  DEFAULT_PAGE_SIZE,
+  parseGpsCoordinates,
+  ResolvedDetectionAsset,
+  resolveDetectionAsset,
+} from '../../../../shared/utils';
 import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
 import {
   InspectionObjective,
@@ -375,8 +381,11 @@ export interface MissionDetectionView {
     readonly height: number;
   };
   readonly missionId: string;
+  readonly targetAssetType: string | null;
   readonly towerId: string;
   readonly tower: string;
+  readonly spanId: string;
+  readonly spanCode: string;
   readonly gps: string;
   readonly latitude: number | null;
   readonly longitude: number | null;
@@ -1088,8 +1097,9 @@ export class MissionDetail {
       if (!query) {
         return true;
       }
+      const asset = this.detectionAsset(item);
       const haystack =
-        `${item.title} ${item.tower} ${item.categoryCode} ${item.description}`.toLowerCase();
+        `${item.title} ${asset.code} ${item.tower} ${item.spanCode} ${item.categoryCode} ${item.description}`.toLowerCase();
       return haystack.includes(query);
     });
 
@@ -1901,7 +1911,7 @@ export class MissionDetail {
 
   private loadMissionSpanContext(spanId: string): void {
     const linesApi = this.resolveLinesApi();
-    if (!linesApi) return;
+    if (!linesApi || typeof linesApi.getMissionSpanContext !== 'function') return;
     this.spanContextSub = linesApi.getMissionSpanContext(spanId).subscribe({
       next: (spans) => {
         this.spanContext.set(spans);
@@ -2036,11 +2046,17 @@ export class MissionDetail {
     });
   }
 
+  protected telemetryStatus(): string {
+    return typeof this.telemetryService.status === 'function'
+      ? this.telemetryService.status()
+      : 'disconnected';
+  }
+
   protected telemetryStatusLabel(): string {
     const missionStatus = normalizeMissionStatus(this.mission()?.status);
     if (missionStatus === 'Completed') return 'Đã dừng telemetry';
     if (missionStatus !== 'InProgress') return 'Chưa bắt đầu telemetry';
-    switch (this.telemetryService.status()) {
+    switch (this.telemetryStatus()) {
       case 'connected':
         // Kết nối broker xong chưa có nghĩa là đã có gói dữ liệu của UAV này.
         return this.telemetryService.telemetry()
@@ -3593,16 +3609,22 @@ export class MissionDetail {
   }
 
   protected detectionStatusLabel(status: string): string {
-    const s = String(status || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_-]/g, '');
-    if (s === 'confirmed' || s === 'approved' || s === 'accepted') return 'Đã xác nhận';
-    if (s === 'rejected' || s === 'dismissed') return 'Đã từ chối';
-    if (s === 'resolved' || s === 'closed') return 'Đã khắc phục';
-    if (s === 'inreview' || s === 'underreview') return 'Đang thẩm định';
-    if (s === 'pending') return 'Chờ duyệt';
-    return '—';
+    return sharedDetectionStatusLabel(status);
+  }
+
+  protected detectionAsset(detection: MissionDetectionView): ResolvedDetectionAsset {
+    const towersById = new Map<string, string>();
+    for (const target of this.mission()?.targets ?? []) {
+      if (target.towerId && target.towerCode) towersById.set(target.towerId, target.towerCode);
+    }
+    const spansById = new Map<string, string>();
+    for (const span of this.missionSpans()) {
+      const code = span.spanCode?.trim();
+      if (!code) continue;
+      if (span.spanId) spansById.set(span.spanId, code);
+      if (span.id) spansById.set(span.id, code);
+    }
+    return resolveDetectionAsset(detection, { towersById, spansById });
   }
 
   protected displayValue(value: string | null | undefined): string {
@@ -4031,8 +4053,11 @@ export class MissionDetail {
       cropImageUrl: previewUrl,
       boundingBox: item.boundingBox,
       missionId: item.missionId,
+      targetAssetType: item.targetAssetType ?? null,
       towerId: item.towerId || '',
       tower: item.tower || '—',
+      spanId: item.spanId || '',
+      spanCode: item.spanCode || '',
       gps: item.gps || '—',
       latitude: coords?.lat ?? null,
       longitude: coords?.lng ?? null,

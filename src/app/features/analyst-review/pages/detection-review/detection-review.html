@@ -14,7 +14,7 @@
       @if (totalQueueCount() > 0 || (queueIndex() !== -1 && queueIds().length > 0)) {
         <span class="queue-counter-tag tabular-nums">
           @if (totalQueueCount() > 0) {
-            Chờ duyệt: {{ pendingCount() }} / {{ totalQueueCount() }}
+            Chờ thẩm định: {{ pendingCount() }} / {{ totalQueueCount() }}
             @if (reviewedCount() > 0) {
               · Đã duyệt: {{ reviewedCount() }}
             }

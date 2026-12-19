@@ -527,8 +527,8 @@ export class MissionsApi {
 
   getMissionDetections(missionId: string): Observable<readonly MissionBackendDetection[]> {
     return this.http
-      .get<unknown>(`${this.url}/${missionId}/detections`)
-      .pipe(map((res) => readInspectionItems(unwrapApiData(res)).map(normalizeBackendDetection)));
+      .get<unknown>(`${this.url}/${missionId}/ai-analysis/detections`)
+      .pipe(map((res) => flattenMissionAiDetections(unwrapApiData(res), missionId)));
   }
 
   reviewDetection(
@@ -920,6 +920,48 @@ function compareSavedMediaNewestFirst(a: MissionSavedMedia, b: MissionSavedMedia
   return 0;
 }
 
+function formatTimestampSeconds(seconds: number | null): string | undefined {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return undefined;
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function flattenMissionAiDetections(
+  data: unknown,
+  fallbackMissionId: string,
+): readonly MissionBackendDetection[] {
+  const items = readInspectionItems(data);
+  const flattened: MissionBackendDetection[] = [];
+
+  for (const item of items) {
+    const media = asRecord(item);
+    const nested = media ? readArray(media['detections']) : [];
+    if (nested.length > 0 || (media && Array.isArray(media['detections']))) {
+      const mediaId = optionalText(media, 'mediaId') ?? undefined;
+      const missionId = optionalText(media, 'missionId') ?? fallbackMissionId;
+      const mediaFileUrl = optionalText(media, 'fileUrl');
+      for (const det of nested) {
+        const detRec = asRecord(det);
+        if (!detRec) continue;
+        flattened.push(
+          normalizeBackendDetection({
+            ...detRec,
+            missionId: optionalText(detRec, 'missionId') ?? missionId,
+            mediaId: optionalText(detRec, 'mediaId') ?? mediaId,
+            sourceUrl: optionalText(detRec, 'sourceUrl') ?? mediaFileUrl,
+          }),
+        );
+      }
+      continue;
+    }
+    flattened.push(normalizeBackendDetection(item));
+  }
+
+  return flattened;
+}
+
 export function normalizeBackendDetection(raw: unknown): MissionBackendDetection {
   const r = asRecord(raw);
   const box = asRecord(r?.['boundingBox']);
@@ -937,36 +979,52 @@ export function normalizeBackendDetection(raw: unknown): MissionBackendDetection
   const rawFrameOrImage =
     optionalText(r, 'frameImageUrl') ??
     optionalText(r, 'frameUrl') ??
+    optionalText(r, 'cropUrl') ??
     optionalText(r, 'imageUrl') ??
     optionalText(r, 'thumbnailUrl');
   const imageUrl =
     rawFrameOrImage && !VIDEO_URL_RE.test(rawFrameOrImage) ? rawFrameOrImage : undefined;
+  const timestampSeconds =
+    readOptionalNumber(r, 'timestampSeconds') ?? readOptionalNumber(r, 'timestamp');
+  const rawTower = optionalText(r, 'tower');
+  const tower =
+    rawTower && rawTower.trim().toLowerCase() === 'cột chưa xác định' ? undefined : rawTower;
+  const rawNotes = readOptionalString(r, 'reviewNotes') ?? readOptionalString(r, 'analystNotes');
+  const title =
+    optionalText(r, 'title') ??
+    optionalText(r, 'categoryName') ??
+    optionalText(r, 'class') ??
+    '';
 
   return {
     id: readString(r, 'id'),
     missionId: readString(r, 'missionId'),
     mediaId: optionalText(r, 'mediaId'),
-    towerId: optionalText(r, 'towerId'),
-    tower: optionalText(r, 'tower'),
+    targetAssetType: optionalText(r, 'targetAssetType') ?? null,
+    towerId: optionalText(r, 'towerId') ?? null,
+    tower,
+    spanId: optionalText(r, 'spanId') ?? null,
+    spanCode: optionalText(r, 'spanCode'),
     gps: formatGpsPair(coords) || undefined,
     latitude: coords?.lat ?? null,
     longitude: coords?.lng ?? null,
-    title: readString(r, 'title'),
+    title,
     categoryCode: optionalText(r, 'categoryCode'),
     severityWeight: optionalNum(r, 'severityWeight'),
-    isEmergency: readBoolean(r, 'isEmergency'),
-    status: readString(r, 'status'),
+    isEmergency: readBoolean(r, 'isEmergency') || readBoolean(r, 'isEmergencyClass'),
+    status: optionalText(r, 'status') ?? optionalText(r, 'validationStatus') ?? '',
     boundingBox,
-    timestampSeconds: readOptionalNumber(r, 'timestampSeconds'),
-    timestampLabel: optionalText(r, 'timestampLabel'),
+    timestampSeconds,
+    timestampLabel:
+      optionalText(r, 'timestampLabel') ?? formatTimestampSeconds(timestampSeconds ?? null),
     frameIndex: readOptionalNumber(r, 'frameIndex'),
     imageUrl,
     sourceUrl: optionalText(r, 'sourceUrl'),
     description: humanReviewNote(optionalText(r, 'description')) || undefined,
-    detectedAt: optionalText(r, 'detectedAt'),
-    reviewedByUserId: readOptionalString(r, 'reviewedByUserId'),
-    reviewedAt: readOptionalString(r, 'reviewedAt'),
-    reviewNotes: humanReviewNote(readOptionalString(r, 'reviewNotes')) || null,
+    detectedAt: optionalText(r, 'detectedAt') ?? optionalText(r, 'createdAt'),
+    reviewedByUserId: readOptionalString(r, 'reviewedByUserId') ?? readOptionalString(r, 'analystId'),
+    reviewedAt: readOptionalString(r, 'reviewedAt') ?? readOptionalString(r, 'validatedAt'),
+    reviewNotes: humanReviewNote(rawNotes) || null,
   };
 }
 
