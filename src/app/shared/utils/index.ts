@@ -59,3 +59,4 @@ export {
 } from './detection-asset.util';
 
 export { GUID_RE, isGuid } from './guid.util';
+export { formatMediaTimestamp } from './media-time.util';
