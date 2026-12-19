@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DatePipe } from '@angular/common';
 import {
@@ -15,7 +16,7 @@ import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } f
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, isGuid } from '../../../../shared/utils';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
 import {
   LabelStatus,
@@ -33,6 +34,9 @@ import {
 } from '../../data-access/anomaly-api';
 
 type ReviewStatusFilter = 'Pending' | 'Confirmed' | 'Rejected' | 'Labeling';
+
+const GUID_NOT_FOUND_MESSAGE = 'Không tìm thấy khiếm khuyết';
+const GUID_LOOKUP_ERROR_FALLBACK = 'Không thể tra cứu khiếm khuyết theo mã.';
 
 @Component({
   selector: 'app-detection-list',
@@ -215,6 +219,11 @@ export class DetectionList {
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe((query) => {
         this.search.set(query);
+        const trimmed = query.trim();
+        if (isGuid(trimmed)) {
+          this.lookupByGuid(trimmed);
+          return;
+        }
         this.page.set(1);
         this.load();
       });
@@ -237,12 +246,54 @@ export class DetectionList {
   }
 
   protected load(): void {
+    const trimmedSearch = this.search().trim();
+    if (isGuid(trimmedSearch)) {
+      this.lookupByGuid(trimmedSearch);
+      return;
+    }
+
     this.activeSub?.unsubscribe();
     this.fetching.set(true);
     this.error.set('');
 
     const filter = this.statusFilter();
     this.fetchList(filter);
+  }
+
+  // Tra cứu trực tiếp theo GUID in trên biên bản PDF mà không xóa rỗng danh sách hiện tại khi lỗi.
+  private lookupByGuid(guid: string): void {
+    this.activeSub?.unsubscribe();
+    this.fetching.set(true);
+    this.error.set('');
+
+    this.activeSub = this.api
+      .getAnomalyById(guid)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.initialLoading.set(false);
+          this.fetching.set(false);
+        }),
+      )
+      .subscribe({
+        next: (item) => {
+          if (!item) {
+            this.error.set(GUID_NOT_FOUND_MESSAGE);
+            return;
+          }
+          this.openDetail(item);
+        },
+        error: (err: unknown) => {
+          this.error.set(this.guidLookupErrorMessage(err));
+        },
+      });
+  }
+
+  private guidLookupErrorMessage(err: unknown): string {
+    if (err instanceof HttpErrorResponse && err.status === 404) {
+      return GUID_NOT_FOUND_MESSAGE;
+    }
+    return anomalyErrorMessage(err, GUID_LOOKUP_ERROR_FALLBACK);
   }
 
   private fetchList(filter: ReviewStatusFilter): void {
