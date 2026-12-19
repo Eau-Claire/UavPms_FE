@@ -92,7 +92,7 @@
     <div class="app-table-scroll assessment-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 135px" />
+          <col style="width: 156px" />
           <col style="width: auto" />
           <col style="width: 145px" />
           <col style="width: 84px" />
@@ -148,7 +148,7 @@
             @for (item of filteredItems(); track item.id) {
               <tr>
                 <td class="management-code-cell">
-                  <span class="cell-primary cell-truncate" [title]="item.assessmentCode">
+                  <span class="cell-primary cell-code-wrap tabular-nums" [title]="item.assessmentCode">
                     {{ item.assessmentCode }}
                   </span>
                 </td>
@@ -279,14 +279,6 @@
       >
         <div class="assessment-modal-header">
           <h3 id="cancelListModalTitle">Xác nhận hủy kiểm tra tiền bay</h3>
-          <button
-            type="button"
-            class="app-btn-action"
-            (click)="closeCancelModal()"
-            [disabled]="actionBusyId() === targetItem.id"
-          >
-            Đóng
-          </button>
         </div>
 
         <div class="assessment-modal-body">

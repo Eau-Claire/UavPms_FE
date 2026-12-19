@@ -1,3 +1,4 @@
+import { LinesApi } from '../../../../core/services/lines-api';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Signal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -1411,6 +1412,18 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
   const overview = (role: UserRole, overrides: Partial<Mission>) =>
     setupResultsFixture(role, [], [], overrides, 'overview');
 
+  it('looks up the span code by id when a detection is linked to a span outside the mission snapshot', () => {
+    const getSpan = vi.fn(() => of({ id: 'span-x', spanCode: 'LN-A:T1-T2' }));
+    TestBed.configureTestingModule({ providers: [{ provide: LinesApi, useValue: { getSpan } }] });
+    const host = setupResultsFixture('Analyst', [
+      makeBackendDetection({ tower: undefined, targetAssetType: 'Span', spanId: 'span-x' }),
+    ]);
+    fixture.detectChanges();
+
+    expect(getSpan).toHaveBeenCalledExactlyOnceWith('span-x');
+    expect(host.querySelector('.detection-card')?.textContent).toContain('LN-A:T1-T2');
+  });
+
   it('shows saved mission media on the processing tab after a page reload', () => {
     const savedFiles: MissionSavedMedia[] = [
       {
@@ -1456,7 +1469,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(cards[0].textContent).toContain('Video');
     expect(cards[0].textContent).toContain('Chưa có kết quả AI');
     expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
-    expect(cards[1].textContent).toContain('2 khiếm khuyết AI ghi nhận');
+    expect(cards[1].textContent).toContain('2 khiếm khuyết');
     expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
     expect(cards[1].textContent).toContain('AI: Đã phân tích');
     expect(cards[1].textContent).toContain('Chờ thẩm định');
@@ -1477,6 +1490,9 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     Array.from(host.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === label,
     );
+  // Check-in của Kiểm tra viên nằm ở banner đầu trang; khối đội ngũ chỉ còn nút cho vai trò khác.
+  const checkInButton = (host: HTMLElement) =>
+    buttonWithLabel(host, 'Check-in') ?? buttonWithLabel(host, 'Check-in tại điểm bay');
 
   it('shows the member their own acceptance only and keeps it available after the advisory deadline', () => {
     const team = [
@@ -1522,7 +1538,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     for (const role of ['SystemAdmin', 'Manager', 'Analyst', 'Technician', 'Inspector'] as const) {
       const host = overview(role, { status: 'Preparing' });
       const expected = role === 'Inspector' || role === 'SystemAdmin';
-      expect(Boolean(buttonWithLabel(host, 'Check-in tại điểm bay'))).toBe(expected);
+      expect(Boolean(checkInButton(host))).toBe(expected);
       fixture.destroy();
       TestBed.resetTestingModule();
     }
@@ -1531,10 +1547,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       assignmentRole: 'ANALYST' as const,
     };
     expect(
-      buttonWithLabel(
-        overview('Inspector', { status: 'Preparing', team: [otherSlot] }),
-        'Check-in tại điểm bay',
-      ),
+      checkInButton(overview('Inspector', { status: 'Preparing', team: [otherSlot] })),
     ).toBeUndefined();
   });
 
@@ -2301,8 +2314,8 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
 
     const telemetryBar = host.querySelector('.mission-telemetry-bar')?.textContent ?? '';
     expect(telemetryBar).toContain('UAV-01');
-    expect(telemetryBar).toContain('10.823100');
-    expect(telemetryBar).toContain('106.629700');
+    expect(telemetryBar).toContain('10.82310');
+    expect(telemetryBar).toContain('106.62970');
     expect(telemetryBar).toContain('35.5 m');
     expect(telemetryBar).toContain('12.6 m/s');
     expect(telemetryBar).toContain('85%');
@@ -2326,7 +2339,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     (service.status as unknown as { set: (value: string) => void }).set('connected');
     fixture.detectChanges();
     expect(host.textContent).toContain('Đã kết nối, chờ dữ liệu UAV');
-    expect(host.textContent).not.toContain('Đang nhận telemetry');
+    expect(host.textContent).not.toContain('Đang bay (có tín hiệu UAV)');
 
     const component = fixture.componentInstance as unknown as {
       mission: { (): Mission | null; set: (value: Mission | null) => void };
@@ -2337,7 +2350,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     fixture.detectChanges();
 
     expect(service.disconnect).toHaveBeenCalled();
-    expect(host.textContent).toContain('Đã dừng telemetry');
+    expect(host.textContent).toContain('Đã kết thúc bay');
     expect(host.querySelector('.mission-telemetry-bar')).toBeNull();
     expect(host.querySelector('.drone-focus-btn')).toBeNull();
   });
@@ -2366,13 +2379,13 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
   it('does not connect telemetry before mission start or for an already completed mission', () => {
     const ready = setupCancelTest(null, { missionOverrides: { status: 'Ready' } });
     expect(TestBed.inject(MissionTelemetryService).connect).not.toHaveBeenCalled();
-    expect(ready.host.textContent).toContain('Chưa bắt đầu telemetry');
+    expect(ready.host.textContent).toContain('Chưa bay');
     fixture.destroy();
     TestBed.resetTestingModule();
 
     const completed = setupCancelTest(null, { missionOverrides: { status: 'Completed' } });
     expect(TestBed.inject(MissionTelemetryService).connect).not.toHaveBeenCalled();
-    expect(completed.host.textContent).toContain('Đã dừng telemetry');
+    expect(completed.host.textContent).toContain('Đã kết thúc bay');
   });
 
   it('starts MQTT only after the server confirms InProgress following Start', () => {
@@ -2507,7 +2520,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     });
     fixture.detectChanges();
     expect(manager.toast.toasts().map((item) => item.message)).toContain(
-      'Minh (Phi công) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
+      'Minh (Kiểm tra viên) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
     );
     manager.toast.clear();
     fixture.destroy();
@@ -2916,9 +2929,14 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       team,
     });
     const checkInBtn = Array.from(host.querySelectorAll('button')).find((b) =>
-      (b.textContent ?? '').includes('Check-in tại điểm bay'),
+      /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
     );
     expect(checkInBtn).toBeTruthy();
+    // Không hiện 2 nút check-in (banner + khối đội ngũ) cùng lúc.
+    const checkInCount = Array.from(host.querySelectorAll('button')).filter((btn) =>
+      /^Check-in( tại điểm bay)?$/.test((btn.textContent ?? '').trim()),
+    ).length;
+    expect(checkInCount).toBe(1);
   });
 
   it('renders video detection in drawer with extracted frame image, 2-row GPS, and no <video> scrubber', () => {
@@ -3003,7 +3021,11 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       Array.from(host.querySelectorAll('button')).find((b) =>
         (b.textContent ?? '').includes(label),
       );
-    expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
+    const findCheckIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).find((b) =>
+        /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
+      );
+    expect(findCheckIn(host)).toBeUndefined();
     expect(findBtn('Bắt đầu nhiệm vụ')).toBeTruthy();
   });
 
@@ -3036,12 +3058,12 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       ],
       team,
     });
-    const findBtn = (label: string) =>
-      Array.from(host.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes(label),
+    const findCheckIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).find((b) =>
+        /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
       );
 
-    expect(findBtn('Check-in tại điểm bay')).toBeTruthy();
+    expect(findCheckIn(host)).toBeTruthy();
   });
 
   it('hides Check-in button permanently after the signed-in Inspector checks in even when reload omits checkedInAt', async () => {
@@ -3083,17 +3105,17 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       ],
       team,
     });
-    const findBtn = (label: string) =>
-      Array.from(host.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes(label),
+    const findCheckIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).find((b) =>
+        /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
       );
 
-    expect(findBtn('Check-in tại điểm bay')).toBeTruthy();
+    expect(findCheckIn(host)).toBeTruthy();
     await component.checkInFlight();
     fixture.detectChanges();
 
     expect(checkIn).toHaveBeenCalledTimes(1);
-    expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
+    expect(findCheckIn(host)).toBeUndefined();
   });
 
   it('locks upload controls while AI is processing and resets Upload tab once analysis completes', () => {

@@ -42,8 +42,18 @@ import {
   priorityColorClass,
   statusColorClass,
   statusLabel as globalStatusLabel,
+  detectionStatusLabel as sharedDetectionStatusLabel,
 } from '../../../../shared/status/status';
-import { DEFAULT_PAGE_SIZE, parseGpsCoordinates } from '../../../../shared/utils';
+import {
+  DEFAULT_PAGE_SIZE,
+  parseGpsCoordinates,
+  ResolvedDetectionAsset,
+  resolveDetectionAsset,
+} from '../../../../shared/utils';
+import {
+  formatGpsCoordinate,
+  formatGpsCoordinates,
+} from '../../../../shared/utils/gps-parse.util';
 import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
 import {
   InspectionObjective,
@@ -375,8 +385,11 @@ export interface MissionDetectionView {
     readonly height: number;
   };
   readonly missionId: string;
+  readonly targetAssetType: string | null;
   readonly towerId: string;
   readonly tower: string;
+  readonly spanId: string;
+  readonly spanCode: string;
   readonly gps: string;
   readonly latitude: number | null;
   readonly longitude: number | null;
@@ -634,6 +647,9 @@ export class MissionDetail {
   private hasFocusedDroneOnce = false;
   private readonly spanInjector = inject(Injector);
   private readonly spanContext = signal<readonly SpanSummary[]>([]);
+  /** Mã khoảng cột tra theo id khi phát hiện gắn khoảng cột không có trong snapshot của nhiệm vụ. */
+  private readonly extraSpanCodes = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly requestedSpanIds = new Set<string>();
   private spanContextKey = '';
   private spanContextSub?: Subscription;
   private boundSpanClickMap: MapLibreMap | null = null;
@@ -651,30 +667,68 @@ export class MissionDetail {
     if (!current?.projectCode) return '—';
     return current.projectName ? `${current.projectCode} — ${current.projectName}` : current.projectCode;
   });
-  /** Khoảng cột BE sinh từ thứ tự cột hoặc suy từ các cột mục tiêu theo FE-REQ-243/249. */
+  /** Khoảng cột BE sinh từ thứ tự cột hoặc suy từ các cột mục tiêu theo FE-REQ-243/249, luôn sắp tăng dần. */
   protected readonly missionSpans = computed<readonly MissionSpan[]>(() => {
+    const compareSpanOrder = (left: { readonly sequenceOrder?: number | null; readonly spanCode?: string | null }, right: { readonly sequenceOrder?: number | null; readonly spanCode?: string | null }) => {
+      const orderDiff = (left.sequenceOrder ?? Number.MAX_SAFE_INTEGER) - (right.sequenceOrder ?? Number.MAX_SAFE_INTEGER);
+      if (orderDiff !== 0) return orderDiff;
+      return (left.spanCode ?? '').localeCompare(right.spanCode ?? '');
+    };
     const m = this.mission();
     const snapshots = m?.spans ?? [];
     if (snapshots.length) {
-      return [...snapshots].sort(
-        (left, right) => (left.sequenceOrder ?? Number.MAX_SAFE_INTEGER) - (right.sequenceOrder ?? Number.MAX_SAFE_INTEGER),
-      );
+      return [...snapshots].sort(compareSpanOrder);
     }
     const targets = [...(m?.targets ?? [])].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
     const towerIds = targets.map((t) => t.towerId).filter(Boolean);
     if (towerIds.length < 2) return [];
     const activeSpans = this.spanContext().filter((span) => span.isActive !== false);
-    return selectedSpans(activeSpans, towerIds).map((span, index): MissionSpan => ({
-      id: span.id,
-      spanId: span.id,
-      spanCode: span.spanCode,
-      sequenceOrder: span.sequenceOrder ?? index + 1,
-      fromTowerCode: span.fromTowerCode,
-      toTowerCode: span.toTowerCode,
-      lengthMeters: span.lengthMeters,
-      geometry: span.geometry,
-    }));
+    return [...selectedSpans(activeSpans, towerIds)]
+      .sort(compareSpanOrder)
+      .map((span, index): MissionSpan => ({
+        id: span.id,
+        spanId: span.id,
+        spanCode: span.spanCode,
+        sequenceOrder: span.sequenceOrder ?? index + 1,
+        fromTowerCode: span.fromTowerCode,
+        toTowerCode: span.toTowerCode,
+        lengthMeters: span.lengthMeters,
+        geometry: span.geometry,
+      }));
   });
+
+  protected readonly currentAssignmentRoleTitle = computed<string>(() => {
+    const mine = this.myAssignment();
+    return mine ? assignmentRoleLabel(mine.assignmentRole) : '';
+  });
+
+  protected readonly showAcceptanceBanner = computed<boolean>(() => {
+    if (this.isManager()) return false;
+    const mine = this.myAssignment();
+    return Boolean(mine && this.canRespondTo(mine) && this.canAcceptMemberAssignment(mine));
+  });
+
+  protected readonly showCheckInBanner = computed<boolean>(() => {
+    if (this.isManager()) return false;
+    const mine = this.myAssignment();
+    if (!mine || mine.responseStatus !== 'ACCEPTED') return false;
+    const status = normalizeMissionStatus(this.mission()?.status);
+    const ready =
+      status === 'Confirmed' ||
+      status === 'Ready' ||
+      status === 'Assigned' ||
+      status === 'Preparing' ||
+      (status === 'PendingAcceptance' && this.allRolesConfirmed());
+    return ready && this.canCheckIn() && !this.hasCheckedIn();
+  });
+
+  protected formatCoord(value: number | null | undefined): string {
+    return formatGpsCoordinate(value);
+  }
+
+  protected formatCoords(lat: number | null | undefined, lng: number | null | undefined): string {
+    return formatGpsCoordinates(lat, lng);
+  }
 
   protected spanDisplayLabel(span: MissionSpan): string {
     const from = span.fromTowerCode?.trim();
@@ -789,7 +843,7 @@ export class MissionDetail {
 
   protected roleText(assignmentRole: string): string {
     const raw = (assignmentRoleLabel(assignmentRole) || assignmentRole || '').trim().toUpperCase();
-    if (raw.includes('INSPECT') || raw.includes('PILOT')) return 'Phi công';
+    if (raw.includes('INSPECT') || raw.includes('PILOT')) return 'Kiểm tra viên';
     if (raw.includes('ANALYST')) return 'Phân tích';
     if (raw.includes('TECH') || raw.includes('MAINT')) return 'Kỹ thuật';
     return assignmentRoleLabel(assignmentRole);
@@ -1088,8 +1142,9 @@ export class MissionDetail {
       if (!query) {
         return true;
       }
+      const asset = this.detectionAsset(item);
       const haystack =
-        `${item.title} ${item.tower} ${item.categoryCode} ${item.description}`.toLowerCase();
+        `${item.title} ${asset.code} ${item.tower} ${item.spanCode} ${item.categoryCode} ${item.description}`.toLowerCase();
       return haystack.includes(query);
     });
 
@@ -1901,7 +1956,7 @@ export class MissionDetail {
 
   private loadMissionSpanContext(spanId: string): void {
     const linesApi = this.resolveLinesApi();
-    if (!linesApi) return;
+    if (!linesApi || typeof linesApi.getMissionSpanContext !== 'function') return;
     this.spanContextSub = linesApi.getMissionSpanContext(spanId).subscribe({
       next: (spans) => {
         this.spanContext.set(spans);
@@ -2004,7 +2059,7 @@ export class MissionDetail {
     const title = document.createElement('strong');
     title.textContent = code;
     const coordsLine = document.createElement('div');
-    coordsLine.textContent = `GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    coordsLine.textContent = `GPS: ${formatGpsCoordinates(lat, lng)}`;
     content.append(title, coordsLine);
     return content;
   }
@@ -2036,22 +2091,28 @@ export class MissionDetail {
     });
   }
 
+  protected telemetryStatus(): string {
+    return typeof this.telemetryService.status === 'function'
+      ? this.telemetryService.status()
+      : 'disconnected';
+  }
+
   protected telemetryStatusLabel(): string {
     const missionStatus = normalizeMissionStatus(this.mission()?.status);
-    if (missionStatus === 'Completed') return 'Đã dừng telemetry';
-    if (missionStatus !== 'InProgress') return 'Chưa bắt đầu telemetry';
-    switch (this.telemetryService.status()) {
+    if (missionStatus === 'Completed') return 'Đã kết thúc bay';
+    if (missionStatus !== 'InProgress') return 'Chưa bay';
+    switch (this.telemetryStatus()) {
       case 'connected':
         // Kết nối broker xong chưa có nghĩa là đã có gói dữ liệu của UAV này.
         return this.telemetryService.telemetry()
-          ? 'Đang nhận telemetry'
+          ? 'Đang bay (có tín hiệu UAV)'
           : 'Đã kết nối, chờ dữ liệu UAV';
       case 'connecting':
         return 'Đang kết nối MQTT...';
       case 'error':
         return 'Lỗi kết nối MQTT';
       default:
-        return 'Đã ngắt telemetry';
+        return 'Mất tín hiệu UAV';
     }
   }
 
@@ -3593,16 +3654,46 @@ export class MissionDetail {
   }
 
   protected detectionStatusLabel(status: string): string {
-    const s = String(status || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_-]/g, '');
-    if (s === 'confirmed' || s === 'approved' || s === 'accepted') return 'Đã xác nhận';
-    if (s === 'rejected' || s === 'dismissed') return 'Đã từ chối';
-    if (s === 'resolved' || s === 'closed') return 'Đã khắc phục';
-    if (s === 'inreview' || s === 'underreview') return 'Đang thẩm định';
-    if (s === 'pending') return 'Chờ duyệt';
-    return '—';
+    return sharedDetectionStatusLabel(status);
+  }
+
+  protected detectionAsset(detection: MissionDetectionView): ResolvedDetectionAsset {
+    const towersById = new Map<string, string>();
+    for (const target of this.mission()?.targets ?? []) {
+      if (target.towerId && target.towerCode) towersById.set(target.towerId, target.towerCode);
+    }
+    const spansById = new Map<string, string>();
+    for (const span of this.missionSpans()) {
+      const code = span.spanCode?.trim();
+      if (!code) continue;
+      if (span.spanId) spansById.set(span.spanId, code);
+      if (span.id) spansById.set(span.id, code);
+    }
+    for (const span of this.spanContext()) {
+      if (span.id && span.spanCode?.trim()) spansById.set(span.id, span.spanCode.trim());
+    }
+    for (const [id, code] of this.extraSpanCodes()) spansById.set(id, code);
+    return resolveDetectionAsset(detection, { towersById, spansById });
+  }
+
+  /** Phát hiện gắn khoảng cột ngoài snapshot nhiệm vụ: tra mã qua GET /spans/{id} (mỗi id một lần). */
+  private resolveMissingSpanCodes(items: readonly MissionDetectionView[]): void {
+    const linesApi = this.resolveLinesApi();
+    if (!linesApi || typeof linesApi.getSpan !== 'function') return;
+    for (const item of items) {
+      const spanId = item.spanId?.trim();
+      if (!spanId || this.requestedSpanIds.has(spanId)) continue;
+      if (this.detectionAsset(item).code !== '—') continue;
+      this.requestedSpanIds.add(spanId);
+      linesApi.getSpan(spanId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (span) => {
+          const code = span.spanCode?.trim();
+          if (code) this.extraSpanCodes.update((codes) => new Map(codes).set(spanId, code));
+        },
+        error: (err: unknown) =>
+          this.toast.error(describeHttpError(err, 'Không thể tải mã khoảng cột của phát hiện.')),
+      });
+    }
   }
 
   protected displayValue(value: string | null | undefined): string {
@@ -3701,6 +3792,7 @@ export class MissionDetail {
           const mapped = visible.map((item) => this.mapDetection(item));
           this.resultPage.set(1);
           this.detections.set(mapped);
+          this.resolveMissingSpanCodes(mapped);
           const selectedId = this.selectedDetection()?.id;
           if (selectedId)
             this.selectedDetection.set(mapped.find((item) => item.id === selectedId) ?? null);
@@ -4031,8 +4123,11 @@ export class MissionDetail {
       cropImageUrl: previewUrl,
       boundingBox: item.boundingBox,
       missionId: item.missionId,
+      targetAssetType: item.targetAssetType ?? null,
       towerId: item.towerId || '',
       tower: item.tower || '—',
+      spanId: item.spanId || '',
+      spanCode: item.spanCode || '',
       gps: item.gps || '—',
       latitude: coords?.lat ?? null,
       longitude: coords?.lng ?? null,

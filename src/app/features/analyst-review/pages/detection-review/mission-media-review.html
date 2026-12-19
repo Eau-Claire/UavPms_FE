@@ -119,11 +119,11 @@
                       }
                     </div>
                     <div class="media-catalog-body">
-                      <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
-                      <h2>{{ catalogTitle(entry.file) }} <span class="media-number">#{{ entry.number }}</span></h2>
-                      @if (entry.file.towerCode) { <span>Cột {{ entry.file.towerCode }}</span> }
-                      @if (entry.file.parentMediaId) { <span>{{ frameTimeLabel(entry.file) }}</span> }
-                      <span>{{ entry.file.detectedCount ?? '—' }} khiếm khuyết</span>
+                      <div class="media-catalog-head">
+                        <h2>{{ catalogTitle(entry.file) }} <span class="media-number">#{{ entry.number }}</span></h2>
+                        <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
+                      </div>
+                      <p class="media-catalog-meta media-number">{{ catalogMetaLine(entry.file) }}</p>
                       <a class="app-btn-action" [attr.data-media-id]="entry.file.id"
                          [routerLink]="fileRoute(entry.file.id)">Mở tư liệu</a>
                     </div>
@@ -270,7 +270,7 @@
           <strong [class]="reviewTone(media.reviewStatus)">{{ reviewLabels[media.reviewStatus ?? ''] ?? '—' }}</strong>
         </div>
         <dl class="media-status">
-          <div><dt>Phân tích AI</dt><dd [class.media-error]="media.aiProcessingStatus === 'Failed'">{{ aiLabels[media.aiProcessingStatus ?? ''] ?? '—' }}</dd></div>
+          <div><dt>Phân tích AI</dt><dd [class.media-error]="media.aiProcessingStatus === 'Failed'">{{ aiStatusLabel(media) }}</dd></div>
           <div>
             <dt>Kết quả</dt>
             <dd>
@@ -311,17 +311,14 @@
           @if (lookupLoading()) { <p role="status">Đang tải danh mục và phạm vi nhiệm vụ…</p> }
           @else {
               <form [formGroup]="form" (ngSubmit)="submitManual()">
-                @if (media.kind === 'image' && media.fileUrl) {
-                  <div class="media-description media-box-tools">
-                    <span>Kéo trên ảnh để khoanh vùng (không bắt buộc).</span>
-                    @if (manualBox()) {
-                      <button type="button" class="app-btn-action" [disabled]="busy()" (click)="clearManualBox()">
-                        Bỏ khung đánh dấu
-                      </button>
-                    }
-                  </div>
-                }
-                <p class="media-description">Khi lưu thành công, khiếm khuyết được xác nhận và hệ thống tạo phiếu bảo trì.</p>
+                <div class="media-description media-box-tools">
+                  <span>Kéo trên ảnh để khoanh vùng lỗi. Lưu sẽ tạo phiếu bảo trì.</span>
+                  @if (media.kind === 'image' && media.fileUrl && manualBox()) {
+                    <button type="button" class="app-btn-action" [disabled]="busy()" (click)="clearManualBox()">
+                      Bỏ khung đánh dấu
+                    </button>
+                  }
+                </div>
                 <label>Loại vị trí
                   <select name="assetType" formControlName="assetType">
                     <option value="Tower">Vị trí cột</option><option value="Span">Khoảng cột</option>

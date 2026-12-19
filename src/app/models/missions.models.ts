@@ -197,8 +197,11 @@ export interface MissionBackendDetection extends BaseAuditableEntity {
   readonly frameIndex?: number | null;
   readonly imageUrl?: string;
   readonly sourceUrl?: string;
-  readonly towerId?: string;
+  readonly targetAssetType?: 'Tower' | 'Span' | string | null;
+  readonly towerId?: string | null;
   readonly tower?: string;
+  readonly spanId?: string | null;
+  readonly spanCode?: string;
   readonly gps?: string;
   readonly latitude?: number | null;
   readonly longitude?: number | null;

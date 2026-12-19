@@ -130,7 +130,7 @@
             @for (ticket of pagedRows(); track ticket.id) {
               <tr>
                 <td>
-                  <span class="cell-primary cell-truncate" [title]="ticket.ticketCode || 'Phiếu'">
+                  <span class="cell-primary cell-code-wrap tabular-nums" [title]="ticket.ticketCode || 'Phiếu'">
                     {{ ticket.ticketCode || 'Phiếu' }}
                   </span>
                 </td>

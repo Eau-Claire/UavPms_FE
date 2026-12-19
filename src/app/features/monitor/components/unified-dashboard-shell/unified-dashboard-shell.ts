@@ -49,6 +49,10 @@ export interface DashboardTab {
   loading?: boolean;
   urgent?: boolean;
   columns?: readonly [string, string, string, string, string];
+  /** Ghi chú trung tính (không phải lỗi), ví dụ phạm vi dữ liệu đang xét. */
+  note?: string;
+  /** Câu báo trống riêng của tab, nói rõ tab chỉ đếm loại đầu việc nào. */
+  emptyText?: string;
 }
 export interface DashboardView {
   title: string;

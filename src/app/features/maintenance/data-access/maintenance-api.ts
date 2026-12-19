@@ -194,7 +194,7 @@ const ERROR_MESSAGES: readonly (readonly [string, string])[] = [
   ['INVALID_ROOT_CAUSE_LENGTH', 'Nguyên nhân sự cố phải từ 10 đến 2000 ký tự.'],
   ['CORRECTIVE_ACTION_REQUIRED', 'Vui lòng nhập biện pháp khắc phục.'],
   ['INVALID_CORRECTIVE_ACTION_LENGTH', 'Biện pháp khắc phục phải từ 10 đến 2000 ký tự.'],
-  ['INVALID_EXECUTION_METHOD', 'Hình thức thi công chỉ nhận Cắt điện hoặc Hotline.'],
+  ['INVALID_EXECUTION_METHOD', 'Hình thức thi công chỉ nhận Cắt điện để thi công hoặc Thi công hotline (không cắt điện).'],
   ['ACTUAL_COMPLETED_AT_REQUIRED', 'Vui lòng nhập thời điểm hoàn thành thực tế.'],
   [
     'INVALID_ACTUAL_COMPLETED_AT',

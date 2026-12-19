@@ -21,7 +21,7 @@ import { ToastService } from '../../../../core/toast/toast.service';
 import { roleFamily } from '../../../../core/auth/roles';
 import { MissionTarget } from '../../../../models/missions.models';
 import { MissionSpan } from '../../../../models/projects.models';
-import { statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
 import { parseGpsCoordinates } from '../../../../shared/utils';
 import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
@@ -868,8 +868,8 @@ export class DetectionReview {
   }
 
   protected statusText(item: AnomalyItem): string {
-    if (item.supersededById) return statusLabel('Superseded');
+    if (item.supersededById) return detectionStatusLabel('Superseded', true);
     if (!item.validationStatus || item.validationStatus === 'Unknown') return 'Thiếu dữ liệu';
-    return statusLabel(item.validationStatus);
+    return detectionStatusLabel(item.validationStatus);
   }
 }

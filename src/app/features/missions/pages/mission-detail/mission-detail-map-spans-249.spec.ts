@@ -214,7 +214,7 @@ describe('FE-REQ-249 FR-007 (Q-249-2=PA1): Mission Overview map renders & select
     expect(spansPanel?.textContent).toContain('Khoảng cột (2)');
     expect(spansPanel?.textContent).toContain('C1 → C2');
     expect(spansPanel?.textContent).toContain('C2 → C3');
-    expect(spansPanel?.querySelector('a[href="/spans/s-1-2"]')?.textContent?.trim()).toBe('Chi tiết');
+    expect(spansPanel?.querySelector('a')).toBeNull();
 
     // 3. Clicking a span on map or in list switches "Tài sản đang chọn" to span + /spans/:id link
     const mapClickHandler = mock.clickHandlers.get('flight-span-selection-hit');

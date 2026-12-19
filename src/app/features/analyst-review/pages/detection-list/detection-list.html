@@ -76,8 +76,8 @@
     <div class="filter-search">
       <input
         type="search"
-        aria-label="Tìm kiếm khiếm khuyết"
-        placeholder="Tìm theo loại khiếm khuyết, mã cột"
+        aria-label="Tìm theo mã khiếm khuyết, loại, mã cột"
+        placeholder="Tìm theo mã khiếm khuyết, loại, mã cột"
         [value]="search()"
         (input)="onSearchInput($event)"
       />
@@ -155,7 +155,7 @@
             <tr>
               <th scope="col" class="col-center">Ảnh</th>
               <th scope="col">Loại khiếm khuyết</th>
-              <th scope="col">Cột</th>
+              <th scope="col">Tài sản</th>
               <th scope="col" class="col-center">Trạng thái</th>
               <th scope="col">Thời gian</th>
               <th scope="col" class="col-center col-sticky-right">Thao tác</th>
@@ -207,30 +207,30 @@
                     </span>
                   </td>
                   <td>
-                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
-                      <a
-                        class="detail-code-link cell-truncate"
-                        [routerLink]="['/spans', item.spanId]"
-                        [title]="item.spanCode || '—'"
-                        (click)="$event.stopPropagation()"
-                      >
-                        {{ item.spanCode || '—' }}
-                      </a>
-                    } @else if (item.towerId) {
-                      <a
-                        class="detail-code-link cell-truncate"
-                        [routerLink]="['/towers', item.towerId]"
-                        [title]="item.towerCode || 'Đã gắn cột'"
-                        (click)="$event.stopPropagation()"
-                      >
-                        {{ item.towerCode || 'Đã gắn cột' }}
-                      </a>
-                    } @else if (item.targetAssetType === 'Span') {
-                      <span class="cell-primary cell-truncate" [title]="item.spanCode || '—'">
-                        {{ item.spanCode || '—' }}
-                      </span>
-                    } @else {
-                      <span class="text-red-700">Chưa gắn cột</span>
+                    @if (assetFor(item); as asset) {
+                      @if (asset.kind === 'span' && item.spanId) {
+                        <a
+                          class="detail-code-link cell-truncate"
+                          [routerLink]="['/spans', item.spanId]"
+                          [title]="asset.code"
+                          (click)="$event.stopPropagation()"
+                        >
+                          {{ asset.code }}
+                        </a>
+                      } @else if (asset.kind === 'tower' && item.towerId) {
+                        <a
+                          class="detail-code-link cell-truncate"
+                          [routerLink]="['/towers', item.towerId]"
+                          [title]="asset.code"
+                          (click)="$event.stopPropagation()"
+                        >
+                          {{ asset.code }}
+                        </a>
+                      } @else {
+                        <span class="cell-primary cell-truncate" [title]="asset.code">
+                          {{ asset.code }}
+                        </span>
+                      }
                     }
                   </td>
                   <td class="col-center">
@@ -351,6 +351,8 @@
               </div>
 
               <div class="card-body">
+                <div class="card-head">
+                <h2 class="card-title" [title]="item.categoryName || 'Thiếu dữ liệu'">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
                 <div class="card-status-row">
                   <span [class]="itemStatusColorClass(item)">{{ statusText(item) }}</span>
                   @if (labelStatusFor(item); as ls) {
@@ -362,8 +364,7 @@
                     </span>
                   }
                 </div>
-
-                <h2 class="card-title" [title]="item.categoryName || 'Thiếu dữ liệu'">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
+                </div>
 
                 <div class="card-meta-list">
                   <div class="meta-row">
@@ -375,30 +376,10 @@
                     }
                   </div>
                   <div class="meta-row">
-                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
-                      <span>Khoảng cột</span>
-                      <a
-                        class="detail-code-link"
-                        [routerLink]="['/spans', item.spanId]"
-                        (click)="$event.stopPropagation()"
-                      >
-                        {{ item.spanCode || '—' }}
-                      </a>
-                    } @else if (item.towerId) {
-                      <span>Cột</span>
-                      <a
-                        class="detail-code-link"
-                        [routerLink]="['/towers', item.towerId]"
-                        (click)="$event.stopPropagation()"
-                      >
-                        {{ item.towerCode || 'Đã gắn cột' }}
-                      </a>
-                    } @else if (item.targetAssetType === 'Span') {
-                      <span>Khoảng cột</span>
-                      <strong>{{ item.spanCode || '—' }}</strong>
-                    } @else {
-                      <span>Cột</span>
-                      <strong class="text-red-700">Chưa gắn cột</strong>
+                    @if (assetFor(item); as asset) {
+                      <span>{{ asset.label }}:</span>
+                      <!-- Thẻ chỉ hiện mã dạng chữ; xem chi tiết tài sản qua nút Thẩm định. -->
+                      <strong class="meta-value-truncate" [title]="asset.code"> {{ asset.code }}</strong>
                     }
                   </div>
                 </div>

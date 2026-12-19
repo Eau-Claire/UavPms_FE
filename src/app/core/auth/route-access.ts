@@ -25,7 +25,7 @@ export const ROUTE_ROLES = {
   preMission: ['Admin', 'Manager', 'Inspector', 'Technician', 'MaintenanceTechnician'],
   /** `/pre-mission/new`, `/missions/new`. */
   planning: ['Admin', 'Manager'],
-  /** `/missions/:id/inspector`: assignee view for field roles. */
+  /** Legacy `/missions/:id/inspector` alias redirects to `/missions/:id`; field roles allowed to accept mission assignments. */
   missionAssignee: ['Inspector', 'Analyst', 'Technician', 'MaintenanceTechnician'],
   /** `/admin/users`, `/system/audit-logs`: Admin & Manager. */
   administration: ['Admin', 'SystemAdmin', 'Manager'],

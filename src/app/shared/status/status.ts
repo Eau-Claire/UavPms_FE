@@ -365,14 +365,48 @@ export const priorityColorClass = (priority?: string | null): string => {
   return 'text-slate-600 font-medium';
 };
 
+/**
+ * Nhãn trạng thái thẩm định phát hiện / khiếm khuyết dùng chung (Single Source of Truth).
+ * Khớp `audit-presentation.ts`: Pending / InReview / UnderReview / PendingReview → "Chờ thẩm định".
+ * Không ảnh hưởng `statusLabel('PENDING')` ("Chờ duyệt") của báo cáo hiện trường hay luồng khác.
+ */
+export const detectionStatusLabel = (
+  status?: string | null,
+  superseded = false,
+): string => {
+  if (superseded) return 'Đã thay thế';
+  const raw = (status ?? '').trim();
+  const key = raw.toLowerCase().replace(/[\s_-]/g, '');
+  if (!key || key === 'unknown') return '—';
+  if (key === 'superseded') return 'Đã thay thế';
+  if (key === 'confirmed' || key === 'approved' || key === 'accepted') return 'Đã xác nhận';
+  if (key === 'rejected' || key === 'dismissed') return 'Đã từ chối';
+  if (key === 'resolved' || key === 'closed') return 'Đã khắc phục';
+  if (key === 'pending' || key === 'inreview' || key === 'underreview' || key === 'pendingreview') {
+    return 'Chờ thẩm định';
+  }
+  return statusLabel(raw);
+};
+
+/** Bảng nhãn vai trò tiếng Việt dùng chung toàn hệ thống (FE-REQ-256 / D1). */
+export const ROLE_LABELS_VI: Readonly<
+  Record<'SystemAdmin' | 'Manager' | 'Inspector' | 'Analyst' | 'Technician', string>
+> = {
+  SystemAdmin: 'Quản trị hệ thống',
+  Manager: 'Quản lý vận hành',
+  Inspector: 'Kiểm tra viên',
+  Analyst: 'Chuyên viên phân tích',
+  Technician: 'Kỹ thuật viên',
+};
+
 /** Chuẩn hóa nhãn vai trò người dùng / nhân sự sang tiếng Việt thống nhất (Single Source of Truth). */
 export const roleLabelVietnamese = (role?: string | null): string => {
   const key = (role ?? '').toString().trim().toUpperCase().replace(/[\s_-]/g, '');
-  if (key === 'ADMIN' || key === 'SYSTEMADMIN' || key === 'ADMINISTRATOR') return 'Quản trị hệ thống';
-  if (key === 'MANAGER' || key === 'SUPERVISOR') return 'Quản lý vận hành';
-  if (key === 'INSPECTOR' || key === 'PILOT' || key === 'COPILOT' || key === 'OBSERVER') return 'Phi công';
-  if (key === 'ANALYST') return 'Chuyên viên phân tích';
-  if (key === 'TECHNICIAN' || key === 'MAINTENANCETECHNICIAN') return 'Kỹ thuật viên';
+  if (key === 'ADMIN' || key === 'SYSTEMADMIN' || key === 'ADMINISTRATOR') return ROLE_LABELS_VI.SystemAdmin;
+  if (key === 'MANAGER' || key === 'SUPERVISOR') return ROLE_LABELS_VI.Manager;
+  if (key === 'INSPECTOR' || key === 'PILOT' || key === 'COPILOT' || key === 'OBSERVER') return ROLE_LABELS_VI.Inspector;
+  if (key === 'ANALYST') return ROLE_LABELS_VI.Analyst;
+  if (key === 'TECHNICIAN' || key === 'MAINTENANCETECHNICIAN') return ROLE_LABELS_VI.Technician;
   if (key === 'SYSTEM') return 'Hệ thống';
   if (key === 'UNKNOWN' || !key) return 'Thiếu dữ liệu';
   return 'Người dùng';

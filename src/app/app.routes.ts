@@ -79,7 +79,7 @@ export const routes: Routes = [
       { path: 'pre-mission/new', canActivate: [roleGuard(ROUTE_ROLES.planning)], loadComponent: () => import('./features/pre-mission/pages/assessment-create/assessment-create').then((m) => m.AssessmentCreate), title: 'Tạo kiểm tra tiền bay | UAV-PMS' },
       { path: 'pre-mission/:id', canActivate: [roleGuard(ROUTE_ROLES.preMission)], loadComponent: () => import('./features/pre-mission/pages/assessment-workspace/assessment-workspace').then((m) => m.AssessmentWorkspace), title: 'Chi tiết kiểm tra tiền bay | UAV-PMS' },
       { path: 'missions/new', canActivate: [roleGuard(ROUTE_ROLES.planning)], loadComponent: () => import('./features/missions/pages/mission-create/mission-create').then((m) => m.MissionCreate), title: 'Tạo nhiệm vụ | UAV-PMS' },
-      { path: 'missions/:id/inspector', canActivate: [roleGuard(ROUTE_ROLES.missionAssignee)], loadComponent: () => import('./features/missions/pages/mission-inspector/mission-inspector').then((m) => m.MissionInspector), title: 'Tiếp nhận nhiệm vụ | UAV-PMS' },
+      { path: 'missions/:id/inspector', pathMatch: 'full', redirectTo: 'missions/:id' },
       {
         path: 'missions/:id/media-review/:mediaId',
         canActivate: [missionMediaAccess],

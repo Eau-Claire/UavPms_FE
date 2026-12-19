@@ -621,12 +621,19 @@ export const normalizeConfirmedInspectionsPage = (
     const defectType = stringValue(pick(r, 'defectType', 'categoryName', 'name'));
     const detectedAt = stringValue(pick(r, 'detectedAt', 'createdAt', 'timestamp'));
     const rawSeverity = Number(pick(r, 'severity', 'severityWeight'));
+    const spanObj = record(r['span']);
+    const spanId = optionalString(pick(r, 'spanId') ?? spanObj['id'] ?? spanObj['spanId']);
+    const rawSpanCode = optionalString(pick(r, 'spanCode') ?? spanObj['spanCode'] ?? spanObj['code']);
+    const spanCode = rawSpanCode && rawSpanCode !== spanId ? rawSpanCode : null;
 
     return {
       id,
       mediaUrl,
+      targetAssetType: toAssetType(r['targetAssetType']),
       towerId: optionalString(pick(r, 'towerId')),
       towerCode: optionalString(pick(r, 'towerCode')),
+      spanId,
+      spanCode,
       missionCode: missionTitle || null,
       missionName: missionTitle || null,
       categoryName: defectType,
@@ -872,8 +879,9 @@ export const normalizeAnomalyItem = (item: unknown): AnomalyItem => {
   // The backend falls back to the tower GUID when the code is unknown; do not show a GUID as a code.
   const rawTowerCode = optionalString(source['towerCode']);
   const towerCode = rawTowerCode && rawTowerCode !== towerId ? rawTowerCode : null;
-  const spanId = optionalString(source['spanId']);
-  const rawSpanCode = optionalString(source['spanCode']);
+  const spanObj = record(source['span']);
+  const spanId = optionalString(pick(source, 'spanId') ?? spanObj['id'] ?? spanObj['spanId']);
+  const rawSpanCode = optionalString(pick(source, 'spanCode') ?? spanObj['spanCode'] ?? spanObj['code']);
   const spanCode = rawSpanCode && rawSpanCode !== spanId ? rawSpanCode : null;
   const missionCode = optionalString(source['missionCode']);
   const explicitMissionId = optionalString(source['missionId']);

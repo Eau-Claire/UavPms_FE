@@ -50,3 +50,13 @@ export {
   sameTowerSequence,
   toggleContiguousTower,
 } from './contiguous-tower-range';
+
+export {
+  type DetectionAssetInput,
+  type DetectionAssetLookups,
+  type ResolvedDetectionAsset,
+  resolveDetectionAsset,
+} from './detection-asset.util';
+
+export { GUID_RE, isGuid } from './guid.util';
+export { formatMediaTimestamp } from './media-time.util';

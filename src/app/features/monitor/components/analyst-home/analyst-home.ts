@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { catchError, defer, forkJoin, from, map, mergeMap, of, reduce, startWith, switchMap } from 'rxjs';
+import { Observable, catchError, defer, forkJoin, from, map, mergeMap, of, reduce, startWith, switchMap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { Mission, normalizeMissionStatus } from '../../../../models/missions.models';
-import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { formatVietnamDateTime, readOptionalString } from '../../../../shared/utils';
 import { AnomalyApi, AnomalyItem } from '../../../analyst-review/data-access/anomaly-api';
 import { AnalystMediaApi } from '../../data-access/analyst-media-api';
@@ -13,10 +13,54 @@ import { DashboardChart, DashboardItem, DashboardKpi, DashboardTab, DashboardTon
 import { DASHBOARD_PAGE_SIZE, confirmedRatio, pendingQueue, reviewMetrics, scanAnomalies } from './analyst-dashboard-metrics';
 
 const MEDIA_CONCURRENCY = 3;
+const MEDIA_ERROR_FALLBACK = 'Không thể tải đầy đủ tư liệu chờ thẩm định.';
 const MEDIA_LABELS: Readonly<Record<string, string>> = { image: 'Ảnh nhiệm vụ', video: 'Video nhiệm vụ' };
 const MAX_MEDIA_MISSIONS = 25;
 const PENDING_REVIEW = ['Pending', 'InReview'] as const;
 const DATE_ORDER = (a: DashboardItem, b: DashboardItem) => a.id.localeCompare(b.id);
+
+interface MediaFailure {
+  readonly status: number;
+  readonly detail: string;
+}
+
+interface MissionMediaResult {
+  readonly items: readonly DashboardItem[];
+  readonly failure: MediaFailure | null;
+}
+
+interface PendingMediaLoad {
+  readonly items: readonly DashboardItem[] | null;
+  readonly error: string | null;
+  /** Tổng số nhiệm vụ đủ điều kiện khi phải cắt bớt; `null` khi đã xét hết. */
+  readonly truncatedFrom?: number | null;
+}
+
+/** Mốc thời gian gần nhất của nhiệm vụ để ưu tiên nhiệm vụ mới; thiếu mốc thì xếp cuối. */
+function missionRecency(mission: Mission): number {
+  const stamp = mission.actualCompleted ?? mission.plannedEnd ?? mission.plannedStart ?? mission.scheduledStartAt ?? mission.createdAt;
+  const value = stamp ? Date.parse(stamp) : Number.NaN;
+  return Number.isNaN(value) ? 0 : value;
+}
+
+function describeMediaFailure(error: unknown): MediaFailure {
+  const { status } = readBackendError(error);
+  const detail = status === -1 && error instanceof Error && error.message.trim()
+    ? error.message.trim()
+    : describeHttpError(error, MEDIA_ERROR_FALLBACK);
+  return { status, detail };
+}
+
+function formatMediaFailures(failures: readonly MediaFailure[], total: number): string {
+  const statuses = [...new Set(failures.map((item) => item.status).filter((status) => status > 0))];
+  const details = [...new Set(failures.map((item) => item.detail).filter(Boolean))];
+  const prefix = `Không thể tải tư liệu của ${failures.length}/${total} nhiệm vụ`;
+  const statusText = statuses.length ? `HTTP ${statuses.join(', ')}` : '';
+  const detailText = details.join(' · ');
+  if (statusText && detailText) return `${prefix} (${statusText}: ${detailText}).`;
+  if (statusText) return `${prefix} (${statusText}).`;
+  return detailText ? `${prefix} (${detailText}).` : `${prefix}.`;
+}
 
 const text = (row: DashboardRow, key: string) => readOptionalString(row, key)?.trim();
 const missionTitle = (mission: Mission) => mission.title || mission.missionCode || 'Nhiệm vụ bay';
@@ -85,24 +129,31 @@ export class AnalystHome {
 
   private readonly work = pollResource(() => this.myMissionsApi.my().pipe(
     switchMap((missions) => defer(() => this.pendingMedia(missions)).pipe(
-      map((media) => ({
+      map((result) => ({
         missions,
-        media: media as readonly DashboardItem[] | null,
-        mediaError: null as string | null,
+        media: result.items,
+        mediaError: result.error,
         mediaLoading: false,
+        mediaTruncatedFrom: result.truncatedFrom ?? null,
       })),
       startWith({
         missions,
         media: null as readonly DashboardItem[] | null,
         mediaError: null as string | null,
         mediaLoading: true,
+        mediaTruncatedFrom: null as number | null,
       }),
-      catchError((error: unknown) => of({
-        missions,
-        media: null as readonly DashboardItem[] | null,
-        mediaError: describeHttpError(error, 'Không thể tải đầy đủ tư liệu chờ thẩm định.'),
-        mediaLoading: false,
-      })),
+      catchError((error: unknown) => {
+        const { status, detail } = describeMediaFailure(error);
+        const mediaError = status > 0 ? `${detail} (HTTP ${status})` : detail;
+        return of({
+          missions,
+          media: null as readonly DashboardItem[] | null,
+          mediaError,
+          mediaLoading: false,
+          mediaTruncatedFrom: null as number | null,
+        });
+      }),
     )),
   ), { errorMessage: 'Không thể tải danh sách nhiệm vụ của bạn.' });
 
@@ -133,23 +184,38 @@ export class AnalystHome {
     const current = missions.filter((mission) =>
       ['Ready', 'InProgress', 'Completed'].includes(normalizeMissionStatus(mission.status)) &&
       myAnalystAssignments(mission, id).length > 0);
-    const selected = [...new Map(current.map((mission) => [mission.id, mission])).values()];
-    if (!selected.length) return of<readonly DashboardItem[]>([]);
-    if (selected.length > MAX_MEDIA_MISSIONS) throw new Error('Có quá nhiều nhiệm vụ để xác minh đầy đủ tư liệu.');
+    const eligible = [...new Map(current.map((mission) => [mission.id, mission])).values()];
+    if (!eligible.length) return of<PendingMediaLoad>({ items: [], error: null });
+    // Giới hạn số lời gọi tư liệu: chỉ xét các nhiệm vụ gần nhất thay vì báo lỗi cả tab.
+    const selected = [...eligible].sort((a, b) => missionRecency(b) - missionRecency(a)).slice(0, MAX_MEDIA_MISSIONS);
+    const truncatedFrom = eligible.length > selected.length ? eligible.length : null;
     return from(selected).pipe(
       mergeMap((mission) => this.mediaApi.list(mission.id).pipe(
-        map((files) => files.filter((file) => file.reviewStatus === 'pending').map((file): DashboardItem => ({
-          id: 'media:' + file.id, title: MEDIA_LABELS[file.mediaType ?? ''] ?? 'Tư liệu nhiệm vụ',
-          context: mission.missionCode || missionTitle(mission), meta: formatVietnamDateTime(file.time, '—'),
-          status: 'Chờ thẩm định', tone: 'warning',
-          action: { label: 'Thẩm định tư liệu', route: ['/ai-review', 'mission', mission.id] },
-        }))),
+        map((files): MissionMediaResult => ({
+          items: files.filter((file) => file.reviewStatus === 'pending').map((file): DashboardItem => ({
+            id: 'media:' + file.id, title: MEDIA_LABELS[file.mediaType ?? ''] ?? 'Tư liệu nhiệm vụ',
+            context: mission.missionCode || missionTitle(mission), meta: formatVietnamDateTime(file.time, '—'),
+            status: 'Chờ thẩm định', tone: 'warning',
+            action: { label: 'Thẩm định tư liệu', route: ['/ai-review', 'mission', mission.id] },
+          })),
+          failure: null,
+        })),
+        // Isolate per-mission failures so one 403/404/5xx never wipes healthy missions' media (C-03).
+        catchError((error: unknown): Observable<MissionMediaResult> => of({
+          items: [],
+          failure: describeMediaFailure(error),
+        })),
       ), MEDIA_CONCURRENCY),
-      reduce((rows, page) => {
-        for (const item of page) rows.set(item.id, item);
-        return rows;
-      }, new Map<string, DashboardItem>()),
-      map((rows) => [...rows.values()].sort(DATE_ORDER)),
+      reduce((state, result) => {
+        for (const item of result.items) state.rows.set(item.id, item);
+        if (result.failure) state.failures.push(result.failure);
+        return state;
+      }, { rows: new Map<string, DashboardItem>(), failures: [] as MediaFailure[] }),
+      map(({ rows, failures }): PendingMediaLoad => ({
+        items: failures.length === selected.length ? null : [...rows.values()].sort(DATE_ORDER),
+        error: failures.length ? formatMediaFailures(failures, selected.length) : null,
+        truncatedFrom,
+      })),
     );
   }
 
@@ -182,10 +248,11 @@ export class AnalystHome {
     };
   }
 
-  private materialsTab(rows: readonly DashboardItem[], error: string | null, loading: boolean): DashboardTab {
+  private materialsTab(rows: readonly DashboardItem[], error: string | null, loading: boolean, truncatedFrom: number | null): DashboardTab {
+    const note = truncatedFrom ? `Đang xét tư liệu của ${MAX_MEDIA_MISSIONS}/${truncatedFrom} nhiệm vụ gần nhất.` : undefined;
     return {
       id: 'materials', label: 'Tư liệu và báo lỗi hiện trường', count: error || loading ? null : rows.length, rows,
-      error: error || undefined, loading,
+      error: error || undefined, loading, note,
       links: [{ label: 'Xem báo lỗi chờ thẩm định', route: '/field-reports', query: { status: 'InReview' } },
         { label: 'Xem báo lỗi mới', route: '/field-reports', query: { status: 'Pending' } }],
       urgent: rows.some((row) => row.tone === 'danger'),
@@ -222,7 +289,7 @@ export class AnalystHome {
       tabs: [
         { id: 'awaiting', label: 'Chờ tôi xác nhận', rows: awaiting, count: work ? awaiting.length : null, loading: this.work.loading(), error: this.work.error() || undefined, links: [{ label: 'Xem nhiệm vụ chờ xác nhận', route: '/missions', query: { focus: 'awaiting-me' } }] },
         { id: 'emergency', label: 'Khiếm khuyết khẩn chờ thẩm định', rows: emergency, count: emergencyCount, loading: this.pending.loading() || this.work.loading(), error: this.pending.error() || this.work.error() || undefined, urgent: emergency.length > 0, links: [{ label: 'Xem khiếm khuyết khẩn', route: '/ai-review', query: { status: 'Pending', priority: 'emergency' } }] },
-        this.materialsTab(materials, materialsError, materialsLoading),
+        this.materialsTab(materials, materialsError, materialsLoading, work?.mediaTruncatedFrom ?? null),
       ],
       loading: this.work.loading() || this.pending.loading() || this.reviewed.loading() || this.reports.loading(),
       defaultTab: awaiting.length ? 'awaiting' : 'emergency',

@@ -423,12 +423,14 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     // Default grid view
     const cards = Array.from(host.querySelectorAll('.detection-card'));
     expect(cards).toHaveLength(3);
-    expect(cards[0].querySelector('a[href="/spans/sp-1"]')?.textContent?.trim()).toBe('DZ110:VT01-VT02');
+    expect(cards[0].querySelector('a')).toBeNull();
+    expect(cards[0].querySelector('.meta-value-truncate')?.textContent?.trim()).toBe('DZ110:VT01-VT02');
     expect(text(cards[0])).toContain('Khoảng cột');
     expect(text(cards[0])).not.toContain('Chưa gắn cột');
     expect(cards[1].querySelector('a[href^="/spans"]')).toBeNull();
     expect(text(cards[1])).toContain('—');
-    expect(text(cards[2])).toContain('Chưa gắn cột');
+    expect(text(cards[2])).toContain('Tài sản');
+    expect(text(cards[2])).toContain('—');
 
     // Switch to table view
     const tableBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.review-view-toggle button')).find((b) =>
@@ -442,7 +444,10 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     expect(text(rows[0])).not.toContain('Chưa gắn cột');
     expect(rows[1].querySelector('a[href^="/spans"]')).toBeNull();
     expect(text(rows[1])).toContain('—');
-    expect(text(rows[2])).toContain('Chưa gắn cột');
+    const headers = Array.from(host.querySelectorAll('thead th'));
+    const assetColIdx = headers.findIndex((th) => text(th) === 'Tài sản');
+    expect(assetColIdx).toBeGreaterThanOrEqual(0);
+    expect(rows[2].querySelectorAll('td')[assetColIdx]?.textContent?.trim()).toBe('—');
   });
 
   it('MissionDetail (Q-246-3) links mission spans with spanId to /spans/:id and renders plain text without spanId', () => {
@@ -522,7 +527,7 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[aria-labelledby="mission-spans-title"] .mission-span-row'));
     expect(rows).toHaveLength(2);
     expect(text(rows[0].querySelector('.mission-span-label'))).toBe('L110-A:C1-C2');
-    expect(rows[0].querySelector('a[href="/spans/s1"]')?.textContent?.trim()).toBe('Chi tiết');
+    expect(rows[0].querySelector('a')).toBeNull();
     expect(rows[1].querySelector('a')).toBeNull();
     expect(text(rows[1].querySelector('.mission-span-label'))).toBe('—');
   });

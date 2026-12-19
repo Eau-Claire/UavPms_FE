@@ -254,10 +254,10 @@
         <div class="quota-grid">
           <div class="quota-row">
             <div class="quota-info">
-              <label for="inspectorCount" class="quota-role-title">Phi công</label>
+              <label for="inspectorCount" class="quota-role-title">Kiểm tra viên</label>
             </div>
             <div class="quota-stepper">
-              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('inspectorCount')" aria-label="Giảm số phi công">-</button>
+              <button type="button" class="quota-stepper-btn" (click)="decrementQuota('inspectorCount')" aria-label="Giảm số kiểm tra viên">-</button>
               <input
                 id="inspectorCount"
                 type="number"
@@ -265,7 +265,7 @@
                 formControlName="inspectorCount"
                 (blur)="normalizeQuota('inspectorCount')"
               />
-              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('inspectorCount')" aria-label="Tăng số phi công">+</button>
+              <button type="button" class="quota-stepper-btn" (click)="incrementQuota('inspectorCount')" aria-label="Tăng số kiểm tra viên">+</button>
               <span class="unit-suffix">người</span>
             </div>
           </div>

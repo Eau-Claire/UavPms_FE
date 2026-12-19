@@ -401,15 +401,6 @@
       >
         <header class="md-card-head">
           <h2 id="submit-verification-title">Báo cáo kỹ thuật &amp; Gửi nghiệm thu</h2>
-          <button
-            type="button"
-            class="app-btn-secondary"
-            aria-label="Đóng hộp thoại gửi nghiệm thu"
-            [disabled]="submitBusy()"
-            (click)="closeSubmitDialog()"
-          >
-            ×
-          </button>
         </header>
         <div class="md-dialog-body">
           @if (submitFormError()) {
@@ -445,20 +436,12 @@
             (change)="onSubmitExecutionMethodChange($event)"
             [disabled]="submitBusy()"
           >
-            <option value="">-- Chọn hình thức thi công --</option>
-            <option value="PowerCut">Cắt điện</option>
-            <option value="Hotline">Hotline</option>
+            <option value="">Chọn hình thức thi công</option>
+            <option value="PowerCut">Cắt điện để thi công</option>
+            <option value="Hotline">Thi công hotline (không cắt điện)</option>
           </select>
+          <small class="md-note">Ghi chi tiết cách làm ở mục Biện pháp khắc phục.</small>
 
-          <label for="submit-actual-completed-at" class="md-dialog-label">Thời điểm hoàn thành thực tế (UTC+7)</label>
-          <input
-            id="submit-actual-completed-at"
-            type="text"
-            [value]="submitActualCompletedAt()"
-            (input)="onSubmitActualCompletedAtInput($event)"
-            placeholder="dd/MM/yyyy HH:mm"
-            [disabled]="submitBusy()"
-          />
         </div>
         <footer class="md-dialog-actions">
           <button
@@ -492,15 +475,6 @@
       >
         <header class="md-card-head">
           <h2 id="close-ticket-title">Nghiệm thu &amp; đóng phiếu</h2>
-          <button
-            type="button"
-            class="app-btn-secondary"
-            aria-label="Đóng hộp thoại nghiệm thu"
-            [disabled]="closeBusy()"
-            (click)="closeCloseDialog()"
-          >
-            ×
-          </button>
         </header>
         <div class="md-dialog-body">
           <p class="md-note">
@@ -552,15 +526,6 @@
       >
         <header class="md-card-head">
           <h2 id="rework-ticket-title">Trả phiếu bảo trì làm lại</h2>
-          <button
-            type="button"
-            class="app-btn-secondary"
-            aria-label="Đóng hộp thoại trả làm lại"
-            [disabled]="reworkBusy()"
-            (click)="closeReworkDialog()"
-          >
-            ×
-          </button>
         </header>
         <div class="md-dialog-body">
           <p class="md-note">
@@ -612,15 +577,6 @@
       >
         <header class="md-card-head">
           <h2 id="cancel-ticket-title">Hủy phiếu bảo trì</h2>
-          <button
-            type="button"
-            class="app-btn-secondary"
-            aria-label="Đóng hộp thoại hủy phiếu"
-            [disabled]="cancelBusy()"
-            (click)="closeCancelDialog()"
-          >
-            ×
-          </button>
         </header>
         <div class="md-dialog-body">
           <p class="md-note">

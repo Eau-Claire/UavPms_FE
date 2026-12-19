@@ -142,10 +142,16 @@ describe('MissionsApi', () => {
     api
       .getMissionDetections('m1')
       .subscribe((items) => notes.push(...items.map((item) => item.reviewNotes)));
-    http.expectOne(`${base}/m1/detections`).flush({
+    http.expectOne(`${base}/m1/ai-analysis/detections`).flush({
       data: [
-        { id: 'd1', reviewNotes: ' AI evaluation: severity=Medium, score=50.' },
-        { id: 'd2', reviewNotes: 'Cần kiểm tra lại từ hiện trường.' },
+        {
+          mediaId: 'med-1',
+          missionId: 'm1',
+          detections: [
+            { id: 'd1', analystNotes: ' AI evaluation: severity=Medium, score=50.' },
+            { id: 'd2', analystNotes: 'Cần kiểm tra lại từ hiện trường.' },
+          ],
+        },
       ],
     });
     expect(notes).toEqual([null, 'Cần kiểm tra lại từ hiện trường.']);

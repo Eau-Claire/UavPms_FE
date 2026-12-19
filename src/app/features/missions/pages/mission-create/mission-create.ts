@@ -56,7 +56,7 @@ type PersonnelRoleKey = 'INSPECTOR' | 'ANALYST' | 'TECHNICIAN';
 
 const PERSONNEL_ROLE_DEFS: readonly { readonly role: PersonnelRoleKey; readonly label: string }[] =
   [
-    { role: 'INSPECTOR', label: 'Phi công (Inspector)' },
+    { role: 'INSPECTOR', label: 'Kiểm tra viên (Inspector)' },
     { role: 'ANALYST', label: 'Chuyên viên phân tích (Analyst)' },
     { role: 'TECHNICIAN', label: 'Kỹ thuật viên (Technician)' },
   ];

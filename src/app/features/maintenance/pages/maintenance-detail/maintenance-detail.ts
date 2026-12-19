@@ -27,7 +27,6 @@ import { SignedMediaRefreshGuard, isAuthDeniedStatus } from '../../../../shared/
 import {
   formatVietnamDate,
   formatVietnamDateTime,
-  parseVietnamDateTimeToIso,
 } from '../../../../shared/utils';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
@@ -60,6 +59,19 @@ const MAX_NOTE_LENGTH = 2000;
 const MAX_CANCEL_REASON_LENGTH = 500;
 
 /** `/maintenance/:id`: chi tiết phiếu bảo trì V3 (Technician sửa chữa + Manager/Admin nghiệm thu/rework/hủy). */
+const MINUTE_MS = 60_000;
+
+/**
+ * Thời điểm hoàn thành = lúc Kỹ thuật viên bấm gửi, làm tròn xuống đầu phút để không vượt giờ server
+ * (BE từ chối mốc tương lai), nhưng không sớm hơn lúc bắt đầu sửa chữa (BE từ chối mốc trước đó).
+ */
+function submitCompletedAt(startedRaw: string | null | undefined, nowMs: number): string {
+  const floored = Math.floor(nowMs / MINUTE_MS) * MINUTE_MS;
+  const startedMs = startedRaw ? Date.parse(startedRaw) : Number.NaN;
+  const completedMs = Number.isFinite(startedMs) ? Math.max(floored, Math.min(startedMs, nowMs)) : floored;
+  return new Date(completedMs).toISOString();
+}
+
 @Component({
   selector: 'app-maintenance-detail',
   imports: [RouterLink, DataState, ConfirmDialog, AssignTechnician, DefectImage, ProofUpload, TicketTimeline],
@@ -120,7 +132,6 @@ export class MaintenanceDetail {
   protected readonly submitRootCause = signal('');
   protected readonly submitCorrectiveAction = signal('');
   protected readonly submitExecutionMethod = signal<MaintenanceExecutionMethod | ''>('');
-  protected readonly submitActualCompletedAt = signal('');
   protected readonly submitFormError = signal('');
   protected readonly submitBusy = signal(false);
 
@@ -446,11 +457,6 @@ export class MaintenanceDetail {
     this.submitRootCause.set(current?.rootCause ?? '');
     this.submitCorrectiveAction.set(current?.correctiveAction ?? '');
     this.submitExecutionMethod.set(method === 'PowerCut' || method === 'Hotline' ? method : '');
-    this.submitActualCompletedAt.set(
-      current?.actualCompletedAt
-        ? formatVietnamDateTime(current.actualCompletedAt)
-        : formatVietnamDateTime(new Date()),
-    );
     this.submitFormError.set('');
     this.actionError.set('');
     this.submitDialogOpen.set(true);
@@ -478,11 +484,6 @@ export class MaintenanceDetail {
     if (this.submitFormError()) this.submitFormError.set('');
   }
 
-  protected onSubmitActualCompletedAtInput(event: Event): void {
-    this.submitActualCompletedAt.set((event.target as HTMLInputElement | null)?.value ?? '');
-    if (this.submitFormError()) this.submitFormError.set('');
-  }
-
   private buildValidatedSubmitPayload(
     current: MaintenanceTicket,
   ): { readonly payload?: SubmitVerificationRequest; readonly error?: string } {
@@ -498,25 +499,10 @@ export class MaintenanceDetail {
 
     const executionMethod = this.submitExecutionMethod();
     if (executionMethod !== 'PowerCut' && executionMethod !== 'Hotline') {
-      return { error: 'Vui lòng chọn hình thức thi công (Cắt điện hoặc Hotline).' };
+      return { error: 'Vui lòng chọn hình thức thi công (Cắt điện để thi công hoặc Thi công hotline (không cắt điện)).' };
     }
 
-    const actualCompletedAt = parseVietnamDateTimeToIso(this.submitActualCompletedAt());
-    if (!actualCompletedAt) {
-      return { error: 'Thời điểm hoàn thành phải đúng định dạng dd/MM/yyyy HH:mm (giờ Việt Nam UTC+7).' };
-    }
-
-    const completedMs = Date.parse(actualCompletedAt);
-    const startedRaw = current.actualStartedAt ?? current.startedAt;
-    if (startedRaw) {
-      const startedMs = Date.parse(startedRaw);
-      if (Number.isFinite(startedMs) && completedMs < startedMs) {
-        return { error: 'Thời điểm hoàn thành không được trước thời điểm bắt đầu sửa chữa.' };
-      }
-    }
-    if (completedMs > Date.now()) {
-      return { error: 'Thời điểm hoàn thành không được ở trong tương lai.' };
-    }
+    const actualCompletedAt = submitCompletedAt(current.actualStartedAt ?? current.startedAt, Date.now());
 
     return {
       payload: {

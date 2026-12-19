@@ -12,6 +12,59 @@
   grid-template-columns: 260px minmax(360px, 1fr) 260px;
   grid-template-rows: auto auto auto minmax(420px, auto);
 }
+.mission-live-page:not(.workbench-mode):has(.acceptance-hero-banner) {
+  grid-template-areas: 'header header header' 'banner banner banner' 'tabs tabs tabs' 'dispatch dispatch dispatch' 'telemetry map camera';
+  grid-template-rows: auto auto auto auto minmax(420px, auto);
+}
+.acceptance-hero-banner {
+  grid-area: banner;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px 18px;
+  background: var(--color-surface-panel, #ffffff);
+  border: 1px solid var(--color-border-default, #cbd5e1);
+  border-radius: 4px;
+}
+.acceptance-hero-banner .hero-content {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.acceptance-hero-banner .hero-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.acceptance-hero-banner h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary, #0f172a);
+}
+.acceptance-hero-banner .deadline-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-status-warning, #b45309);
+}
+.acceptance-hero-banner .deadline-tag.overdue {
+  color: var(--color-status-danger, #b91c1c);
+}
+.acceptance-hero-banner .hero-prompt {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-secondary, #475569);
+  line-height: 1.45;
+}
+.acceptance-hero-banner .hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .mission-detail-skeleton .skeleton {
   height: 180px;
   background: #e2e8f0;
@@ -77,7 +130,13 @@
   font-weight: 600;
 }
 .header-sep {
-  color: #cbd5e1;
+  color: #94a3b8;
+}
+.header-sub-desc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .header-sub-desc,
 .member-time,
@@ -144,7 +203,7 @@
   opacity: 0.85;
 }
 .dispatch-pill-badge {
-  color: #1d4f91;
+  color: var(--color-text-secondary, #475569);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1876,13 +1935,11 @@
   font-size: 13px;
   font-weight: 600;
   color: #0f172a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
 }
-.mission-span-detail-link {
-  flex-shrink: 0;
-  font-size: 12.5px;
+.span-arrow-join {
   white-space: nowrap;
 }
 
@@ -1920,8 +1977,8 @@
 }
 .modal-footer {
   padding: 12px 18px;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border-top: 1px solid #cbd5e1;
+  background: #ffffff;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -1957,6 +2014,9 @@
     grid-template-areas: 'header header' 'tabs tabs' 'dispatch dispatch' 'map map' 'telemetry camera' 'footer footer';
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .mission-live-page:not(.workbench-mode):has(.acceptance-hero-banner) {
+    grid-template-areas: 'header header' 'banner banner' 'tabs tabs' 'dispatch dispatch' 'map map' 'telemetry camera' 'footer footer';
+  }
   .dispatch-summary-grid,
   .asset-review-view.mission-tab-results.has-detail {
     grid-template-columns: 1fr;
@@ -1975,4 +2035,124 @@
   .proc-pipeline-flow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.card-head .card-title { flex: 1; min-width: 0; }
+.card-head .card-status-row { flex-shrink: 0; white-space: nowrap; }
+
+/* Thẻ tệp đã tải lên: ảnh trên, tên + trạng thái cùng hàng, meta, link ghim đáy (đồng bộ thẻ tư liệu). */
+.mission-saved-card {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.mission-saved-card .mission-processing-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+}
+.mission-saved-card .mission-processing-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  flex: 1;
+}
+.mission-saved-card .mission-saved-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.mission-saved-card .mission-saved-head h3 { flex: 1; min-width: 0; }
+.mission-saved-card .mission-saved-head small { flex-shrink: 0; white-space: nowrap; }
+.mission-saved-card .mission-processing-info p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  white-space: normal;
+}
+.mission-saved-card .app-btn-action {
+  align-self: flex-start;
+  margin-top: auto;
+  padding-left: 0;
+}
+
+/* Thẻ phiếu bảo trì đồng bộ thẻ khiếm khuyết: tên + trạng thái cùng hàng, mỗi dòng một giá trị cắt "…". */
+.mission-maintenance-panel .maint-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.maint-task-body {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  flex: 1;
+  min-width: 0;
+}
+.mission-maintenance-panel .maint-task-head {
+  align-items: baseline;
+  gap: 10px;
+}
+.mission-maintenance-panel .maint-task-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.mission-maintenance-panel .maint-ticket-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.mission-maintenance-panel .maint-task-meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12.5px;
+}
+.mission-maintenance-panel .maint-task-meta dt {
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mission-maintenance-panel .maint-task-meta dd {
+  min-width: 0;
+  max-width: 190px;
+  color: #0f172a;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.maint-task-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  border-top: 1px solid #f1f5f9;
+  background: #fcfcfd;
+}
+.mission-maintenance-panel .maint-task-meta dd.urgent {
+  color: #b91c1c;
+}
+.mission-maintenance-panel .maint-task-meta dd.high {
+  color: #92400e;
 }

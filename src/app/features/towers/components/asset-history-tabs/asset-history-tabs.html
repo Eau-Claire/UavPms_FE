@@ -275,7 +275,7 @@
                 @let resolved = isTicketResolved(ticket.status);
                 <tr [class.is-resolved-row]="resolved">
                   <td>
-                    <span class="cell-primary cell-truncate tabular-nums" [title]="ticket.ticketCode || '—'">
+                    <span class="cell-primary cell-code-wrap tabular-nums" [title]="ticket.ticketCode || '—'">
                       {{ ticket.ticketCode || '—' }}
                     </span>
                   </td>

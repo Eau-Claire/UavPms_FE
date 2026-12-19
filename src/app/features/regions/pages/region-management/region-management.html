@@ -154,7 +154,6 @@
               {{ editing() ? 'Cập nhật mã, tên và mô tả khu vực quản lý' : 'Khai báo khu vực quản lý mới trong hệ thống UAV-PMS' }}
             </p>
           </div>
-          <button type="button" class="app-btn-action" aria-label="Đóng" (click)="closeModal()">Đóng</button>
         </header>
 
         <form [formGroup]="form" (ngSubmit)="save()" class="region-form-body" novalidate>

@@ -151,10 +151,10 @@ describe('MissionList', () => {
     expect(rowLinks()).toEqual(ordered);
   });
 
-  it('sends an Inspector with a pending assignment to the acceptance page', () => {
+  it('sends an Inspector with a pending assignment directly to the mission detail', () => {
     setup('Inspector');
     const link = fixture.nativeElement.querySelector('a.app-btn-action') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('/missions/m1/inspector');
+    expect(link.getAttribute('href')).toBe('/missions/m1');
   });
 
   it('sends a Manager to the mission dashboard', () => {

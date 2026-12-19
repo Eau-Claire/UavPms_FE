@@ -198,7 +198,6 @@
       >
         <div class="user-detail-header">
           <h3 id="user-detail-title">Chi tiết người dùng: {{ du.fullName || du.email }}</h3>
-          <button type="button" class="app-btn-action" (click)="closeDetail()">Đóng</button>
         </div>
 
         <div class="user-detail-body">
@@ -305,6 +304,7 @@
           </div>
 
           <div class="footer-group-right">
+            <button type="button" class="app-btn-secondary" (click)="closeDetail()">Đóng</button>
             @if (isAdmin()) {
               <button type="button" class="app-btn-secondary" (click)="closeDetail(); resetPassword(du)">
                 Đặt lại mật khẩu
@@ -332,14 +332,7 @@
     <section class="modal user-form-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title"
 >
       <header class="modal-header">
-        <div>
-          <h2 id="user-modal-title">{{ editing() ? 'Cập nhật người dùng' : 'Thêm người dùng mới' }}</h2>
-          <p class="modal-subtitle">
-            {{ editing() ? 'Chỉnh sửa thông tin liên hệ, vai trò và trạng thái hoạt động' : 'Điền thông tin tài khoản
-            người dùng mới trong hệ thống UAV-PMS' }}
-          </p>
-        </div>
-        <button type="button" class="modal-close" aria-label="Đóng cửa sổ" (click)="closeModal()">×</button>
+        <h2 id="user-modal-title">{{ editing() ? 'Cập nhật người dùng' : 'Thêm người dùng mới' }}</h2>
       </header>
 
       <form [formGroup]="form" (ngSubmit)="save()" class="modal-body" novalidate>
@@ -396,9 +389,9 @@
           </label>
           } @else {
           <div class="form-field full-width generated-password-field">
-            <span class="field-label">Mật khẩu khởi tạo ngẫu nhiên (An toàn & Đạt chuẩn)</span>
+            <span class="field-label">Mật khẩu khởi tạo</span>
             <div class="generated-pwd-box">
-              <code class="pwd-code">{{ generatedPassword() }}</code>
+              <span class="pwd-code tabular-nums">{{ generatedPassword() }}</span>
               <div class="pwd-actions">
                 <button type="button" class="app-btn-secondary" (click)="regeneratePassword()"
                   title="Đổi mật khẩu ngẫu nhiên khác">
@@ -409,9 +402,6 @@
                 </button>
               </div>
             </div>
-            <small class="pwd-field-hint">
-              Tài khoản được cấu hình tự động xác thực email để tránh lỗi đăng nhập.
-            </small>
           </div>
           }
         </div>
@@ -455,7 +445,6 @@
           <p class="modal-subtitle">Hãy sao chép và chia sẻ thông tin này an toàn. Mật khẩu tạm thời chỉ hiển thị một
             lần.</p>
         </div>
-        <button type="button" class="modal-close" aria-label="Đóng" (click)="credential.set(null)">×</button>
       </header>
 
       <div class="modal-body credential-body">
@@ -472,6 +461,7 @@
       </div>
 
       <footer class="modal-footer">
+        <button type="button" class="app-btn-secondary" (click)="credential.set(null)">Đóng</button>
         <button type="button" class="evn-btn primary" (click)="credential.set(null)">Hoàn tất</button>
       </footer>
     </section>

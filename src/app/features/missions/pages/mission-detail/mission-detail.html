@@ -36,13 +36,13 @@
           >
           @if (mission.priority; as priority) {
             <span class="header-sep" aria-hidden="true">·</span>
-            <span [class]="priorityColorClass(priority)">{{ priorityLabel(priority) }}</span>
+            <span [class]="priorityColorClass(priority)">Ưu tiên: {{ priorityLabel(priority) }}</span>
           }
         </div>
         <p class="header-sub-desc tabular-nums">
           <span>{{ mission.missionCode }}</span>
           @if (headerInfo().assessmentCode; as assessmentCode) {
-            <span class="header-sep" aria-hidden="true">·</span>
+            <span class="header-sep" aria-hidden="true"> · </span>
             <span>Hồ sơ tiền bay: {{ assessmentCode }}</span>
           }
         </p>
@@ -82,6 +82,76 @@
         <a routerLink="/missions" class="app-btn-secondary"> Danh sách nhiệm vụ </a>
       </div>
     </header>
+
+    @if (showAcceptanceBanner() && myAssignment(); as mine) {
+      <section class="acceptance-hero-banner pending" aria-labelledby="acceptance-banner-title">
+        <div class="hero-content">
+          <div class="hero-details">
+            <div class="hero-title-row">
+              <h2 id="acceptance-banner-title">
+                Yêu cầu tiếp nhận vai trò: {{ currentAssignmentRoleTitle() }}
+              </h2>
+              @if (confirmationDeadlineDate(); as deadline) {
+                <span class="deadline-tag tabular-nums" [class.overdue]="isDeadlineOverdue()">
+                  {{ deadlineTimeRemaining() }} · Hạn chót
+                  {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }}
+                </span>
+              }
+            </div>
+            <p class="hero-prompt">Kiểm tra danh sách cột và UAV trước khi xác nhận.</p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button
+            type="button"
+            class="app-btn-primary btn-member-accept"
+            [disabled]="actionBusy()"
+            (click)="askConfirm('accept', mine)"
+          >
+            Xác nhận nhận nhiệm vụ
+          </button>
+          @if (canPostponeMemberAssignment(mine)) {
+            <button
+              type="button"
+              class="app-btn-secondary"
+              [disabled]="actionBusy()"
+              (click)="openPostponeModal(mine)"
+            >
+              Báo bận / Yêu cầu hoãn
+            </button>
+          }
+        </div>
+      </section>
+    } @else if (showCheckInBanner()) {
+      <section class="acceptance-hero-banner checkin" aria-labelledby="checkin-banner-title">
+        <div class="hero-content">
+          <div class="hero-details">
+            <div class="hero-title-row">
+              <h2 id="checkin-banner-title">Check-in tại điểm bay</h2>
+              <span class="deadline-tag tabular-nums">
+                Tiến độ: {{ inspectorCheckInProgress().checkedIn }}/{{
+                  inspectorCheckInProgress().total
+                }}
+                đã check-in
+              </span>
+            </div>
+            <p class="hero-prompt">
+              Xác nhận có mặt tại vị trí Cột 1 bằng GPS trước khi bắt đầu bay.
+            </p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="actionBusy()"
+            (click)="askConfirm('checkIn')"
+          >
+            Check-in
+          </button>
+        </div>
+      </section>
+    }
 
     @if (reconfirmingSchedule() && mission.status === 'PendingAcceptance') {
       <p role="status">Lịch đã thay đổi. Đang chờ các thành viên xác nhận lại.</p>
@@ -208,20 +278,27 @@
       >
         <div class="dispatch-summary-grid">
           <div class="dispatch-info-col">
-            <div class="dispatch-label-group">
-              <span class="dispatch-pill-badge manager">{{ consoleTitle() }}</span>
-            </div>
+            @if (!showAcceptanceBanner()) {
+              <div class="dispatch-label-group">
+                <span class="dispatch-pill-badge manager">{{ consoleTitle() }}</span>
+              </div>
+            }
 
             <div class="dispatch-status-meta">
               <div class="meta-item">
-                <span class="meta-label">Phi công phụ trách:</span>
+                <span class="meta-label">Kiểm tra viên phụ trách:</span>
                 <strong class="meta-value">{{ getAssignedPilotDisplayName() }}</strong>
               </div>
               <div class="meta-item">
                 <span class="meta-label">Phương tiện UAV:</span>
                 <strong class="meta-value">{{ mission.droneCode || 'Chưa gán' }}</strong>
               </div>
-              @if (mission.status === 'PendingAcceptance' && confirmationDeadlineDate(); as deadline) {
+              @if (
+                !showAcceptanceBanner() &&
+                mission.status === 'PendingAcceptance' &&
+                confirmationDeadlineDate();
+                as deadline
+              ) {
                 <div class="meta-item">
                   <span class="meta-label">Hạn chót xác nhận:</span>
                   @if (isDeadlineOverdue()) {
@@ -261,7 +338,7 @@
                       } @else if (postponedMember()) {
                         <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
                       } @else {
-                        <span class="text-sky-600 font-medium">Đang chờ tiếp nhận</span>
+                        <span [class]="statusColorClass('PendingAcceptance')">Đang chờ tiếp nhận</span>
                       }
                     </div>
                   </div>
@@ -320,31 +397,6 @@
                           Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
                         </div>
                       }
-
-                      @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
-                        <div class="member-decision-actions">
-                          <button
-                            type="button"
-                            class="btn-member-accept"
-                            [disabled]="actionBusy()"
-                            (click)="askConfirm('accept', member)"
-                          >
-                            Xác nhận nhận nhiệm vụ
-                          </button>
-                        </div>
-                      }
-                      @if (canPostponeMemberAssignment(member)) {
-                        <div class="member-decision-actions">
-                          <button
-                            type="button"
-                            class="app-btn-secondary"
-                            [disabled]="actionBusy()"
-                            (click)="openPostponeModal(member)"
-                          >
-                            Báo hoãn phân công
-                          </button>
-                        </div>
-                      }
                     </div>
                   }
                 </div>
@@ -391,6 +443,7 @@
             <div class="dispatch-actions-col">
               <div class="manager-action-buttons qc-action-bar">
                 @if (
+                  !showCheckInBanner() &&
                   canCheckIn() &&
                   !hasCheckedIn() &&
                   (mission.status === 'Confirmed' ||
@@ -648,7 +701,7 @@
                   @if (span.fromTowerCode || span.toTowerCode) {
                     <div>
                       <dt>Từ cột – Đến cột</dt>
-                      <dd>{{ span.fromTowerCode || '—' }} → {{ span.toTowerCode || '—' }}</dd>
+                      <dd><span class="span-code-token">{{ span.fromTowerCode || '—' }}</span><span class="span-arrow-join"> → {{ span.toTowerCode || '—' }}</span></dd>
                     </div>
                   }
                   @if (span.lengthMeters !== null && span.lengthMeters !== undefined) {
@@ -675,7 +728,7 @@
                   @if (target.latitude && target.longitude) {
                     <div>
                       <dt>Tọa độ</dt>
-                      <dd>{{ target.latitude.toFixed(5) }}, {{ target.longitude.toFixed(5) }}</dd>
+                      <dd class="coord-mono">{{ formatCoords(target.latitude, target.longitude) }}</dd>
                     </div>
                   }
                 </dl>
@@ -699,9 +752,9 @@
             }
             <span
               class="telemetry-status-pill"
-              [class.connected]="telemetryService.status() === 'connected'"
-              [class.connecting]="telemetryService.status() === 'connecting'"
-              [class.error]="telemetryService.status() === 'error'"
+              [class.connected]="telemetryStatus() === 'connected'"
+              [class.connecting]="telemetryStatus() === 'connecting'"
+              [class.error]="telemetryStatus() === 'error'"
             >
               {{ telemetryStatusLabel() }}
             </span>
@@ -733,23 +786,11 @@
               </div>
               <div>
                 <dt>Vĩ độ (Lat)</dt>
-                <dd>
-                  {{
-                    liveTelemetry?.lat !== null && liveTelemetry?.lat !== undefined
-                      ? (liveTelemetry!.lat | number: '1.6-6')
-                      : '—'
-                  }}
-                </dd>
+                <dd class="coord-mono">{{ formatCoord(liveTelemetry?.lat) }}</dd>
               </div>
               <div>
                 <dt>Kinh độ (Lng)</dt>
-                <dd>
-                  {{
-                    liveTelemetry?.lng !== null && liveTelemetry?.lng !== undefined
-                      ? (liveTelemetry!.lng | number: '1.6-6')
-                      : '—'
-                  }}
-                </dd>
+                <dd class="coord-mono">{{ formatCoord(liveTelemetry?.lng) }}</dd>
               </div>
               <div>
                 <dt>Độ cao</dt>
@@ -836,15 +877,17 @@
                     (click)="selectSpan(span.spanId || span.id)"
                   >
                     <span class="waypoint-index">{{ span.sequenceOrder ?? $index + 1 }}</span>
-                    <span class="mission-span-label" [title]="span.spanCode || ''">{{ spanDisplayLabel(span) }}</span>
+                    @if (span.fromTowerCode?.trim() && span.toTowerCode?.trim()) {
+                      <span class="mission-span-label" [title]="span.spanCode || ''"
+                        ><span class="span-code-token">{{ span.fromTowerCode?.trim() }}</span
+                        ><span class="span-arrow-join"> → {{ span.toTowerCode?.trim() }}</span></span
+                      >
+                    } @else {
+                      <span class="mission-span-label" [title]="span.spanCode || ''">{{
+                        spanDisplayLabel(span)
+                      }}</span>
+                    }
                   </button>
-                  @if (span.spanId) {
-                    <a
-                      class="app-btn-action mission-span-detail-link"
-                      [routerLink]="['/spans', span.spanId]"
-                      [attr.aria-label]="'Xem chi tiết khoảng cột ' + (span.spanCode || span.spanId)"
-                    >Chi tiết</a>
-                  }
                 </div>
               }
             </div>
@@ -1295,7 +1338,7 @@
                 </h3>
                 <div class="mission-processing-media">
                   @for (file of savedMediaFiles(); track file.id) {
-                    <article class="mission-processing-card">
+                    <article class="mission-processing-card mission-saved-card">
                       <div class="mission-processing-thumb">
                         @if (file.fileUrl && file.kind === 'video') {
                           <video
@@ -1319,33 +1362,33 @@
                         }
                       </div>
                       <div class="mission-processing-info">
-                        <h3>
-                          {{ savedMediaKindLabel(file.kind) }} ·
-                          {{ formatDetectedAt(file.createdAt) || '—' }}
-                        </h3>
+                        <div class="mission-saved-head">
+                          <h3>{{ savedMediaKindLabel(file.kind) }}</h3>
+                          <small
+                            class="mission-saved-media-status"
+                            [attr.title]="file.validationStatus"
+                            [class.tone-success]="
+                              savedMediaStatusTone(file.validationStatus) === 'success'
+                            "
+                            [class.tone-info]="savedMediaStatusTone(file.validationStatus) === 'info'"
+                            [class.tone-warning]="
+                              savedMediaStatusTone(file.validationStatus) === 'warning'
+                            "
+                            [class.tone-neutral]="
+                              savedMediaStatusTone(file.validationStatus) === 'neutral'
+                            "
+                            >{{ savedMediaStatusLabel(file.validationStatus) }}</small
+                          >
+                        </div>
+                        <p class="tabular-nums">{{ formatDetectedAt(file.createdAt) || '—' }}</p>
                         <p>
                           @if (file.validationStatus === 'pending') {
                             Chưa có kết quả khiếm khuyết
                           } @else {
-                            {{ file.detectedCount }} khiếm khuyết AI ghi nhận
+                            {{ file.detectedCount }} khiếm khuyết
                           }
+                          · AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}
                         </p>
-                        <p>AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}</p>
-                        <small
-                          class="mission-saved-media-status"
-                          [attr.title]="file.validationStatus"
-                          [class.tone-success]="
-                            savedMediaStatusTone(file.validationStatus) === 'success'
-                          "
-                          [class.tone-info]="savedMediaStatusTone(file.validationStatus) === 'info'"
-                          [class.tone-warning]="
-                            savedMediaStatusTone(file.validationStatus) === 'warning'
-                          "
-                          [class.tone-neutral]="
-                            savedMediaStatusTone(file.validationStatus) === 'neutral'
-                          "
-                          >{{ savedMediaStatusLabel(file.validationStatus) }}</small
-                        >
                         @if (canOpenMediaReview(mission.status)) {
                           <a
                             class="app-btn-action"
@@ -1612,14 +1655,13 @@
                                 </span>
                               </td>
                               <td>
-                                @if (item.tower && item.tower !== '—') {
-                                  <span class="cell-primary cell-truncate" [title]="item.tower">{{
-                                    item.tower
-                                  }}</span>
-                                } @else if (item.towerId) {
-                                  <span class="cell-primary cell-truncate">Đã gắn cột</span>
+                                @let asset = detectionAsset(item);
+                                @if (asset.kind !== 'none') {
+                                  <span class="cell-primary cell-code-wrap" [title]="asset.label + ': ' + asset.code">{{
+                                    asset.label
+                                  }}: {{ asset.code }}</span>
                                 } @else {
-                                  <span class="text-red-700">Chưa gắn cột</span>
+                                  <span class="cell-muted">—</span>
                                 }
                               </td>
                               <td class="col-center">
@@ -1739,15 +1781,16 @@
                           </button>
 
                           <div class="card-body">
-                            <div class="card-status-row">
-                              <span [class]="detectionStatusTextClass(item.status)">{{
-                                detectionStatusLabel(item.status)
-                              }}</span>
+                            <div class="card-head">
+                              <h2 class="card-title" [title]="item.title || 'Thiếu dữ liệu'">
+                                {{ item.title || 'Thiếu dữ liệu' }}
+                              </h2>
+                              <div class="card-status-row">
+                                <span [class]="detectionStatusTextClass(item.status)">{{
+                                  detectionStatusLabel(item.status)
+                                }}</span>
+                              </div>
                             </div>
-
-                            <h2 class="card-title" [title]="item.title || 'Thiếu dữ liệu'">
-                              {{ item.title || 'Thiếu dữ liệu' }}
-                            </h2>
 
                             <div class="card-meta-list">
                               <div class="meta-row">
@@ -1759,15 +1802,14 @@
                                 }
                               </div>
                               <div class="meta-row">
-                                <span>Cột điện</span>
-                                @if (item.tower && item.tower !== '—') {
-                                  <strong class="meta-value-truncate" [title]="item.tower">{{
-                                    item.tower
+                                @let cardAsset = detectionAsset(item);
+                                <span>{{ cardAsset.label }}</span>
+                                @if (cardAsset.code !== '—') {
+                                  <strong class="meta-value-truncate" [title]="cardAsset.code">{{
+                                    cardAsset.code
                                   }}</strong>
-                                } @else if (item.towerId) {
-                                  <strong class="meta-value-truncate">Đã gắn cột</strong>
                                 } @else {
-                                  <strong class="text-red-700">Chưa gắn cột</strong>
+                                  <strong class="cell-muted">—</strong>
                                 }
                               </div>
                             </div>
@@ -2105,12 +2147,8 @@
                           <span>0</span>
                         }
                       </td>
-                      <td class="tabular-nums">
-                        @if (tower.latitude !== undefined && tower.longitude !== undefined) {
-                          {{ tower.latitude.toFixed(5) }}, {{ tower.longitude.toFixed(5) }}
-                        } @else {
-                          —
-                        }
+                      <td class="coord-mono">
+                        {{ formatCoords(tower.latitude, tower.longitude) }}
                       </td>
                     </tr>
                   } @empty {
@@ -2143,48 +2181,50 @@
               <div class="maint-tasks-grid">
                 @for (task of maintenanceTasks(); track task.id) {
                   <article class="maint-task-card">
-                    <div class="maint-task-head">
-                      <span
-                        class="maint-ticket-priority"
-                        [class.urgent]="task.priority === 'Urgent'"
-                        [class.high]="task.priority === 'High'"
-                        >{{ maintenancePriorityText(task.priority) }}</span
-                      >
-                      <span class="maint-ticket-status" [class]="maintenanceStatusTone(task.status)">
-                        {{ maintenanceStatusText(task.status) }}
-                      </span>
+                    <div class="maint-task-body">
+                      <div class="maint-task-head">
+                        <h3 class="maint-task-title" [title]="task.title">{{ task.title }}</h3>
+                        <span class="maint-ticket-status" [class]="maintenanceStatusTone(task.status)">
+                          {{ maintenanceStatusText(task.status) }}
+                        </span>
+                      </div>
+                      <!-- Thẻ chỉ giữ thông tin ngắn, một dòng; nội dung đầy đủ xem trong phiếu bảo trì. -->
+                      <dl class="maint-task-meta">
+                        <div>
+                          <dt>Mức độ</dt>
+                          <dd
+                            class="maint-ticket-priority"
+                            [class.urgent]="task.priority === 'Urgent'"
+                            [class.high]="task.priority === 'High'"
+                          >
+                            {{ maintenancePriorityText(task.priority) }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Vị trí</dt>
+                          <dd [title]="task.towerCode">{{ task.towerCode }}</dd>
+                        </div>
+                        <div>
+                          <dt>Kỹ thuật viên</dt>
+                          <dd [title]="task.assignedTeam">{{ task.assignedTeam }}</dd>
+                        </div>
+                        @if (task.suggestedAction || task.defectDescription; as summary) {
+                          <div>
+                            <dt>Mô tả</dt>
+                            <dd [title]="summary">{{ summary }}</dd>
+                          </div>
+                        }
+                      </dl>
                     </div>
-
-                    <h3 class="maint-task-title">{{ task.title }}</h3>
-                    <dl class="maint-task-meta">
-                      <div>
-                        <dt>Vị trí</dt>
-                        <dd>{{ task.towerCode }}</dd>
-                      </div>
-                      @if (task.defectDescription) {
-                        <div>
-                          <dt>Hiện trạng</dt>
-                          <dd>{{ task.defectDescription }}</dd>
-                        </div>
-                      }
-                      @if (task.suggestedAction && task.suggestedAction !== task.defectDescription) {
-                        <div>
-                          <dt>Mô tả</dt>
-                          <dd>{{ task.suggestedAction }}</dd>
-                        </div>
-                      }
-                      <div>
-                        <dt>Kỹ thuật viên</dt>
-                        <dd>{{ task.assignedTeam }}</dd>
-                      </div>
-                    </dl>
                     @if (canOpenMaintenance()) {
-                      <a
-                        class="app-btn-action"
-                        [routerLink]="['/maintenance', task.id]"
-                        [attr.aria-label]="'Mở phiếu bảo trì ' + task.title"
-                        >Mở phiếu bảo trì</a
-                      >
+                      <div class="maint-task-footer">
+                        <a
+                          class="app-btn-action"
+                          [routerLink]="['/maintenance', task.id]"
+                          [attr.aria-label]="'Mở phiếu bảo trì ' + task.title"
+                          >Mở phiếu bảo trì</a
+                        >
+                      </div>
                     }
                   </article>
                 }
@@ -2214,16 +2254,8 @@
         >
           <div class="modal-header">
             <h3 id="postpone-modal-title">
-              {{ selectedAssignmentToPostpone() ? 'Báo hoãn phân công' : 'Hoãn nhiệm vụ' }}
+              {{ selectedAssignmentToPostpone() ? 'Báo bận / Yêu cầu hoãn' : 'Hoãn nhiệm vụ' }}
             </h3>
-            <button
-              type="button"
-              class="btn-modal-close"
-              aria-label="Đóng"
-              (click)="closePostponeModal()"
-            >
-              &times;
-            </button>
           </div>
           <div class="modal-body">
             @if (selectedAssignmentToPostpone(); as asg) {
@@ -2282,14 +2314,6 @@
         >
           <div class="modal-header">
             <h3 id="suspend-modal-title">Ra lệnh Tạm Đình chỉ Bay</h3>
-            <button
-              type="button"
-              class="btn-modal-close"
-              aria-label="Đóng"
-              (click)="closeSuspendModal()"
-            >
-              &times;
-            </button>
           </div>
           <div class="modal-body">
             <p class="modal-desc font-medium">
@@ -2336,14 +2360,6 @@
         >
           <div class="modal-header">
             <h3 id="cancel-modal-title">Xác nhận hủy nhiệm vụ</h3>
-            <button
-              type="button"
-              class="btn-modal-close"
-              aria-label="Đóng"
-              (click)="closeCancelModal()"
-            >
-              &times;
-            </button>
           </div>
           <div class="modal-body">
             <p class="modal-desc">
@@ -2397,14 +2413,6 @@
               Tái phân công vai trò:
               {{ roleText(selectedAssignmentToReassign()?.assignmentRole ?? '') }}
             </h3>
-            <button
-              type="button"
-              class="btn-modal-close"
-              aria-label="Đóng"
-              (click)="closeReassignModal()"
-            >
-              &times;
-            </button>
           </div>
           <div class="modal-body">
             @if (selectedAssignmentToReassign(); as currAssign) {
@@ -2482,14 +2490,6 @@
         >
           <div class="modal-header">
             <h3 id="priority-modal-title">Điều chỉnh mức độ ưu tiên</h3>
-            <button
-              type="button"
-              class="btn-modal-close"
-              aria-label="Đóng"
-              (click)="closePriorityModal()"
-            >
-              &times;
-            </button>
           </div>
           <div class="modal-body">
             <p class="modal-desc">

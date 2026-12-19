@@ -280,7 +280,7 @@
         <div class="ws-filter-strip">
           <div class="ws-segmented" role="group" aria-label="Lọc theo vai trò">
             <button type="button" [class.active]="selectedRoleFilter() === 'ALL'" (click)="selectedRoleFilter.set('ALL')">Tất cả</button>
-            <button type="button" [class.active]="selectedRoleFilter() === 'INSPECTOR'" (click)="selectedRoleFilter.set('INSPECTOR')">Phi công</button>
+            <button type="button" [class.active]="selectedRoleFilter() === 'INSPECTOR'" (click)="selectedRoleFilter.set('INSPECTOR')">Kiểm tra viên</button>
             <button type="button" [class.active]="selectedRoleFilter() === 'ANALYST'" (click)="selectedRoleFilter.set('ANALYST')">Phân tích</button>
             <button type="button" [class.active]="selectedRoleFilter() === 'TECHNICIAN'" (click)="selectedRoleFilter.set('TECHNICIAN')">Kỹ thuật</button>
           </div>
@@ -468,7 +468,6 @@
       <div class="ws-modal-dialog" tabindex="-1">
         <div class="ws-modal-header">
           <h3 id="cancelModalTitle">Xác nhận hủy đánh giá tiền nhiệm vụ</h3>
-          <button type="button" class="app-btn-action" (click)="closeCancelModal()" [disabled]="busy()">Đóng</button>
         </div>
         <div class="ws-modal-body">
           <p class="ws-modal-text">

@@ -48,7 +48,7 @@ const TICKET_STATUS_LABELS: Readonly<Record<string, string>> = {
 
 const ANOMALY_STATUS_LABELS: Readonly<Record<string, string>> = {
   Pending: 'Chờ thẩm định',
-  InReview: 'Đang thẩm định',
+  InReview: 'Chờ thẩm định',
   Confirmed: 'Đã xác nhận',
   Resolved: 'Đã khắc phục',
   Rejected: 'Đã từ chối',

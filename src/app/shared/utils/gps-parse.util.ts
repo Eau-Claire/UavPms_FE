@@ -78,6 +78,30 @@ export function parseGpsCoordinates(
   return null;
 }
 
+export const GPS_COORD_DECIMALS = 5;
+
+export function formatGpsCoordinate(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  return value.toFixed(GPS_COORD_DECIMALS);
+}
+
+export function formatGpsCoordinates(
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+): string {
+  if (
+    lat === null ||
+    lat === undefined ||
+    !Number.isFinite(lat) ||
+    lng === null ||
+    lng === undefined ||
+    !Number.isFinite(lng)
+  ) {
+    return '—';
+  }
+  return `${lat.toFixed(GPS_COORD_DECIMALS)}, ${lng.toFixed(GPS_COORD_DECIMALS)}`;
+}
+
 export function formatGpsPair(coords: ParsedGpsCoordinates | null): string {
   if (!coords) return '';
   return `${coords.lat}, ${coords.lng}`;
