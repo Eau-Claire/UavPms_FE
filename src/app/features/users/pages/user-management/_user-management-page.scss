@@ -155,7 +155,6 @@
 /* Table Row Highlights */
 tbody tr.user-row-locked {
   background: #fff5f5;
-  box-shadow: inset 3px 0 0 #dc2626;
 
   &:hover {
     background: #fee2e2 !important;
@@ -164,7 +163,6 @@ tbody tr.user-row-locked {
 
 tbody tr.user-row-inactive {
   background: #fffdf5;
-  box-shadow: inset 3px 0 0 #f59e0b;
 
   &:hover {
     background: #fef9e7 !important;

@@ -28,7 +28,7 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 [data-tone='navy'] { --tone: #1d4f91; }
 [data-tone='success'] { --tone: #15803d; }
 [data-tone='neutral'] { --tone: #475569; }
-.kpi[data-tone='danger'], .kpi[data-tone='warning'] { border-inline-start: 3px solid var(--tone); padding-inline-start: 12px; }
+.kpi[data-tone='danger'] .metric, .kpi[data-tone='warning'] .metric { color: var(--tone); }
 .chart { height: 196px; }
 .chart-heading { padding: 0 12px; height: 36px; border-bottom: 1px solid #e2e8f0; }
 .chart-body { height: 158px; padding: 6px 12px; display: grid; align-content: start; overflow: auto; gap: 4px; margin: 0; list-style: none; }

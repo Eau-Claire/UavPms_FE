@@ -31,25 +31,21 @@
   transition: transform 0.2s ease, opacity 0.2s ease;
 
   &.toast-success {
-    border-left: 4px solid #16a34a;
     .toast-icon-wrap { color: #16a34a; background: #f0fdf4; }
     .toast-progress-bar { background: #16a34a; }
   }
 
   &.toast-error {
-    border-left: 4px solid #dc2626;
     .toast-icon-wrap { color: #dc2626; background: #fef2f2; }
     .toast-progress-bar { background: #dc2626; }
   }
 
   &.toast-warning {
-    border-left: 4px solid #d97706;
     .toast-icon-wrap { color: #d97706; background: #fffbeb; }
     .toast-progress-bar { background: #d97706; }
   }
 
   &.toast-info {
-    border-left: 4px solid #10387d;
     .toast-icon-wrap { color: #10387d; background: #eff6ff; }
     .toast-progress-bar { background: #10387d; }
   }
