@@ -68,8 +68,8 @@ describe('TowerDetail', () => {
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent ?? '';
     expect(text).toContain('T-01');
-    expect(el.querySelector('#tower-tab-anomalies')?.textContent).toContain('Bất thường');
-    expect(el.querySelector('#tower-tab-anomalies')?.textContent).toContain('1');
+    expect(el.querySelector('#span-tab-anomalies')?.textContent).toContain('Khiếm khuyết');
+    expect(el.querySelector('#span-tab-anomalies')?.textContent).toContain('41');
     expect(text).toContain('Nứt sứ');
   });
 
@@ -212,7 +212,7 @@ describe('TowerDetail', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const headers = Array.from(el.querySelectorAll('#tower-panel-maintenance thead th')).map((th) => th.textContent?.trim());
+    const headers = Array.from(el.querySelectorAll('#span-panel-maintenance thead th')).map((th) => th.textContent?.trim());
     expect(headers).toEqual(['Mã phiếu', 'Mô tả', 'Ưu tiên', 'Trạng thái', 'Hạn xử lý', 'Hoàn thành', 'Thao tác']);
     expect(el.textContent).not.toContain('vật tư');
     expect(el.textContent).not.toContain('Vật tư');
@@ -220,7 +220,7 @@ describe('TowerDetail', () => {
     expect(el.textContent).toContain('Thay sứ cách điện bị nứt');
     expect(el.textContent).toContain('1 minh chứng');
 
-    const detailLink = el.querySelector<HTMLAnchorElement>('#tower-panel-maintenance a.app-btn-action[href="/maintenance/tk-1"]');
+    const detailLink = el.querySelector<HTMLAnchorElement>('#span-panel-maintenance a.app-btn-action[href="/maintenance/tk-1"]');
     expect(detailLink?.textContent?.trim()).toBe('Chi tiết');
   });
 
@@ -235,7 +235,7 @@ describe('TowerDetail', () => {
     const historyCallsBeforeToggle = api.history.mock.calls.length;
     const host = fixture.nativeElement as HTMLElement;
     const headButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('.head-actions button'));
-    expect(headButtons.map((b) => b.textContent?.trim())).toEqual(['Chỉnh sửa', 'Ngừng hoạt động']);
+    expect(headButtons.map((b) => b.textContent?.trim())).toEqual(['Ngừng hoạt động', 'Chỉnh sửa']);
 
     const toggleBtn = headButtons.find((b) => b.textContent?.trim() === 'Ngừng hoạt động')!;
     toggleBtn.click();

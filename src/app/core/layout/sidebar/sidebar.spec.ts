@@ -64,6 +64,7 @@ describe('Sidebar (FE-REQ-203 Option A 7-item navbar)', () => {
       { href: '/admin/regions', label: 'Khu vực quản lý' },
       { href: '/lines', label: 'Đường dây' },
       { href: '/towers', label: 'Vị trí cột' },
+      { href: '/spans', label: 'Khoảng cột' },
       { href: '/drones', label: 'Thiết bị UAV' },
     ]);
 
@@ -102,7 +103,7 @@ describe('Sidebar (FE-REQ-203 Option A 7-item navbar)', () => {
 
     dropdownTrigger('Tài sản')!.click();
     fixture.detectChanges();
-    expect(menuItems().map((item) => item.href)).toEqual(['/lines', '/towers', '/drones']);
+    expect(menuItems().map((item) => item.href)).toEqual(['/lines', '/towers', '/spans', '/drones']);
 
     dropdownTrigger('Khiếm khuyết & Bảo trì')!.click();
     fixture.detectChanges();
@@ -121,7 +122,7 @@ describe('Sidebar (FE-REQ-203 Option A 7-item navbar)', () => {
 
     dropdownTrigger('Tài sản')!.click();
     fixture.detectChanges();
-    expect(menuItems().map((item) => item.href)).toEqual(['/towers', '/drones']);
+    expect(menuItems().map((item) => item.href)).toEqual(['/towers', '/spans', '/drones']);
 
     dropdownTrigger('Kiểm tra')!.click();
     fixture.detectChanges();

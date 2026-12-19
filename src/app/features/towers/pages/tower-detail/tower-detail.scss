@@ -1,114 +1,19 @@
-:host {
-  display: block;
-  font-family: var(--font-sans);
-}
+@use '../../../../../styles/detail-page';
 
-.tower-state-box {
-  padding: 24px;
-}
-
-.tower-overview-card {
-  margin-bottom: 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  background: #ffffff;
-  padding: 16px 20px;
-  box-shadow: none;
-}
-
-.tower-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px 24px;
-}
-
-.meta-item {
+.page-title-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
-.meta-label {
-  color: #64748b;
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.meta-val {
-  color: #0f172a;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
+.meta-code {
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
-.meta-address {
-  grid-column: span 2;
-}
-
-.tower-stats-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr));
-  gap: 10px;
-  border-left: 1px solid #f1f5f9;
-  padding-left: 20px;
-}
-
-.stat-box {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-
-  .stat-label {
-    color: #475569;
-    font-size: 11.5px;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  .stat-count {
-    font-size: 20px;
-    font-weight: 700;
-    line-height: 1.2;
-    color: #0f172a;
-  }
-
-  .stat-sub {
-    color: #64748b;
-    font-size: 11px;
-    white-space: nowrap;
-  }
-}
-
-.tower-date-input {
-  width: 142px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tower-thumb {
-  width: 56px;
-  height: 36px;
-  object-fit: cover;
+.tower-reload-alert {
+  margin-bottom: 16px;
+  border: 1px solid #fecaca;
   border-radius: 4px;
-  border: 1px solid #e2e8f0;
-  display: inline-block;
-  vertical-align: middle;
-}
-
-@media (max-width: 1100px) {
-  .tower-overview-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .tower-stats-row {
-    border-left: none;
-    border-top: 1px solid #d5dce6;
-    padding-left: 0;
-    padding-top: 14px;
-  }
 }

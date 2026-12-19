@@ -244,7 +244,7 @@
                 <thead>
                   <tr>
                     <th scope="col">Mã nhiệm vụ</th>
-                    <th scope="col">Tiêu đề</th>
+                    <th scope="col">Tên nhiệm vụ</th>
                     <th scope="col" class="col-date">Thời gian dự kiến</th>
                     <th scope="col" class="col-status">Trạng thái</th>
                     <th scope="col" class="col-action col-sticky-right">Thao tác</th>
@@ -253,7 +253,7 @@
                 <tbody>
                   @for (mission of pagedMissions(); track mission.id) {
                     <tr>
-                      <td><a class="code-link" [routerLink]="['/missions', mission.id]">{{ mission.missionCode || '—' }}</a></td>
+                      <td><span class="cell-primary cell-truncate tabular-nums" [title]="mission.missionCode || ''">{{ mission.missionCode || '—' }}</span></td>
                       <td class="cell-secondary" [title]="mission.title || ''">{{ mission.title || '—' }}</td>
                       <td class="col-date cell-secondary">{{ formatDateTime(mission.plannedStart) }} – {{ formatDateTime(mission.plannedEnd) }}</td>
                       <td class="col-status"><span [class]="missionStatusClass(mission.status)">{{ missionStatusLabel(mission.status) }}</span></td>

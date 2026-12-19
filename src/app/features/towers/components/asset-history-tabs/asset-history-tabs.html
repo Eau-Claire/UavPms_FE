@@ -275,19 +275,9 @@
                 @let resolved = isTicketResolved(ticket.status);
                 <tr [class.is-resolved-row]="resolved">
                   <td>
-                    @if (canOpenTicket()) {
-                      <a
-                        class="detail-code-link cell-truncate"
-                        [routerLink]="['/maintenance', ticket.id]"
-                        [title]="ticket.ticketCode || '—'"
-                      >
-                        {{ ticket.ticketCode || '—' }}
-                      </a>
-                    } @else {
-                      <span class="cell-primary cell-truncate" [title]="ticket.ticketCode || '—'">
-                        {{ ticket.ticketCode || '—' }}
-                      </span>
-                    }
+                    <span class="cell-primary cell-truncate tabular-nums" [title]="ticket.ticketCode || '—'">
+                      {{ ticket.ticketCode || '—' }}
+                    </span>
                   </td>
                   <td>
                     <span

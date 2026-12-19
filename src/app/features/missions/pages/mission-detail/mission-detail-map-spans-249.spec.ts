@@ -208,12 +208,13 @@ describe('FE-REQ-249 FR-007 (Q-249-2=PA1): Mission Overview map renders & select
     // No flight-sequence connector source (Q-249-2 = PA1)
     expect(mock.sources.has('flight-sequence-connector')).toBe(false);
 
-    // 2. Right-side camera panel contains "Khoảng cột (2)" section
+    // 2. Right-side camera panel contains "Khoảng cột (2)" section (FE-REQ-250: fromTower → toTower + Chi tiết link)
     const spansPanel = host.querySelector('.mission-camera-panel [aria-labelledby="mission-spans-title"]');
     expect(spansPanel).not.toBeNull();
     expect(spansPanel?.textContent).toContain('Khoảng cột (2)');
-    expect(spansPanel?.textContent).toContain('SP-1-2');
-    expect(spansPanel?.textContent).toContain('SP-2-3');
+    expect(spansPanel?.textContent).toContain('C1 → C2');
+    expect(spansPanel?.textContent).toContain('C2 → C3');
+    expect(spansPanel?.querySelector('a[href="/spans/s-1-2"]')?.textContent?.trim()).toBe('Chi tiết');
 
     // 3. Clicking a span on map or in list switches "Tài sản đang chọn" to span + /spans/:id link
     const mapClickHandler = mock.clickHandlers.get('flight-span-selection-hit');

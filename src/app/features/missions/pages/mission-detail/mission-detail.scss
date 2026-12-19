@@ -1362,8 +1362,7 @@
     }
 
     .skeleton-media {
-      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
-      background-size: 200% 100%;
+      background: #e2e8f0;
     }
 
     .card-body {
@@ -1857,20 +1856,34 @@
 .mission-spans-panel {
   margin-top: 12px;
 }
+.mission-spans-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .mission-span-row {
-  border-radius: 4px;
-  padding: 2px 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.mission-span-row.selected {
-  background: #eff6ff;
+.mission-span-waypoint {
+  flex: 1;
+  min-width: 0;
 }
-.mission-span-select-btn {
-  border: none;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
+.mission-span-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mission-span-detail-link {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
 .modal-overlay {

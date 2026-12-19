@@ -7,7 +7,7 @@
         @if (from() === 'gis') {
           <a routerLink="/gis">Bản đồ GIS</a>
         } @else {
-          <a routerLink="/towers">Vị trí cột</a>
+          <a routerLink="/spans">Khoảng cột</a>
         }
         <span class="separator">/</span>
         <strong>{{ span()?.spanCode || 'Chi tiết' }}</strong>
@@ -27,7 +27,7 @@
       @if (canOpenLine() && span()?.transmissionLineId; as lineId) {
         <a class="app-btn-secondary" [routerLink]="['/lines', lineId]">Chi tiết đường dây</a>
       }
-      <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
+      <a class="app-btn-secondary" routerLink="/spans">Danh sách khoảng cột</a>
     </div>
   </header>
 
@@ -70,7 +70,7 @@
       <div class="line-meta-grid">
         <div class="meta-item">
           <span class="meta-label">Mã khoảng cột</span>
-          <strong class="meta-val tabular-nums">{{ data.span.spanCode || '—' }}</strong>
+          <strong class="meta-val meta-code tabular-nums">{{ data.span.spanCode || '—' }}</strong>
         </div>
         <div class="meta-item">
           <span class="meta-label">Đường dây</span>
@@ -83,24 +83,24 @@
           </span>
         </div>
         <div class="meta-item">
-          <span class="meta-label">Cột đầu / cột cuối</span>
-          <span class="meta-val span-towers-cell">
+          <span class="meta-label">Cột đầu</span>
+          <span class="meta-val">
             <app-entity-link
               type="tower"
               [id]="data.span.fromTowerId"
               [label]="data.span.fromTowerCode"
             />
-            <span aria-hidden="true">→</span>
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Cột cuối</span>
+          <span class="meta-val">
             <app-entity-link
               type="tower"
               [id]="data.span.toTowerId"
               [label]="data.span.toTowerCode"
             />
           </span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Thứ tự trên tuyến</span>
-          <span class="meta-val tabular-nums">{{ data.span.sequenceOrder ?? '—' }}</span>
         </div>
         <div class="meta-item">
           <span class="meta-label">Chiều dài (m)</span>
@@ -130,33 +130,6 @@
           <span class="meta-label">Trạng thái hoạt động</span>
           <span class="meta-val" [class]="spanStatusClass()">{{ spanStatusLabel() }}</span>
         </div>
-      </div>
-    </section>
-
-    <section class="span-stats-strip" aria-label="Thống kê khiếm khuyết và bảo trì">
-      <div class="span-stat-item">
-        <span class="span-stat-label">Tổng khiếm khuyết</span>
-        <strong class="span-stat-value tabular-nums">{{ data.stats.totalAnomalies }}</strong>
-      </div>
-      <div class="span-stat-item">
-        <span class="span-stat-label">Đang mở</span>
-        <strong class="span-stat-value tabular-nums">{{ data.stats.openAnomalies }}</strong>
-      </div>
-      <div class="span-stat-item">
-        <span class="span-stat-label">Chờ duyệt</span>
-        <strong class="span-stat-value tabular-nums">{{ data.stats.pendingAnomalies }}</strong>
-      </div>
-      <div class="span-stat-item">
-        <span class="span-stat-label">Đã xác nhận</span>
-        <strong class="span-stat-value tabular-nums">{{ data.stats.confirmedAnomalies }}</strong>
-      </div>
-      <div class="span-stat-item">
-        <span class="span-stat-label">Tổng phiếu bảo trì</span>
-        <strong class="span-stat-value tabular-nums">{{ data.stats.totalTickets }}</strong>
-      </div>
-      <div class="span-stat-item">
-        <span class="span-stat-label">Đang xử lý</span>
-        <strong class="span-stat-value tabular-nums">{{ data.stats.activeTickets }}</strong>
       </div>
     </section>
 

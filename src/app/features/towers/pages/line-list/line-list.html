@@ -104,7 +104,7 @@
                 <td class="col-center tabular-nums">{{ line.activeSpanCount !== null ? (line.activeSpanCount | number) : '—' }}</td>
                 <td class="col-center"><span [class]="statusClass(line)">{{ statusLabel(line) }}</span></td>
                 <td class="col-center col-sticky-right">
-                  <a class="app-btn-action" [routerLink]="['/lines', line.id]" [attr.aria-label]="'Chi tiết tuyến ' + line.lineCode">Chi tiết</a>
+                  <a class="app-btn-action" [routerLink]="['/lines', line.id]" [attr.aria-label]="'Xem chi tiết đường dây ' + line.lineCode">Chi tiết</a>
                 </td>
               </tr>
             }

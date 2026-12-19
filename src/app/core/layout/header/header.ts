@@ -132,7 +132,7 @@ export class Header {
     const missionsMatch = message.match(/Tổng nhiệm vụ:\s*(\d+)/i);
     const inspectionsMatch = message.match(/Tổng kiểm tra:\s*(\d+)/i);
     const alertsMatch = message.match(/Cảnh báo đang xử lý:\s*(\d+)/i);
-    const defectsMatch = message.match(/Khuyết tật phát hiện:\s*(\d+)/i);
+    const defectsMatch = message.match(/(?:Khuyết tật|Khiếm khuyết) phát hiện:\s*(\d+)/i);
     if (!missionsMatch && !inspectionsMatch && !alertsMatch && !defectsMatch) return null;
     return {
       missions: missionsMatch ? Number(missionsMatch[1]) : 0,
@@ -147,7 +147,7 @@ export class Header {
     if (t.includes('mission') || t.includes('nhiệm vụ')) return 'send';
     if (t.includes('maintenance') || t.includes('ticket') || t.includes('bảo trì')) return 'tool';
     if (t.includes('alert') || t.includes('emergency') || t.includes('cảnh báo')) return 'warning';
-    if (t.includes('anomaly') || t.includes('defect') || t.includes('sự cố') || t.includes('khuyết tật')) return 'exclamation-circle';
+    if (t.includes('anomaly') || t.includes('defect') || t.includes('sự cố') || (t.includes('khuyết tật') || t.includes('khiếm khuyết'))) return 'exclamation-circle';
     return 'bell';
   }
   protected formatTime(value: string): string {

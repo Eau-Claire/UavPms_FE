@@ -51,10 +51,10 @@ describe('Operations dashboard direct scope and visual presentation', () => {
       { id: 'm2', status: 'InProgress', regionId: 'b', plannedStart: iso(-60_000), plannedEnd: iso(60_000) },
     ]));
     flush('/anomalies/pending', page([
-      { id: 'd1', validationStatus: 'Pending', missionId: 'm1', categoryName: 'Khuyết tật trong vùng', isEmergency: true },
-      { id: 'd2', validationStatus: 'Pending', missionId: 'm2', categoryName: 'Khuyết tật ngoài vùng', isEmergency: true },
+      { id: 'd1', validationStatus: 'Pending', missionId: 'm1', categoryName: 'Khiếm khuyết trong vùng', isEmergency: true },
+      { id: 'd2', validationStatus: 'Pending', missionId: 'm2', categoryName: 'Khiếm khuyết ngoài vùng', isEmergency: true },
     ]));
-    flush('/anomalies', page([{ id: 'd3', validationStatus: 'Confirmed', missionId: 'm1', categoryName: 'Khuyết tật đã có phiếu', isEmergency: true }]));
+    flush('/anomalies', page([{ id: 'd3', validationStatus: 'Confirmed', missionId: 'm1', categoryName: 'Khiếm khuyết đã có phiếu', isEmergency: true }]));
     flush('/maintenance/tickets', page([
       { id: 't1', anomalyId: 'd3', status: 'Closed', tower: { regionId: 'a' } },
       { id: 't2', anomalyId: 'd4', status: 'Assigned', tower: { regionId: 'a' }, dueDate: iso(-60_000) },
@@ -70,7 +70,7 @@ describe('Operations dashboard direct scope and visual presentation', () => {
     expect(progress).not.toContain('Đợt ngoài vùng');
     tab('incidents');
     const queue = host.querySelector('[role="tabpanel"]')?.textContent;
-    expect(queue).toContain('Khuyết tật trong vùng');
+    expect(queue).toContain('Khiếm khuyết trong vùng');
     expect(queue).not.toContain('ngoài vùng');
     expect(queue).not.toContain('đã có phiếu');
     expect((host.querySelector('[data-dashboard-region]') as HTMLSelectElement).value).toBe('');

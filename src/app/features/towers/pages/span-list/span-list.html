@@ -1,0 +1,188 @@
+<div class="ops-page span-list-page">
+  <header class="page-header">
+    <div>
+      <nav class="page-breadcrumb" aria-label="Đường dẫn">
+        <a routerLink="/dashboard">Tổng quan</a>
+        <span class="separator">/</span>
+        <strong>Khoảng cột</strong>
+      </nav>
+      <h1>Quản lý khoảng cột</h1>
+    </div>
+    <div class="head-actions">
+      <a class="app-btn-secondary" routerLink="/towers">Danh sách vị trí cột</a>
+      @if (canManage()) {
+        <a class="app-btn-secondary" routerLink="/lines">Quản lý đường dây</a>
+      }
+    </div>
+  </header>
+
+  <section class="app-filter-bar" role="search" aria-label="Lọc khoảng cột">
+    <div class="filter-search">
+      <input
+        id="span-search"
+        type="search"
+        aria-label="Tìm kiếm khoảng cột"
+        placeholder="Tìm theo mã khoảng cột, mã cột"
+        autocomplete="off"
+        [value]="search()"
+        (input)="onSearchEvent($event)"
+      />
+    </div>
+
+    <label class="filter-field" for="span-region-filter">
+      <span class="filter-label">Khu vực</span>
+      <select id="span-region-filter" [value]="regionId()" (change)="onRegionEvent($event)">
+        <option value="">Tất cả khu vực</option>
+        @for (region of regions(); track region.id) {
+          <option [value]="region.id" [selected]="region.id === regionId()">{{ region.name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="filter-field" for="span-line-filter">
+      <span class="filter-label">Đường dây</span>
+      <select id="span-line-filter" [value]="lineId()" (change)="onLineEvent($event)">
+        <option value="">Tất cả đường dây</option>
+        @for (line of lines(); track line.id) {
+          <option [value]="line.id">{{ line.lineCode }} — {{ line.name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="filter-field inline-flex items-center gap-2" for="span-include-inactive">
+      <input
+        id="span-include-inactive"
+        type="checkbox"
+        [checked]="includeInactive()"
+        (change)="onStatusEvent($event)"
+      />
+      <span class="filter-label">Hiện đã ngừng hoạt động</span>
+    </label>
+
+    <div class="filter-actions">
+      <button
+        type="button"
+        class="app-btn-secondary"
+        [disabled]="!hasActiveFilters()"
+        (click)="resetFilters()"
+      >
+        Xóa lọc
+      </button>
+      <button type="button" class="app-btn-secondary btn-refresh" (click)="load()">
+        {{ fetching() ? 'Đang tải...' : 'Làm mới' }}
+      </button>
+    </div>
+  </section>
+
+  @if (linesError()) {
+    <ng-container [appFeedbackToast]="linesError()" />
+    <button type="button" class="app-btn-action" (click)="loadLines()">Tải lại đường dây</button>
+  }
+
+  @if (loadError()) {
+    <ng-container [appFeedbackToast]="loadError()" />
+    <div class="span-list-error" role="alert">
+      <span>{{ loadError() }}</span>
+      <button type="button" class="app-btn-action" (click)="load()">Thử lại</button>
+    </div>
+  }
+
+  <section class="app-table-card" [attr.aria-busy]="initialLoading() || fetching()">
+    <div class="app-table-scroll app-table-stage">
+      <table class="app-data-table">
+        <colgroup>
+          <col style="width: auto" />
+          <col style="width: 15%" />
+          <col style="width: 14%" />
+          <col style="width: 14%" />
+          <col style="width: 12%" />
+          <col style="width: 12%" />
+          <col style="width: 9%" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">Mã khoảng cột</th>
+            <th scope="col">Đường dây</th>
+            <th scope="col">Cột đầu</th>
+            <th scope="col">Cột cuối</th>
+            <th scope="col" class="col-num">Chiều dài (m)</th>
+            <th scope="col" class="col-status">Trạng thái</th>
+            <th scope="col" class="col-action col-sticky-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody [class.is-fetching]="fetching() && !initialLoading()">
+          @if (initialLoading()) {
+            @for (row of skeletonRows; track row) {
+              <tr aria-hidden="true">
+                <td><span class="app-skeleton-bar w-48"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-num"><span class="app-skeleton-bar w-16"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-20"></span></td>
+                <td class="col-action col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
+              </tr>
+            }
+          } @else if (!result().items.length) {
+            <tr>
+              <td colspan="7" class="app-empty-cell">
+                {{ loadError() ? 'Chưa tải được danh sách khoảng cột.' : 'Không tìm thấy khoảng cột nào phù hợp với bộ lọc.' }}
+              </td>
+            </tr>
+          } @else {
+            @for (span of result().items; track span.id) {
+              <tr>
+                <td>
+                  <span class="cell-primary cell-truncate tabular-nums" [title]="span.spanCode || ''">
+                    {{ span.spanCode || '—' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-secondary cell-truncate" [title]="span.transmissionLineCode || ''">
+                    {{ span.transmissionLineCode || '—' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-secondary cell-truncate tabular-nums" [title]="span.fromTowerCode || ''">
+                    {{ span.fromTowerCode || '—' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-secondary cell-truncate tabular-nums" [title]="span.toTowerCode || ''">
+                    {{ span.toTowerCode || '—' }}
+                  </span>
+                </td>
+                <td class="col-num tabular-nums cell-secondary">
+                  {{ span.lengthMeters !== null ? (span.lengthMeters | number: '1.0-1') : '—' }}
+                </td>
+                <td class="col-status">
+                  <span [class]="spanStatusClass(span)">{{ spanStatusLabel(span) }}</span>
+                </td>
+                <td class="col-action col-sticky-right">
+                  <a
+                    class="app-btn-action"
+                    [routerLink]="['/spans', span.id]"
+                    [attr.aria-label]="'Xem chi tiết khoảng cột ' + (span.spanCode || span.id)"
+                  >
+                    Chi tiết
+                  </a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (result().pagination.totalItems > 0) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [page]="result().pagination.page"
+          [totalPages]="result().pagination.totalPages"
+          [totalCount]="result().pagination.totalItems"
+          [pageSize]="pageSize"
+          (pageChanged)="goToPage($event)"
+        />
+      </footer>
+    }
+  </section>
+</div>

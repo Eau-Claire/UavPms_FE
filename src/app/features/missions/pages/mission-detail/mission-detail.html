@@ -57,7 +57,7 @@
             [queryParams]="{ priority: 'emergency' }"
             class="app-btn-secondary"
           >
-            Khuyết tật khẩn cấp
+            Khiếm khuyết khẩn cấp
           </a>
         }
         @if (canEditDraft(mission.status)) {
@@ -822,45 +822,32 @@
         </section>
 
         @if (missionSpans().length) {
-          <section class="mission-targets mission-spans-panel" aria-labelledby="mission-spans-title">
-            <div class="mission-targets-header">
-              <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
-            </div>
-            <dl>
+          <section class="mission-spans-panel" aria-labelledby="mission-spans-title">
+            <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
+            <div class="mission-spans-list">
               @for (span of missionSpans(); track span.id) {
-                <div
-                  class="mission-span-row"
-                  [class.selected]="selectedAssetKind() === 'span' && selectedSpanId() === (span.spanId || span.id)"
-                >
-                  <dt class="tabular-nums">
-                    <button
-                      type="button"
-                      class="mission-span-select-btn"
-                      (click)="selectSpan(span.spanId || span.id)"
-                    >
-                      #{{ span.sequenceOrder ?? '—' }}
-                    </button>
-                  </dt>
-                  <dd>
-                    @if (span.spanId) {
-                      <a
-                        class="detail-code-link"
-                        [routerLink]="['/spans', span.spanId]"
-                        (click)="selectSpan(span.spanId)"
-                      >{{ span.spanCode || '—' }}</a>
-                    } @else {
-                      <button
-                        type="button"
-                        class="mission-span-select-btn"
-                        (click)="selectSpan(span.id)"
-                      >
-                        {{ span.spanCode || '—' }}
-                      </button>
-                    }
-                  </dd>
+                @let isSelected = selectedAssetKind() === 'span' && selectedSpanId() === (span.spanId || span.id);
+                <div class="mission-span-row" [class.selected]="isSelected">
+                  <button
+                    type="button"
+                    class="waypoint mission-span-waypoint"
+                    [class.selected]="isSelected"
+                    [attr.aria-pressed]="isSelected"
+                    (click)="selectSpan(span.spanId || span.id)"
+                  >
+                    <span class="waypoint-index">{{ span.sequenceOrder ?? $index + 1 }}</span>
+                    <span class="mission-span-label" [title]="span.spanCode || ''">{{ spanDisplayLabel(span) }}</span>
+                  </button>
+                  @if (span.spanId) {
+                    <a
+                      class="app-btn-action mission-span-detail-link"
+                      [routerLink]="['/spans', span.spanId]"
+                      [attr.aria-label]="'Xem chi tiết khoảng cột ' + (span.spanCode || span.spanId)"
+                    >Chi tiết</a>
+                  }
                 </div>
               }
-            </dl>
+            </div>
           </section>
         }
       </aside>
@@ -1338,9 +1325,9 @@
                         </h3>
                         <p>
                           @if (file.validationStatus === 'pending') {
-                            Chưa có kết quả khuyết tật
+                            Chưa có kết quả khiếm khuyết
                           } @else {
-                            {{ file.detectedCount }} khuyết tật AI ghi nhận
+                            {{ file.detectedCount }} khiếm khuyết AI ghi nhận
                           }
                         </p>
                         <p>AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}</p>
@@ -1588,7 +1575,7 @@
                                     'Chưa có dữ liệu thẩm định trong nhiệm vụ này.'
                                 }}
                               } @else {
-                                Không tìm thấy khuyết tật phù hợp bộ lọc hiện tại.
+                                Không tìm thấy khiếm khuyết phù hợp bộ lọc hiện tại.
                               }
                             </td>
                           </tr>
@@ -1700,7 +1687,7 @@
                     </div>
                   } @else if (!displayedDetections().length) {
                     <div class="review-empty-card">
-                      <h3>Không tìm thấy khuyết tật phù hợp</h3>
+                      <h3>Không tìm thấy khiếm khuyết phù hợp</h3>
                       <p>
                         Thử chuyển tab trạng thái hoặc bấm Xóa lọc để xem toàn bộ phát hiện của
                         nhiệm vụ.
@@ -1717,7 +1704,7 @@
                           <button
                             type="button"
                             class="card-media"
-                            [attr.aria-label]="'Mở chi tiết ' + (item.title || 'khuyết tật')"
+                            [attr.aria-label]="'Mở chi tiết ' + (item.title || 'khiếm khuyết')"
                             (click)="jumpToDetection(item)"
                           >
                             @if (item.cropImageUrl || item.imageUrl) {
@@ -1894,9 +1881,9 @@
                   }
 
                   <!-- RICH DETECTION DETAILS FORM -->
-                  <section class="review-form" aria-label="Thông tin khuyết tật">
+                  <section class="review-form" aria-label="Thông tin khiếm khuyết">
                     <div class="field-wide">
-                      <span>Loại khuyết tật</span>
+                      <span>Loại khiếm khuyết</span>
                       <p class="defect-type-value">{{ selected.title }}</p>
                     </div>
                     <div class="field-wide">
@@ -2087,7 +2074,7 @@
                 >
                 <span class="summary-sep" aria-hidden="true">·</span>
                 <span class="kpi-stat" [class.has-defects]="towersWithDefectsCount() > 0"
-                  >Có khuyết tật: <strong>{{ towersWithDefectsCount() }}</strong></span
+                  >Có khiếm khuyết: <strong>{{ towersWithDefectsCount() }}</strong></span
                 >
               </div>
             </header>
@@ -2098,7 +2085,7 @@
                   <tr>
                     <th scope="col">Thứ tự</th>
                     <th scope="col">Mã cột</th>
-                    <th scope="col">Khuyết tật đã duyệt</th>
+                    <th scope="col">Khiếm khuyết đã duyệt</th>
                     <th scope="col">Tọa độ</th>
                   </tr>
                 </thead>
@@ -2112,7 +2099,7 @@
                       <td class="tabular-nums">
                         @if (tower.defectCount > 0) {
                           <span class="text-red-700 font-semibold"
-                            >{{ tower.defectCount }} khuyết tật</span
+                            >{{ tower.defectCount }} khiếm khuyết</span
                           >
                         } @else {
                           <span>0</span>
@@ -2546,7 +2533,7 @@
                   />
                   <div class="priority-label-block">
                     <strong>Ưu tiên cao</strong>
-                    <small>Theo dõi khuyết tật đã phát hiện, bất thường lặp lại</small>
+                    <small>Theo dõi khiếm khuyết đã phát hiện, bất thường lặp lại</small>
                   </div>
                 </label>
                 <label
@@ -2562,7 +2549,7 @@
                   />
                   <div class="priority-label-block">
                     <strong>Khẩn cấp</strong>
-                    <small>Sự cố hạ tầng lưới điện, khuyết tật nguy hiểm</small>
+                    <small>Sự cố hạ tầng lưới điện, khiếm khuyết nguy hiểm</small>
                   </div>
                 </label>
               </div>

@@ -606,7 +606,7 @@ export class MaintenanceDetail {
           this.closeDialogOpen.set(false);
           this.closeNotes.set('');
           this.notificationsStore?.markReadByReference('maintenanceticket', current.id);
-          const msg = 'Đã nghiệm thu và đóng phiếu. Khuyết tật được đánh dấu đã khắc phục.';
+          const msg = 'Đã nghiệm thu và đóng phiếu. Khiếm khuyết được đánh dấu đã khắc phục.';
           this.notice.set({ tone: 'success', text: msg });
           this.toast.success(msg);
           this.load();

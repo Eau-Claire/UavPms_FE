@@ -57,6 +57,7 @@ const CANONICAL_NAV: readonly NavEntry[] = [
         roles: ROUTE_ROLES.lineManagement,
       },
       { path: '/towers', icon: 'thunderbolt', label: 'Vị trí cột' },
+      { path: '/spans', icon: 'swap', label: 'Khoảng cột' },
       { path: '/drones', icon: 'rocket', label: 'Thiết bị UAV' },
     ],
   },
