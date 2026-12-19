@@ -89,10 +89,21 @@ const missionFixture: Mission = {
       geometry: null,
     },
   ],
-  team: [],
+  team: [
+    {
+      id: 'assign-ana-1',
+      userId: analystUser.id,
+      userName: 'ana',
+      userFullName: analystUser.fullName,
+      assignmentRole: 'ANALYST',
+      status: 'Active',
+      responseStatus: 'ACCEPTED',
+      checkedInAt: null,
+    },
+  ],
 };
 
-function setupMissionDetail(detections: readonly MissionBackendDetection[]) {
+function setupMissionDetail(detections: readonly MissionBackendDetection[], tab = 'results') {
   TestBed.configureTestingModule({
     imports: [MissionDetail],
     providers: [
@@ -104,10 +115,10 @@ function setupMissionDetail(detections: readonly MissionBackendDetection[]) {
         useValue: {
           snapshot: {
             paramMap: convertToParamMap({ id: missionFixture.id }),
-            queryParamMap: convertToParamMap({ tab: 'results' }),
+            queryParamMap: convertToParamMap({ tab }),
           },
           paramMap: of(convertToParamMap({ id: missionFixture.id })),
-          queryParamMap: of(convertToParamMap({ tab: 'results' })),
+          queryParamMap: of(convertToParamMap({ tab })),
         },
       },
       { provide: Auth, useValue: { user: signal(analystUser), isAuthenticated: signal(true), hasRole: () => true } },
@@ -363,7 +374,7 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
     });
 
     it('removes Chi tiết link from Khoảng cột (N) list while keeping selectable row button (FR-003)', () => {
-      const { fixture, host } = setupMissionDetail([]);
+      const { fixture, host } = setupMissionDetail([], 'overview');
       const spansPanel = host.querySelector('[aria-labelledby="mission-spans-title"]');
       expect(spansPanel).not.toBeNull();
       expect(spansPanel?.querySelectorAll('a')).toHaveLength(0);
@@ -721,7 +732,8 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
           priority: 'High',
           status: 'Open',
           dueDate: null,
-          completedAt: null,
+          resolvedAt: null,
+          proofs: [],
         },
       ]);
       historyFixture.detectChanges();
