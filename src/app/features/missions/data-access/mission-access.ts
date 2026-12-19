@@ -260,7 +260,7 @@ export const missionStartBlocker = (
     return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất ${mission.startToleranceMinutes} phút trước giờ bay dự kiến).`;
   }
   if (mission.status.trim().toLowerCase() !== 'ready') {
-    return 'Cần Kiểm tra viên hoàn tất Check-in tại điểm bay để chuyển sang trạng thái Sẵn sàng trước khi bắt đầu.';
+    return 'Chờ Kiểm tra viên Check-in tại điểm bay.';
   }
   return null;
 };

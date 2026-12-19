@@ -119,8 +119,10 @@
                       }
                     </div>
                     <div class="media-catalog-body">
-                      <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
-                      <h2>{{ catalogTitle(entry.file) }} <span class="media-number">#{{ entry.number }}</span></h2>
+                      <div class="media-catalog-head">
+                        <h2>{{ catalogTitle(entry.file) }} <span class="media-number">#{{ entry.number }}</span></h2>
+                        <span [class]="reviewTone(entry.file.reviewStatus)">{{ reviewLabels[entry.file.reviewStatus ?? ''] ?? '—' }}</span>
+                      </div>
                       <p class="media-catalog-meta media-number">{{ catalogMetaLine(entry.file) }}</p>
                       <a class="app-btn-action" [attr.data-media-id]="entry.file.id"
                          [routerLink]="fileRoute(entry.file.id)">Mở tư liệu</a>

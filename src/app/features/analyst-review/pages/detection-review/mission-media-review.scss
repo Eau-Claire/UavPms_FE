@@ -97,6 +97,15 @@ p { line-height: 1.5; }
   gap: 6px;
 }
 .media-catalog-body :is(h2, a, p) { margin: 0; }
+.media-catalog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.media-catalog-head h2 { flex: 1; min-width: 0; }
+.media-catalog-head > span { flex-shrink: 0; white-space: nowrap; }
 .media-catalog-meta {
   font-size: 13px;
   line-height: 1.4;

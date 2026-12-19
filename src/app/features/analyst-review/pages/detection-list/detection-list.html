@@ -351,6 +351,8 @@
               </div>
 
               <div class="card-body">
+                <div class="card-head">
+                <h2 class="card-title" [title]="item.categoryName || 'Thiếu dữ liệu'">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
                 <div class="card-status-row">
                   <span [class]="itemStatusColorClass(item)">{{ statusText(item) }}</span>
                   @if (labelStatusFor(item); as ls) {
@@ -362,8 +364,7 @@
                     </span>
                   }
                 </div>
-
-                <h2 class="card-title" [title]="item.categoryName || 'Thiếu dữ liệu'">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
+                </div>
 
                 <div class="card-meta-list">
                   <div class="meta-row">

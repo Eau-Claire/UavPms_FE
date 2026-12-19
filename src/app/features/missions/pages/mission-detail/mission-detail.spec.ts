@@ -1477,6 +1477,9 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     Array.from(host.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === label,
     );
+  // Check-in của Kiểm tra viên nằm ở banner đầu trang; khối đội ngũ chỉ còn nút cho vai trò khác.
+  const checkInButton = (host: HTMLElement) =>
+    buttonWithLabel(host, 'Check-in') ?? buttonWithLabel(host, 'Check-in tại điểm bay');
 
   it('shows the member their own acceptance only and keeps it available after the advisory deadline', () => {
     const team = [
@@ -1522,7 +1525,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     for (const role of ['SystemAdmin', 'Manager', 'Analyst', 'Technician', 'Inspector'] as const) {
       const host = overview(role, { status: 'Preparing' });
       const expected = role === 'Inspector' || role === 'SystemAdmin';
-      expect(Boolean(buttonWithLabel(host, 'Check-in tại điểm bay'))).toBe(expected);
+      expect(Boolean(checkInButton(host))).toBe(expected);
       fixture.destroy();
       TestBed.resetTestingModule();
     }
@@ -1531,10 +1534,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       assignmentRole: 'ANALYST' as const,
     };
     expect(
-      buttonWithLabel(
-        overview('Inspector', { status: 'Preparing', team: [otherSlot] }),
-        'Check-in tại điểm bay',
-      ),
+      checkInButton(overview('Inspector', { status: 'Preparing', team: [otherSlot] })),
     ).toBeUndefined();
   });
 
@@ -2916,9 +2916,14 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       team,
     });
     const checkInBtn = Array.from(host.querySelectorAll('button')).find((b) =>
-      (b.textContent ?? '').includes('Check-in tại điểm bay'),
+      /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
     );
     expect(checkInBtn).toBeTruthy();
+    // Không hiện 2 nút check-in (banner + khối đội ngũ) cùng lúc.
+    const checkInCount = Array.from(host.querySelectorAll('button')).filter((btn) =>
+      /^Check-in( tại điểm bay)?$/.test((btn.textContent ?? '').trim()),
+    ).length;
+    expect(checkInCount).toBe(1);
   });
 
   it('renders video detection in drawer with extracted frame image, 2-row GPS, and no <video> scrubber', () => {
@@ -3003,7 +3008,11 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       Array.from(host.querySelectorAll('button')).find((b) =>
         (b.textContent ?? '').includes(label),
       );
-    expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
+    const findCheckIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).find((b) =>
+        /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
+      );
+    expect(findCheckIn(host)).toBeUndefined();
     expect(findBtn('Bắt đầu nhiệm vụ')).toBeTruthy();
   });
 
@@ -3036,12 +3045,12 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       ],
       team,
     });
-    const findBtn = (label: string) =>
-      Array.from(host.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes(label),
+    const findCheckIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).find((b) =>
+        /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
       );
 
-    expect(findBtn('Check-in tại điểm bay')).toBeTruthy();
+    expect(findCheckIn(host)).toBeTruthy();
   });
 
   it('hides Check-in button permanently after the signed-in Inspector checks in even when reload omits checkedInAt', async () => {
@@ -3083,17 +3092,17 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       ],
       team,
     });
-    const findBtn = (label: string) =>
-      Array.from(host.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes(label),
+    const findCheckIn = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).find((b) =>
+        /^Check-in( tại điểm bay)?$/.test((b.textContent ?? '').trim()),
       );
 
-    expect(findBtn('Check-in tại điểm bay')).toBeTruthy();
+    expect(findCheckIn(host)).toBeTruthy();
     await component.checkInFlight();
     fixture.detectChanges();
 
     expect(checkIn).toHaveBeenCalledTimes(1);
-    expect(findBtn('Check-in tại điểm bay')).toBeUndefined();
+    expect(findCheckIn(host)).toBeUndefined();
   });
 
   it('locks upload controls while AI is processing and resets Upload tab once analysis completes', () => {

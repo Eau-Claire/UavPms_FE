@@ -268,3 +268,13 @@
   border: 1px solid #e2e8f0;
   border-radius: 6px;
 }
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.card-head .card-title { flex: 1; min-width: 0; }
+.card-head .card-status-row { flex-shrink: 0; white-space: nowrap; }

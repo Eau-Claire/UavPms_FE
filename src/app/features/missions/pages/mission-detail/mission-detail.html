@@ -443,6 +443,7 @@
             <div class="dispatch-actions-col">
               <div class="manager-action-buttons qc-action-bar">
                 @if (
+                  !showCheckInBanner() &&
                   canCheckIn() &&
                   !hasCheckedIn() &&
                   (mission.status === 'Confirmed' ||
@@ -1780,15 +1781,16 @@
                           </button>
 
                           <div class="card-body">
-                            <div class="card-status-row">
-                              <span [class]="detectionStatusTextClass(item.status)">{{
-                                detectionStatusLabel(item.status)
-                              }}</span>
+                            <div class="card-head">
+                              <h2 class="card-title" [title]="item.title || 'Thiếu dữ liệu'">
+                                {{ item.title || 'Thiếu dữ liệu' }}
+                              </h2>
+                              <div class="card-status-row">
+                                <span [class]="detectionStatusTextClass(item.status)">{{
+                                  detectionStatusLabel(item.status)
+                                }}</span>
+                              </div>
                             </div>
-
-                            <h2 class="card-title" [title]="item.title || 'Thiếu dữ liệu'">
-                              {{ item.title || 'Thiếu dữ liệu' }}
-                            </h2>
 
                             <div class="card-meta-list">
                               <div class="meta-row">
