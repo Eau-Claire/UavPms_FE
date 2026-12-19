@@ -63,8 +63,8 @@ describe('maintenance-labels (V3 FR-008 / FR-002 / FR-003)', () => {
   });
 
   it('maps execution methods PowerCut/Hotline cleanly', () => {
-    expect(maintenanceExecutionMethodLabel('PowerCut')).toBe('Cắt điện');
-    expect(maintenanceExecutionMethodLabel('Hotline')).toBe('Hotline');
+    expect(maintenanceExecutionMethodLabel('PowerCut')).toBe('Cắt điện để thi công');
+    expect(maintenanceExecutionMethodLabel('Hotline')).toBe('Thi công hotline (không cắt điện)');
     expect(maintenanceExecutionMethodLabel('')).toBe('—');
     expect(maintenanceExecutionMethodLabel(null)).toBe('—');
   });
