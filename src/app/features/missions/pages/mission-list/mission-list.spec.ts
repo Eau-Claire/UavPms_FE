@@ -195,7 +195,7 @@ describe('MissionList', () => {
     fixture = TestBed.createComponent(MissionList);
     fixture.detectChanges();
     const cells = Array.from(fixture.nativeElement.querySelectorAll('tbody td') as NodeListOf<HTMLTableCellElement>);
-    expect(cells[4]?.textContent?.trim()).toBe('—');
+    expect(cells[2]?.textContent?.trim()).toBe('—');
     expect(fixture.nativeElement.textContent).not.toContain('Chưa có tuyến');
   });
 
@@ -224,7 +224,7 @@ describe('MissionList', () => {
     fixture = TestBed.createComponent(MissionList);
     fixture.detectChanges();
     const rows = Array.from(fixture.nativeElement.querySelectorAll('tbody tr') as NodeListOf<HTMLTableRowElement>);
-    expect(rows[0]?.querySelectorAll('td')[4]?.textContent?.trim()).toBe('Phường 25, Quận Bình Thạnh');
-    expect(rows[1]?.querySelectorAll('td')[4]?.textContent?.trim()).toBe('—');
+    expect(rows[0]?.querySelectorAll('td')[2]?.textContent?.trim()).toBe('Phường 25, Quận Bình Thạnh');
+    expect(rows[1]?.querySelectorAll('td')[2]?.textContent?.trim()).toBe('—');
   });
 });
