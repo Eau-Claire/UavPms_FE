@@ -141,7 +141,7 @@ describe('TowerList', () => {
     dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }));
     fixture.detectChanges();
     expect(host.contains(dialog)).toBe(true);
-    dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click();
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Hủy bỏ')!.click();
     fixture.detectChanges();
     expect(host.contains(dialog)).toBe(false);
   });

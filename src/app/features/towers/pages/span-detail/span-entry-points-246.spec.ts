@@ -428,7 +428,8 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     expect(text(cards[0])).not.toContain('Chưa gắn cột');
     expect(cards[1].querySelector('a[href^="/spans"]')).toBeNull();
     expect(text(cards[1])).toContain('—');
-    expect(text(cards[2])).toContain('Chưa gắn cột');
+    expect(text(cards[2])).toContain('Tài sản');
+    expect(text(cards[2])).toContain('—');
 
     // Switch to table view
     const tableBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.review-view-toggle button')).find((b) =>
@@ -442,7 +443,8 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     expect(text(rows[0])).not.toContain('Chưa gắn cột');
     expect(rows[1].querySelector('a[href^="/spans"]')).toBeNull();
     expect(text(rows[1])).toContain('—');
-    expect(text(rows[2])).toContain('Chưa gắn cột');
+    expect(text(rows[2])).toContain('Tài sản');
+    expect(text(rows[2])).toContain('—');
   });
 
   it('MissionDetail (Q-246-3) links mission spans with spanId to /spans/:id and renders plain text without spanId', () => {
