@@ -217,11 +217,15 @@
     }
   }
 
+  /* Mã tài sản dài (khoảng cột) cắt "…" để thẻ không giãn; xem đủ mã ở màn thẩm định. */
   .meta-value-truncate {
-    max-width: 145px;
+    display: block;
+    min-width: 0;
+    max-width: 160px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    text-align: right;
   }
 
   .card-footer {

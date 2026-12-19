@@ -22,6 +22,8 @@ const LABELS = {
 } as const;
 type Source = keyof typeof LABELS;
 interface Load<T> { readonly loading: boolean; readonly data: T | null; readonly error: string }
+// Tab chỉ đếm nhiệm vụ thiếu xác nhận đội bay hoặc quá giờ chưa check-in; nhiệm vụ đang bay không cần điều phối.
+const COORDINATION_EMPTY = 'Không có nhiệm vụ thiếu xác nhận đội bay hoặc quá giờ chưa check-in. Nhiệm vụ đang thực hiện xem ở danh sách nhiệm vụ.';
 interface NeedsCoordination { readonly row: DashboardRow; readonly kind: 'acceptance' | 'check-in' }
 const pending = <T>(): Load<T> => ({ loading: true, data: null, error: '' });
 const emptySources = (loading = true): Record<Source, Load<DashboardRow[]>> => ({
@@ -236,6 +238,7 @@ export class OperationsDashboard {
       { id: 'coordination', label: 'Nhiệm vụ cần điều phối', count: dispatch.data?.length ?? null,
         loading: scope.loading || src.missions.loading || dispatch.loading,
         error: scope.error || src.missions.error || dispatch.error || undefined, urgent: !!dispatch.data?.length,
+        emptyText: COORDINATION_EMPTY,
         rows: (dispatch.data ?? []).slice(0, PREVIEW_SIZE).map(({ row, kind }) => ({
           id: textOf(row, 'id'), title: textOf(row, 'missionCode') || textOf(row, 'title') || 'Nhiệm vụ',
           context: textOf(row, 'title'), meta: this.dateLabel(row, 'plannedStart'),

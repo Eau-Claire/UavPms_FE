@@ -99,7 +99,7 @@
         } @else if (tab.loading) {
           <p class="empty" aria-live="polite">Đang tải đầu việc…</p>
         } @else if (!tab.error && !view().errors?.length && tab.count === 0) {
-          <p class="empty">Không có đầu việc tồn đọng trong ca</p>
+          <p class="empty">{{ tab.emptyText || 'Không có đầu việc tồn đọng trong ca' }}</p>
         } @else if (!tab.error && !view().errors?.length) {
           <p class="empty">Chưa đủ dữ liệu để xác định đầu việc.</p>
         }

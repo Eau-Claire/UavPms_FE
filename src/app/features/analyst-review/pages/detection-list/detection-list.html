@@ -380,7 +380,7 @@
                       <span>{{ asset.label }}:</span>
                       @if (asset.kind === 'span' && item.spanId) {
                         <a
-                          class="detail-code-link"
+                          class="detail-code-link meta-value-truncate"
                           [routerLink]="['/spans', item.spanId]"
                           [title]="asset.code"
                           (click)="$event.stopPropagation()"
@@ -389,7 +389,7 @@
                         </a>
                       } @else if (asset.kind === 'tower' && item.towerId) {
                         <a
-                          class="detail-code-link"
+                          class="detail-code-link meta-value-truncate"
                           [routerLink]="['/towers', item.towerId]"
                           [title]="asset.code"
                           (click)="$event.stopPropagation()"
@@ -397,7 +397,7 @@
                           {{ asset.code }}
                         </a>
                       } @else {
-                        <strong [title]="asset.code"> {{ asset.code }}</strong>
+                        <strong class="meta-value-truncate" [title]="asset.code"> {{ asset.code }}</strong>
                       }
                     }
                   </div>
