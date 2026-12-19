@@ -146,6 +146,7 @@ function setupMissionDetail(detections: readonly MissionBackendDetection[]) {
           missionEvents$: of(),
           resync$: of(),
           maintenanceEvents$: of(),
+          notifications$: of(),
           joinMission: vi.fn(),
           leaveMission: vi.fn(),
         },
@@ -662,6 +663,7 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
           {
             provide: MaintenanceApi,
             useValue: {
+              technicians: () => of([]),
               list: () =>
                 of({
                   items: [
