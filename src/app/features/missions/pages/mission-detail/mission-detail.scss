@@ -2088,3 +2088,71 @@
   margin-top: auto;
   padding-left: 0;
 }
+
+/* Thẻ phiếu bảo trì đồng bộ thẻ khiếm khuyết: tên + trạng thái cùng hàng, mỗi dòng một giá trị cắt "…". */
+.mission-maintenance-panel .maint-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.maint-task-body {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  flex: 1;
+  min-width: 0;
+}
+.mission-maintenance-panel .maint-task-head {
+  align-items: baseline;
+  gap: 10px;
+}
+.mission-maintenance-panel .maint-task-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.mission-maintenance-panel .maint-ticket-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.mission-maintenance-panel .maint-task-meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12.5px;
+}
+.mission-maintenance-panel .maint-task-meta dt {
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mission-maintenance-panel .maint-task-meta dd {
+  min-width: 0;
+  max-width: 190px;
+  color: #0f172a;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.maint-task-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  border-top: 1px solid #f1f5f9;
+  background: #fcfcfd;
+}
+.mission-maintenance-panel .maint-task-meta dd.urgent {
+  color: #b91c1c;
+}
+.mission-maintenance-panel .maint-task-meta dd.high {
+  color: #92400e;
+}
