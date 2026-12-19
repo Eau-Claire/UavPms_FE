@@ -294,3 +294,4 @@ src/app/features/missions/pages/mission-detail/mission-detail-map-spans-249.spec
 # FE-REQ-251 (RED 2026-12-19): 2/3 fail đúng lý do nghiệp vụ (FR-001 404 nuốt lỗi, FR-005 toast trùng /gis); 1 control pass.
 src/app/features/auth/pages/change-password/fe-req-251-trusted-devices.spec.ts
 src/app/features/gis/pages/gis-monitoring/fe-req-251-gis-error.spec.ts
+# FE-REQ-251 (Bu duyệt supersede 2026-12-19): maintenance-detail.spec.ts:152 (khuyết tật → khiếm khuyết); gis-monitoring-207.spec.ts:409 (toast.error → not.toHaveBeenCalled + kiểm [role="alert"] chứa "Không thể tải dữ liệu GIS").

@@ -149,7 +149,7 @@ describe('MaintenanceDetail (V3 FR-001..FR-009 & HC-01..HC-05)', () => {
     expect(text()).not.toContain('Bình thường');
     expect(text()).not.toContain('N/A');
     expect(text()).not.toContain('Vật tư');
-    expect(text()).toContain('Không có ảnh khuyết tật.');
+    expect(text()).toContain('Không có ảnh khiếm khuyết.');
     expect(element().innerHTML).not.toContain('defect-insulator-crack.png');
   });
 

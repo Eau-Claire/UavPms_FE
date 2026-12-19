@@ -405,8 +405,9 @@ describe('GisMonitoring FE-REQ-207-gis-anchor bản chốt', () => {
     });
 
     it('lỗi tải dữ liệu GIS 500 → báo lỗi, không im lặng', () => {
-      setup({ dataError: { status: 500 } });
-      expect(toast.error).toHaveBeenCalled();
+      const { root } = setup({ dataError: { status: 500 } });
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain('Không thể tải dữ liệu GIS');
     });
   });
 
