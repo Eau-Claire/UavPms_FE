@@ -16,7 +16,7 @@ import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } f
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { DEFAULT_PAGE_SIZE, isGuid } from '../../../../shared/utils';
+import { DEFAULT_PAGE_SIZE, isGuid, resolveDetectionAsset, ResolvedDetectionAsset } from '../../../../shared/utils';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
 import {
   LabelStatus,
@@ -376,6 +376,10 @@ export class DetectionList {
   protected itemStatusColorClass(item: AnomalyItem): string {
     if (item.supersededById) return statusColorClass('CANCELLED');
     return statusColorClass(item.validationStatus);
+  }
+
+  protected assetFor(item: AnomalyItem): ResolvedDetectionAsset {
+    return resolveDetectionAsset(item);
   }
 
   protected isEmergencyItem(item: AnomalyItem): boolean {

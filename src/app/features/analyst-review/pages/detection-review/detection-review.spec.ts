@@ -200,11 +200,11 @@ describe('DetectionReview', () => {
     expect(host.querySelector('video')).toBeNull();
     const img = host.querySelector('.image-canvas-wrapper img') as HTMLImageElement | null;
     expect(img?.getAttribute('src')).toBe('https://cdn.example.com/frame-12.jpg');
-    expect(host.textContent).toContain('Vĩ độ:');
+    expect(host.textContent).toContain('Vĩ độ');
     expect(host.textContent).toContain('20.844912');
-    expect(host.textContent).toContain('Kinh độ:');
+    expect(host.textContent).toContain('Kinh độ');
     expect(host.textContent).toContain('106.688084');
-    expect(host.textContent).toContain('Thời điểm trong video:');
+    expect(host.textContent).toContain('Thời điểm trong video');
     expect(host.textContent).toContain('75 giây (01:15)');
     expect(host.textContent).not.toContain('Mô hình AI');
   });

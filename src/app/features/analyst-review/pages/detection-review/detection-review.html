@@ -8,7 +8,28 @@
         <span class="separator">/</span>
         <strong class="tabular-nums">Chi tiết phát hiện</strong>
       </nav>
-      <h1>Thẩm định khiếm khuyết phát hiện</h1>
+      @if (detection(); as item) {
+        <div class="page-title-row">
+          <h1>{{ item.categoryName || 'Thiếu dữ liệu' }}</h1>
+          <div class="header-defect-meta">
+            <span [class]="statusClass(item)">{{ statusText(item) }}</span>
+            @if (isEmergencyItem(item)) {
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="text-rose-600 font-semibold">Khẩn cấp</span>
+            }
+            @if (currentLabelStatus(); as ls) {
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span
+                [class]="ls === 'FullyReviewed' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-medium'"
+              >
+                {{ ls === 'FullyReviewed' ? 'Đã gắn nhãn' : 'Nháp' }}
+              </span>
+            }
+          </div>
+        </div>
+      } @else {
+        <h1>Thẩm định khiếm khuyết phát hiện</h1>
+      }
     </div>
     <div class="head-actions">
       @if (totalQueueCount() > 0 || (queueIndex() !== -1 && queueIds().length > 0)) {
@@ -173,33 +194,13 @@
       <!-- CỘT PHẢI: THÔNG TIN PHÁT HIỆN & FORM THẨM ĐỊNH GỌN GÀNG -->
       <aside class="review-info-card" aria-label="Thông tin chi tiết sự cố">
         <div class="info-top-block">
-          <div class="defect-hero">
-            <h2 class="defect-title">{{ item.categoryName || 'Thiếu dữ liệu' }}</h2>
-
-            <div class="defect-meta-inline">
-              <span [class]="statusClass(item)">{{ statusText(item) }}</span>
-              @if (isEmergencyItem(item)) {
-                <span class="meta-sep" aria-hidden="true">·</span>
-                <span class="text-rose-600 font-semibold">Khẩn cấp</span>
-              }
-              @if (currentLabelStatus(); as ls) {
-                <span class="meta-sep" aria-hidden="true">·</span>
-                <span
-                  [class]="ls === 'FullyReviewed' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-medium'"
-                >
-                  {{ ls === 'FullyReviewed' ? 'Đã gắn nhãn' : 'Nháp' }}
-                </span>
-              }
-            </div>
-          </div>
-
           <div class="detail-property-list">
             <div class="prop-item">
-              <span class="prop-label">Mã sự cố:</span>
+              <span class="prop-label">Mã sự cố</span>
               <span class="prop-value tabular-nums">#{{ item.id }}</span>
             </div>
             <div class="prop-item linked-asset">
-              <span class="prop-label">Tài sản liên kết:</span>
+              <span class="prop-label">Tài sản liên kết</span>
               <span class="prop-value linked-asset-value" aria-live="polite">
                 @if (item.targetAssetType === 'Span' || (!item.towerId && item.spanId)) {
                   @if (item.spanId) {
@@ -222,11 +223,11 @@
             </div>
 
             <div class="prop-item">
-              <span class="prop-label">Nhiệm vụ bay:</span>
+              <span class="prop-label">Nhiệm vụ bay</span>
               <span class="prop-value">{{ item.missionName || item.missionCode || 'Không gắn nhiệm vụ' }}</span>
             </div>
             <div class="prop-item">
-              <span class="prop-label">Vĩ độ:</span>
+              <span class="prop-label">Vĩ độ</span>
               <span class="prop-value tabular-nums">
                 {{ gpsCoords() ? (gpsCoords()!.lat | number: '1.6-6') : '—' }}
                 @if (gpsCoords() && coordsFromTower()) {
@@ -235,7 +236,7 @@
               </span>
             </div>
             <div class="prop-item">
-              <span class="prop-label">Kinh độ:</span>
+              <span class="prop-label">Kinh độ</span>
               <span class="prop-value tabular-nums">
                 {{ gpsCoords() ? (gpsCoords()!.lng | number: '1.6-6') : '—' }}
                 @if (gpsCoords() && coordsFromTower()) {
@@ -244,12 +245,12 @@
               </span>
             </div>
             <div class="prop-item">
-              <span class="prop-label">Thời điểm ghi nhận:</span>
+              <span class="prop-label">Thời điểm ghi nhận</span>
               <span class="prop-value tabular-nums">{{ item.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
             </div>
             @if (videoTimestampText(); as videoTime) {
               <div class="prop-item">
-                <span class="prop-label">Thời điểm trong video:</span>
+                <span class="prop-label">Thời điểm trong video</span>
                 <span class="prop-value tabular-nums">{{ videoTime }}</span>
               </div>
             }
