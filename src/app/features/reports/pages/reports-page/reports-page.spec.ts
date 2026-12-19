@@ -43,7 +43,8 @@ describe('FE-REQ-217 Reports list', () => {
     expect(api.listReports).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'mission-1', page: 1 }));
     expect(host.textContent).toContain('Chưa phát hành');
     expect(host.textContent).toContain('06/12/2026 06:00');
-    expect(host.querySelector('tbody a[href="/reports/report-1"]')?.textContent).toContain('BB-1');
+    expect(host.querySelector('tbody tr td')?.textContent?.trim()).toBe('BB-1');
+    expect(host.querySelector('tbody a.app-btn-action[href="/reports/report-1"]')?.textContent?.trim()).toBe('Chi tiết');
     expect(host.querySelector('colgroup')).not.toBeNull();
   });
 

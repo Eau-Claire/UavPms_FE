@@ -191,7 +191,7 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
 
     clickTab(root, 'Nhiệm vụ thuộc đợt kiểm tra');
     expect(root.querySelectorAll('table.app-data-table')).toHaveLength(1);
-    expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody a.code-link')?.getAttribute('href')).toBe('/missions/m1');
+    expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody a.app-btn-action')?.getAttribute('href')).toBe('/missions/m1');
   });
 
   it('V2-04: paginates Tab 1 and Tab 2 with pageSize = 20 and supports Tab 1 search/filter/sort + Tab 2 search', async () => {
@@ -226,7 +226,7 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     missionSearch.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(root.querySelectorAll('[aria-labelledby="project-missions-title"] tbody tr')).toHaveLength(1);
-    expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody a.code-link')?.textContent?.trim()).toBe('MS-2026-11');
+    expect(root.querySelector('[aria-labelledby="project-missions-title"] tbody tr td')?.textContent?.trim()).toBe('MS-2026-11');
   });
 
   it('V2-04: keeps active tab pagination footer mounted when empty and omits makeup panel', async () => {
