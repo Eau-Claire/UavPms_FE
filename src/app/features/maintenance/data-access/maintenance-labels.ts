@@ -42,8 +42,8 @@ export const maintenanceProofTypeLabel = (proofType?: string | null): string => 
 
 export const maintenanceExecutionMethodLabel = (method?: string | null): string => {
   const key = (method ?? '').trim().toUpperCase();
-  if (key === 'POWERCUT') return 'Cắt điện';
-  if (key === 'HOTLINE') return 'Hotline';
+  if (key === 'POWERCUT') return 'Cắt điện để thi công';
+  if (key === 'HOTLINE') return 'Thi công hotline (không cắt điện)';
   return '—';
 };
 

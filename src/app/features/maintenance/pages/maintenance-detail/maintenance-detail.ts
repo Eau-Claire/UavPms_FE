@@ -498,7 +498,7 @@ export class MaintenanceDetail {
 
     const executionMethod = this.submitExecutionMethod();
     if (executionMethod !== 'PowerCut' && executionMethod !== 'Hotline') {
-      return { error: 'Vui lòng chọn hình thức thi công (Cắt điện hoặc Hotline).' };
+      return { error: 'Vui lòng chọn hình thức thi công (Cắt điện để thi công hoặc Thi công hotline (không cắt điện)).' };
     }
 
     const actualCompletedAt = parseVietnamDateTimeToIso(this.submitActualCompletedAt());

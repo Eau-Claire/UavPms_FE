@@ -400,9 +400,6 @@
       >
         <div class="modal-header">
           <h2 id="edit-drone-title">Chỉnh sửa UAV {{ current.code }}</h2>
-          <button type="button" class="app-btn-action" (click)="closeEditModal()" [disabled]="actionBusy()">
-            Đóng
-          </button>
         </div>
 
         <form [formGroup]="editForm" (ngSubmit)="saveDroneChanges()" class="modal-body drone-edit-form">

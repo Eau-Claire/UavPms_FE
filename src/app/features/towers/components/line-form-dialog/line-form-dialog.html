@@ -2,7 +2,6 @@
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <header class="tower-dialog-head">
       <h2 id="line-form-title">{{ line() ? 'Cập nhật đường dây' : 'Thêm đường dây' }}</h2>
-      <button type="button" class="tower-dialog-close" aria-label="Đóng" [disabled]="busy()" (click)="close()">×</button>
     </header>
 
     <div class="tower-dialog-body">

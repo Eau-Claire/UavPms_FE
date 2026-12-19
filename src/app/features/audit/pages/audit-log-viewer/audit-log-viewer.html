@@ -132,13 +132,15 @@
             <h2 id="audit-modal-title" class="modal-title">Chi tiết nhật ký hệ thống</h2>
             <p>{{ actionLabel(selected.actionType) }} · {{ tableLabel(selected.tableName) }}</p>
           </div>
-          <button type="button" class="app-btn-secondary" (click)="closeDetail()">Đóng</button>
         </header>
         <div class="audit-modal-body">
           <p><strong>Thời gian:</strong> {{ formatTime(selected.createdAt, '—') }}</p>
           <p><strong>Người thực hiện:</strong> {{ selected.operatorEmail || 'Hệ thống' }}</p>
           <p><strong>Chi tiết thay đổi:</strong> {{ changeSummary(selected) }}</p>
         </div>
+        <footer class="app-modal-footer">
+          <button type="button" class="app-btn-secondary" (click)="closeDetail()">Đóng</button>
+        </footer>
       </div>
     </div>
   }

@@ -1,8 +1,8 @@
 /* =============================================================
-   Unified EVN Modal Frame (FE-REQ-256 / D3)
-   All-white surface (#ffffff), bold title + close button,
+   Unified EVN Modal Frame (FE-REQ-256 / D3, updated FE-REQ-257/FR-005)
+   All-white surface (#ffffff), bold title (no corner close button),
    thin divider between header / body / footer, right-aligned
-   footer actions (Hủy bỏ -> primary).
+   footer actions (Đóng / Hủy bỏ -> primary).
    ============================================================= */
 
 .app-modal-backdrop {
@@ -45,29 +45,6 @@
     font-weight: 700;
     line-height: 1.4;
     color: var(--color-text-primary, #0f172a);
-  }
-}
-
-.app-modal-close {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--color-text-secondary, #475569);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-
-  &:hover {
-    background-color: var(--color-surface-table-header, #f1f5f9);
-    color: var(--color-text-primary, #0f172a);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--color-brand-primary, #164397);
-    outline-offset: 1px;
   }
 }
 
