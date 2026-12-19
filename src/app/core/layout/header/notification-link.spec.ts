@@ -4,11 +4,11 @@ import { notificationLink, referenceTypeLabel } from './notification-link';
 describe('notificationLink', () => {
   const mission = (type: string, referenceType = 'MISSION') => ({ type, referenceType, referenceId: 'm1' });
 
-  it('sends field roles to the acceptance page for assignment notifications', () => {
+  it('sends field roles directly to the mission detail for assignment notifications', () => {
     for (const role of ['Inspector', 'Analyst', 'Technician', 'MaintenanceTechnician']) {
-      expect(notificationLink(mission('MISSION_DISPATCH'), role)?.commands).toEqual(['/missions', 'm1', 'inspector']);
-      expect(notificationLink(mission('MISSION_ASSIGNED', 'Mission'), role)?.commands).toEqual(['/missions', 'm1', 'inspector']);
-      expect(notificationLink(mission('MISSION_REMINDER'), role)?.commands).toEqual(['/missions', 'm1', 'inspector']);
+      expect(notificationLink(mission('MISSION_DISPATCH'), role)?.commands).toEqual(['/missions', 'm1']);
+      expect(notificationLink(mission('MISSION_ASSIGNED', 'Mission'), role)?.commands).toEqual(['/missions', 'm1']);
+      expect(notificationLink(mission('MISSION_REMINDER'), role)?.commands).toEqual(['/missions', 'm1']);
     }
   });
 

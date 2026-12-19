@@ -75,10 +75,10 @@ describe('mission access rules', () => {
       expect(missionRowLink(mission(), 'Manager', 'u-mgr')).toEqual({ commands: ['/missions', 'm1'] });
     });
 
-    it('opens the acceptance page while the field user still has to answer', () => {
-      expect(missionRowLink(mission(), 'Inspector', 'u-me')).toEqual({ commands: ['/missions', 'm1', 'inspector'] });
+    it('opens the mission detail directly while the field user still has to answer', () => {
+      expect(missionRowLink(mission(), 'Inspector', 'u-me')).toEqual({ commands: ['/missions', 'm1'] });
       const postponed = mission({ status: 'Postponed', team: [assignment({ responseStatus: 'POSTPONED' })] });
-      expect(missionRowLink(postponed, 'Technician', 'u-me').commands).toEqual(['/missions', 'm1', 'inspector']);
+      expect(missionRowLink(postponed, 'Technician', 'u-me').commands).toEqual(['/missions', 'm1']);
     });
 
     it('opens the dashboard once accepted or once the mission has started', () => {
@@ -92,8 +92,8 @@ describe('mission access rules', () => {
       expect(missionRowLink(mission(), 'Inspector', 'someone-else')).toEqual({ commands: ['/missions', 'm1'] });
     });
 
-    it('sends an assigned Analyst to the acceptance page while they still have to answer', () => {
-      expect(missionRowLink(mission(), 'Analyst', 'u-me').commands).toEqual(['/missions', 'm1', 'inspector']);
+    it('sends an assigned Analyst directly to the mission detail while they still have to answer', () => {
+      expect(missionRowLink(mission(), 'Analyst', 'u-me').commands).toEqual(['/missions', 'm1']);
     });
   });
 

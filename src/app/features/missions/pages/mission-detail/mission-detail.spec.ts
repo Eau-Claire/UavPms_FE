@@ -2301,8 +2301,8 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
 
     const telemetryBar = host.querySelector('.mission-telemetry-bar')?.textContent ?? '';
     expect(telemetryBar).toContain('UAV-01');
-    expect(telemetryBar).toContain('10.823100');
-    expect(telemetryBar).toContain('106.629700');
+    expect(telemetryBar).toContain('10.82310');
+    expect(telemetryBar).toContain('106.62970');
     expect(telemetryBar).toContain('35.5 m');
     expect(telemetryBar).toContain('12.6 m/s');
     expect(telemetryBar).toContain('85%');
@@ -2326,7 +2326,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     (service.status as unknown as { set: (value: string) => void }).set('connected');
     fixture.detectChanges();
     expect(host.textContent).toContain('Đã kết nối, chờ dữ liệu UAV');
-    expect(host.textContent).not.toContain('Đang nhận telemetry');
+    expect(host.textContent).not.toContain('Đang bay (có tín hiệu UAV)');
 
     const component = fixture.componentInstance as unknown as {
       mission: { (): Mission | null; set: (value: Mission | null) => void };
@@ -2337,7 +2337,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     fixture.detectChanges();
 
     expect(service.disconnect).toHaveBeenCalled();
-    expect(host.textContent).toContain('Đã dừng telemetry');
+    expect(host.textContent).toContain('Đã kết thúc bay');
     expect(host.querySelector('.mission-telemetry-bar')).toBeNull();
     expect(host.querySelector('.drone-focus-btn')).toBeNull();
   });
@@ -2366,13 +2366,13 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
   it('does not connect telemetry before mission start or for an already completed mission', () => {
     const ready = setupCancelTest(null, { missionOverrides: { status: 'Ready' } });
     expect(TestBed.inject(MissionTelemetryService).connect).not.toHaveBeenCalled();
-    expect(ready.host.textContent).toContain('Chưa bắt đầu telemetry');
+    expect(ready.host.textContent).toContain('Chưa bay');
     fixture.destroy();
     TestBed.resetTestingModule();
 
     const completed = setupCancelTest(null, { missionOverrides: { status: 'Completed' } });
     expect(TestBed.inject(MissionTelemetryService).connect).not.toHaveBeenCalled();
-    expect(completed.host.textContent).toContain('Đã dừng telemetry');
+    expect(completed.host.textContent).toContain('Đã kết thúc bay');
   });
 
   it('starts MQTT only after the server confirms InProgress following Start', () => {

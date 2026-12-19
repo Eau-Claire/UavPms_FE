@@ -36,13 +36,13 @@
           >
           @if (mission.priority; as priority) {
             <span class="header-sep" aria-hidden="true">·</span>
-            <span [class]="priorityColorClass(priority)">{{ priorityLabel(priority) }}</span>
+            <span [class]="priorityColorClass(priority)">Ưu tiên: {{ priorityLabel(priority) }}</span>
           }
         </div>
         <p class="header-sub-desc tabular-nums">
           <span>{{ mission.missionCode }}</span>
           @if (headerInfo().assessmentCode; as assessmentCode) {
-            <span class="header-sep" aria-hidden="true">·</span>
+            <span class="header-sep" aria-hidden="true"> · </span>
             <span>Hồ sơ tiền bay: {{ assessmentCode }}</span>
           }
         </p>
@@ -82,6 +82,76 @@
         <a routerLink="/missions" class="app-btn-secondary"> Danh sách nhiệm vụ </a>
       </div>
     </header>
+
+    @if (showAcceptanceBanner() && myAssignment(); as mine) {
+      <section class="acceptance-hero-banner pending" aria-labelledby="acceptance-banner-title">
+        <div class="hero-content">
+          <div class="hero-details">
+            <div class="hero-title-row">
+              <h2 id="acceptance-banner-title">
+                Yêu cầu tiếp nhận vai trò: {{ currentAssignmentRoleTitle() }}
+              </h2>
+              @if (confirmationDeadlineDate(); as deadline) {
+                <span class="deadline-tag tabular-nums" [class.overdue]="isDeadlineOverdue()">
+                  {{ deadlineTimeRemaining() }} · Hạn chót
+                  {{ deadline | date: 'HH:mm dd/MM/yyyy' : '+0700' }}
+                </span>
+              }
+            </div>
+            <p class="hero-prompt">Kiểm tra danh sách cột và UAV trước khi xác nhận.</p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button
+            type="button"
+            class="app-btn-primary btn-member-accept"
+            [disabled]="actionBusy()"
+            (click)="askConfirm('accept', mine)"
+          >
+            Xác nhận nhận nhiệm vụ
+          </button>
+          @if (canPostponeMemberAssignment(mine)) {
+            <button
+              type="button"
+              class="app-btn-secondary"
+              [disabled]="actionBusy()"
+              (click)="openPostponeModal(mine)"
+            >
+              Báo bận / Yêu cầu hoãn
+            </button>
+          }
+        </div>
+      </section>
+    } @else if (showCheckInBanner()) {
+      <section class="acceptance-hero-banner checkin" aria-labelledby="checkin-banner-title">
+        <div class="hero-content">
+          <div class="hero-details">
+            <div class="hero-title-row">
+              <h2 id="checkin-banner-title">Check-in tại điểm bay</h2>
+              <span class="deadline-tag tabular-nums">
+                Tiến độ: {{ inspectorCheckInProgress().checkedIn }}/{{
+                  inspectorCheckInProgress().total
+                }}
+                đã check-in
+              </span>
+            </div>
+            <p class="hero-prompt">
+              Xác nhận có mặt tại vị trí Cột 1 bằng GPS trước khi bắt đầu bay.
+            </p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="actionBusy()"
+            (click)="askConfirm('checkIn')"
+          >
+            Check-in
+          </button>
+        </div>
+      </section>
+    }
 
     @if (reconfirmingSchedule() && mission.status === 'PendingAcceptance') {
       <p role="status">Lịch đã thay đổi. Đang chờ các thành viên xác nhận lại.</p>
@@ -261,7 +331,7 @@
                       } @else if (postponedMember()) {
                         <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
                       } @else {
-                        <span class="text-sky-600 font-medium">Đang chờ tiếp nhận</span>
+                        <span [class]="statusColorClass('PendingAcceptance')">Đang chờ tiếp nhận</span>
                       }
                     </div>
                   </div>
@@ -648,7 +718,7 @@
                   @if (span.fromTowerCode || span.toTowerCode) {
                     <div>
                       <dt>Từ cột – Đến cột</dt>
-                      <dd>{{ span.fromTowerCode || '—' }} → {{ span.toTowerCode || '—' }}</dd>
+                      <dd><span class="span-code-token">{{ span.fromTowerCode || '—' }}</span><span class="span-arrow-join"> → {{ span.toTowerCode || '—' }}</span></dd>
                     </div>
                   }
                   @if (span.lengthMeters !== null && span.lengthMeters !== undefined) {
@@ -675,7 +745,7 @@
                   @if (target.latitude && target.longitude) {
                     <div>
                       <dt>Tọa độ</dt>
-                      <dd>{{ target.latitude.toFixed(5) }}, {{ target.longitude.toFixed(5) }}</dd>
+                      <dd class="coord-mono">{{ formatCoords(target.latitude, target.longitude) }}</dd>
                     </div>
                   }
                 </dl>
@@ -733,23 +803,11 @@
               </div>
               <div>
                 <dt>Vĩ độ (Lat)</dt>
-                <dd>
-                  {{
-                    liveTelemetry?.lat !== null && liveTelemetry?.lat !== undefined
-                      ? (liveTelemetry!.lat | number: '1.6-6')
-                      : '—'
-                  }}
-                </dd>
+                <dd class="coord-mono">{{ formatCoord(liveTelemetry?.lat) }}</dd>
               </div>
               <div>
                 <dt>Kinh độ (Lng)</dt>
-                <dd>
-                  {{
-                    liveTelemetry?.lng !== null && liveTelemetry?.lng !== undefined
-                      ? (liveTelemetry!.lng | number: '1.6-6')
-                      : '—'
-                  }}
-                </dd>
+                <dd class="coord-mono">{{ formatCoord(liveTelemetry?.lng) }}</dd>
               </div>
               <div>
                 <dt>Độ cao</dt>
@@ -836,7 +894,16 @@
                     (click)="selectSpan(span.spanId || span.id)"
                   >
                     <span class="waypoint-index">{{ span.sequenceOrder ?? $index + 1 }}</span>
-                    <span class="mission-span-label" [title]="span.spanCode || ''">{{ spanDisplayLabel(span) }}</span>
+                    @if (span.fromTowerCode?.trim() && span.toTowerCode?.trim()) {
+                      <span class="mission-span-label" [title]="span.spanCode || ''"
+                        ><span class="span-code-token">{{ span.fromTowerCode?.trim() }}</span
+                        ><span class="span-arrow-join"> → {{ span.toTowerCode?.trim() }}</span></span
+                      >
+                    } @else {
+                      <span class="mission-span-label" [title]="span.spanCode || ''">{{
+                        spanDisplayLabel(span)
+                      }}</span>
+                    }
                   </button>
                 </div>
               }
@@ -2096,12 +2163,8 @@
                           <span>0</span>
                         }
                       </td>
-                      <td class="tabular-nums">
-                        @if (tower.latitude !== undefined && tower.longitude !== undefined) {
-                          {{ tower.latitude.toFixed(5) }}, {{ tower.longitude.toFixed(5) }}
-                        } @else {
-                          —
-                        }
+                      <td class="coord-mono">
+                        {{ formatCoords(tower.latitude, tower.longitude) }}
                       </td>
                     </tr>
                   } @empty {

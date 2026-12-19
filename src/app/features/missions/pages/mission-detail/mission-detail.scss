@@ -12,6 +12,59 @@
   grid-template-columns: 260px minmax(360px, 1fr) 260px;
   grid-template-rows: auto auto auto minmax(420px, auto);
 }
+.mission-live-page:not(.workbench-mode):has(.acceptance-hero-banner) {
+  grid-template-areas: 'header header header' 'banner banner banner' 'tabs tabs tabs' 'dispatch dispatch dispatch' 'telemetry map camera';
+  grid-template-rows: auto auto auto auto minmax(420px, auto);
+}
+.acceptance-hero-banner {
+  grid-area: banner;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px 18px;
+  background: var(--color-surface-panel, #ffffff);
+  border: 1px solid var(--color-border-default, #cbd5e1);
+  border-radius: 4px;
+}
+.acceptance-hero-banner .hero-content {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.acceptance-hero-banner .hero-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.acceptance-hero-banner h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary, #0f172a);
+}
+.acceptance-hero-banner .deadline-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-status-warning, #b45309);
+}
+.acceptance-hero-banner .deadline-tag.overdue {
+  color: var(--color-status-danger, #b91c1c);
+}
+.acceptance-hero-banner .hero-prompt {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-text-secondary, #475569);
+  line-height: 1.45;
+}
+.acceptance-hero-banner .hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .mission-detail-skeleton .skeleton {
   height: 180px;
   background: #e2e8f0;
@@ -77,7 +130,13 @@
   font-weight: 600;
 }
 .header-sep {
-  color: #cbd5e1;
+  color: #94a3b8;
+}
+.header-sub-desc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .header-sub-desc,
 .member-time,
@@ -144,7 +203,7 @@
   opacity: 0.85;
 }
 .dispatch-pill-badge {
-  color: #1d4f91;
+  color: var(--color-text-secondary, #475569);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1877,9 +1936,11 @@
   font-weight: 600;
   color: #0f172a;
   white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
   line-height: 1.35;
+}
+.span-arrow-join {
+  white-space: nowrap;
 }
 
 .modal-overlay {
@@ -1952,6 +2013,9 @@
   .mission-live-page:not(.workbench-mode) {
     grid-template-areas: 'header header' 'tabs tabs' 'dispatch dispatch' 'map map' 'telemetry camera' 'footer footer';
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mission-live-page:not(.workbench-mode):has(.acceptance-hero-banner) {
+    grid-template-areas: 'header header' 'banner banner' 'tabs tabs' 'dispatch dispatch' 'map map' 'telemetry camera' 'footer footer';
   }
   .dispatch-summary-grid,
   .asset-review-view.mission-tab-results.has-detail {

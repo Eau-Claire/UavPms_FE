@@ -104,11 +104,11 @@ describe('Header', () => {
     expect(el.querySelector('.app-profile-menu')?.textContent).toContain('Nhật ký hệ thống');
   });
 
-  it('links an assignment notification to the acceptance page for an inspector', () => {
+  it('links an assignment notification directly to the mission detail for an inspector', () => {
     const { fixture, el } = setup('Inspector', notification('MISSION', 'MISSION_DISPATCH', 'm1'));
     openPanel(fixture);
     const link = el.querySelector<HTMLAnchorElement>('.notification-go-mission-btn');
-    expect(link?.getAttribute('href')).toBe('/missions/m1/inspector');
+    expect(link?.getAttribute('href')).toBe('/missions/m1');
     expect(link?.textContent).toContain('Tiếp nhận nhiệm vụ');
     expect(el.querySelector('.notification-detail dd')?.textContent?.trim()).toBe('Nhiệm vụ');
   });

@@ -44,7 +44,7 @@ export const notificationLink = (notification: NotificationRef, role: RoleInput)
       if (!id) return null;
       const needsAcceptance = ACCEPTANCE_TYPES.has(type);
       if (needsAcceptance && isFieldRole(role) && canAccess(role, ROUTE_ROLES.missionAssignee)) {
-        return { commands: ['/missions', id, 'inspector'], label: 'Tiếp nhận nhiệm vụ' };
+        return { commands: ['/missions', id], label: 'Tiếp nhận nhiệm vụ' };
       }
       return { commands: ['/missions', id], label: 'Đến trang nhiệm vụ' };
     }

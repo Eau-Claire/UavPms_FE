@@ -305,26 +305,16 @@ export const acceptanceState = (
 };
 
 /**
- * Where a row in the mission list opens:
- * - managers: the mission dashboard,
- * - field roles with an assignment still waiting for their answer: the acceptance page,
- * - otherwise: the mission dashboard.
+ * Where a row in the mission list opens: every role goes directly to `/missions/:id`.
  */
 export const missionRowLink = (
   mission: Mission,
-  role: RoleInput,
-  userId: string | null | undefined,
+  role?: RoleInput,
+  userId?: string | null,
 ): MissionLink => {
-  const detail = ['/missions', mission.id];
-  if (isManagerRole(role)) return { commands: detail };
-  const mine = findMyAssignment(mission, userId);
-  // A member whose postponement is still pending also lands on the acceptance page to follow its outcome.
-  const postponePending =
-    mine?.responseStatus === 'POSTPONED' && normalizeMissionStatus(mission.status) === 'Postponed';
-  if (isAwaitingMyResponse(mission, mine) || postponePending) {
-    return { commands: ['/missions', mission.id, 'inspector'] };
-  }
-  return { commands: detail };
+  void role;
+  void userId;
+  return { commands: ['/missions', mission.id] };
 };
 
 /** Tab opened on the mission dashboard when the URL has no `?tab=`. */
