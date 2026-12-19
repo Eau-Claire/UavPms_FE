@@ -287,7 +287,7 @@ describe('FE-REQ-240 — Mission-based progress and D-34 field removal', () => {
     const headers = [...root.querySelectorAll('[aria-labelledby="project-towers-title"] thead th')].map((th) =>
       th.textContent?.trim(),
     );
-    expect(headers).toEqual(['Đường dây', 'Thứ tự', 'Mã cột', 'Loại cột']);
+    expect(headers).toEqual(['Đường dây', 'Thứ tự', 'Mã cột', 'Loại cột', 'Thao tác']);
   });
 
   it('FR-004 + HC-02: switches dashboard chart to mission progress across Active projects and propagates errors', () => {

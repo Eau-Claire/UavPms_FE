@@ -304,3 +304,4 @@ src/app/features/missions/pages/mission-detail/fe-req-253-uat-and-rescan.spec.ts
 # FE-REQ-253 C-07 (Bu duyệt 2026-12-19): chỉ thêm 2 dòng mock setup (notifications$: of() và technicians: () => of([])) vào fe-req-253-uat-and-rescan.spec.ts; không đổi assertion/fixture.
 # FE-REQ-253 C-07 lần 2 (Bu duyệt 2026-12-19): chỉ thêm connect: vi.fn(), markReadByReference: vi.fn(), đổi input maintenance→maintenanceHistory + thêm anomaliesPagination/maintenancePagination; không đổi assertion.
 # FE-REQ-253 C-07 lần 3 (Bu duyệt 2026-12-19): sửa đúng 3 chỗ fixture trong fe-req-253-uat-and-rescan.spec.ts (team có analystUser, FR-003 mở tab overview, maintenanceHistory thêm proofs: [] + resolvedAt); không đổi assertion.
+# FE-REQ-253 C-07 (Bu duyệt 2026-12-19): project-mission-progress-240.spec.ts:290 thêm 'Thao tác' cuối mảng header bảng Vị trí cột theo FR-007.
