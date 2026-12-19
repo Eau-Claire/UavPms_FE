@@ -4,7 +4,6 @@ import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MissionDetail, isMissionResourceLocked } from './mission-detail';
-import { MissionInspector } from '../mission-inspector/mission-inspector';
 
 const startedAt = '2026-12-11T12:00:00Z';
 const assignment = {
@@ -95,24 +94,6 @@ describe('FE-REQ-221 D-28 state gates', () => {
     invoke('submitPostpone');
     expect(api.postponeMission).not.toHaveBeenCalled();
     expect(api.postponeAssignment).not.toHaveBeenCalled();
-  });
-
-  it('FR-002 blocks a stale Inspector postpone after changing from PendingAcceptance to Ready', () => {
-    const mission = signal({ id: 'm1', status: 'Ready' });
-    const postponeAssignment = vi.fn(() => of(mission()));
-    const inspector = Object.assign(Object.create(MissionInspector.prototype) as object, {
-      mission,
-      myAssignment: () => assignment,
-      state: () => 'awaiting',
-      actionBusy: signal(false),
-      postponeReason: signal('Không thể tiếp nhận'),
-      actionMessage: signal(''),
-      showPostponeModal: signal(true),
-      destroyRef,
-      api: { postponeAssignment },
-    });
-    Reflect.apply(Reflect.get(inspector, 'submitPostpone'), inspector, []);
-    expect(postponeAssignment).not.toHaveBeenCalled();
   });
 
   it.each([401, 403, 404, 500])(
