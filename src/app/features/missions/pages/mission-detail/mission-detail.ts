@@ -647,6 +647,9 @@ export class MissionDetail {
   private hasFocusedDroneOnce = false;
   private readonly spanInjector = inject(Injector);
   private readonly spanContext = signal<readonly SpanSummary[]>([]);
+  /** Mã khoảng cột tra theo id khi phát hiện gắn khoảng cột không có trong snapshot của nhiệm vụ. */
+  private readonly extraSpanCodes = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly requestedSpanIds = new Set<string>();
   private spanContextKey = '';
   private spanContextSub?: Subscription;
   private boundSpanClickMap: MapLibreMap | null = null;
@@ -3666,7 +3669,31 @@ export class MissionDetail {
       if (span.spanId) spansById.set(span.spanId, code);
       if (span.id) spansById.set(span.id, code);
     }
+    for (const span of this.spanContext()) {
+      if (span.id && span.spanCode?.trim()) spansById.set(span.id, span.spanCode.trim());
+    }
+    for (const [id, code] of this.extraSpanCodes()) spansById.set(id, code);
     return resolveDetectionAsset(detection, { towersById, spansById });
+  }
+
+  /** Phát hiện gắn khoảng cột ngoài snapshot nhiệm vụ: tra mã qua GET /spans/{id} (mỗi id một lần). */
+  private resolveMissingSpanCodes(items: readonly MissionDetectionView[]): void {
+    const linesApi = this.resolveLinesApi();
+    if (!linesApi || typeof linesApi.getSpan !== 'function') return;
+    for (const item of items) {
+      const spanId = item.spanId?.trim();
+      if (!spanId || this.requestedSpanIds.has(spanId)) continue;
+      if (this.detectionAsset(item).code !== '—') continue;
+      this.requestedSpanIds.add(spanId);
+      linesApi.getSpan(spanId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (span) => {
+          const code = span.spanCode?.trim();
+          if (code) this.extraSpanCodes.update((codes) => new Map(codes).set(spanId, code));
+        },
+        error: (err: unknown) =>
+          this.toast.error(describeHttpError(err, 'Không thể tải mã khoảng cột của phát hiện.')),
+      });
+    }
   }
 
   protected displayValue(value: string | null | undefined): string {
@@ -3765,6 +3792,7 @@ export class MissionDetail {
           const mapped = visible.map((item) => this.mapDetection(item));
           this.resultPage.set(1);
           this.detections.set(mapped);
+          this.resolveMissingSpanCodes(mapped);
           const selectedId = this.selectedDetection()?.id;
           if (selectedId)
             this.selectedDetection.set(mapped.find((item) => item.id === selectedId) ?? null);

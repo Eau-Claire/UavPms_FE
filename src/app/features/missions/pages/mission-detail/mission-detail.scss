@@ -2046,3 +2046,45 @@
 }
 .card-head .card-title { flex: 1; min-width: 0; }
 .card-head .card-status-row { flex-shrink: 0; white-space: nowrap; }
+
+/* Thẻ tệp đã tải lên: ảnh trên, tên + trạng thái cùng hàng, meta, link ghim đáy (đồng bộ thẻ tư liệu). */
+.mission-saved-card {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.mission-saved-card .mission-processing-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+}
+.mission-saved-card .mission-processing-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  flex: 1;
+}
+.mission-saved-card .mission-saved-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.mission-saved-card .mission-saved-head h3 { flex: 1; min-width: 0; }
+.mission-saved-card .mission-saved-head small { flex-shrink: 0; white-space: nowrap; }
+.mission-saved-card .mission-processing-info p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  white-space: normal;
+}
+.mission-saved-card .app-btn-action {
+  align-self: flex-start;
+  margin-top: auto;
+  padding-left: 0;
+}

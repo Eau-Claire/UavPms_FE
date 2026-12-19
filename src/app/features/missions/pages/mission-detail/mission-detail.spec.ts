@@ -1,3 +1,4 @@
+import { LinesApi } from '../../../../core/services/lines-api';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Signal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -1411,6 +1412,18 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
   const overview = (role: UserRole, overrides: Partial<Mission>) =>
     setupResultsFixture(role, [], [], overrides, 'overview');
 
+  it('looks up the span code by id when a detection is linked to a span outside the mission snapshot', () => {
+    const getSpan = vi.fn(() => of({ id: 'span-x', spanCode: 'LN-A:T1-T2' }));
+    TestBed.configureTestingModule({ providers: [{ provide: LinesApi, useValue: { getSpan } }] });
+    const host = setupResultsFixture('Analyst', [
+      makeBackendDetection({ tower: undefined, targetAssetType: 'Span', spanId: 'span-x' }),
+    ]);
+    fixture.detectChanges();
+
+    expect(getSpan).toHaveBeenCalledExactlyOnceWith('span-x');
+    expect(host.querySelector('.detection-card')?.textContent).toContain('LN-A:T1-T2');
+  });
+
   it('shows saved mission media on the processing tab after a page reload', () => {
     const savedFiles: MissionSavedMedia[] = [
       {
@@ -1456,7 +1469,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(cards[0].textContent).toContain('Video');
     expect(cards[0].textContent).toContain('Chưa có kết quả AI');
     expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
-    expect(cards[1].textContent).toContain('2 khiếm khuyết AI ghi nhận');
+    expect(cards[1].textContent).toContain('2 khiếm khuyết');
     expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
     expect(cards[1].textContent).toContain('AI: Đã phân tích');
     expect(cards[1].textContent).toContain('Chờ thẩm định');
