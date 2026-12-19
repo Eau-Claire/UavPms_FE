@@ -307,3 +307,5 @@ src/app/features/missions/pages/mission-detail/fe-req-253-uat-and-rescan.spec.ts
 # FE-REQ-253 C-07 (Bu duyệt 2026-12-19): project-mission-progress-240.spec.ts:290 thêm 'Thao tác' cuối mảng header bảng Vị trí cột theo FR-007.
 # FE-REQ-254 (RED 2026-12-19): 5/6 fail đúng lý do nghiệp vụ (FR-001 GUID lookup/navigate, 404, 500, 403; FR-002 placeholder/aria-label); 1 control pass (non-GUID).
 src/app/features/analyst-review/pages/detection-list/fe-req-254-guid-search.spec.ts
+# FE-REQ-255 (Bu DUYỆT FROZEN 2026-12-19): RED 5/5 fail đúng lý do nghiệp vụ (AC-1 /inspector links, AC-2 redirect, AC-3 banner tiếp nhận + accept/error toast, AC-4 banner check-in Inspector & ẩn Manager, AC-5 spans 2,1,3 + 5 số tọa độ + không chữ telemetry + header/màu/arrow); 0 lỗi compile/DI.
+src/app/features/missions/pages/mission-detail/fe-req-255-remove-mission-inspector.spec.ts
