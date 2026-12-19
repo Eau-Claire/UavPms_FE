@@ -291,3 +291,6 @@ src/app/features/missions/pages/mission-detail/mission-detail-map-spans-249.spec
 # DUYỆT C-07 FE-REQ-249: chỉ sửa mission-detail-no-activity-ai-249.spec.ts:329 (+ import ToastService) thành kiểm tra toast: expect(TestBed.inject(ToastService).toasts().some((t) => t.message.includes('Nhiệm vụ đã quá giờ kết thúc dự kiến'))).toBe(true); TestBed.inject(ToastService).clear(); Lý do: chuỗi cũ không tồn tại trong code; cảnh báo quá giờ là toast có sẵn từ trước (mission-detail.html:556-561, cùng cách kiểm ở mission-detail.spec.ts:1845). Không đổi dòng nào khác.
 
 # FE-REQ-250 (Bu duyệt sửa test khóa 2026-12-19): supersede đúng 4 file khóa theo thay đổi UI FE-REQ-250: sidebar.spec.ts (:63,:105,:124 thêm /spans Khoảng cột trong Tài sản); span-detail-246.spec.ts (:239-244 bỏ dải thống kê rời); span-entry-points-246.spec.ts (:108-110 LineDetail bảng khoảng cột chữ thường + Chi tiết; :520-524 MissionDetail .mission-span-row); mission-detail-map-spans-249.spec.ts (:215-216 hiển thị C1 → C2 + Chi tiết).
+# FE-REQ-251 (RED 2026-12-19): 2/3 fail đúng lý do nghiệp vụ (FR-001 404 nuốt lỗi, FR-005 toast trùng /gis); 1 control pass.
+src/app/features/auth/pages/change-password/fe-req-251-trusted-devices.spec.ts
+src/app/features/gis/pages/gis-monitoring/fe-req-251-gis-error.spec.ts
