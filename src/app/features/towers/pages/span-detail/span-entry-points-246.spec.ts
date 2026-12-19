@@ -423,7 +423,8 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     // Default grid view
     const cards = Array.from(host.querySelectorAll('.detection-card'));
     expect(cards).toHaveLength(3);
-    expect(cards[0].querySelector('a[href="/spans/sp-1"]')?.textContent?.trim()).toBe('DZ110:VT01-VT02');
+    expect(cards[0].querySelector('a')).toBeNull();
+    expect(cards[0].querySelector('.meta-value-truncate')?.textContent?.trim()).toBe('DZ110:VT01-VT02');
     expect(text(cards[0])).toContain('Khoảng cột');
     expect(text(cards[0])).not.toContain('Chưa gắn cột');
     expect(cards[1].querySelector('a[href^="/spans"]')).toBeNull();
