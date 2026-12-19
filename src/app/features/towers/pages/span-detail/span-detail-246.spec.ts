@@ -235,13 +235,11 @@ describe('SpanDetail (FE-REQ-246)', () => {
   it('FR-002 / HC-03 / HC-04 renders stats, switches tabs with keyboard & independent pagination, sorts & dims resolved items with green checkmarks, and blocks reversed date range', () => {
     const { fixture, root, historySpy, text } = setup({ role: 'Analyst' });
 
+    // FE-REQ-250: bỏ dải thống kê rời; số đếm hiển thị trên nhãn 2 tab
     const pageText = text(root);
-    expect(pageText).toContain('Tổng khiếm khuyết');
-    expect(pageText).toContain('Đang mở');
-    expect(pageText).toContain('Chờ duyệt');
-    expect(pageText).toContain('Đã xác nhận');
-    expect(pageText).toContain('Tổng phiếu bảo trì');
-    expect(pageText).toContain('Đang xử lý');
+    expect(pageText).toContain('Khiếm khuyết(3)');
+    expect(pageText).toContain('Lịch sử bảo trì(3)');
+    expect(root.querySelector('.span-stats-strip')).toBeNull();
 
     // Tab 1: open anomalies before resolved anomalies + .is-resolved-row + green checkmark
     const anomalyRows = Array.from(root.querySelectorAll('#span-panel-anomalies tbody tr, [role="tabpanel"] tbody tr'));

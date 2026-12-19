@@ -28,6 +28,7 @@ export const routes: Routes = [
       { path: 'change-password', redirectTo: 'account/settings', pathMatch: 'full' },
       { path: 'towers', loadComponent: () => import('./features/towers/pages/tower-list/tower-list').then((m) => m.TowerList), title: 'Quản lý vị trí cột | UAV-PMS' },
       { path: 'towers/:id', loadComponent: () => import('./features/towers/pages/tower-detail/tower-detail').then((m) => m.TowerDetail), title: 'Chi tiết vị trí cột | UAV-PMS' },
+      { path: 'spans', loadComponent: () => import('./features/towers/pages/span-list/span-list').then((m) => m.SpanList), title: 'Quản lý khoảng cột | UAV-PMS' },
       { path: 'spans/:id', loadComponent: () => import('./features/towers/pages/span-detail/span-detail').then((m) => m.SpanDetail), title: 'Chi tiết khoảng cột | UAV-PMS' },
       { path: 'lines', canActivate: [roleGuard(ROUTE_ROLES.lineManagement)], loadComponent: () => import('./features/towers/pages/line-list/line-list').then((m) => m.LineList), title: 'Quản lý đường dây | UAV-PMS' },
       { path: 'lines/:id', canActivate: [roleGuard(ROUTE_ROLES.lineManagement)], loadComponent: () => import('./features/towers/pages/line-detail/line-detail').then((m) => m.LineDetail), title: 'Chi tiết đường dây | UAV-PMS' },

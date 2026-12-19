@@ -822,45 +822,32 @@
         </section>
 
         @if (missionSpans().length) {
-          <section class="mission-targets mission-spans-panel" aria-labelledby="mission-spans-title">
-            <div class="mission-targets-header">
-              <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
-            </div>
-            <dl>
+          <section class="mission-spans-panel" aria-labelledby="mission-spans-title">
+            <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
+            <div class="mission-spans-list">
               @for (span of missionSpans(); track span.id) {
-                <div
-                  class="mission-span-row"
-                  [class.selected]="selectedAssetKind() === 'span' && selectedSpanId() === (span.spanId || span.id)"
-                >
-                  <dt class="tabular-nums">
-                    <button
-                      type="button"
-                      class="mission-span-select-btn"
-                      (click)="selectSpan(span.spanId || span.id)"
-                    >
-                      #{{ span.sequenceOrder ?? '—' }}
-                    </button>
-                  </dt>
-                  <dd>
-                    @if (span.spanId) {
-                      <a
-                        class="detail-code-link"
-                        [routerLink]="['/spans', span.spanId]"
-                        (click)="selectSpan(span.spanId)"
-                      >{{ span.spanCode || '—' }}</a>
-                    } @else {
-                      <button
-                        type="button"
-                        class="mission-span-select-btn"
-                        (click)="selectSpan(span.id)"
-                      >
-                        {{ span.spanCode || '—' }}
-                      </button>
-                    }
-                  </dd>
+                @let isSelected = selectedAssetKind() === 'span' && selectedSpanId() === (span.spanId || span.id);
+                <div class="mission-span-row" [class.selected]="isSelected">
+                  <button
+                    type="button"
+                    class="waypoint mission-span-waypoint"
+                    [class.selected]="isSelected"
+                    [attr.aria-pressed]="isSelected"
+                    (click)="selectSpan(span.spanId || span.id)"
+                  >
+                    <span class="waypoint-index">{{ span.sequenceOrder ?? $index + 1 }}</span>
+                    <span class="mission-span-label" [title]="span.spanCode || ''">{{ spanDisplayLabel(span) }}</span>
+                  </button>
+                  @if (span.spanId) {
+                    <a
+                      class="app-btn-action mission-span-detail-link"
+                      [routerLink]="['/spans', span.spanId]"
+                      [attr.aria-label]="'Xem chi tiết khoảng cột ' + (span.spanCode || span.spanId)"
+                    >Chi tiết</a>
+                  }
                 </div>
               }
-            </dl>
+            </div>
           </section>
         }
       </aside>

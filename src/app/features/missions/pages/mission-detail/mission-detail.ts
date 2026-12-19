@@ -675,6 +675,13 @@ export class MissionDetail {
       geometry: span.geometry,
     }));
   });
+
+  protected spanDisplayLabel(span: MissionSpan): string {
+    const from = span.fromTowerCode?.trim();
+    const to = span.toTowerCode?.trim();
+    if (from && to) return `${from} → ${to}`;
+    return span.spanCode?.trim() || '—';
+  }
   protected readonly headerInfo = computed<MissionHeaderInfo>(() => {
     const current = this.mission();
     if (!current) return { displayTitle: '', assessmentCode: null };

@@ -1,45 +1,60 @@
-import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
-import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
-import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { catchError, finalize, map, of, Subject, switchMap, tap } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { ToastService } from '../../../../core/toast/toast.service';
-import { AnomalyValidationStatus, RegionLookup, TowerAnomaly, TowerHistory, TowerHistoryFilters, TowerHistoryStats, TowerUpsertRequest } from '../../../../models/assets.models';
-import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
+import {
+  AnomalyValidationStatus,
+  PaginationMeta,
+  RegionLookup,
+  TowerAnomaly,
+  TowerHistory,
+  TowerHistoryFilters,
+  TowerUpsertRequest,
+} from '../../../../models/assets.models';
+import { TransmissionLineSummary } from '../../../../models/lines.models';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
-import { DateInput } from '../../../../shared/components/date-input/date-input';
-import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { defectCategoryLabel, priorityColorClass, statusColorClass } from '../../../../shared/status/status';
+import { EntityLink } from '../../../../shared/components/entity-link/entity-link';
+import { describeHttpError } from '../../../../shared/errors/business-error-messages';
+import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
+import { DEFAULT_PAGE_SIZE, formatVietnamDateTime } from '../../../../shared/utils';
+import { parseVietnameseDateToIso } from '../../../../shared/utils/date-utils';
+import { AnomalyHistoryService } from '../../../analyst-review/data-access/anomaly-history.service';
+import {
+  AssetHistoryTab,
+  AssetHistoryTabs,
+} from '../../components/asset-history-tabs/asset-history-tabs';
 import { TowerFormDialog } from '../../components/tower-form-dialog/tower-form-dialog';
 import { LinesApi } from '../../data-access/lines-api';
 import { RegionsApi } from '../../data-access/regions-api';
-import { TransmissionLineSummary } from '../../../../models/lines.models';
-import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { DEFAULT_PAGE_SIZE } from '../../../../shared/utils';
 import {
-  ANOMALY_STATUSES,
-  anomalyStatusLabel,
   canManageInfrastructure,
   canOpenMaintenance,
   canReviewAnomalies,
-  ticketPriorityLabel,
-  ticketStatusLabel,
 } from '../../data-access/tower-labels';
 import {
   apiErrorMessage,
   apiErrorStatus,
-  resolveTowerAnomalySeverity,
-  towerApiErrorMessage,
   TowerAnomalyWithSeverity,
+  towerApiErrorMessage,
   TowersApi,
 } from '../../data-access/towers-api';
 
-export type TowerHistoryTab = 'anomalies' | 'maintenance';
+export type TowerHistoryTab = AssetHistoryTab;
 
 interface HistoryRequest {
   readonly id: string;
@@ -48,7 +63,16 @@ interface HistoryRequest {
 
 @Component({
   selector: 'app-tower-detail',
-  imports: [FeedbackToast, DatePipe, DecimalPipe, ReactiveFormsModule, RouterLink, DataState, Pagination, TowerFormDialog, ConfirmDialog, DateInput],
+  imports: [
+    FeedbackToast,
+    DecimalPipe,
+    RouterLink,
+    DataState,
+    EntityLink,
+    AssetHistoryTabs,
+    TowerFormDialog,
+    ConfirmDialog,
+  ],
   templateUrl: './tower-detail.html',
   styleUrl: './tower-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,13 +94,7 @@ export class TowerDetail {
   /** Optional query parameter (bound through withComponentInputBinding) indicating originating page (e.g. 'gis'). */
   readonly from = input<string>();
 
-  protected readonly statuses = ANOMALY_STATUSES;
-  protected readonly anomalyStatusLabel = anomalyStatusLabel;
-  protected readonly ticketStatusLabel = ticketStatusLabel;
-  protected readonly ticketPriorityLabel = ticketPriorityLabel;
-  protected readonly statusColorClass = statusColorClass;
-  protected readonly priorityColorClass = priorityColorClass;
-  protected readonly anomalySeverity = resolveTowerAnomalySeverity;
+  protected readonly formatDateTime = formatVietnamDateTime;
   protected readonly canManage = computed(() => canManageInfrastructure(this.auth.user()?.role));
   protected readonly canReview = computed(() => canReviewAnomalies(this.auth.user()?.role));
   protected readonly canOpenTicket = computed(() => canOpenMaintenance(this.auth.user()?.role));
@@ -92,17 +110,13 @@ export class TowerDetail {
   protected readonly statusError = signal('');
   protected readonly isTowerActive = computed(() => this.tower()?.isActive !== false);
 
-  protected anomalyReviewerName(anomaly: TowerAnomaly): string {
-    if (anomaly.validationStatus === 'Pending' || anomaly.validationStatus === 'InReview') {
-      return '—';
-    }
-    return anomaly.validatedByName?.trim() || '—';
-  }
+  protected readonly towerStatusLabel = computed(() =>
+    this.isTowerActive() ? 'Hoạt động' : 'Ngừng hoạt động',
+  );
 
-  protected cleanTicketDescription(description?: string | null): string {
-    const cleaned = (description ?? '').replace(/\[AI\s*Review\]\s*[-:–]?\s*/gi, '').trim();
-    return cleaned || '—';
-  }
+  protected readonly towerStatusClass = computed(() =>
+    this.isTowerActive() ? 'text-[#15803d] font-semibold' : 'text-[#475569] font-semibold',
+  );
 
   protected readonly history = signal<TowerHistory | null>(null);
   protected readonly loading = signal(true);
@@ -120,19 +134,10 @@ export class TowerDetail {
   });
   private lastValidationStatus: AnomalyValidationStatus | '' = '';
 
+  protected readonly validationStatus = signal<AnomalyValidationStatus | ''>('');
   protected readonly fromDateInput = signal('');
   protected readonly toDateInput = signal('');
   protected readonly dateRangeInvalid = signal(false);
-  protected readonly historySearch = signal('');
-
-  protected readonly hasActiveFilters = computed(() =>
-    Boolean(
-      this.historySearch().trim() ||
-        this.filters.controls.validationStatus.value ||
-        this.fromDateInput().trim() ||
-        this.toDateInput().trim(),
-    ),
-  );
 
   protected readonly tower = computed(() => this.history()?.tower ?? null);
   protected readonly maintenance = computed(() => this.history()?.maintenanceHistory ?? []);
@@ -154,14 +159,13 @@ export class TowerDetail {
       return false;
     });
 
-    const map = new Map<string, TowerAnomaly>();
-
+    const merged = new Map<string, TowerAnomaly>();
     for (const anom of serverAnomalies) {
-      map.set(anom.id, anom);
+      merged.set(anom.id, anom);
     }
 
     for (const it of matchingReviewed) {
-      if (!map.has(it.id)) {
+      if (!merged.has(it.id)) {
         const reviewedAnomaly: TowerAnomalyWithSeverity = {
           id: it.id,
           mediaId: '',
@@ -172,19 +176,22 @@ export class TowerDetail {
           aiSource: it.aiSource,
           imageUrl: it.mediaUrl,
           detectedAt: it.createdAt,
-          validatedAt: it.validationStatus !== 'Pending' && it.validationStatus !== 'InReview' ? it.createdAt : undefined,
+          validatedAt:
+            it.validationStatus !== 'Pending' && it.validationStatus !== 'InReview'
+              ? it.createdAt
+              : undefined,
           ...(it.severity !== null && it.severity !== undefined ? { severity: it.severity } : {}),
           ...(it.isEmergency ? { isEmergency: true } : {}),
         };
-        map.set(it.id, reviewedAnomaly);
+        merged.set(it.id, reviewedAnomaly);
       }
     }
 
-    const statusVal = this.filters.controls.validationStatus.value;
+    const statusVal = this.validationStatus();
     const dateFrom = this.filters.controls.from.value;
     const dateTo = this.filters.controls.to.value;
 
-    let result = Array.from(map.values());
+    let result = Array.from(merged.values());
     if (statusVal) {
       result = result.filter((a) => a.validationStatus.toLowerCase() === statusVal.toLowerCase());
     }
@@ -199,75 +206,36 @@ export class TowerDetail {
     return result.sort((a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime());
   });
 
-  protected readonly stats = computed<TowerHistoryStats | null>(() => {
-    const base = this.history()?.stats;
-    const anomalyList = this.anomalies();
-    if (!base && !anomalyList.length) return null;
-
-    const openCount = anomalyList.filter(
-      (a) => a.validationStatus === 'Pending' || a.validationStatus === 'InReview' || a.validationStatus === 'Confirmed',
-    ).length;
-    const pendingCount = anomalyList.filter(
-      (a) => a.validationStatus === 'Pending' || a.validationStatus === 'InReview',
-    ).length;
-    const confirmedCount = anomalyList.filter((a) => a.validationStatus === 'Confirmed').length;
-
+  protected readonly anomaliesPagination = computed<PaginationMeta>(() => {
+    const base = this.history()?.anomaliesPagination;
+    const total = Math.max(base?.totalItems ?? 0, this.anomalies().length);
+    const size = base?.pageSize ?? this.pageSize();
     return {
-      totalAnomalies: Math.max(base?.totalAnomalies ?? 0, anomalyList.length),
-      openAnomalies: Math.max(base?.openAnomalies ?? 0, openCount),
-      pendingAnomalies: Math.max(base?.pendingAnomalies ?? 0, pendingCount),
-      confirmedAnomalies: Math.max(base?.confirmedAnomalies ?? 0, confirmedCount),
-      totalTickets: base?.totalTickets ?? 0,
-      openTickets: base?.openTickets ?? 0,
-      inProgressTickets: base?.inProgressTickets ?? 0,
-      activeTickets: base?.activeTickets ?? 0,
-      lastInspectedAt: base?.lastInspectedAt ?? (anomalyList[0]?.detectedAt || undefined),
+      page: base?.page ?? this.anomalyPage(),
+      pageSize: size,
+      totalItems: total,
+      totalPages: Math.max(base?.totalPages ?? 1, Math.ceil(total / Math.max(1, size))),
     };
-  });
-
-  protected readonly anomalyTotalCount = computed(() => this.filteredAnomalies().length);
-
-  protected readonly anomalyTotalPages = computed(() =>
-    Math.max(1, Math.ceil(this.anomalyTotalCount() / this.pageSize())),
-  );
-
-  protected readonly filteredAnomalies = computed(() => {
-    const list = this.anomalies();
-    const q = this.historySearch().trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((a) =>
-      (a.categoryName && a.categoryName.toLowerCase().includes(q)) ||
-      (a.categoryCode && a.categoryCode.toLowerCase().includes(q)) ||
-      (a.validatedByName && a.validatedByName.toLowerCase().includes(q)),
-    );
-  });
-
-  protected readonly pagedAnomalies = computed(() => {
-    const list = this.filteredAnomalies();
-    const page = this.anomalyPage();
-    const size = this.pageSize();
-    return list.slice((page - 1) * size, page * size);
-  });
-
-  protected readonly filteredMaintenance = computed(() => {
-    const list = this.maintenance();
-    const q = this.historySearch().trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((m) =>
-      (m.ticketCode && m.ticketCode.toLowerCase().includes(q)) ||
-      (m.description && m.description.toLowerCase().includes(q)) ||
-      (m.status && m.status.toLowerCase().includes(q)),
-    );
   });
 
   constructor() {
     this.request$
       .pipe(
-        tap(() => { this.loading.set(true); this.error.set(''); this.notFound.set(false); }),
+        tap(() => {
+          this.loading.set(true);
+          this.error.set('');
+          this.notFound.set(false);
+        }),
         switchMap(({ id, filters }) =>
           this.api.history(id, filters).pipe(
             map((history) => ({ history, status: 0, error: '' })),
-            catchError((error: unknown) => of({ history: null, status: apiErrorStatus(error), error: apiErrorMessage(error, 'Không thể tải lịch sử vị trí cột.') })),
+            catchError((error: unknown) =>
+              of({
+                history: null,
+                status: apiErrorStatus(error),
+                error: apiErrorMessage(error, 'Không thể tải lịch sử vị trí cột.'),
+              }),
+            ),
           ),
         ),
         takeUntilDestroyed(this.destroyRef),
@@ -289,6 +257,7 @@ export class TowerDetail {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((val) => {
         const nextStatus = val.validationStatus ?? '';
+        this.validationStatus.set(nextStatus);
         if (nextStatus === this.lastValidationStatus) return;
         this.lastValidationStatus = nextStatus;
         this.applyFilters();
@@ -304,14 +273,11 @@ export class TowerDetail {
     });
   }
 
-  protected anomalyCategoryLabel(anomaly: TowerAnomaly): string {
-    return defectCategoryLabel(anomaly.categoryName, anomaly.categoryCode);
-  }
-
-  protected onSearchEvent(event: Event): void {
-    const target = event.target as HTMLInputElement | null;
-    this.historySearch.set(target?.value ?? '');
-    this.anomalyPage.set(1);
+  protected onValidationStatusChange(status: AnomalyValidationStatus | ''): void {
+    this.validationStatus.set(status);
+    this.lastValidationStatus = status;
+    this.filters.controls.validationStatus.setValue(status, { emitEvent: false });
+    this.applyFilters();
   }
 
   protected onFromDateChange(value: string): void {
@@ -357,10 +323,11 @@ export class TowerDetail {
   }
 
   protected resetFilters(): void {
-    this.historySearch.set('');
+    this.validationStatus.set('');
     this.fromDateInput.set('');
     this.toDateInput.set('');
     this.lastValidationStatus = '';
+    this.dateRangeInvalid.set(false);
     this.filters.reset({ validationStatus: '', from: '', to: '' }, { emitEvent: false });
     this.applyFilters();
   }
@@ -368,17 +335,12 @@ export class TowerDetail {
   protected selectTab(tab: TowerHistoryTab): void {
     if (this.activeTab() === tab) return;
     this.activeTab.set(tab);
-    const loadedPage = tab === 'anomalies' ? this.history()?.anomaliesPagination.page : this.history()?.maintenancePagination.page;
+    const loadedPage =
+      tab === 'anomalies'
+        ? this.history()?.anomaliesPagination.page
+        : this.history()?.maintenancePagination.page;
     const wantedPage = tab === 'anomalies' ? this.anomalyPage() : this.maintenancePage();
     if (loadedPage !== wantedPage) this.load();
-  }
-
-  protected onTabKeydown(event: KeyboardEvent, anomaliesTab: HTMLElement, maintenanceTab: HTMLElement): void {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    event.preventDefault();
-    const next: TowerHistoryTab = this.activeTab() === 'anomalies' ? 'maintenance' : 'anomalies';
-    this.selectTab(next);
-    (next === 'anomalies' ? anomaliesTab : maintenanceTab).focus();
   }
 
   protected goToAnomalyPage(page: number): void {
@@ -422,7 +384,8 @@ export class TowerDetail {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (lines) => this.lines.set(lines),
-        error: (error: unknown) => this.linesError.set(describeHttpError(error, 'Không thể tải danh sách đường dây.')),
+        error: (error: unknown) =>
+          this.linesError.set(describeHttpError(error, 'Không thể tải danh sách đường dây.')),
       });
   }
 
@@ -433,14 +396,18 @@ export class TowerDetail {
     this.formError.set('');
     this.api
       .update(current.id, request)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.saving.set(false)),
+      )
       .subscribe({
         next: () => {
           this.formOpen.set(false);
           this.toast.success('Đã cập nhật vị trí cột thành công.');
           this.load();
         },
-        error: (error: unknown) => this.formError.set(towerApiErrorMessage(error, 'Không thể cập nhật vị trí cột.')),
+        error: (error: unknown) =>
+          this.formError.set(towerApiErrorMessage(error, 'Không thể cập nhật vị trí cột.')),
       });
   }
 
@@ -458,16 +425,28 @@ export class TowerDetail {
     this.statusError.set('');
     this.api
       .setStatus(current.id, nextActive)
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.statusBusy.set(false)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.statusBusy.set(false)),
+      )
       .subscribe({
         next: () => {
           this.statusConfirmOpen.set(false);
-          this.toast.success(nextActive ? 'Đã kích hoạt lại vị trí cột thành công.' : 'Đã ngừng hoạt động vị trí cột thành công.');
+          this.toast.success(
+            nextActive
+              ? 'Đã kích hoạt lại vị trí cột thành công.'
+              : 'Đã ngừng hoạt động vị trí cột thành công.',
+          );
           this.load();
         },
         error: (error: unknown) =>
           this.statusError.set(
-            towerApiErrorMessage(error, nextActive ? 'Không thể kích hoạt lại vị trí cột.' : 'Không thể ngừng hoạt động vị trí cột.'),
+            towerApiErrorMessage(
+              error,
+              nextActive
+                ? 'Không thể kích hoạt lại vị trí cột.'
+                : 'Không thể ngừng hoạt động vị trí cột.',
+            ),
           ),
       });
   }

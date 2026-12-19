@@ -1,0 +1,16 @@
+@use '../../../../../styles/list-page';
+
+.span-list-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 4px;
+  background: #fef2f2;
+  color: var(--color-status-danger, #b91c1c);
+  font-size: 13px;
+  font-weight: 500;
+}

@@ -164,7 +164,11 @@
               @for (item of pagedTowers(); track item.tower.id) {
                 <tr>
                   <td class="col-center tabular-nums">{{ item.index < 0 ? '—' : item.index + 1 }}</td>
-                  <td><a class="detail-code-link cell-truncate" [routerLink]="['/towers', item.tower.id]">{{ item.tower.towerCode }}</a></td>
+                  <td>
+                    <span class="cell-primary cell-truncate tabular-nums" [title]="item.tower.towerCode">
+                      {{ item.tower.towerCode }}
+                    </span>
+                  </td>
                   <td class="cell-secondary">{{ item.tower.towerType || '—' }}</td>
                   <td class="tabular-nums cell-secondary">{{ item.tower.latitude | number: '1.5-6' }}, {{ item.tower.longitude | number: '1.5-6' }}</td>
                   <td class="col-center tabular-nums">{{ item.tower.sequenceOrder ?? '—' }}</td>
@@ -189,7 +193,7 @@
                     }
                   </td>
                   <td class="col-center col-sticky-right">
-                    <a class="app-btn-action" [routerLink]="['/towers', item.tower.id]" [attr.aria-label]="'Chi tiết cột ' + item.tower.towerCode">Chi tiết</a>
+                    <a class="app-btn-action" [routerLink]="['/towers', item.tower.id]" [attr.aria-label]="'Xem chi tiết cột ' + item.tower.towerCode">Chi tiết</a>
                   </td>
                 </tr>
               } @empty {
@@ -260,27 +264,29 @@
               @for (span of spans().items; track span.id) {
                 <tr>
                   <td class="col-center tabular-nums">{{ span.sequenceOrder ?? '—' }}</td>
-                  <td class="cell-primary">
-                    <a class="detail-code-link" [routerLink]="['/spans', span.id]">{{ span.spanCode || '—' }}</a>
+                  <td>
+                    <span class="cell-primary cell-truncate tabular-nums" [title]="span.spanCode || ''">
+                      {{ span.spanCode || '—' }}
+                    </span>
                   </td>
-                  <td class="cell-secondary">
-                    @if (span.fromTowerId) {
-                      <a class="detail-code-link" [routerLink]="['/towers', span.fromTowerId]">{{ span.fromTowerCode || '—' }}</a>
-                    } @else {
+                  <td>
+                    <span class="cell-secondary cell-truncate tabular-nums" [title]="span.fromTowerCode || ''">
                       {{ span.fromTowerCode || '—' }}
-                    }
+                    </span>
                   </td>
-                  <td class="cell-secondary">
-                    @if (span.toTowerId) {
-                      <a class="detail-code-link" [routerLink]="['/towers', span.toTowerId]">{{ span.toTowerCode || '—' }}</a>
-                    } @else {
+                  <td>
+                    <span class="cell-secondary cell-truncate tabular-nums" [title]="span.toTowerCode || ''">
                       {{ span.toTowerCode || '—' }}
-                    }
+                    </span>
                   </td>
                   <td class="col-center tabular-nums">{{ span.lengthMeters !== null ? (span.lengthMeters | number: '1.0-1') : '—' }}</td>
                   <td class="col-status"><span [class]="statusClass(span.isActive)">{{ statusLabel(span.isActive) }}</span></td>
                   <td class="col-action col-sticky-right">
-                    <a class="app-btn-action" [routerLink]="['/spans', span.id]">Chi tiết</a>
+                    <a
+                      class="app-btn-action"
+                      [routerLink]="['/spans', span.id]"
+                      [attr.aria-label]="'Xem chi tiết khoảng cột ' + (span.spanCode || span.id)"
+                    >Chi tiết</a>
                   </td>
                 </tr>
               } @empty {

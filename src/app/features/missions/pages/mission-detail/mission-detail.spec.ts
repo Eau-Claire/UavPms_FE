@@ -467,7 +467,9 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     expect(text).toContain('Đợt kiểm tra');
     expect(text).toContain('DA-01 — Dự án thử nghiệm');
     expect(host.querySelector('#mission-spans-title')?.textContent).toContain('Khoảng cột (2)');
-    const spanCodes = Array.from(host.querySelectorAll('[aria-labelledby="mission-spans-title"] dd')).map((dd) => dd.textContent?.trim());
+    const spanCodes = Array.from(
+      host.querySelectorAll('[aria-labelledby="mission-spans-title"] .mission-span-label'),
+    ).map((el) => el.textContent?.trim());
     expect(spanCodes).toEqual(['L110-A:C1-C2', 'L110-A:C2-C3']);
   });
 });

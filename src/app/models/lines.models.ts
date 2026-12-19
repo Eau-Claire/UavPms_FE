@@ -72,6 +72,7 @@ export interface SpanFilters {
   readonly pageSize: number;
   readonly transmissionLineId?: string;
   readonly regionId?: string;
+  readonly search?: string;
   readonly includeInactive?: boolean;
 }
 

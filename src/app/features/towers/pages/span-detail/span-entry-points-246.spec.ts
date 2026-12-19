@@ -104,10 +104,12 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     host.querySelector<HTMLButtonElement>('#line-tab-spans')?.click();
     fixture.detectChanges();
 
+    // FE-REQ-250: mã trong bảng là chữ thường, điều hướng qua cột Thao tác "Chi tiết"
     const spansPanel = host.querySelector('#line-panel-spans');
-    expect(spansPanel?.querySelector('a.detail-code-link[href="/spans/s1"]')?.textContent?.trim()).toBe('L110-A:VT01-VT02');
-    expect(spansPanel?.querySelector('a.detail-code-link[href="/towers/t1"]')?.textContent?.trim()).toBe('VT01');
-    expect(spansPanel?.querySelector('a.detail-code-link[href="/towers/t2"]')?.textContent?.trim()).toBe('VT02');
+    expect(text(spansPanel)).toContain('L110-A:VT01-VT02');
+    expect(text(spansPanel)).toContain('VT01');
+    expect(text(spansPanel)).toContain('VT02');
+    expect(spansPanel?.querySelector('a.detail-code-link')).toBeNull();
     expect(spansPanel?.querySelector('a.app-btn-action[href="/spans/s1"]')?.textContent?.trim()).toBe('Chi tiết');
   });
 
@@ -517,10 +519,11 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     const fixture = TestBed.createComponent(MissionDetail);
     fixture.detectChanges();
 
-    const dds = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[aria-labelledby="mission-spans-title"] dd'));
-    expect(dds).toHaveLength(2);
-    expect(dds[0].querySelector('a[href="/spans/s1"]')?.textContent?.trim()).toBe('L110-A:C1-C2');
-    expect(dds[1].querySelector('a')).toBeNull();
-    expect(text(dds[1])).toBe('—');
+    const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[aria-labelledby="mission-spans-title"] .mission-span-row'));
+    expect(rows).toHaveLength(2);
+    expect(text(rows[0].querySelector('.mission-span-label'))).toBe('L110-A:C1-C2');
+    expect(rows[0].querySelector('a[href="/spans/s1"]')?.textContent?.trim()).toBe('Chi tiết');
+    expect(rows[1].querySelector('a')).toBeNull();
+    expect(text(rows[1].querySelector('.mission-span-label'))).toBe('—');
   });
 });
