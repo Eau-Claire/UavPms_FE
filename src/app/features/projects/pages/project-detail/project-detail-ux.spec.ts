@@ -187,7 +187,8 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     expect(root.querySelectorAll('table.app-data-table')).toHaveLength(1);
     expect(root.querySelector('[aria-labelledby="project-towers-title"] colgroup')).not.toBeNull();
     expect(root.querySelector('.col-center')).toBeNull();
-    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.code-link')?.getAttribute('href')).toBe('/towers/t1');
+    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.code-link')).toBeNull();
+    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.app-btn-action[href="/towers/t1"]')?.textContent?.trim()).toBe('Chi tiết');
 
     clickTab(root, 'Nhiệm vụ thuộc đợt kiểm tra');
     expect(root.querySelectorAll('table.app-data-table')).toHaveLength(1);
@@ -209,7 +210,7 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     towerSearch.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(root.querySelectorAll('[aria-labelledby="project-towers-title"] tbody tr')).toHaveLength(1);
-    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.code-link')?.textContent?.trim()).toBe('HCM-TNP-172-T12');
+    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody tr td:nth-child(3)')?.textContent?.trim()).toBe('HCM-TNP-172-T12');
 
     towerSearch.value = '';
     towerSearch.dispatchEvent(new Event('input'));
@@ -217,7 +218,7 @@ describe('ProjectDetail UX Pilot Round 2 (FE-REQ-215-ux-pilot-projects)', () => 
     towerSort.value = 'seq-desc';
     towerSort.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody a.code-link')?.textContent?.trim()).toBe('HCM-TNP-172-T22');
+    expect(root.querySelector('[aria-labelledby="project-towers-title"] tbody tr td:nth-child(3)')?.textContent?.trim()).toBe('HCM-TNP-172-T22');
 
     clickTab(root, 'Nhiệm vụ thuộc đợt kiểm tra');
     expect(root.querySelectorAll('[aria-labelledby="project-missions-title"] tbody tr')).toHaveLength(20);

@@ -522,7 +522,7 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[aria-labelledby="mission-spans-title"] .mission-span-row'));
     expect(rows).toHaveLength(2);
     expect(text(rows[0].querySelector('.mission-span-label'))).toBe('L110-A:C1-C2');
-    expect(rows[0].querySelector('a[href="/spans/s1"]')?.textContent?.trim()).toBe('Chi tiết');
+    expect(rows[0].querySelector('a')).toBeNull();
     expect(rows[1].querySelector('a')).toBeNull();
     expect(text(rows[1].querySelector('.mission-span-label'))).toBe('—');
   });

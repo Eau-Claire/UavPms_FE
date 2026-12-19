@@ -300,3 +300,4 @@ src/app/features/towers/pages/span-list/fe-req-252-list-standard.spec.ts
 # FE-REQ-252 (Bu duyệt supersede 2026-12-19): reports-page.spec.ts:46 (mã báo cáo chữ thường + nút Chi tiết); project-detail-ux.spec.ts:194,229 (tab Nhiệm vụ mã chữ thường + nút Chi tiết).
 # FE-REQ-253 (RED 2026-12-19): 14/15 fail đúng lý do nghiệp vụ (FR-001 route chuẩn ai-analysis/detections + lỗi HTTP + tài sản khoảng cột/cột/—, FR-002 Chờ thẩm định, FR-003 bỏ link Chi tiết ở Khoảng cột MissionDetail, FR-004 nhãn Mã UAV, FR-005 Ngưỡng kiểm tra tiền bay, FR-006/007 mã chữ thường, FR-008 .cell-code-wrap); 1 control pass (statusLabel('PENDING') giữ Chờ duyệt).
 src/app/features/missions/pages/mission-detail/fe-req-253-uat-and-rescan.spec.ts
+# FE-REQ-253 (Bu duyệt supersede Q-253-2 2026-12-19 — đúng 5 dòng / 3 file): span-entry-points-246.spec.ts:525; mission-detail-map-spans-249.spec.ts:217; project-detail-ux.spec.ts:190,212,220.
