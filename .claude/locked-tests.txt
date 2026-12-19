@@ -323,3 +323,4 @@ src/app/features/missions/pages/mission-detail/fe-req-255-remove-mission-inspect
 src/app/features/analyst-review/pages/detection-review/fe-req-256-ui-visual-and-roles.spec.ts
 # FE-REQ-256 C-07 (Bu duyệt 2026-12-19): chỉ sửa fe-req-256-ui-visual-and-roles.spec.ts:176-177 đổi `\s+` -> `[^{]*` để khớp selector Angular ViewEncapsulation `[_ngcontent-%COMP%]`; giữ nguyên 100% assertion `margin-top: auto` và `padding-left: 0`.
 # FE-REQ-257 C-07 (2026-12-19, theo tin nhắn của Bu: "để dạng text ko để link"): span-entry-points-246.spec.ts:426 thẻ lưới DetectionList không còn link, mã khoảng cột dạng chữ .meta-value-truncate; chế độ bảng giữ link.
+# FE-REQ-257 C-07 (2026-12-19, theo tin nhắn của Bu: "thời điểm hoàn thành ko nên chọn vì mặc định là lúc nhấn ... FE ko hiện ra"): maintenance-detail.spec.ts FR-003 bỏ ô #submit-actual-completed-at và nhánh 'tương lai'; kiểm actualCompletedAt = giờ bấm làm tròn đầu phút (UTC ISO Z).

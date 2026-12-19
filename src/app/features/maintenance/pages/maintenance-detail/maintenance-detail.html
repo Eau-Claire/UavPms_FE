@@ -442,15 +442,6 @@
           </select>
           <small class="md-note">Ghi chi tiết cách làm ở mục Biện pháp khắc phục.</small>
 
-          <label for="submit-actual-completed-at" class="md-dialog-label">Thời điểm hoàn thành thực tế (UTC+7)</label>
-          <input
-            id="submit-actual-completed-at"
-            type="text"
-            [value]="submitActualCompletedAt()"
-            (input)="onSubmitActualCompletedAtInput($event)"
-            placeholder="dd/MM/yyyy HH:mm"
-            [disabled]="submitBusy()"
-          />
         </div>
         <footer class="md-dialog-actions">
           <button
