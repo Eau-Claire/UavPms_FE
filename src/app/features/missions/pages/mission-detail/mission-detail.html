@@ -278,9 +278,11 @@
       >
         <div class="dispatch-summary-grid">
           <div class="dispatch-info-col">
-            <div class="dispatch-label-group">
-              <span class="dispatch-pill-badge manager">{{ consoleTitle() }}</span>
-            </div>
+            @if (!showAcceptanceBanner()) {
+              <div class="dispatch-label-group">
+                <span class="dispatch-pill-badge manager">{{ consoleTitle() }}</span>
+              </div>
+            }
 
             <div class="dispatch-status-meta">
               <div class="meta-item">
@@ -291,7 +293,12 @@
                 <span class="meta-label">Phương tiện UAV:</span>
                 <strong class="meta-value">{{ mission.droneCode || 'Chưa gán' }}</strong>
               </div>
-              @if (mission.status === 'PendingAcceptance' && confirmationDeadlineDate(); as deadline) {
+              @if (
+                !showAcceptanceBanner() &&
+                mission.status === 'PendingAcceptance' &&
+                confirmationDeadlineDate();
+                as deadline
+              ) {
                 <div class="meta-item">
                   <span class="meta-label">Hạn chót xác nhận:</span>
                   @if (isDeadlineOverdue()) {
@@ -388,31 +395,6 @@
                       @if (member.respondedAt) {
                         <div class="member-time">
                           Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
-                        </div>
-                      }
-
-                      @if (canRespondTo(member) && canAcceptMemberAssignment(member)) {
-                        <div class="member-decision-actions">
-                          <button
-                            type="button"
-                            class="btn-member-accept"
-                            [disabled]="actionBusy()"
-                            (click)="askConfirm('accept', member)"
-                          >
-                            Xác nhận nhận nhiệm vụ
-                          </button>
-                        </div>
-                      }
-                      @if (canPostponeMemberAssignment(member)) {
-                        <div class="member-decision-actions">
-                          <button
-                            type="button"
-                            class="app-btn-secondary"
-                            [disabled]="actionBusy()"
-                            (click)="openPostponeModal(member)"
-                          >
-                            Báo hoãn phân công
-                          </button>
                         </div>
                       }
                     </div>
@@ -2268,7 +2250,7 @@
         >
           <div class="modal-header">
             <h3 id="postpone-modal-title">
-              {{ selectedAssignmentToPostpone() ? 'Báo hoãn phân công' : 'Hoãn nhiệm vụ' }}
+              {{ selectedAssignmentToPostpone() ? 'Báo bận / Yêu cầu hoãn' : 'Hoãn nhiệm vụ' }}
             </h3>
             <button
               type="button"
