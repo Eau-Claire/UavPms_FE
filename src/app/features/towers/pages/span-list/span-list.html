@@ -91,8 +91,8 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 15%" />
           <col style="width: auto" />
+          <col style="width: 15%" />
           <col style="width: 14%" />
           <col style="width: 14%" />
           <col style="width: 12%" />
@@ -101,8 +101,8 @@
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">Đường dây</th>
             <th scope="col">Mã khoảng cột</th>
+            <th scope="col">Đường dây</th>
             <th scope="col">Cột đầu</th>
             <th scope="col">Cột cuối</th>
             <th scope="col" class="col-num">Chiều dài (m)</th>
@@ -114,8 +114,8 @@
           @if (initialLoading()) {
             @for (row of skeletonRows; track row) {
               <tr aria-hidden="true">
-                <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-48"></span></td>
+                <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-24"></span></td>
                 <td class="col-num"><span class="app-skeleton-bar w-16"></span></td>
@@ -133,13 +133,13 @@
             @for (span of result().items; track span.id) {
               <tr>
                 <td>
-                  <span class="cell-secondary cell-truncate" [title]="span.transmissionLineCode || ''">
-                    {{ span.transmissionLineCode || '—' }}
+                  <span class="cell-primary cell-truncate tabular-nums" [title]="span.spanCode || ''">
+                    {{ span.spanCode || '—' }}
                   </span>
                 </td>
                 <td>
-                  <span class="cell-primary cell-truncate tabular-nums" [title]="span.spanCode || ''">
-                    {{ span.spanCode || '—' }}
+                  <span class="cell-secondary cell-truncate" [title]="span.transmissionLineCode || ''">
+                    {{ span.transmissionLineCode || '—' }}
                   </span>
                 </td>
                 <td>

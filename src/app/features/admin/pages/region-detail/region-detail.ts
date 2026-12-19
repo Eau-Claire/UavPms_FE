@@ -15,7 +15,6 @@ import { DRONE_READINESS_LABELS } from '../../../../models/drone-management.mode
 import { TransmissionLineSummary } from '../../../../models/lines.models';
 import { InspectionProjectSummary } from '../../../../models/projects.models';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
-import { EntityLink } from '../../../../shared/components/entity-link/entity-link';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { createLocalGisMap, fitLocalGisBounds, isValidCoordinate, resolveLocalMapMode, setLocalGisLines } from '../../../../shared/gis/local-gis';
@@ -63,7 +62,7 @@ const matchesQuery = (fields: readonly (string | null | undefined)[], query: str
 
 @Component({
   selector: 'app-region-detail',
-  imports: [ConfirmDialog, DecimalPipe, EntityLink, Pagination, ReactiveFormsModule, RouterLink],
+  imports: [ConfirmDialog, DecimalPipe, Pagination, ReactiveFormsModule, RouterLink],
   templateUrl: './region-detail.html',
   styleUrl: './region-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

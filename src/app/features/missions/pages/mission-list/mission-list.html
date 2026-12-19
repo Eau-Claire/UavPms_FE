@@ -102,25 +102,25 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table">
         <colgroup>
-          <col style="width: 16.5%" />
+          <col style="width: 15%" />
+          <col style="width: auto" />
+          <col style="width: 12%" />
+          <col style="width: 9%" />
+          <col style="width: 13%" />
+          <col style="width: 11%" />
+          <col style="width: 12%" />
           <col style="width: 8%" />
-          <col style="width: 30%" />
-          <col style="width: 10.5%" />
-          <col style="width: 9.5%" />
-          <col style="width: 10%" />
-          <col style="width: 9.5%" />
-          <col style="width: 6%" />
         </colgroup>
         <thead>
           <tr>
             <th>Mã nhiệm vụ</th>
-            <th class="col-center">Độ ưu tiên</th>
             <th>Tên nhiệm vụ</th>
-            <th>Ngày tạo</th>
             <th>Khu vực</th>
+            <th class="col-center">Độ ưu tiên</th>
             <th>Nhân sự / UAV</th>
-            <th class="col-center">Trạng thái</th>
-            <th class="col-center col-sticky-right">Thao tác</th>
+            <th class="col-status">Trạng thái</th>
+            <th class="col-date">Ngày tạo</th>
+            <th class="col-action col-sticky-right">Thao tác</th>
           </tr>
         </thead>
         <tbody [class.is-fetching]="fetching() && !initialLoading()">
@@ -128,13 +128,13 @@
             @for (row of skeletonRows; track row) {
               <tr aria-hidden="true">
                 <td><span class="app-skeleton-bar w-24"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
                 <td><span class="app-skeleton-bar w-44"></span></td>
-                <td><span class="app-skeleton-bar w-24"></span></td>
                 <td><span class="app-skeleton-bar w-36"></span></td>
+                <td class="col-center"><span class="app-skeleton-bar w-16"></span></td>
                 <td><span class="app-skeleton-bar w-24"></span></td>
-                <td class="col-center"><span class="app-skeleton-bar w-20"></span></td>
-                <td class="col-center col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
+                <td class="col-status"><span class="app-skeleton-bar w-20"></span></td>
+                <td class="col-date"><span class="app-skeleton-bar w-24"></span></td>
+                <td class="col-action col-sticky-right"><span class="app-skeleton-bar w-14"></span></td>
               </tr>
             }
           } @else if (!response().items.length) {
@@ -146,8 +146,18 @@
               @let link = rowLink(mission);
               <tr>
                 <td class="management-code-cell">
-                  <span class="cell-primary cell-truncate" [title]="mission.missionCode">
+                  <span class="cell-primary cell-truncate tabular-nums" [title]="mission.missionCode">
                     {{ mission.missionCode }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-primary cell-truncate" [title]="mission.title || 'Chưa đặt tên nhiệm vụ'">
+                    {{ mission.title || 'Chưa đặt tên nhiệm vụ' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="cell-secondary cell-truncate" [title]="regionLabel(mission)">
+                    {{ regionLabel(mission) }}
                   </span>
                 </td>
                 <td class="col-center">
@@ -156,36 +166,26 @@
                   </span>
                 </td>
                 <td>
-                  <span class="cell-primary cell-truncate" [title]="mission.title || 'Chưa đặt tên nhiệm vụ'">
-                    {{ mission.title || 'Chưa đặt tên nhiệm vụ' }}
-                  </span>
-                </td>
-                <td class="tabular-nums cell-secondary">
-                  <span class="cell-truncate">
-                    {{ mission.createdAt ? (mission.createdAt | date: 'dd/MM/yyyy HH:mm') : '—' }}
-                  </span>
-                </td>
-                <td>
-                  <span class="cell-secondary cell-truncate" [title]="regionLabel(mission)">
-                    {{ regionLabel(mission) }}
-                  </span>
-                </td>
-                <td>
                   <span class="cell-secondary cell-truncate" [title]="assigneeLabel(mission)">
                     {{ assigneeLabel(mission) }}
                   </span>
                 </td>
-                <td class="col-center">
+                <td class="col-status">
                   <span [class]="statusColorClass(mission.status)" [title]="statusLabel(mission.status)">
                     {{ statusLabel(mission.status) }}
                   </span>
                 </td>
-                <td class="col-center col-sticky-right">
+                <td class="col-date tabular-nums cell-secondary">
+                  <span class="cell-truncate">
+                    {{ mission.createdAt ? (mission.createdAt | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                  </span>
+                </td>
+                <td class="col-action col-sticky-right">
                   <a
                     class="app-btn-action"
                     [routerLink]="link.commands"
                     [queryParams]="link.queryParams"
-                    [attr.aria-label]="'Chi tiết nhiệm vụ ' + mission.missionCode"
+                    [attr.aria-label]="'Xem chi tiết nhiệm vụ ' + mission.missionCode"
                   >
                     {{ link.commands.length > 2 ? 'Tiếp nhận' : 'Chi tiết' }}
                   </a>

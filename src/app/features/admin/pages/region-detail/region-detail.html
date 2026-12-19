@@ -158,8 +158,8 @@
                   } @else {
                     @for (line of pagedLines(); track line.id) {
                       <tr>
-                        <td class="detail-code-link">
-                          <app-entity-link type="line" [id]="line.id" [label]="line.lineCode" />
+                        <td>
+                          <span class="cell-primary cell-truncate tabular-nums" [title]="line.lineCode">{{ line.lineCode || '—' }}</span>
                         </td>
                         <td><span class="cell-secondary cell-truncate" [title]="line.name">{{ line.name || '—' }}</span></td>
                         <td class="col-center tabular-nums">{{ line.voltageKv !== null ? line.voltageKv + ' kV' : '—' }}</td>
@@ -227,7 +227,7 @@
                   } @else {
                     @for (tower of pagedTowers(); track tower.id) {
                       <tr>
-                        <td><a class="detail-code-link cell-truncate" [routerLink]="['/towers', tower.id]" [title]="tower.code">{{ tower.code }}</a></td>
+                        <td><span class="cell-primary cell-truncate tabular-nums" [title]="tower.code">{{ tower.code || '—' }}</span></td>
                         <td><span class="cell-secondary cell-truncate" [title]="tower.lineCode || ''">{{ tower.lineCode || '—' }}</span></td>
                         <td class="col-center tabular-nums cell-secondary">{{ tower.order ?? '—' }}</td>
                         <td><span class="cell-secondary cell-truncate" [title]="tower.towerType || ''">{{ tower.towerType || '—' }}</span></td>
@@ -293,7 +293,7 @@
                   } @else {
                     @for (drone of pagedDrones(); track drone.id) {
                       <tr>
-                        <td><a class="detail-code-link cell-truncate" [routerLink]="['/drones', drone.id]">{{ drone.code }}</a></td>
+                        <td><span class="cell-primary cell-truncate tabular-nums" [title]="drone.code">{{ drone.code || '—' }}</span></td>
                         <td>
                           <span class="cell-primary cell-truncate" [title]="(drone.name || '') + (drone.model ? ' · ' + drone.model : '')">
                             {{ drone.name || '—' }}
@@ -356,7 +356,7 @@
                   } @else {
                     @for (project of pagedProjects(); track project.id) {
                       <tr>
-                        <td><a class="detail-code-link cell-truncate" [routerLink]="project.status === 'Draft' ? ['/projects', project.id, 'edit'] : ['/projects', project.id]" [title]="project.projectCode">{{ project.projectCode }}</a></td>
+                        <td><span class="cell-primary cell-truncate tabular-nums" [title]="project.projectCode">{{ project.projectCode || '—' }}</span></td>
                         <td><span class="cell-secondary cell-truncate" [title]="project.name">{{ project.name }}</span></td>
                         <td class="col-date cell-secondary">{{ formatDate(project.startDate) }} – {{ formatDate(project.endDate) }}</td>
                         <td class="col-num">
