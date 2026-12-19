@@ -302,3 +302,4 @@ src/app/features/towers/pages/span-list/fe-req-252-list-standard.spec.ts
 src/app/features/missions/pages/mission-detail/fe-req-253-uat-and-rescan.spec.ts
 # FE-REQ-253 (Bu duyệt supersede Q-253-2 2026-12-19 — đúng 5 dòng / 3 file): span-entry-points-246.spec.ts:525; mission-detail-map-spans-249.spec.ts:217; project-detail-ux.spec.ts:190,212,220.
 # FE-REQ-253 C-07 (Bu duyệt 2026-12-19): chỉ thêm 2 dòng mock setup (notifications$: of() và technicians: () => of([])) vào fe-req-253-uat-and-rescan.spec.ts; không đổi assertion/fixture.
+# FE-REQ-253 C-07 lần 2 (Bu duyệt 2026-12-19): chỉ thêm connect: vi.fn(), markReadByReference: vi.fn(), đổi input maintenance→maintenanceHistory + thêm anomaliesPagination/maintenancePagination; không đổi assertion.

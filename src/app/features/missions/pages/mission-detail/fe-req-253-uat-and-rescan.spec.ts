@@ -137,6 +137,7 @@ function setupMissionDetail(detections: readonly MissionBackendDetection[]) {
         provide: NotificationsStore,
         useValue: {
           refresh: vi.fn(),
+          markReadByReference: vi.fn(),
         },
       },
       {
@@ -147,6 +148,7 @@ function setupMissionDetail(detections: readonly MissionBackendDetection[]) {
           resync$: of(),
           maintenanceEvents$: of(),
           notifications$: of(),
+          connect: vi.fn(),
           joinMission: vi.fn(),
           leaveMission: vi.fn(),
         },
@@ -706,9 +708,12 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
       expect(maintenanceCode?.classList.contains('cell-truncate')).toBe(false);
 
       const historyFixture = TestBed.createComponent(AssetHistoryTabs);
+      const emptyPage = { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 };
       historyFixture.componentRef.setInput('assetLabel', 'Cột VT01');
       historyFixture.componentRef.setInput('activeTab', 'maintenance');
-      historyFixture.componentRef.setInput('maintenance', [
+      historyFixture.componentRef.setInput('anomaliesPagination', emptyPage);
+      historyFixture.componentRef.setInput('maintenancePagination', { ...emptyPage, totalItems: 1 });
+      historyFixture.componentRef.setInput('maintenanceHistory', [
         {
           id: 'tk-1',
           ticketCode: 'TKT-20261213-5345',
