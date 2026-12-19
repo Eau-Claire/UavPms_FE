@@ -24,6 +24,6 @@ describe('roles', () => {
     expect(roleLabel('Analyst')).toBe('Chuyên viên phân tích');
     expect(roleLabel('SystemAdmin')).toBe('Quản trị hệ thống');
     expect(roleLabel('Manager')).toBe('Quản lý vận hành');
-    expect(roleLabel('Inspector')).toBe('Phi công');
+    expect(roleLabel('Inspector')).toBe('Kiểm tra viên');
   });
 });

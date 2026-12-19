@@ -109,7 +109,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
 
   protected roleVietnamese(role?: string | null): string {
     const r = (role || '').trim().toUpperCase();
-    if (r.includes('INSPECT') || r.includes('PILOT')) return 'Phi công';
+    if (r.includes('INSPECT') || r.includes('PILOT')) return 'Kiểm tra viên';
     if (r.includes('ANALYST')) return 'Chuyên viên phân tích';
     if (r.includes('TECH') || r.includes('MAINT')) return 'Kỹ thuật viên';
     return role || '—';
@@ -283,7 +283,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
         missingRoles.push(`${label} (${count}/${required})`);
       }
     };
-    check('Phi công', inspectors.length, cfg.reqInspectors);
+    check('Kiểm tra viên', inspectors.length, cfg.reqInspectors);
     check('Chuyên viên phân tích', analysts.length, cfg.reqAnalysts);
     check('Kỹ thuật viên', technicians.length, cfg.reqTechnicians);
 
@@ -373,7 +373,7 @@ export class AssessmentWorkspace implements AfterViewInit, OnDestroy {
   protected formatCreatorDisplay(a: PreMissionAssessment): string {
     const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const roleSuffixPattern =
-      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Phi công|Kỹ thuật viên[^)]*)\)/gi;
+      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Kiểm tra viên|Kỹ thuật viên[^)]*)\)/gi;
     const currentUser = this.auth.user();
     const matchesCurrentUser = Boolean(
       currentUser && a.managerId && (currentUser.id === a.managerId || currentUser.email === a.managerId),

@@ -11,7 +11,7 @@ import { roleFamily } from '../../../../core/auth/roles';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { defectCategoryLabel } from '../../../../shared/status/status';
 import { unwrapApiData } from '../../../../models/api.models';
-import { asRecord, readFirstString } from '../../../../shared/utils';
+import { asRecord, formatMediaTimestamp, readFirstString } from '../../../../shared/utils';
 import { NormalizedBox } from '../../active-learning/active-learning.models';
 import { clientPointToNormalized, rectFromDrag } from '../../active-learning/box-geometry';
 import {
@@ -354,7 +354,32 @@ export class MissionMediaReview {
   }
 
   protected frameTimeLabel(file: ReviewMedia): string {
-    return file.timestampSeconds == null ? '—' : file.timestampSeconds + ' giây';
+    return formatMediaTimestamp(file.timestampSeconds);
+  }
+
+  protected catalogMetaLine(file: ReviewMedia): string {
+    const parts: string[] = [];
+    if (file.parentMediaId) {
+      const timeText = formatMediaTimestamp(file.timestampSeconds);
+      if (timeText !== '—') parts.push(timeText);
+    }
+    if (file.towerCode) {
+      parts.push(`Cột ${file.towerCode}`);
+    }
+    const count = file.detectedCount;
+    if (count !== null && count !== undefined && count > 0) {
+      parts.push(`${count} khiếm khuyết`);
+    } else {
+      parts.push('Chưa có khiếm khuyết');
+    }
+    return parts.join(' · ');
+  }
+
+  protected aiStatusLabel(file: ReviewMedia): string {
+    if (file.parentMediaId && (!file.aiProcessingStatus || file.aiProcessingStatus === 'Skipped')) {
+      return 'Chụp thủ công';
+    }
+    return AI_LABELS[file.aiProcessingStatus ?? ''] ?? '—';
   }
 
   protected reviewTone(status: string | null): string {
@@ -440,7 +465,7 @@ export class MissionMediaReview {
     const video = event.target;
     if (!(video instanceof HTMLVideoElement)) return;
     if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-    const formatted = formatVideoDuration(video.duration);
+    const formatted = formatMediaTimestamp(video.duration);
     this.catalogVideoDurations.update((prev) => {
       if (prev.get(mediaId) === formatted) return prev;
       const next = new Map(prev);
@@ -732,11 +757,4 @@ function resolveTabKeyIndex(key: string, currentIndex: number, total: number): n
   if (key === 'Home') return 0;
   if (key === 'End') return total - 1;
   return null;
-}
-
-function formatVideoDuration(seconds: number): string {
-  const totalSeconds = Math.floor(seconds);
-  const minutes = Math.floor(totalSeconds / 60);
-  const remainder = totalSeconds % 60;
-  return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
 }

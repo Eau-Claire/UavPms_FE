@@ -279,8 +279,8 @@ export class InspectorHome {
     const flightVerified = loaded && !unknownSchedule && !!checkIns?.value;
     const relatedErrors = [missionError, checkIns?.error, media?.error, drones?.error].filter((error): error is string => Boolean(error));
     return {
-      title: 'Tổng quan phi công',
-      context: ['Phi công', this.auth.user()?.fullName, 'Nhiệm vụ được giao', 'Giờ Việt Nam (UTC+7)'].filter(Boolean).join(' · '),
+      title: 'Tổng quan kiểm tra viên',
+      context: ['Kiểm tra viên', this.auth.user()?.fullName, 'Nhiệm vụ được giao', 'Giờ Việt Nam (UTC+7)'].filter(Boolean).join(' · '),
       updatedAt: this.missions.loadedAt(),
       loading: this.missions.loading(),
       errors: relatedErrors,

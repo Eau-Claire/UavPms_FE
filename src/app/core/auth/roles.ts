@@ -1,5 +1,5 @@
 import { UserRole } from '../../models/auth.models';
-import { roleLabelVietnamese } from '../../shared/status/status';
+import { ROLE_LABELS_VI, roleLabelVietnamese } from '../../shared/status/status';
 
 /**
  * Role families used across the UI. The backend roles are SystemAdmin, Manager, Inspector, Analyst,
@@ -45,11 +45,11 @@ export const isTechnicianRole = (role: RoleInput): boolean => roleFamily(role) =
 export const isFieldRole = (role: RoleInput): boolean => ['inspector', 'analyst', 'technician'].includes(roleFamily(role));
 
 const ROLE_LABELS: Record<RoleFamily, string> = {
-  admin: 'Quản trị hệ thống',
-  manager: 'Quản lý vận hành',
-  inspector: 'Phi công',
-  analyst: 'Chuyên viên phân tích',
-  technician: 'Kỹ thuật viên',
+  admin: ROLE_LABELS_VI.SystemAdmin,
+  manager: ROLE_LABELS_VI.Manager,
+  inspector: ROLE_LABELS_VI.Inspector,
+  analyst: ROLE_LABELS_VI.Analyst,
+  technician: ROLE_LABELS_VI.Technician,
   other: 'Người dùng',
 };
 

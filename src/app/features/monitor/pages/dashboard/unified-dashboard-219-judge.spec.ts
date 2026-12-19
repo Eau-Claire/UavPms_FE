@@ -67,7 +67,7 @@ describe('FE-REQ-219 vòng sửa JUDGE', () => {
     http.match(request => request.url.endsWith('/drones/drone-1'))
       .forEach(request => request.flush(envelope({ id: 'drone-1', code: 'UAV-01', operationalStatus: 'Available', technicalHealth: 'Healthy' })));
     fixture.detectChanges();
-    expect(host.querySelector('h1')?.textContent).toContain('Tổng quan phi công');
+    expect(host.querySelector('h1')?.textContent).toContain('Tổng quan kiểm tra viên');
     expect(host.textContent).not.toContain('Mở Check-in');
     expect(kpi('today').querySelector('.dim')?.textContent).toContain(failure ? 'Chờ Check-in: —' : 'Chờ Check-in: 0');
     if (failure) {

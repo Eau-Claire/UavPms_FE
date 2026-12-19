@@ -2507,7 +2507,7 @@ describe('MissionDetail objective cleanup and cancel confirmation', () => {
     });
     fixture.detectChanges();
     expect(manager.toast.toasts().map((item) => item.message)).toContain(
-      'Minh (Phi công) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
+      'Minh (Kiểm tra viên) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
     );
     manager.toast.clear();
     fixture.destroy();

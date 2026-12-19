@@ -67,9 +67,9 @@ describe('InspectorHome', () => {
 
   it('greets the user with the role label and loads only personal data without embedded alert sidebar', async () => {
     const { el, missionsApi, monitorApi } = await setup();
-    expect(el.querySelector('h1')?.textContent).toContain('Tổng quan phi công');
+    expect(el.querySelector('h1')?.textContent).toContain('Tổng quan kiểm tra viên');
     expect(el.textContent).toContain('Nguyễn Văn Bay');
-    expect(el.textContent).toContain('Phi công');
+    expect(el.textContent).toContain('Kiểm tra viên');
     expect(missionsApi.my).toHaveBeenCalledTimes(1);
     expect(monitorApi.getAlerts).not.toHaveBeenCalled();
     expect(el.querySelector('app-personal-alerts-card')).toBeNull();

@@ -198,7 +198,7 @@ describe('mission access rules', () => {
     });
 
     it('translates enums', () => {
-      expect(assignmentRoleLabel('INSPECTOR')).toBe('Phi công');
+      expect(assignmentRoleLabel('INSPECTOR')).toBe('Kiểm tra viên');
       expect(missionPriorityLabel('EMERGENCY')).toBe('Khẩn cấp');
       expect(towerInspectionStatusLabel('Inspected')).toBe('Đã kiểm tra');
       expect(maintenanceStatusLabel('Open')).toBe('Đang mở');
@@ -330,9 +330,9 @@ describe('missionMemberUpdateMessage (SignalR confirm / check-in toasts for the 
 
   it('tells the other members the Inspector checked in, and when the mission becomes Ready', () => {
     const checkIn = { type: 'CHECKED_IN', status: 'Confirmed', actorId: 'u-ins', actorName: 'Minh', actorRole: 'Inspector' };
-    expect(missionMemberUpdateMessage(checkIn, 'u-mgr')).toBe('Minh (Phi công) đã check-in hiện trường.');
+    expect(missionMemberUpdateMessage(checkIn, 'u-mgr')).toBe('Minh (Kiểm tra viên) đã check-in hiện trường.');
     expect(missionMemberUpdateMessage({ ...checkIn, status: 'Ready' }, 'u-ana')).toBe(
-      'Minh (Phi công) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
+      'Minh (Kiểm tra viên) đã check-in hiện trường. Nhiệm vụ sẵn sàng bay.',
     );
   });
 

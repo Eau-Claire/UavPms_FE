@@ -260,7 +260,7 @@ export const missionStartBlocker = (
     return `Chưa đến khung giờ bay: chỉ được bắt đầu từ ${at} (sớm nhất ${mission.startToleranceMinutes} phút trước giờ bay dự kiến).`;
   }
   if (mission.status.trim().toLowerCase() !== 'ready') {
-    return 'Cần Phi công hoàn tất Check-in tại điểm bay để chuyển sang trạng thái Sẵn sàng trước khi bắt đầu.';
+    return 'Cần Kiểm tra viên hoàn tất Check-in tại điểm bay để chuyển sang trạng thái Sẵn sàng trước khi bắt đầu.';
   }
   return null;
 };
@@ -378,7 +378,7 @@ export const activitySenderKind = (senderRole: string | null | undefined): Activ
 
 const SENDER_LABELS: Record<ActivitySenderKind, string> = {
   MANAGER: 'Quản lý vận hành',
-  INSPECTOR: 'Phi công',
+  INSPECTOR: 'Kiểm tra viên',
   ANALYST: 'Chuyên viên phân tích',
   TECHNICIAN: 'Kỹ thuật viên',
   SYSTEM: 'Hệ thống',
@@ -559,7 +559,7 @@ export const cleanMissionDisplayName = (name: string): string => {
   if (!name) return '';
   return name
     .replace(
-      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Phi công|Kỹ thuật viên[^)]*)\)/gi,
+      /\s*\((Analyst|Inspector|Technician|Manager|Admin|SystemAdmin|Quản lý vận hành|Quản trị hệ thống|Chuyên viên[^)]*|Kiểm tra viên|Kỹ thuật viên[^)]*)\)/gi,
       '',
     )
     .trim();
