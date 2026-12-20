@@ -48,9 +48,6 @@
         </p>
       </div>
       <div class="head-actions mission-live-actions">
-        @if (canReschedule()) {
-          <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
-        }
         @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
           <a
             routerLink="/ai-review"
@@ -156,39 +153,6 @@
     @if (reconfirmingSchedule() && mission.status === 'PendingAcceptance') {
       <p role="status">Lịch đã thay đổi. Đang chờ các thành viên xác nhận lại.</p>
     }
-    @if (showReschedule() && canReschedule()) {
-      <section class="evn-panel" aria-labelledby="reschedule-title">
-        <header class="panel-header">
-          <h2 id="reschedule-title">Dời lịch nhiệm vụ</h2>
-        </header>
-        <div class="panel-body form-body-stack">
-          @if (scheduleLoading()) {
-            <p role="status">Đang kiểm tra khung giờ hồ sơ tiền bay…</p>
-          }
-          @if (scheduleWindow(); as window) {
-            <p>Khung hồ sơ tiền bay: {{ window.plannedStart | date:'dd/MM/yyyy HH:mm':'UTC+7' }}
-              đến {{ window.plannedEnd | date:'dd/MM/yyyy HH:mm':'UTC+7' }} (giờ Việt Nam)</p>
-          }
-          <div class="dispatch-summary-grid">
-            <label for="reschedule-start">Bắt đầu mới (UTC+7)
-              <input id="reschedule-start" type="datetime-local" [ngModel]="scheduleStart()"
-                (ngModelChange)="scheduleStart.set($event)" [disabled]="actionBusy()" />
-            </label>
-            <label for="reschedule-end">Kết thúc mới (UTC+7)
-              <input id="reschedule-end" type="datetime-local" [ngModel]="scheduleEnd()"
-                (ngModelChange)="scheduleEnd.set($event)" [disabled]="actionBusy()" />
-            </label>
-          </div>
-          @if (scheduleIssue()) {
-            <p role="alert">{{ scheduleIssue() }}</p>
-          }
-          <button type="button" class="app-btn-secondary" [disabled]="actionBusy()" (click)="closeReschedule()">Hủy</button>
-          <button type="button" class="app-btn-primary" [disabled]="actionBusy() || !scheduleWindow()"
-            (click)="submitReschedule()">Lưu và gửi xác nhận lại</button>
-        </div>
-      </section>
-    }
-
     <!-- Mission Detail Navigation Tabs -->
     <nav class="mission-detail-tabs" aria-label="Các phần của nhiệm vụ">
       <button
