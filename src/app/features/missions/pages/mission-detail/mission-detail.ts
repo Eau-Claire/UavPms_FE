@@ -2742,8 +2742,8 @@ export class MissionDetail {
 
   // JUMP TO DETECTION & VIDEO SEEK
   protected jumpToDetection(detection: MissionDetectionView): void {
-    // Quản lý dùng cùng trang chi tiết nhưng chỉ xem kết quả.
-    if (detection.categoryCode !== 'NORMAL' && (this.canReview() || this.isManager())) {
+    // Mọi vai trò mở cùng trang chi tiết thẩm định; vai trò không có quyền chỉ xem, không có nút thao tác.
+    if (detection.categoryCode !== 'NORMAL') {
       const missionId = this.mission()?.id;
       const returnUrl = missionId ? `/missions/${missionId}?tab=results` : '/missions';
       const missionQueueIds = this.displayedDetections()

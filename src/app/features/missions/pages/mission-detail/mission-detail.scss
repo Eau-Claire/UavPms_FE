@@ -1479,10 +1479,8 @@
     }
 
     .meta-value-truncate {
-      max-width: 145px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .card-footer {
