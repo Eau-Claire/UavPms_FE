@@ -848,6 +848,16 @@ export class MissionDetail {
     return this.multiRoleTeam().find((m) => m.responseStatus === 'POSTPONED') ?? null;
   });
 
+  protected readonly reassignSearch = signal('');
+  protected readonly filteredReassignCandidates = computed<readonly UserRecord[]>(() => {
+    const query = this.reassignSearch().trim().toLowerCase();
+    const pool = this.reassignCandidatePool();
+    if (!query) return pool;
+    return pool.filter((u) => (u.fullName ?? '').toLowerCase().includes(query));
+  });
+  protected readonly selectedReassignCandidate = computed<UserRecord | null>(
+    () => this.reassignCandidatePool().find((u) => u.id === this.reassignNewUserId()) ?? null,
+  );
   protected readonly reassignCandidatePool = computed<readonly UserRecord[]>(() => {
     const assignment = this.selectedAssignmentToReassign();
     return assignment ? this.reassignCandidatesFor(assignment) : [];
@@ -3257,9 +3267,9 @@ export class MissionDetail {
     if (!this.canReassignMember(assignment) || this.actionBusy()) return;
     this.selectedAssignmentToReassign.set(assignment);
     this.reassignReason.set('');
-    const pool = this.reassignCandidatePool();
-    const candidate = pool.find((u) => u.id !== assignment.userId) || pool[0];
-    this.reassignNewUserId.set(candidate?.id || '');
+    this.reassignSearch.set('');
+    // Không chọn sẵn ai: Quản lý phải chủ động chọn người thay.
+    this.reassignNewUserId.set('');
     this.showReassignModal.set(true);
   }
 
