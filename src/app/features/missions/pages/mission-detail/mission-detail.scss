@@ -2183,3 +2183,10 @@
   font-size: 13px;
   color: #334155;
 }
+
+.processing-action-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

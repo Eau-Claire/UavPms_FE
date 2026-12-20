@@ -38,7 +38,6 @@ import {
 import { Observable, Subscription, concatMap, filter, finalize, from, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
-  mediaServerStatusLabel,
   priorityColorClass,
   statusColorClass,
   statusLabel as globalStatusLabel,
@@ -54,7 +53,7 @@ import {
   formatGpsCoordinate,
   formatGpsCoordinates,
 } from '../../../../shared/utils/gps-parse.util';
-import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
+import { SignedMediaRefreshGuard } from '../../../../shared/utils/signed-media-refresh';
 import {
   InspectionObjective,
   Mission,
@@ -1079,7 +1078,6 @@ export class MissionDetail {
   private readonly mediaReviewStatuses = signal<ReadonlyMap<string, string>>(new Map());
   private readonly persistedMediaReview = signal<MissionMediaReviewSnapshot | null>(null);
   private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
-  private readonly savedVideoResume = new Map<string, VideoResumeState>();
 
   /**
    * Tệp đã lưu trên máy chủ của nhiệm vụ, để tải lại trang vẫn thấy ảnh/video đã tải lên và trạng thái phân tích.
@@ -4548,21 +4546,6 @@ export class MissionDetail {
     return Math.min(Math.max(1, Math.trunc(page)), Math.max(1, total));
   }
 
-  protected savedMediaAiLabel(status: string | null | undefined): string {
-    return AI_PHASE_LABEL[readAiPhase(status)];
-  }
-
-  protected savedMediaStatusLabel(status: string): string {
-    return mediaServerStatusLabel(status);
-  }
-
-  protected savedMediaStatusTone(status: string): 'success' | 'info' | 'warning' | 'neutral' {
-    if (status === 'pending') return 'warning';
-    if (status === 'pendingreview') return 'info';
-    if (status === 'confirmed' || status === 'approved' || status === 'rejected') return 'success';
-    return 'neutral';
-  }
-
   protected savedMediaKindLabel(kind: MissionSavedMedia['kind']): string {
     if (kind === 'image') return 'Ảnh';
     if (kind === 'video') return 'Video';
@@ -4716,44 +4699,6 @@ export class MissionDetail {
 
   protected formatDetectedAt(iso: string | null | undefined): string {
     return formatVietnamDateTime(iso);
-  }
-
-  protected onSavedMediaError(fileId: string, fileUrl: string | null, event: Event): void {
-    const missionId = this.mission()?.id;
-    if (!missionId || !this.mediaRefreshGuard.beginRefresh('saved:' + fileId, fileUrl)) return;
-    const target = event.target;
-    if (target instanceof HTMLVideoElement) {
-      const resume = captureVideoResumeState(target);
-      if (resume) this.savedVideoResume.set(fileId, resume);
-    }
-    this.api
-      .getMissionMediaReviewStatuses(missionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.mediaRefreshGuard.completeRefresh('saved:' + fileId)),
-      )
-      .subscribe({
-        next: (snapshot) => {
-          this.persistedMediaReview.set(snapshot);
-          this.mediaReviewStatuses.set(snapshot.statuses);
-          this.mediaStatusLoadError.set('');
-        },
-        error: (err: unknown) => {
-          this.savedVideoResume.delete(fileId);
-          if (isAuthDeniedStatus(err)) {
-            this.mediaStatusPollBlocked = true;
-            this.mediaRefreshGuard.markDenied();
-          }
-          this.mediaStatusLoadError.set(this.errorMessage(err, 'Không làm mới được liên kết tư liệu.'));
-        },
-      });
-  }
-
-  protected onSavedVideoMetadata(event: Event, fileId: string): void {
-    const state = this.savedVideoResume.get(fileId);
-    if (!state || !(event.target instanceof HTMLVideoElement)) return;
-    this.savedVideoResume.delete(fileId);
-    restoreVideoResumeState(event.target, state);
   }
 
   protected handleDefectImageError(event: Event): void {

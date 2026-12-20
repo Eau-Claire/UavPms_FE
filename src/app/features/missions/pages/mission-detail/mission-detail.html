@@ -666,10 +666,6 @@
             >
               {{ telemetryStatusLabel() }}
             </span>
-            <small
-              >{{ targetsWithCoordinates().length }}/{{ mission.targets.length }} vị trí có tọa
-              độ</small
-            >
           </div>
         </header>
         <div
@@ -1180,78 +1176,7 @@
               </section>
             }
 
-            @if (savedMediaFiles().length) {
-              <section class="mission-saved-media" aria-labelledby="saved-media-heading">
-                <h3 id="saved-media-heading" class="mission-saved-media-title">
-                  Tệp đã tải lên nhiệm vụ ({{ savedMediaFiles().length }})
-                </h3>
-                <div class="mission-processing-media">
-                  @for (file of savedMediaFiles(); track file.id) {
-                    <article class="mission-processing-card mission-saved-card">
-                      <div class="mission-processing-thumb">
-                        @if (file.fileUrl && file.kind === 'video') {
-                          <video
-                            [src]="file.fileUrl"
-                            muted
-                            preload="metadata"
-                            aria-label="Video khảo sát đã tải lên"
-                            (error)="onSavedMediaError(file.id, file.fileUrl, $event)"
-                            (loadedmetadata)="onSavedVideoMetadata($event, file.id)"
-                          ></video>
-                        } @else if (file.fileUrl && file.kind === 'image') {
-                          <img
-                            [src]="file.fileUrl"
-                            alt="Ảnh khảo sát đã tải lên"
-                            loading="lazy"
-                            decoding="async"
-                            (error)="onSavedMediaError(file.id, file.fileUrl, $event)"
-                          />
-                        } @else {
-                          <span class="mission-saved-media-nopreview">Không có bản xem trước</span>
-                        }
-                      </div>
-                      <div class="mission-processing-info">
-                        <div class="mission-saved-head">
-                          <h3>{{ savedMediaKindLabel(file.kind) }}</h3>
-                          <small
-                            class="mission-saved-media-status"
-                            [attr.title]="file.validationStatus"
-                            [class.tone-success]="
-                              savedMediaStatusTone(file.validationStatus) === 'success'
-                            "
-                            [class.tone-info]="savedMediaStatusTone(file.validationStatus) === 'info'"
-                            [class.tone-warning]="
-                              savedMediaStatusTone(file.validationStatus) === 'warning'
-                            "
-                            [class.tone-neutral]="
-                              savedMediaStatusTone(file.validationStatus) === 'neutral'
-                            "
-                            >{{ savedMediaStatusLabel(file.validationStatus) }}</small
-                          >
-                        </div>
-                        <p class="tabular-nums">{{ formatDetectedAt(file.createdAt) || '—' }}</p>
-                        <p>
-                          @if (file.validationStatus === 'pending') {
-                            Chưa có kết quả khiếm khuyết
-                          } @else {
-                            {{ file.detectedCount }} khiếm khuyết
-                          }
-                          · AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}
-                        </p>
-                        @if (canOpenMediaReview(mission.status)) {
-                          <a
-                            class="app-btn-action"
-                            [routerLink]="['/missions', mission.id, 'media-review', file.id]"
-                            >Mở tư liệu</a
-                          >
-                        }
-                      </div>
-                    </article>
-                  }
-                </div>
-              </section>
-            }
-
+            <!-- Lưới thẻ tệp đã lưu chỉ hiện ở tab Thẩm định tư liệu; tab này chỉ giữ tiến trình. -->
             @if (!processingQueue().length && !savedMediaFiles().length) {
               <section class="processing-empty-state" aria-label="Trạng thái hàng đợi phân tích">
                 <div>
@@ -1276,14 +1201,21 @@
                   >
                 }
               </div>
-              <button
-                type="button"
-                class="mission-ai-primary"
-                [disabled]="!detections().length"
-                (click)="setTab('results')"
-              >
-                Xem kết quả thẩm định
-              </button>
+              <div class="processing-action-buttons">
+                @if (canOpenMediaReview(mission.status) && savedMediaFiles().length) {
+                  <button type="button" class="app-btn-secondary" (click)="openMediaReview()">
+                    Thẩm định tư liệu
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="mission-ai-primary"
+                  [disabled]="!detections().length"
+                  (click)="setTab('results')"
+                >
+                  Xem kết quả thẩm định
+                </button>
+              </div>
             </div>
           </div>
 

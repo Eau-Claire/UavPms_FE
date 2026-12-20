@@ -1538,7 +1538,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(card?.textContent).not.toContain('Chưa có thông tin');
   });
 
-  it('shows saved mission media on the processing tab after a page reload', () => {
+  it('keeps only the pipeline on the processing tab after a page reload (no duplicate file grid)', () => {
     const savedFiles: MissionSavedMedia[] = [
       {
         id: 'md-new',
@@ -1575,19 +1575,11 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       savedFiles,
     );
 
-    const section = host.querySelector('.mission-saved-media');
-    expect(section?.textContent).toContain('Tệp đã tải lên nhiệm vụ (2)');
-    const cards = Array.from(section?.querySelectorAll('.mission-processing-card') ?? []);
-    expect(cards).toHaveLength(2);
-    // Pending: không khẳng định đang phân tích hay đã lỗi.
-    expect(cards[0].textContent).toContain('Video');
-    expect(cards[0].textContent).toContain('Chưa có kết quả AI');
-    expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
-    expect(cards[1].textContent).toContain('2 khiếm khuyết');
-    expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
-    expect(cards[1].textContent).toContain('AI: Đã phân tích');
-    expect(cards[1].textContent).toContain('Chờ thẩm định');
-    expect(cards[1].textContent).toContain('Không có bản xem trước');
+    // Bu 2026-12-20: tab Xử lý chỉ giữ tiến trình; lưới thẻ tệp chỉ còn ở Thẩm định tư liệu.
+    expect(host.querySelector('.mission-saved-media')).toBeNull();
+    expect(host.querySelector('.mission-saved-card')).toBeNull();
+    const actions = host.querySelector('.processing-actions')?.textContent ?? '';
+    expect(actions).toContain('Xem kết quả thẩm định');
     expect(host.querySelector('.processing-empty-state')).toBeNull();
   });
 
