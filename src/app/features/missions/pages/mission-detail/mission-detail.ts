@@ -4381,9 +4381,13 @@ export class MissionDetail {
             }
           : null,
       );
-      this.toast.warning(
-        event.reason ? `Nhiệm vụ tạm đình chỉ: ${event.reason}` : 'Nhiệm vụ đã tạm đình chỉ.',
-      );
+      // Người vừa bấm tạm đình chỉ đã có toast thành công; chỉ báo cho người khác đang xem nhiệm vụ.
+      const isSelfActor = Boolean(event.actorId && event.actorId === this.auth.user()?.id);
+      if (!isSelfActor) {
+        this.toast.warning(
+          event.reason ? `Nhiệm vụ tạm đình chỉ: ${event.reason}` : 'Nhiệm vụ đã tạm đình chỉ.',
+        );
+      }
     } else if (event.type === 'RESUMED') {
       this.mission.update((curr) =>
         curr

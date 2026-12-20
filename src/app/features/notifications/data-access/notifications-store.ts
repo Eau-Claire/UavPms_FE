@@ -158,13 +158,22 @@ export class NotificationsStore {
     }
 
     this.upsert(notification);
-    if (!notification.isRead) {
+    if (!notification.isRead && !this.isViewingReferencedMission(notification)) {
       this.showRealtimeToast(notification);
     }
     if (this.router && typeof this.router.url === 'string') {
       this.handleAutoReadOnNavigation(this.router.url);
     }
     return true;
+  }
+
+  /** Trang chi tiết nhiệm vụ đang mở đã tự báo thay đổi của chính nhiệm vụ đó; thông báo chỉ vào chuông, không bật popup trùng. */
+  private isViewingReferencedMission(notification: AppNotification): boolean {
+    const referenceId = (notification.referenceId ?? '').trim().toLowerCase();
+    const url = this.router && typeof this.router.url === 'string' ? this.router.url : '';
+    if (!referenceId || !url) return false;
+    const parts = url.split('?')[0].split('/').filter(Boolean);
+    return parts[0] === 'missions' && (parts[1] ?? '').toLowerCase() === referenceId;
   }
 
   private showRealtimeToast(notification: AppNotification): void {

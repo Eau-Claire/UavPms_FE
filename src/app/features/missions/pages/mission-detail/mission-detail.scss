@@ -420,6 +420,14 @@
   font-size: 12.5px;
   font-weight: 600;
 }
+// Thành viên báo hoãn chặn cả nhiệm vụ: tô đỏ để Quản lý thấy ngay.
+.matrix-member-card.is-postponed {
+  border-color: var(--color-status-danger);
+  background: color-mix(in srgb, var(--color-status-danger) 6%, transparent);
+}
+.member-status-text.is-postponed {
+  color: var(--color-status-danger);
+}
 .btn-member-accept,
 .btn-member-postpone,
 .btn-member-reassign {

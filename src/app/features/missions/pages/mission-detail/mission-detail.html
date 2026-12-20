@@ -356,12 +356,18 @@
                     member of visibleConfirmationMembers();
                     track member.id || member.assignmentRole
                   ) {
-                    <div class="matrix-member-card">
+                    <div
+                      class="matrix-member-card"
+                      [class.is-postponed]="member.responseStatus === 'POSTPONED'"
+                    >
                       <div class="member-card-top">
                         <span class="member-role-badge">
                           {{ roleText(member.assignmentRole) }}
                         </span>
-                        <span class="member-status-text">
+                        <span
+                          class="member-status-text"
+                          [class.is-postponed]="member.responseStatus === 'POSTPONED'"
+                        >
                           @switch (member.responseStatus) {
                             @case ('ACCEPTED') {
                               {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
