@@ -2229,7 +2229,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(headers).toEqual([
       'Ảnh',
       'Loại khiếm khuyết',
-      'Cột',
+      'Tài sản',
       'Trạng thái',
       'Thời gian',
       'Thao tác',

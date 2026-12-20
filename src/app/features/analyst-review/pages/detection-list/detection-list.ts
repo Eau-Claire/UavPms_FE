@@ -14,7 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } from 'rxjs';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
-import { detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
+import { defectStatusColorClass, detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { DEFAULT_PAGE_SIZE, isGuid, resolveDetectionAsset, ResolvedDetectionAsset } from '../../../../shared/utils';
 import { ActiveLearningGateway } from '../../active-learning/active-learning-gateway';
@@ -375,7 +375,7 @@ export class DetectionList {
 
   protected itemStatusColorClass(item: AnomalyItem): string {
     if (item.supersededById) return statusColorClass('CANCELLED');
-    return statusColorClass(item.validationStatus);
+    return defectStatusColorClass(item.validationStatus);
   }
 
   protected assetFor(item: AnomalyItem): ResolvedDetectionAsset {

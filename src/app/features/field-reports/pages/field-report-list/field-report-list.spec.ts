@@ -109,7 +109,8 @@ describe('FieldReportList (FE-REQ-203)', () => {
     expect(text(rows[0])).toContain('DZ110:VT01-VT02');
     expect(text(rows[0])).toContain('Khẩn cấp');
     expect(text(rows[0])).toContain('Chờ duyệt');
-    expect(text(rows[1])).toContain('Vị trí cột');
+    // Bu 2026-12-20: thống nhất tên tài sản; loại đã biết ghi Cột điện / Khoảng cột.
+    expect(text(rows[1])).toContain('Cột điện');
     expect(text(rows[1])).toContain('VT01');
     expect(text(rows[1])).toContain('Bình thường');
 

@@ -182,6 +182,16 @@ export const statusLabel = (status: string): string => {
 /**
  * Class Tailwind chỉ đổi màu chữ trạng thái (không viền màu, đạt độ tương phản WCAG AA).
  */
+/**
+ * Màu trạng thái khiếm khuyết: "Đã xác nhận" là lỗi thật đang chờ xử lý (navy), chưa phải xong việc;
+ * chỉ đã khắc phục / đã đóng mới xanh lá. Trạng thái khác dùng bảng màu chung.
+ */
+export const defectStatusColorClass = (status: string): string => {
+  const compact = (status || '').trim().toUpperCase().replace(/[\s_-]/g, '');
+  if (['CONFIRMED', 'APPROVED', 'ACCEPTED'].includes(compact)) return 'text-[#1d4f91] font-semibold';
+  return statusColorClass(status);
+};
+
 export const statusColorClass = (status: string): string => {
   const compact = (status || '').trim().toUpperCase().replace(/[\s_-]/g, '');
 

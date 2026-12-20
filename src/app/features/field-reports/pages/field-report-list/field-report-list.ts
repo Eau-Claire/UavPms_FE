@@ -13,7 +13,7 @@ import {
 } from '../../../../models/field-reports.models';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
-import { defectCategoryLabel, statusColorClass, statusLabel } from '../../../../shared/status/status';
+import { defectCategoryLabel, defectStatusColorClass, statusLabel } from '../../../../shared/status/status';
 import { FeedbackToast } from '../../../../shared/ui/feedback-toast.directive';
 import { DEFAULT_PAGE_SIZE, formatVietnamDateTime } from '../../../../shared/utils';
 import { FieldReportsApi } from '../../data-access/field-reports-api';
@@ -176,7 +176,7 @@ export class FieldReportList implements OnDestroy {
   }
 
   protected assetTypeText(type: FieldReportAssetType | null): string {
-    if (type === 'Tower') return 'Vị trí cột';
+    if (type === 'Tower') return 'Cột điện';
     if (type === 'Span') return 'Khoảng cột';
     return '—';
   }
@@ -206,7 +206,13 @@ export class FieldReportList implements OnDestroy {
   }
 
   protected statusClass(status: string): string {
-    return statusColorClass(status);
+    return defectStatusColorClass(status);
+  }
+
+  /** BE chỉ trả regionId cho báo lỗi; tên khu vực tra từ danh sách khu vực đã tải cho bộ lọc. */
+  protected regionText(item: FieldReportItem): string {
+    if (item.regionName) return item.regionName;
+    return this.regions().find((region) => region.id === item.regionId)?.name ?? '—';
   }
 
   protected formatDateTime(value: string | null): string {

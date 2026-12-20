@@ -53,8 +53,8 @@
     <label class="filter-field" for="field-report-asset-type">
       <span class="filter-label">Loại tài sản</span>
       <select id="field-report-asset-type" [value]="assetTypeFilter()" (change)="onAssetTypeEvent($event)">
-        <option value="">Tất cả đối tượng</option>
-        <option value="Tower">Vị trí cột</option>
+        <option value="">Tất cả tài sản</option>
+        <option value="Tower">Cột điện</option>
         <option value="Span">Khoảng cột</option>
       </select>
     </label>
@@ -116,7 +116,7 @@
         <thead>
           <tr>
             <th>Mã báo lỗi</th>
-            <th>Đối tượng</th>
+            <th>Tài sản</th>
             <th>Loại khiếm khuyết &amp; mô tả</th>
             <th class="col-center">Mức độ</th>
             <th>Khu vực</th>
@@ -199,8 +199,8 @@
                   <span [class]="severityClass(item.severity)">{{ severityText(item.severity) }}</span>
                 </td>
                 <td>
-                  <span class="cell-secondary cell-truncate" [title]="item.regionName || ''">
-                    {{ item.regionName || '—' }}
+                  <span class="cell-secondary cell-truncate" [title]="regionText(item)">
+                    {{ regionText(item) }}
                   </span>
                 </td>
                 <td class="col-center">

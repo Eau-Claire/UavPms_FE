@@ -38,6 +38,7 @@ import {
 import { Observable, Subscription, concatMap, filter, finalize, from, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
+  defectStatusColorClass,
   priorityColorClass,
   statusColorClass,
   statusLabel as globalStatusLabel,
@@ -3612,7 +3613,8 @@ export class MissionDetail {
 
   protected detectionStatusTextClass(status: string): string {
     const group = this.resultReviewGroup(status);
-    if (group === 'Approved') return 'text-emerald-700 font-semibold';
+    // Đã xác nhận = lỗi thật chờ xử lý (navy); chỉ đã khắc phục/đóng mới xanh lá.
+    if (group === 'Approved') return defectStatusColorClass(status);
     if (group === 'Rejected') return 'text-rose-600 font-semibold';
     return 'text-amber-700 font-medium';
   }
