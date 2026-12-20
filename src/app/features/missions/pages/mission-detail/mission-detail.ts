@@ -832,13 +832,20 @@ export class MissionDetail {
     return cleanMissionDisplayName(name);
   }
 
-  /** Các vai trò đang tham gia nhiệm vụ (bỏ người bị thu hồi/thay thế), không lặp. */
+  /** Người tham gia nhiệm vụ gom theo vai trò (bỏ người bị thu hồi/thay thế): "Vai trò: tên, tên". */
   protected readonly teamRoleSummary = computed(() => {
     const active = (this.mission()?.team ?? []).filter(
       (member) => member.status !== 'Revoked' && member.responseStatus !== 'REPLACED',
     );
-    const roles = active.map((member) => assignmentRoleLabel(member.assignmentRole)).filter(Boolean);
-    return [...new Set(roles)].join(' · ');
+    const byRole = new Map<string, string[]>();
+    for (const member of active) {
+      const role = assignmentRoleLabel(member.assignmentRole);
+      const names = byRole.get(role) ?? [];
+      const name = this.getMemberDisplayName(member);
+      if (name && !names.includes(name)) names.push(name);
+      byRole.set(role, names);
+    }
+    return [...byRole].map(([role, names]) => ({ role, names: names.join(', ') || '—' }));
   });
 
   protected roleText(assignmentRole: string): string {
@@ -3972,7 +3979,7 @@ export class MissionDetail {
       this.isSavedAiProcessing?.set(false);
       this.isAiProcessingComplete.set(true);
       this.aiPipelineStatusText.set(
-        `Đã hoàn tất phân tích ${completedCount} tệp; ${skippedCount} tệp không được AI phân tích.`,
+        `AI đã phân tích xong ${completedCount} tệp; ${skippedCount} khung hình chụp thủ công không cần AI phân tích.`,
       );
       return;
     }
@@ -3982,7 +3989,7 @@ export class MissionDetail {
       this.aiPipelineStep.set(1);
       this.isSavedAiProcessing?.set(false);
       this.isAiProcessingComplete.set(false);
-      this.aiPipelineStatusText.set(`${skippedCount} tệp không được AI phân tích.`);
+      this.aiPipelineStatusText.set(`${skippedCount} khung hình chụp thủ công không cần AI phân tích.`);
       return;
     }
 
@@ -4237,13 +4244,13 @@ export class MissionDetail {
       this.aiPipelineStep.set(4);
       this.aiPipelineFailedStep.set(0);
       this.aiPipelineStatusText.set(
-        `Đã hoàn tất phân tích ${completedCount} tệp; ${skippedCount} tệp không được AI phân tích.`,
+        `AI đã phân tích xong ${completedCount} tệp; ${skippedCount} khung hình chụp thủ công không cần AI phân tích.`,
       );
       this.clearUploadDraft();
     } else if (skippedCount > 0) {
       this.aiStepStatesOverride?.set(['done', 'pending', 'pending', 'pending']);
       this.aiPipelineStep.set(1);
-      this.aiPipelineStatusText.set(`${skippedCount} tệp không được AI phân tích.`);
+      this.aiPipelineStatusText.set(`${skippedCount} khung hình chụp thủ công không cần AI phân tích.`);
     } else {
       this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(0);

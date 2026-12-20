@@ -32,6 +32,7 @@
       (click)="setStatusFilter('Confirmed')"
     >
       <span>Chấp nhận</span>
+      <span class="tab-count tabular-nums">{{ confirmedCount() ?? '—' }}</span>
     </button>
 
     <button
@@ -42,6 +43,7 @@
       (click)="setStatusFilter('Rejected')"
     >
       <span>Từ chối</span>
+      <span class="tab-count tabular-nums">{{ rejectedCount() ?? '—' }}</span>
     </button>
 
     @if (activeLearningEnabled) {

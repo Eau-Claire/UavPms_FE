@@ -156,18 +156,25 @@ describe('FE-REQ-256 UI visual calibration & role labels (K1, K3, K4, K5)', () =
       },
     ];
 
-    const { host } = setupMediaReview(rows, { catalog: true });
-    const cards = Array.from(host.querySelectorAll<HTMLElement>('.media-catalog-card'));
-    expect(cards).toHaveLength(4);
+    const { host, fixture } = setupMediaReview(rows, { catalog: true });
+    // Bu 2026-12-20: không còn tab Tất cả; mặc định Chờ thẩm định, thẻ có khiếm khuyết nằm ở tab riêng.
+    const meta = (card: Element) => card.querySelector('.media-catalog-meta')?.textContent?.trim();
+    const pending = Array.from(host.querySelectorAll<HTMLElement>('.media-catalog-card'));
+    expect(pending).toHaveLength(2);
+    expect(host.textContent).not.toContain('0 giây');
+    expect(host.textContent).not.toContain('0 khiếm khuyết');
+    expect(meta(pending[0])).toBe('Chưa có khiếm khuyết');
+    expect(meta(pending[1])).toBe('00:00 · Chưa có khiếm khuyết');
 
-    const fullText = host.textContent ?? '';
-    expect(fullText).not.toContain('0 giây');
-    expect(fullText).not.toContain('0 khiếm khuyết');
-
-    expect(cards[0].querySelector('.media-catalog-meta')?.textContent?.trim()).toBe('Chưa có khiếm khuyết');
-    expect(cards[1].querySelector('.media-catalog-meta')?.textContent?.trim()).toBe('2 khiếm khuyết');
-    expect(cards[2].querySelector('.media-catalog-meta')?.textContent?.trim()).toBe('00:09 · 2 khiếm khuyết');
-    expect(cards[3].querySelector('.media-catalog-meta')?.textContent?.trim()).toBe('00:00 · Chưa có khiếm khuyết');
+    Array.from(host.querySelectorAll<HTMLButtonElement>('.review-status-tabs button[role="tab"]'))
+      .find((tab) => tab.textContent?.includes('Có khiếm khuyết'))
+      ?.click();
+    fixture.detectChanges();
+    const withDefects = Array.from(host.querySelectorAll<HTMLElement>('.media-catalog-card'));
+    expect(withDefects).toHaveLength(2);
+    expect(host.textContent).not.toContain('0 giây');
+    expect(meta(withDefects[0])).toBe('2 khiếm khuyết');
+    expect(meta(withDefects[1])).toBe('00:09 · 2 khiếm khuyết');
   });
 
   it('FR-001 (K1): pins "Mở tư liệu" to the bottom of media cards with 0px left padding', () => {

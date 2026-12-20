@@ -394,7 +394,15 @@
               } @else {
                 <div class="team-compact-summary">
                   <span class="confirmed-ratio tabular-nums">
-                    Đội ngũ: <strong>{{ teamRoleSummary() || '—' }}</strong>
+                    Đội ngũ:
+                    @for (group of teamRoleSummary(); track group.role) {
+                      @if (!$first) {
+                        <span class="summary-sep" aria-hidden="true">·</span>
+                      }
+                      <span class="team-role-group">{{ group.role }}: <strong>{{ group.names }}</strong></span>
+                    } @empty {
+                      <strong>—</strong>
+                    }
                   </span>
                   @if (isWaitingInspectorCheckIn()) {
                     <span class="summary-sep" aria-hidden="true">·</span>
@@ -1093,10 +1101,6 @@
                       (click)="resetAndReupload()"
                     >
                       Xóa &amp; Tải lại ảnh mới
-                    </button>
-                  } @else if (isAiProcessingComplete()) {
-                    <button type="button" class="ghost-action" (click)="resetAndReupload()">
-                      Tải thêm ảnh mới
                     </button>
                   }
                 </div>

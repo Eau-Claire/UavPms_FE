@@ -45,8 +45,8 @@ const MEDIA_FILTERS = [
 ] as const;
 type MediaFilter = (typeof MEDIA_FILTERS)[number]['id'];
 
+// Không có tab Tất cả: mặc định mở Chờ thẩm định (việc cần làm).
 const CATALOG_STATUS_TABS = [
-  { id: 'all', label: 'Tất cả' },
   { id: 'pending', label: 'Chờ thẩm định' },
   { id: 'hasAnomalies', label: 'Có khiếm khuyết' },
   { id: 'clean', label: 'Đạt' },
@@ -92,7 +92,7 @@ export class MissionMediaReview {
   protected readonly filters = MEDIA_FILTERS;
   protected readonly activeFilter = signal<MediaFilter>('all');
   protected readonly statusTabs = CATALOG_STATUS_TABS;
-  protected readonly activeStatusTab = signal<CatalogStatusTab>('all');
+  protected readonly activeStatusTab = signal<CatalogStatusTab>('pending');
   protected readonly kindFilter = signal<CatalogKindFilter>('all');
   protected readonly searchQuery = signal('');
   protected readonly failedPreviewIds = signal<ReadonlySet<string>>(new Set());
@@ -116,10 +116,10 @@ export class MissionMediaReview {
       else if (file.reviewStatus === 'HasAnomalies') hasAnomalies++;
       else if (file.reviewStatus === 'Clean') clean++;
     }
-    return { all: files.length, pending, hasAnomalies, clean };
+    return { pending, hasAnomalies, clean };
   });
   protected readonly hasActiveCatalogFilters = computed(() =>
-    Boolean(this.searchQuery().trim() || this.kindFilter() !== 'all' || this.activeStatusTab() !== 'all'),
+    Boolean(this.searchQuery().trim() || this.kindFilter() !== 'all' || this.activeStatusTab() !== 'pending'),
   );
   protected readonly visibleFiles = computed(() => {
     const indexed = (this.rows() ?? []).map((file, index) => ({ file, number: index + 1 }));
@@ -288,7 +288,7 @@ export class MissionMediaReview {
   }
 
   protected resetCatalogFilters(): void {
-    this.activeStatusTab.set('all');
+    this.activeStatusTab.set('pending');
     this.kindFilter.set('all');
     this.searchQuery.set('');
   }
@@ -390,7 +390,6 @@ export class MissionMediaReview {
   }
 
   private matchesStatusTab(file: ReviewMedia, tab: CatalogStatusTab): boolean {
-    if (tab === 'all') return true;
     if (tab === 'pending') return file.reviewStatus === 'Pending';
     if (tab === 'hasAnomalies') return file.reviewStatus === 'HasAnomalies';
     return file.reviewStatus === 'Clean';

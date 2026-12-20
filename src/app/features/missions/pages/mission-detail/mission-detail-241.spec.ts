@@ -247,7 +247,11 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
     expect(confirmedSetup.host.querySelector('[role="progressbar"]')).toBeNull();
     const confirmedText = confirmedSetup.host.querySelector('.mf02-manager-dispatch-panel')?.textContent ?? '';
     // Bu 2026-12-20: dòng đội ngũ liệt kê vai trò tham gia thay cho tỉ lệ đã xác nhận.
-    expect(confirmedText).toContain('Đội ngũ: Kiểm tra viên · Chuyên viên phân tích · Kỹ thuật viên');
+    // Bu 2026-12-20: dòng đội ngũ ghi tên từng người theo vai trò.
+    const confirmedTeam = confirmedText.replace(/\s+/g, ' ');
+    expect(confirmedTeam).toContain('Kiểm tra viên: Nguyễn Phi Công 1, Lê Phi Công 2');
+    expect(confirmedTeam).toContain('Chuyên viên phân tích: Trần Phân Tích');
+    expect(confirmedTeam).toContain('Kỹ thuật viên: Phạm Kỹ Thuật');
     expect(confirmedText).toContain('Chờ Inspector check-in');
     expect(confirmedText).toContain('1/2');
     confirmedSetup.fixture.destroy();
@@ -263,9 +267,11 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
     });
     expect(inProgressSetup.host.querySelectorAll('.matrix-member-card')).toHaveLength(0);
     expect(inProgressSetup.host.querySelector('[role="progressbar"]')).toBeNull();
-    expect(inProgressSetup.host.querySelector('.mf02-manager-dispatch-panel')?.textContent).toContain(
-      'Đội ngũ: Kiểm tra viên · Chuyên viên phân tích · Kỹ thuật viên',
-    );
+    const inProgressTeam = (inProgressSetup.host.querySelector('.mf02-manager-dispatch-panel')?.textContent ?? '')
+      .replace(/\s+/g, ' ');
+    expect(inProgressTeam).toContain('Kiểm tra viên: Nguyễn Phi Công 1');
+    expect(inProgressTeam).toContain('Chuyên viên phân tích: Trần Phân Tích');
+    expect(inProgressTeam).toContain('Kỹ thuật viên: Phạm Kỹ Thuật');
   });
 
   it('FR-003: renders Hạn chót xác nhận only in PendingAcceptance and hides it in Confirmed/InProgress/Completed', () => {

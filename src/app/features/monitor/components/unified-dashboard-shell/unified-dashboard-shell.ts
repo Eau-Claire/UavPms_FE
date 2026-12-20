@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-export type DashboardTone = 'navy' | 'danger' | 'warning' | 'success' | 'neutral';
+// 'alert' (vàng) và 'info' (xanh ngọc) chỉ dùng cho biểu đồ cần 3 màu tách bạch.
+export type DashboardTone = 'navy' | 'danger' | 'warning' | 'success' | 'neutral' | 'alert' | 'info';
 export interface DashboardLink {
   label: string;
   route: string | readonly string[];

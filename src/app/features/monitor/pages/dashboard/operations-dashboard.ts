@@ -51,8 +51,8 @@ function assetAnchor(row: DashboardRow) {
 // Chú thích màu biểu đồ tồn đọng: mỗi màu một loại, đọc như chú thích bản đồ.
 const BACKLOG_LEGEND = [
   { label: 'Khẩn chưa lập phiếu', tone: 'danger' },
-  { label: 'Phiếu quá hạn', tone: 'warning' },
-  { label: 'Phiếu đang mở', tone: 'navy' },
+  { label: 'Phiếu quá hạn', tone: 'alert' },
+  { label: 'Phiếu đang mở', tone: 'info' },
 ] as const;
 
 function needsVerification(row: DashboardRow): DashboardItem {
@@ -217,7 +217,7 @@ export class OperationsDashboard {
       id, label: regions.get(id) ?? 'Khu vực chưa xác định', value: numberLabel(urgent + late + open),
       total: urgent + late + open,
       segments: [
-        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'warning' as const }, { value: open, tone: 'navy' as const },
+        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'alert' as const }, { value: open, tone: 'info' as const },
       ],
     })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'vi'));
     return {

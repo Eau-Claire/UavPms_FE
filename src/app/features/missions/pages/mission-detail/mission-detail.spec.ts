@@ -1359,7 +1359,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       Array.from(host.querySelectorAll('button')).some((btn) =>
         btn.textContent?.includes('Tải thêm ảnh mới'),
       ),
-    ).toBe(true);
+    ).toBe(false); // Bu 2026-12-20: bỏ nút Tải thêm ảnh mới ở tab Xử lý.
 
     const resultsBtn = Array.from(host.querySelectorAll('button')).find((btn) =>
       btn.textContent?.includes('Xem kết quả thẩm định'),

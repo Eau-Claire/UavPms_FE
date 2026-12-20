@@ -546,7 +546,7 @@ export class DetectionReview {
     const cleaned = trimmed
       .replace(/^\[(False Positive|Wrong Class|Poor Image Quality|Duplicate|Insufficient Evidence|Other)\]\s*/i, '')
       .trim();
-    return cleaned || 'Bác bỏ nhận diện AI.';
+    return cleaned || 'Từ chối nhận diện AI.';
   }
 
   protected onTowerAssigned(result: AnomalyTowerAssignment): void {
@@ -731,7 +731,7 @@ export class DetectionReview {
     if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
     const detail = this.rejectDetailNotes().trim();
-    const fullNotes = detail || 'Bác bỏ nhận diện AI.';
+    const fullNotes = detail || 'Từ chối nhận diện AI.';
 
     this.actionBusy.set(true);
     this.feedbackMessage.set('');

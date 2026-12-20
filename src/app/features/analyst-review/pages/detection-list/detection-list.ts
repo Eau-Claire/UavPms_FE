@@ -73,6 +73,9 @@ export class DetectionList {
   protected readonly showSuperseded = signal(false);
   protected readonly statusFilter = signal<ReviewStatusFilter>('Pending');
   protected readonly pendingCount = signal(0);
+  // Tổng của tab Chấp nhận / Từ chối (null = chưa đọc được, hiện "—" thay vì 0 giả).
+  protected readonly confirmedCount = signal<number | null>(null);
+  protected readonly rejectedCount = signal<number | null>(null);
   // Lưu kích thước ảnh gốc theo từng item để quy đổi tọa độ pixel sang %.
   private readonly imageDimensions = signal<ReadonlyMap<string, { readonly w: number; readonly h: number }>>(new Map());
   protected readonly executionLabels = EXECUTION_LOCATION_LABELS;
@@ -296,12 +299,26 @@ export class DetectionList {
     return anomalyErrorMessage(err, GUID_LOOKUP_ERROR_FALLBACK);
   }
 
+  /** Đọc tổng hai tab đã thẩm định bằng trang 1 dòng; lỗi giữ null để hiện "—". */
+  private fetchReviewedCounts(search: string): void {
+    const countParams = { pageIndex: 1, pageSize: 1, search };
+    this.api.listReviewed('Confirmed', countParams).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => this.confirmedCount.set(res.totalCount),
+      error: () => this.confirmedCount.set(null),
+    });
+    this.api.listReviewed('Rejected', countParams).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => this.rejectedCount.set(res.totalCount),
+      error: () => this.rejectedCount.set(null),
+    });
+  }
+
   private fetchList(filter: ReviewStatusFilter): void {
     const params = {
       pageIndex: this.page(),
       pageSize: this.pageSize(),
       search: this.search(),
     };
+    if (typeof this.api.listReviewed === 'function') this.fetchReviewedCounts(params.search);
 
     const req$ =
       filter === 'Pending'

@@ -28,6 +28,8 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 [data-tone='navy'] { --tone: #1d4f91; }
 [data-tone='success'] { --tone: #15803d; }
 [data-tone='neutral'] { --tone: #475569; }
+[data-tone='alert'] { --tone: #eab308; }
+[data-tone='info'] { --tone: #0d9488; }
 .kpi[data-tone='danger'] .metric, .kpi[data-tone='warning'] .metric { color: var(--tone); }
 .chart { height: 196px; }
 .chart-heading { padding: 0 12px; height: 36px; border-bottom: 1px solid #e2e8f0; }
