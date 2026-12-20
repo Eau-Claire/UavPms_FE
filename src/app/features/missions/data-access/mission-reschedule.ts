@@ -12,6 +12,20 @@ export function canRescheduleMission(
   return roles.some(isManagerRole) && !!mission.regionId && directRegionIds.includes(mission.regionId);
 }
 
+/** BE chỉ cho đổi người khi nhiệm vụ chưa chốt đội (PendingAcceptance / Postponed, chưa Start), bởi Admin hoặc Manager đúng vùng. */
+const ROSTER_EDITABLE_STATUSES = new Set(['PendingAcceptance', 'Postponed']);
+
+export function canReassignInMission(
+  mission: Pick<Mission, 'status' | 'actualStart' | 'regionId'> | null,
+  roles: readonly string[],
+  directRegionIds: readonly string[],
+): boolean {
+  if (!mission || mission.actualStart) return false;
+  if (!ROSTER_EDITABLE_STATUSES.has(normalizeMissionStatus(mission.status))) return false;
+  if (roles.some(isAdminRole)) return true;
+  return roles.some(isManagerRole) && !!mission.regionId && directRegionIds.includes(mission.regionId);
+}
+
 type AcceptanceMission = Pick<Mission, 'id' | 'status' | 'plannedStart' | 'plannedEnd'>;
 
 /** A reopened acceptance supersedes local check-ins even if the chosen hours stay the same. */

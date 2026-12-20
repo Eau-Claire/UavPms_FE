@@ -394,6 +394,16 @@
                           Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
                         </div>
                       }
+                      @if (canReassignMember(member)) {
+                        <button
+                          type="button"
+                          class="app-btn-secondary btn-member-reassign"
+                          [disabled]="actionBusy()"
+                          (click)="openReassignModal(member)"
+                        >
+                          Đổi người
+                        </button>
+                      }
                     </div>
                   }
                 </div>

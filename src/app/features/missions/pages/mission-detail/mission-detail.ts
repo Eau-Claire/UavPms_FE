@@ -133,7 +133,12 @@ import {
   readBackendError,
 } from '../../../../shared/errors/business-error-messages';
 import { formatVietnamDateTime, formatVietnamDateTimeLocalInput } from '../../../../shared/utils/date-format.util';
-import { canRescheduleMission, missionAcceptanceReopened, validateMissionSchedule } from '../../data-access/mission-reschedule';
+import {
+  canReassignInMission,
+  canRescheduleMission,
+  missionAcceptanceReopened,
+  validateMissionSchedule,
+} from '../../data-access/mission-reschedule';
 import type { MissionScheduleWindow } from '../../data-access/mission-reschedule';
 
 export { cleanMissionDisplayName, formatMissionApprover, formatMissionFlightCrew };
@@ -595,7 +600,9 @@ export class MissionDetail {
     if (!mission) return null;
     const status = normalizeMissionStatus(mission.status);
     const needsCompletionScope = status === 'InProgress' && roles.some(isInspectorRole);
-    const needsSchedulingScope = status === 'Postponed' && !mission.actualStart && roles.some(isManagerRole);
+    // Dời lịch (Postponed) và đổi người (PendingAcceptance / Postponed) cần biết Manager có quản lý trực tiếp vùng này không.
+    const rosterStatus = status === 'Postponed' || status === 'PendingAcceptance';
+    const needsSchedulingScope = rosterStatus && !mission.actualStart && roles.some(isManagerRole);
     if (!needsCompletionScope && !needsSchedulingScope) return null;
     return this.auth.user()?.id ?? null;
   });
@@ -818,15 +825,24 @@ export class MissionDetail {
 
   protected readonly reassignCandidatePool = computed<readonly UserRecord[]>(() => {
     const assignment = this.selectedAssignmentToReassign();
-    if (!assignment) return this.availableUsers();
+    return assignment ? this.reassignCandidatesFor(assignment) : [];
+  });
+
+  /**
+   * Người thay được: đúng vai trò, chưa ở trong đội (BE trả ASSIGNEE_ALREADY_ASSIGNED). Manager chỉ đọc được
+   * GET /users/assignable (chỉ Inspector), nên vai trò khác không có ai để chọn và nút Đổi người bị ẩn.
+   */
+  private reassignCandidatesFor(assignment: MissionAssignment): readonly UserRecord[] {
     const target = activitySenderKind(assignment.assignmentRole);
+    const memberIds = new Set(this.multiRoleTeam().map((member) => member.userId));
     return this.availableUsers().filter((u) => {
+      if (memberIds.has(u.id)) return false;
       if (target === 'INSPECTOR') return isInspectorRole(u.role);
       if (target === 'ANALYST') return isAnalystRole(u.role);
       if (target === 'TECHNICIAN') return isTechnicianRole(u.role);
-      return true;
+      return false;
     });
-  });
+  }
 
   private cleanDisplayName(name: string): string {
     return cleanMissionDisplayName(name);
@@ -932,8 +948,16 @@ export class MissionDetail {
     );
   }
 
+  private readonly canEditRoster = computed(() => {
+    const scope = this.completionScope();
+    const directRegions = scope && scope.session === this.auth.session?.() ? scope.regionIds : [];
+    return canReassignInMission(this.mission(), this.completionRoles(), directRegions);
+  });
+
+  /** Chỉ thay thành viên đã báo hoãn, và chỉ khi có người thay hợp lệ để chọn. */
   protected canReassignMember(member: MissionAssignment): boolean {
-    return !this.resourceLocked() && member.responseStatus === 'POSTPONED' && this.isManager();
+    if (member.responseStatus !== 'POSTPONED' || !this.canEditRoster()) return false;
+    return this.reassignCandidatesFor(member).length > 0;
   }
 
   protected readonly confirmationDeadlineDate = computed(() =>
@@ -1316,10 +1340,10 @@ export class MissionDetail {
       const userId = this.scopeReaderId();
       this.completionScope.set(null);
       if (!userId) return;
-      const session = this.auth.session();
+      const session = this.auth.session?.();
       if (session?.user.id !== userId) return;
       const isCurrentScopeRequest = () =>
-        this.auth.session() === session && this.scopeReaderId() === userId;
+        this.auth.session?.() === session && this.scopeReaderId() === userId;
       const request = this.usersApi.getGeographicScopes(userId).subscribe({
         next: (scope) => {
           if (!isCurrentScopeRequest() || scope.userId !== userId) return;
@@ -3225,7 +3249,7 @@ export class MissionDetail {
     const newUserId = this.reassignNewUserId();
     const reason = this.reassignReason().trim();
     if (!currentMission || !assignment || !newUserId || this.actionBusy()) return;
-    if (isMissionResourceLocked(currentMission.status) || !this.canReassignMember(assignment)) return;
+    if (!this.canReassignMember(assignment)) return;
 
     this.actionBusy.set(true);
     this.api
