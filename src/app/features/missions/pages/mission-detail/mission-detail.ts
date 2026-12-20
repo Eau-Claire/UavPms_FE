@@ -428,6 +428,13 @@ export interface MissionMaintenanceTask {
   readonly detectionId?: string;
 }
 
+/** Người có thể thay vào đội: tên + id; `roleKind` có khi lấy từ hồ sơ tiền bay. */
+interface ReassignCandidate {
+  readonly id: string;
+  readonly fullName: string;
+  readonly roleKind?: string;
+}
+
 @Component({
   selector: 'app-mission-detail',
   imports: [
@@ -849,27 +856,33 @@ export class MissionDetail {
   });
 
   protected readonly reassignSearch = signal('');
-  protected readonly filteredReassignCandidates = computed<readonly UserRecord[]>(() => {
+  protected readonly filteredReassignCandidates = computed<readonly ReassignCandidate[]>(() => {
     const query = this.reassignSearch().trim().toLowerCase();
     const pool = this.reassignCandidatePool();
     if (!query) return pool;
     return pool.filter((u) => (u.fullName ?? '').toLowerCase().includes(query));
   });
-  protected readonly selectedReassignCandidate = computed<UserRecord | null>(
+  protected readonly selectedReassignCandidate = computed<ReassignCandidate | null>(
     () => this.reassignCandidatePool().find((u) => u.id === this.reassignNewUserId()) ?? null,
   );
-  protected readonly reassignCandidatePool = computed<readonly UserRecord[]>(() => {
+  /** Ứng viên đủ điều kiện trong hồ sơ tiền bay (đủ 3 vai trò, đã lọc vùng) — cùng nguồn màn tạo nhiệm vụ. */
+  private readonly assessmentCandidates = signal<readonly ReassignCandidate[]>([]);
+  protected readonly reassignCandidatePool = computed<readonly ReassignCandidate[]>(() => {
     const assignment = this.selectedAssignmentToReassign();
     return assignment ? this.reassignCandidatesFor(assignment) : [];
   });
 
   /**
-   * Người thay được: đúng vai trò, chưa ở trong đội (BE trả ASSIGNEE_ALREADY_ASSIGNED). Manager chỉ đọc được
-   * GET /users/assignable (chỉ Inspector), nên vai trò khác không có ai để chọn và nút Đổi người bị ẩn.
+   * Người thay được: đúng vai trò, chưa ở trong đội (BE trả ASSIGNEE_ALREADY_ASSIGNED). Ưu tiên ứng viên của
+   * hồ sơ tiền bay vì GET /users/assignable chỉ trả Inspector, không có Kỹ thuật viên/Chuyên viên phân tích.
    */
-  private reassignCandidatesFor(assignment: MissionAssignment): readonly UserRecord[] {
+  private reassignCandidatesFor(assignment: MissionAssignment): readonly ReassignCandidate[] {
     const target = activitySenderKind(assignment.assignmentRole);
     const memberIds = new Set(this.multiRoleTeam().map((member) => member.userId));
+    const fromAssessment = this.assessmentCandidates().filter(
+      (c) => !memberIds.has(c.id) && c.roleKind === target,
+    );
+    if (fromAssessment.length > 0) return fromAssessment;
     return this.availableUsers().filter((u) => {
       if (memberIds.has(u.id)) return false;
       if (target === 'INSPECTOR') return isInspectorRole(u.role);
@@ -1369,6 +1382,20 @@ export class MissionDetail {
         this.showReschedule.set(false);
         this.scheduleIssue.set('');
       });
+    });
+    effect((onCleanup) => {
+      const assessmentId = this.canEditRoster() ? this.mission()?.sourceAssessmentId : null;
+      this.assessmentCandidates.set([]);
+      if (!assessmentId) return;
+      const request = this.api.getAssessmentCandidates(assessmentId).subscribe({
+        next: (candidates) =>
+          this.assessmentCandidates.set(
+            candidates.map((c) => ({ id: c.id, fullName: c.fullName, roleKind: activitySenderKind(c.role) })),
+          ),
+        error: (error: unknown) =>
+          this.toast.error(this.errorMessage(error, 'Không thể tải danh sách người thay thế.')),
+      });
+      onCleanup(() => request.unsubscribe());
     });
     // Tải sẵn khung MF01 để chỉ hiện nút Dời lịch khi còn dời được (không bấm rồi mới báo lỗi).
     effect((onCleanup) => {

@@ -434,16 +434,11 @@
                         {{ getMemberDisplayName(member) }}
                       </div>
 
-                      <!-- Ai đổi được người thì xem lý do và giờ báo hoãn trong hộp thoại Đổi người khác. -->
-                      @if (!canReassignMember(member)) {
-                        @if (member.responseReason) {
-                          <p class="member-reason">“{{ member.responseReason }}”</p>
-                        }
-                        @if (member.respondedAt) {
-                          <div class="member-time">
-                            Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
-                          </div>
-                        }
+                      <!-- Lý do báo hoãn chỉ xem trong hộp thoại Đổi người khác. -->
+                      @if (member.respondedAt) {
+                        <div class="member-time">
+                          Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
+                        </div>
                       }
                     </div>
                   }

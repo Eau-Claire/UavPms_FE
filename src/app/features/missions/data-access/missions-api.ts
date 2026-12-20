@@ -3,6 +3,13 @@ import { HttpClient, HttpContext, HttpEvent, HttpEventType, HttpParams } from '@
 import { SKIP_BACKEND_FALLBACK_RETRY } from '../../../core/http/backend-fallback-interceptor';
 import type { MissionSchedule, MissionScheduleWindow } from './mission-reschedule';
 import { inject, Injectable } from '@angular/core';
+
+/** Ứng viên nhân sự lấy từ hồ sơ tiền bay; `role` là tên vai trò BE trả. */
+export interface AssessmentCandidate {
+  readonly id: string;
+  readonly fullName: string;
+  readonly role: string;
+}
 import { catchError, EMPTY, expand, map, Observable, reduce, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
@@ -234,6 +241,26 @@ export class MissionsApi {
         validUntil: readOptionalString(data, 'validUntil'),
         status: readString(data, 'status'),
       };
+    }));
+  }
+
+  /**
+   * Ứng viên đủ điều kiện của hồ sơ tiền bay (`personnelCandidates`, đã lọc vùng, đủ 3 vai trò) để đổi người
+   * báo hoãn — GET /users/assignable chỉ trả Inspector.
+   */
+  getAssessmentCandidates(assessmentId: string): Observable<readonly AssessmentCandidate[]> {
+    const url = `${environment.apiBaseUrl}/pre-mission-assessments/${encodeURIComponent(assessmentId)}`;
+    return this.http.get<unknown>(url).pipe(map(response => {
+      const data = asRecord(unwrapApiData(response));
+      return readArray(data?.['personnelCandidates'])
+        .map((item) => asRecord(item))
+        .filter((c) => c?.['isEligible'] === true)
+        .map((c) => ({
+          id: readString(c, 'userId'),
+          fullName: readString(c, 'fullName'),
+          role: readString(c, 'role'),
+        }))
+        .filter((c) => Boolean(c.id) && Boolean(c.fullName));
     }));
   }
 
