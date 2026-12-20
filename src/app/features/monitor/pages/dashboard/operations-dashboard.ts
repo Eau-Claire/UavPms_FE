@@ -161,7 +161,9 @@ export class OperationsDashboard {
     const tickets = this.tickets();
     const overdue = tickets?.overdue?.length;
     const verification = tickets?.verification.length;
-    const waiting = this.coordination().data?.filter((need) => need.kind === 'acceptance').length;
+    // Dòng phụ nằm dưới "Nhiệm vụ hôm nay" nên chỉ đếm nhiệm vụ hôm nay chưa đủ xác nhận.
+    const todayIds = new Set(this.today()?.map((row) => textOf(row, 'id')));
+    const waiting = this.coordination().data?.filter((need) => need.kind === 'acceptance' && todayIds.has(textOf(need.row, 'id'))).length;
     const withinDay = ready?.map((row) => dateOf(row, 'plannedStart'));
     const upcoming = withinDay?.every(Number.isFinite) ? withinDay.filter((start) => start >= now && start <= now + DAY).length : null;
     return [
