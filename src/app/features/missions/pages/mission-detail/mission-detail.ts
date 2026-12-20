@@ -132,8 +132,9 @@ import {
   isStaleDataError,
   readBackendError,
 } from '../../../../shared/errors/business-error-messages';
-import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
-import { missionAcceptanceReopened } from '../../data-access/mission-reschedule';
+import { formatVietnamDateTime, formatVietnamDateTimeLocalInput } from '../../../../shared/utils/date-format.util';
+import { canRescheduleMission, missionAcceptanceReopened, validateMissionSchedule } from '../../data-access/mission-reschedule';
+import type { MissionScheduleWindow } from '../../data-access/mission-reschedule';
 
 export { cleanMissionDisplayName, formatMissionApprover, formatMissionFlightCrew };
 
@@ -567,7 +568,18 @@ export class MissionDetail {
     normalizeMissionStatus(this.mission()?.status),
   );
   protected readonly hasMissionStarted = computed(() => missionHasStarted(this.mission()));
+  protected readonly showReschedule = signal(false);
+  protected readonly scheduleWindow = signal<MissionScheduleWindow | null>(null);
+  protected readonly scheduleStart = signal('');
+  protected readonly scheduleEnd = signal('');
+  protected readonly scheduleIssue = signal('');
+  protected readonly scheduleLoading = signal(false);
   protected readonly reconfirmingSchedule = signal(false);
+  protected readonly canReschedule = computed(() => {
+    const scope = this.completionScope();
+    const directRegions = scope && scope.session === this.auth.session() ? scope.regionIds : [];
+    return canRescheduleMission(this.mission(), this.completionRoles(), directRegions);
+  });
   private readonly completionAcceptedMissionId = signal<string | null>(null);
   private missionReloadInFlight: {
     missionId: string;
@@ -1292,6 +1304,14 @@ export class MissionDetail {
       this.loadDetections(missionId, true);
       this.loadMaintenanceTasks(missionId);
     });
+    effect(() => {
+      this.auth.session?.();
+      untracked(() => {
+        this.showReschedule.set(false);
+        this.scheduleWindow.set(null);
+        this.scheduleIssue.set('');
+      });
+    });
     effect((onCleanup) => {
       const userId = this.scopeReaderId();
       this.completionScope.set(null);
@@ -1501,6 +1521,72 @@ export class MissionDetail {
     this.mission.set(null);
     this.error.set('Bạn không có quyền xem nhiệm vụ này.');
     return false;
+  }
+
+
+  protected openReschedule(): void {
+    const mission = this.mission();
+    if (!this.canReschedule() || !mission?.sourceAssessmentId || this.actionBusy() || this.scheduleLoading()) return;
+    const session = this.auth.session();
+    this.scheduleStart.set(formatVietnamDateTimeLocalInput(mission.plannedStart));
+    this.scheduleEnd.set(formatVietnamDateTimeLocalInput(mission.plannedEnd));
+    this.scheduleIssue.set('');
+    this.scheduleWindow.set(null);
+    this.showReschedule.set(true);
+    this.scheduleLoading.set(true);
+    this.api.getScheduleWindow(mission.sourceAssessmentId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.scheduleLoading.set(false)),
+    ).subscribe({
+      next: (window) => {
+        if (this.scheduleRequestCurrent(mission.id, session) && this.showReschedule()) {
+          this.scheduleWindow.set(window);
+        }
+      },
+      error: (error: unknown) => {
+        if (this.scheduleRequestCurrent(mission.id, session)) {
+          this.scheduleIssue.set(this.errorMessage(error, 'Không thể kiểm tra khung giờ hồ sơ tiền bay.'));
+        }
+      },
+    });
+  }
+
+  protected closeReschedule(): void {
+    if (!this.actionBusy()) this.showReschedule.set(false);
+  }
+
+  protected submitReschedule(): void {
+    const mission = this.mission();
+    const window = this.scheduleWindow();
+    if (!this.canReschedule() || !mission || !window || this.actionBusy()) return;
+    const choice = validateMissionSchedule(this.scheduleStart(), this.scheduleEnd(), window, Date.now());
+    if ('error' in choice) {
+      this.scheduleIssue.set(choice.error);
+      return;
+    }
+    const session = this.auth.session();
+    this.scheduleIssue.set('');
+    this.actionBusy.set(true);
+    this.api.reschedule(mission.id, choice.schedule).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.actionBusy.set(false)),
+    ).subscribe({
+      next: () => {
+        if (!this.scheduleRequestCurrent(mission.id, session)) return;
+        this.localCheckedInUsers.set({});
+        this.showReschedule.set(false);
+        this.reconfirmingSchedule.set(true);
+        this.reloadMission(mission.id, 'Đã dời lịch nhưng chưa tải lại được nhiệm vụ. Vui lòng tải lại trang.');
+        this.toast.success('Đã dời lịch và gửi lại yêu cầu xác nhận.');
+      },
+      error: (error: unknown) => {
+        if (this.scheduleRequestCurrent(mission.id, session)) this.scheduleIssue.set(this.errorMessage(error));
+      },
+    });
+  }
+
+  private scheduleRequestCurrent(missionId: string, session: AuthSession | null): boolean {
+    return this.mission()?.id === missionId && this.auth.session() === session;
   }
 
   private showMissionLoadError(error: unknown): void {
