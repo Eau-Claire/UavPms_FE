@@ -110,15 +110,15 @@ export class SpanList implements OnDestroy {
     this.fetching.set(true);
     this.loadError.set('');
 
-    this.activeLoadSub = this.linesApi
-      .listSpans({
-        page: targetPage,
-        pageSize: this.pageSize,
-        regionId: this.regionId() || undefined,
-        transmissionLineId: this.lineId() || undefined,
-        search: this.search().trim() || undefined,
-        includeInactive: this.includeInactive(),
-      })
+    const filters = {
+      page: targetPage,
+      pageSize: this.pageSize,
+      regionId: this.regionId() || undefined,
+      transmissionLineId: this.lineId() || undefined,
+      search: this.search().trim() || undefined,
+    };
+    // Ô "Chỉ hiện đã ngừng hoạt động": chỉ khoảng cột đã ngừng, không trộn với đang hoạt động.
+    this.activeLoadSub = (this.includeInactive() ? this.linesApi.listInactiveSpans(filters) : this.linesApi.listSpans(filters))
       .subscribe({
         next: (data) => {
           this.page.set(data.pagination.page);

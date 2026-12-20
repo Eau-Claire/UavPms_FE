@@ -3,7 +3,7 @@ import { HttpClient, HttpContext, HttpEvent, HttpEventType, HttpParams } from '@
 import { SKIP_BACKEND_FALLBACK_RETRY } from '../../../core/http/backend-fallback-interceptor';
 import type { MissionSchedule, MissionScheduleWindow } from './mission-reschedule';
 import { inject, Injectable } from '@angular/core';
-import { catchError, map, Observable, switchMap, throwError } from 'rxjs';
+import { catchError, EMPTY, expand, map, Observable, reduce, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { unwrapApiData } from '../../../models/api.models';
 import { MissionSpan } from '../../../models/projects.models';
@@ -579,6 +579,36 @@ export class MissionsApi {
           ),
         ),
       );
+  }
+
+  /**
+   * Danh bạ id → họ tên để hiện tên người quản lý nhiệm vụ (GET /users, chỉ SystemAdmin được gọi).
+   * BE chỉ trả email người quản lý trong MissionDto nên Admin tra tên ở đây; không hiện email.
+   */
+  getUserNameDirectory(): Observable<ReadonlyMap<string, string>> {
+    const usersUrl = `${environment.apiBaseUrl}/users`;
+    const page = (number: number) =>
+      this.http.get<unknown>(usersUrl, { params: { page: number, pageSize: 100 } }).pipe(
+        map((value) => {
+          const data = asRecord(unwrapApiData(value));
+          const list = Array.isArray(unwrapApiData(value)) ? (unwrapApiData(value) as unknown[]) : Array.isArray(data?.['items']) ? (data['items'] as unknown[]) : [];
+          const pagination = asRecord(data?.['pagination']) ?? asRecord(asRecord(value)?.['pagination']) ?? {};
+          const totalPages = Number(pagination['totalPages'] ?? 1) || 1;
+          const names = list
+            .map((item) => asRecord(item))
+            .filter((item): item is Record<string, unknown> => item !== null)
+            .map((item) => [readString(item, 'id'), readString(item, 'fullName')] as const)
+            .filter(([id, name]) => Boolean(id && name && !name.includes('@')));
+          return { page: number, totalPages, names };
+        }),
+      );
+    return page(1).pipe(
+      expand((result) => (result.page < result.totalPages ? page(result.page + 1) : EMPTY)),
+      reduce((all, result) => {
+        for (const [id, name] of result.names) all.set(id.toLowerCase(), name);
+        return all;
+      }, new Map<string, string>()),
+    );
   }
 
   getMissionActivities(missionId: string): Observable<readonly MissionBackendActivity[]> {

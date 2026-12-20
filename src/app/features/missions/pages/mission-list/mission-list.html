@@ -117,7 +117,7 @@
             <th>Tên nhiệm vụ</th>
             <th>Khu vực</th>
             <th class="col-center">Độ ưu tiên</th>
-            <th>Nhân sự / UAV</th>
+            <th class="col-manager">Người quản lý</th>
             <th class="col-status">Trạng thái</th>
             <th class="col-date">Ngày tạo</th>
             <th class="col-action col-sticky-right">Thao tác</th>
@@ -165,9 +165,9 @@
                     {{ priorityLabel(mission.priority) }}
                   </span>
                 </td>
-                <td>
-                  <span class="cell-secondary cell-truncate" [title]="assigneeLabel(mission)">
-                    {{ assigneeLabel(mission) }}
+                <td class="col-manager">
+                  <span class="cell-secondary cell-truncate" [title]="managerLabel(mission)">
+                    {{ managerLabel(mission) }}
                   </span>
                 </td>
                 <td class="col-status">

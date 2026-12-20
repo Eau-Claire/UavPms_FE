@@ -2001,7 +2001,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
 
   it.each([
     ['Rejected', 'Đã từ chối', 'Từ chối'],
-    ['Resolved', 'Đã khắc phục', 'Chấp nhận'],
+    ['Resolved', 'Đã khắc phục', 'Xác nhận'],
   ])('keeps %s detections in results tab', (status, expectedLabel, tabLabel) => {
     const host = setupResultsFixture(
       'Manager',
@@ -2099,7 +2099,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const techHost = setupResultsFixture('MaintenanceTechnician', [
       makeBackendDetection({ status: 'Approved' }),
     ]);
-    openStatusTab(techHost, 'Chấp nhận');
+    openStatusTab(techHost, 'Xác nhận');
     (
       techHost.querySelector('.detection-card .app-btn-action') as HTMLButtonElement | null
     )?.click();
@@ -2183,7 +2183,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const pendingTab = tabs.find((btn) => btn.textContent?.includes('Chưa duyệt')) as
       | HTMLButtonElement
       | undefined;
-    const approvedTab = tabs.find((btn) => btn.textContent?.includes('Chấp nhận')) as
+    const approvedTab = tabs.find((btn) => btn.textContent?.includes('Xác nhận')) as
       | HTMLButtonElement
       | undefined;
     const rejectedTab = tabs.find((btn) => btn.textContent?.includes('Từ chối')) as
@@ -2213,7 +2213,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
 
     expect(tabs.map((btn) => btn.textContent?.replace(/\d+/g, '').trim())).toEqual([
       'Chưa duyệt',
-      'Chấp nhận',
+      'Xác nhận',
       'Từ chối',
     ]);
 

@@ -68,26 +68,33 @@
       <div class="summary-head">
         <div>
           <span class="drone-code">{{ current.code }}</span>
-          <h2>{{ current.name }} — {{ current.model }}</h2>
+          <!-- Mọi trạng thái nằm cạnh tên UAV, giống tiêu đề các trang chi tiết khác. -->
+          <div class="drone-title-row">
+            <h2>{{ current.name }} — {{ current.model }}</h2>
+            <span
+              class="readiness-badge"
+              [class.readiness-ready]="technicalState().ready"
+              [class.readiness-maint]="!technicalState().ready"
+              data-testid="drone-readiness-badge"
+            >
+              {{ technicalState().label }}
+            </span>
+            <span class="title-sep" aria-hidden="true">·</span>
+            <span class="title-status">{{ operationalStatusText(current.operationalStatus) }}</span>
+            <span class="title-sep" aria-hidden="true">·</span>
+            <span [class]="isDroneActive() ? 'text-emerald-600 font-medium' : 'text-slate-600 font-semibold'">
+              @if (droneActivation() === null) { — }
+              @else if (isDroneActive()) { Hoạt động }
+              @else { Ngừng hoạt động }
+            </span>
+          </div>
         </div>
-        <span
-          class="readiness-badge"
-          [class.readiness-ready]="technicalState().ready"
-          [class.readiness-maint]="!technicalState().ready"
-          data-testid="drone-readiness-badge"
-        >
-          {{ technicalState().label }}
-        </span>
       </div>
-      @if (technicalState().reason) {
+      @if (technicalState().reason && technicalState().reason !== technicalState().label + '.') {
         <p class="readiness-reason">{{ technicalState().reason }}</p>
       }
 
       <dl class="meta-grid">
-        <div>
-          <dt>Trạng thái vận hành</dt>
-          <dd>{{ operationalStatusText(current.operationalStatus) }}</dd>
-        </div>
         <div>
           <dt>Khu vực quản lý</dt>
           <dd>{{ current.assignedRegionName || 'Chưa phân vùng' }}</dd>
@@ -99,14 +106,6 @@
         <div>
           <dt>Thời lượng / Tầm bay</dt>
           <dd>{{ current.flightEnduranceMinutes }} phút · {{ current.operationalRangeKm }} km</dd>
-        </div>
-        <div>
-          <dt>Trạng thái hồ sơ</dt>
-          <dd [class]="isDroneActive() ? 'text-emerald-600 font-medium' : 'text-slate-600 font-semibold'">
-            @if (droneActivation() === null) { — }
-            @else if (isDroneActive()) { Hoạt động }
-            @else { Ngừng hoạt động }
-          </dd>
         </div>
         <div>
           <dt>Tải trọng camera</dt>

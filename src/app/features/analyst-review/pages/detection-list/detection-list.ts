@@ -72,8 +72,8 @@ export class DetectionList {
   protected readonly viewMode = signal<'grid' | 'table'>('grid');
   protected readonly showSuperseded = signal(false);
   protected readonly statusFilter = signal<ReviewStatusFilter>('Pending');
-  protected readonly pendingCount = signal(0);
-  // Tổng của tab Chấp nhận / Từ chối (null = chưa đọc được, hiện "—" thay vì 0 giả).
+  protected readonly pendingCount = signal<number | null>(null);
+  // Tổng của tab Xác nhận / Từ chối (null = chưa đọc được, hiện "—" thay vì 0 giả).
   protected readonly confirmedCount = signal<number | null>(null);
   protected readonly rejectedCount = signal<number | null>(null);
   // Lưu kích thước ảnh gốc theo từng item để quy đổi tọa độ pixel sang %.
@@ -299,9 +299,19 @@ export class DetectionList {
     return anomalyErrorMessage(err, GUID_LOOKUP_ERROR_FALLBACK);
   }
 
-  /** Đọc tổng hai tab đã thẩm định bằng trang 1 dòng; lỗi giữ null để hiện "—". */
+  /**
+   * Đọc tổng cả 3 tab bằng trang 1 dòng (kể cả khi mở thẳng tab khác từ dashboard, Chưa duyệt không về 0);
+   * lỗi giữ null để hiện "—".
+   */
   private fetchReviewedCounts(search: string): void {
     const countParams = { pageIndex: 1, pageSize: 1, search };
+    // Đang ở tab Chưa duyệt thì tổng đã có từ chính lần tải danh sách.
+    if (this.statusFilter() !== 'Pending') {
+      this.api.listPending(countParams).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (res) => this.pendingCount.set(res.totalCount),
+        error: () => this.pendingCount.set(null),
+      });
+    }
     this.api.listReviewed('Confirmed', countParams).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => this.confirmedCount.set(res.totalCount),
       error: () => this.confirmedCount.set(null),

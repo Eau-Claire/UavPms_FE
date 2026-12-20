@@ -104,14 +104,14 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table fr-table">
         <colgroup>
-          <col style="width: 130px" />
-          <col style="width: 190px" />
+          <col style="width: 140px" />
+          <col style="width: 220px" />
           <col style="width: auto" />
           <col style="width: 110px" />
+          <col style="width: 180px" />
+          <col style="width: 130px" />
           <col style="width: 150px" />
-          <col style="width: 120px" />
-          <col style="width: 145px" />
-          <col style="width: 90px" />
+          <col style="width: 100px" />
         </colgroup>
         <thead>
           <tr>
@@ -160,27 +160,10 @@
                 <td>
                   <div class="fr-asset-cell">
                     <span class="fr-asset-type">{{ assetTypeText(item.targetAssetType) }}</span>
-                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
-                      <a
-                        class="detail-code-link fr-mono cell-truncate"
-                        [routerLink]="['/spans', item.spanId]"
-                        [title]="assetCodeText(item)"
-                      >
-                        {{ assetCodeText(item) }}
-                      </a>
-                    } @else if (item.towerId) {
-                      <a
-                        class="detail-code-link fr-mono cell-truncate"
-                        [routerLink]="['/towers', item.towerId]"
-                        [title]="assetCodeText(item)"
-                      >
-                        {{ assetCodeText(item) }}
-                      </a>
-                    } @else {
-                      <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
-                        {{ assetCodeText(item) }}
-                      </span>
-                    }
+                    <!-- Mã tài sản dạng chữ; mở chi tiết qua nút Chi tiết của báo lỗi. -->
+                    <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
+                      {{ assetCodeText(item) }}
+                    </span>
                   </div>
                 </td>
                 <td>

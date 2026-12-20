@@ -332,7 +332,7 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
     it('renders Khoảng cột / Cột điện / Tài sản — correctly, keeps emergency/bbox/video time, and uses Chờ thẩm định', () => {
       const { fixture, host } = setupMissionDetail(detections);
       const cards = Array.from(host.querySelectorAll('.detection-card'));
-      // Bu 2026-12-20: không còn tab Tất cả; mặc định Chưa duyệt, thẻ Approved nằm ở tab Chấp nhận.
+      // Bu 2026-12-20: không còn tab Tất cả; mặc định Chưa duyệt, thẻ Approved nằm ở tab Xác nhận (Bu thống nhất từ Xác nhận/Từ chối).
       expect(cards).toHaveLength(2);
 
       const spanCardText = cards[0].textContent ?? '';
@@ -350,7 +350,7 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
       expect(towerCardText).toContain('Chờ thẩm định');
 
       Array.from(host.querySelectorAll<HTMLButtonElement>('.review-status-tabs button[role="tab"]'))
-        .find((btn) => btn.textContent?.includes('Chấp nhận'))
+        .find((btn) => btn.textContent?.includes('Xác nhận'))
         ?.click();
       fixture.detectChanges();
       const noneCardText = host.querySelector('.detection-card')?.textContent ?? '';
