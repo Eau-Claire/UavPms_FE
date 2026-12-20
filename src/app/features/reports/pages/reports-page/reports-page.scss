@@ -20,7 +20,7 @@
 
 .app-table-stage { min-height: 480px; overflow-x: auto; }
 .app-pagination-footer { min-height: 44px; }
-.app-data-table { width: 100%; min-width: 1180px; table-layout: fixed; }
+.app-data-table { width: 100%; min-width: 1040px; table-layout: fixed; }
 .app-data-table th { height: 40px; text-transform: none; }
 .app-data-table td { height: 44px; }
 .app-data-table .report-version { text-align: center; }
@@ -28,11 +28,11 @@
 .app-data-table .col-num,
 .app-data-table .col-status,
 .app-data-table .col-action { text-align: center; }
-.report-code-col { width: 145px; }
-.report-type-col { width: 175px; }
+.report-code-col { width: 175px; }
+.report-type-col { width: 240px; }
 .report-version-col { width: 88px; }
 .report-pdf-col { width: 130px; }
-.report-region-col { width: 134px; }
+.report-region-col { width: 200px; }
 .report-date-col { width: 156px; }
 .report-action-col { width: 96px; }
 .report-truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45,4 +45,3 @@
 .report-pdf-ready { color: var(--color-status-success, #15803d); }
 .report-state { text-align: center; padding: 20px; white-space: normal; }
 
-.report-source-col { width: 125px; }

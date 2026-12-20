@@ -33,20 +33,20 @@
       <table class="app-data-table">
         <colgroup>
           <col class="report-code-col" /><col /><col class="report-type-col" /><col class="report-version-col" />
-          <col class="report-pdf-col" /><col class="report-source-col" /><col class="report-region-col" /><col class="report-date-col" /><col class="report-action-col" />
+          <col class="report-pdf-col" /><col class="report-region-col" /><col class="report-date-col" /><col class="report-action-col" />
         </colgroup>
         <thead>
           <tr>
             <th scope="col">Mã báo cáo</th><th scope="col">Tiêu đề</th><th scope="col">Loại báo cáo</th>
             <th scope="col" class="col-num">Phiên bản</th><th scope="col" class="col-status">Tệp PDF</th>
-            <th scope="col">Mã nguồn</th><th scope="col">Khu vực</th><th scope="col" class="col-date">Ngày lập</th><th scope="col" class="col-action col-sticky-right">Thao tác</th>
+            <th scope="col">Khu vực</th><th scope="col" class="col-date">Ngày lập</th><th scope="col" class="col-action col-sticky-right">Thao tác</th>
           </tr>
         </thead>
         <tbody>
           @if (loading()) {
-            <tr><td colspan="9"><p class="report-state" role="status">Đang tải danh sách báo cáo…</p></td></tr>
+            <tr><td colspan="8"><p class="report-state" role="status">Đang tải danh sách báo cáo…</p></td></tr>
           } @else if (error()) {
-            <tr><td colspan="9"><div class="report-state" role="alert">
+            <tr><td colspan="8"><div class="report-state" role="alert">
               <p>{{ error() }}</p><button type="button" class="app-btn-secondary" (click)="load()">Thử lại</button>
             </div></td></tr>
           } @else {
@@ -59,7 +59,6 @@
                 <td><div class="report-truncate" [title]="row.typeName">{{ row.typeName }}</div></td>
                 <td class="col-num">{{ row.version ?? '—' }}</td>
                 <td class="col-status"><span class="report-pdf-state" [class.report-pdf-ready]="row.pdfReady === true">{{ pdfStatusLabel(row) }}</span></td>
-                <td><div class="report-source-code report-mono" [title]="row.sourceId ?? ''">{{ row.sourceId || '—' }}</div></td>
                 <td><div class="report-truncate" [title]="row.region?.name ?? ''">{{ row.region?.name || '—' }}</div></td>
                 <td class="col-date">{{ (row.createdAt | asiaDate) || '—' }}</td>
                 <td class="col-action col-sticky-right">
@@ -67,7 +66,7 @@
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="9"><p class="report-state">Không tìm thấy báo cáo nào phù hợp điều kiện lọc.</p></td></tr>
+              <tr><td colspan="8"><p class="report-state">Không tìm thấy báo cáo nào phù hợp điều kiện lọc.</p></td></tr>
             }
           }
         </tbody>
