@@ -244,15 +244,6 @@
       </button>
       <button
         type="button"
-        [class.active]="shownTab() === 'towers'"
-        [attr.aria-current]="shownTab() === 'towers' ? 'page' : null"
-        (click)="setTab('towers')"
-      >
-        Cột điện
-        <span class="tab-count-bubble tabular-nums">{{ missionTowers().length }}</span>
-      </button>
-      <button
-        type="button"
         [class.active]="shownTab() === 'maintenance'"
         [attr.aria-current]="shownTab() === 'maintenance' ? 'page' : null"
         (click)="setTab('maintenance')"
@@ -1459,16 +1450,6 @@
                 <button
                   type="button"
                   role="tab"
-                  [attr.aria-selected]="resultStatusFilter() === 'ALL'"
-                  [class.active]="resultStatusFilter() === 'ALL'"
-                  (click)="setResultStatusFilter('ALL')"
-                >
-                  <span>Tất cả</span>
-                  <span class="tab-count tabular-nums">{{ detections().length }}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
                   [attr.aria-selected]="resultStatusFilter() === 'Pending'"
                   [class.active]="resultStatusFilter() === 'Pending'"
                   (click)="setResultStatusFilter('Pending')"
@@ -2102,64 +2083,6 @@
               </aside>
             }
           </section>
-
-          <!-- TAB 5: TOWERS INSPECTED IN THIS MISSION -->
-        } @else if (shownTab() === 'towers') {
-          <div class="mission-assets-panel">
-            <header class="assets-header">
-              <div>
-                <h2>Cột điện trong phạm vi nhiệm vụ</h2>
-              </div>
-              <div class="assets-kpi-summary tabular-nums">
-                <span class="kpi-stat"
-                  >Tổng số cột: <strong>{{ missionTowers().length }}</strong></span
-                >
-                <span class="summary-sep" aria-hidden="true">·</span>
-                <span class="kpi-stat" [class.has-defects]="towersWithDefectsCount() > 0"
-                  >Có khiếm khuyết: <strong>{{ towersWithDefectsCount() }}</strong></span
-                >
-              </div>
-            </header>
-
-            <div class="assets-table-scroll">
-              <table class="mission-assets-table" aria-label="Bảng cột điện của nhiệm vụ">
-                <thead>
-                  <tr>
-                    <th scope="col">Thứ tự</th>
-                    <th scope="col">Mã cột</th>
-                    <th scope="col">Khiếm khuyết đã duyệt</th>
-                    <th scope="col">Tọa độ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (tower of missionTowers(); track tower.towerId) {
-                    <tr>
-                      <td class="tabular-nums">{{ tower.sequence }}</td>
-                      <td>
-                        <strong>{{ tower.towerCode }}</strong>
-                      </td>
-                      <td class="tabular-nums">
-                        @if (tower.defectCount > 0) {
-                          <span class="text-red-700 font-semibold"
-                            >{{ tower.defectCount }} khiếm khuyết</span
-                          >
-                        } @else {
-                          <span>0</span>
-                        }
-                      </td>
-                      <td class="coord-mono">
-                        {{ formatCoords(tower.latitude, tower.longitude) }}
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr>
-                      <td colspan="4">Nhiệm vụ chưa có cột điện trong phạm vi.</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div>
 
           <!-- TAB 6: MAINTENANCE RECOMMENDATIONS & WORK ORDERS -->
         } @else if (shownTab() === 'maintenance') {

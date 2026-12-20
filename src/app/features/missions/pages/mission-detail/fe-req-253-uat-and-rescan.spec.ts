@@ -330,9 +330,10 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
     ];
 
     it('renders Khoảng cột / Cột điện / Tài sản — correctly, keeps emergency/bbox/video time, and uses Chờ thẩm định', () => {
-      const { host } = setupMissionDetail(detections);
+      const { fixture, host } = setupMissionDetail(detections);
       const cards = Array.from(host.querySelectorAll('.detection-card'));
-      expect(cards).toHaveLength(3);
+      // Bu 2026-12-20: không còn tab Tất cả; mặc định Chưa duyệt, thẻ Approved nằm ở tab Chấp nhận.
+      expect(cards).toHaveLength(2);
 
       const spanCardText = cards[0].textContent ?? '';
       expect(spanCardText).toContain('Khoảng cột');
@@ -348,7 +349,11 @@ describe('FE-REQ-253 — UAT & UI-252 rescan red fixes', () => {
       expect(towerCardText).toContain('SPC_TD_01_001');
       expect(towerCardText).toContain('Chờ thẩm định');
 
-      const noneCardText = cards[2].textContent ?? '';
+      Array.from(host.querySelectorAll<HTMLButtonElement>('.review-status-tabs button[role="tab"]'))
+        .find((btn) => btn.textContent?.includes('Chấp nhận'))
+        ?.click();
+      fixture.detectChanges();
+      const noneCardText = host.querySelector('.detection-card')?.textContent ?? '';
       expect(noneCardText).toContain('Tài sản');
       expect(noneCardText).toContain('—');
       expect(noneCardText).not.toContain('Cột chưa xác định');

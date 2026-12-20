@@ -316,11 +316,12 @@ export const resolveAiPipelineStepState = (
 };
 
 export type DetectionReviewDecision = 'Approved' | 'Rejected';
-export type ResultStatusFilter = 'ALL' | 'Pending' | 'Approved' | 'Rejected';
+export type ResultStatusFilter = 'Pending' | 'Approved' | 'Rejected';
 export type ResultPriorityFilter = '' | 'emergency' | 'normal';
 export type ResultViewMode = 'grid' | 'table';
 
-const APPROVED_RESULT_STATUSES = new Set(['approved', 'confirmed', 'accepted']);
+// Đã khắc phục / đã đóng = khiếm khuyết đã được chấp nhận rồi xử lý xong, không còn là chưa duyệt.
+const APPROVED_RESULT_STATUSES = new Set(['approved', 'confirmed', 'accepted', 'resolved', 'closed']);
 const REJECTED_RESULT_STATUSES = new Set(['rejected', 'dismissed']);
 const FINALIZED_RESULT_STATUSES = new Set([
   'approved',
@@ -399,16 +400,6 @@ export interface MissionDetectionView {
   readonly validatedAt: string;
 }
 
-/** Cột điện của nhiệm vụ kèm số khiếm khuyết đã được duyệt. */
-export interface MissionTowerItem {
-  readonly towerId: string;
-  readonly towerCode: string;
-  readonly sequence: number;
-  readonly inspectionStatus: string;
-  readonly latitude?: number;
-  readonly longitude?: number;
-  readonly defectCount: number;
-}
 
 function readableMaintenanceNote(value: string | undefined): string {
   return value?.replace(/\s*\(\s*(?:nhãn(?:\s+AI)?|label)\s*:?\s*[a-z][\w.-]*\s*\)/gi, '').trim() ?? '';
@@ -1113,7 +1104,8 @@ export class MissionDetail {
     if (!snapshot.statuses.size) return 'Cần tải ảnh hoặc video khảo sát trước khi hoàn thành.';
     return 'Cần ít nhất một tệp đã phân tích AI hoặc được thẩm định trước khi hoàn thành.';
   });
-  protected readonly resultStatusFilter = signal<ResultStatusFilter>('ALL');
+  // Không có tab Tất cả: mặc định mở Chưa duyệt (việc cần làm).
+  protected readonly resultStatusFilter = signal<ResultStatusFilter>('Pending');
   protected readonly resultSearch = signal('');
   protected readonly resultPriorityFilter = signal<ResultPriorityFilter>('');
   protected readonly resultViewMode = signal<ResultViewMode>('grid');
@@ -1121,7 +1113,7 @@ export class MissionDetail {
     Boolean(
       this.resultSearch().trim() ||
       this.resultPriorityFilter() ||
-      this.resultStatusFilter() !== 'ALL',
+      this.resultStatusFilter() !== 'Pending',
     ),
   );
   protected readonly displayedDetections = computed(() => {
@@ -1130,7 +1122,7 @@ export class MissionDetail {
     const priority = this.resultPriorityFilter();
 
     const matching = this.detections().filter((item) => {
-      if (statusFilter !== 'ALL' && this.resultReviewGroup(item.status) !== statusFilter) {
+      if (this.resultReviewGroup(item.status) !== statusFilter) {
         return false;
       }
       if (priority === 'emergency' && !item.isEmergency) {
@@ -1264,26 +1256,6 @@ export class MissionDetail {
     return t !== null && t.lat !== null && t.lng !== null && isValidCoordinate(t.lat, t.lng);
   });
 
-  /** Cột điện của nhiệm vụ kèm số khiếm khuyết đã duyệt. */
-  protected readonly missionTowers = computed<readonly MissionTowerItem[]>(() => {
-    const approved = this.detections().filter(
-      (item) =>
-        item.categoryCode !== 'NORMAL' &&
-        (item.status === 'Approved' || item.status === 'Accepted'),
-    );
-    return (this.mission()?.targets ?? []).map((t, idx) => ({
-      towerId: t.towerId,
-      towerCode: t.towerCode || t.towerId,
-      sequence: t.sequence ?? idx + 1,
-      inspectionStatus: t.inspectionStatus,
-      latitude: t.latitude,
-      longitude: t.longitude,
-      defectCount: approved.filter((d) => d.towerId === t.towerId).length,
-    }));
-  });
-  protected readonly towersWithDefectsCount = computed(
-    () => this.missionTowers().filter((t) => t.defectCount > 0).length,
-  );
 
   protected readonly emergencyReviewAvailable = signal(false);
   private audioCtx: AudioContext | null = null;
@@ -3621,7 +3593,7 @@ export class MissionDetail {
   }
 
   protected resetResultFilters(): void {
-    this.resultStatusFilter.set('ALL');
+    this.resultStatusFilter.set('Pending');
     this.resultSearch.set('');
     this.resultPriorityFilter.set('');
     this.resultPage.set(1);
@@ -4541,7 +4513,6 @@ export class MissionDetail {
       value === 'upload' ||
       value === 'processing' ||
       value === 'results' ||
-      value === 'towers' ||
       value === 'maintenance'
     );
   }

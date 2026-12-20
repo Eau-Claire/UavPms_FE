@@ -1907,10 +1907,19 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(host.textContent).toContain('Máy chủ đã hoàn tất phân tích các tệp đã tải.');
   });
 
+  // Không còn tab Tất cả: phát hiện đã chốt nằm ở tab Từ chối / Chấp nhận.
+  const openStatusTab = (host: HTMLElement, label: string) => {
+    const tab = Array.from(host.querySelectorAll<HTMLButtonElement>('.review-status-tabs button[role="tab"]')).find(
+      (btn) => btn.textContent?.includes(label),
+    );
+    tab?.click();
+    fixture.detectChanges();
+  };
+
   it.each([
-    ['Rejected', 'Đã từ chối'],
-    ['Resolved', 'Đã khắc phục'],
-  ])('keeps %s detections in results tab', (status, expectedLabel) => {
+    ['Rejected', 'Đã từ chối', 'Từ chối'],
+    ['Resolved', 'Đã khắc phục', 'Chấp nhận'],
+  ])('keeps %s detections in results tab', (status, expectedLabel, tabLabel) => {
     const host = setupResultsFixture(
       'Manager',
       [makeBackendDetection({ status })],
@@ -1922,6 +1931,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       'results',
       new Map([['m1', 'pendingreview']]),
     );
+    openStatusTab(host, tabLabel);
     const card = host.querySelector('.detection-card');
     expect(card?.textContent).toContain(expectedLabel);
     buttonWithLabel(host, 'Bảng')?.click();
@@ -2006,6 +2016,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const techHost = setupResultsFixture('MaintenanceTechnician', [
       makeBackendDetection({ status: 'Approved' }),
     ]);
+    openStatusTab(techHost, 'Chấp nhận');
     (
       techHost.querySelector('.detection-card .app-btn-action') as HTMLButtonElement | null
     )?.click();
@@ -2044,7 +2055,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       expect(navigateSpy).toHaveBeenCalledWith(['/ai-review', 'det-1'], {
         queryParams: { returnUrl: '/missions/mission-1?tab=results' },
         state: expect.objectContaining({
-          missionQueueIds: ['det-1', 'det-2'],
+          // Hàng chờ theo tab đang mở (mặc định Chưa duyệt).
+          missionQueueIds: ['det-1'],
           missionId: 'mission-1',
         }),
       });
@@ -2076,7 +2088,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       }),
     ]);
 
-    expect(host.querySelectorAll('.mission-tab-results .detection-card').length).toBe(3);
+    // Mặc định mở tab Chưa duyệt, không có tab Tất cả.
+    expect(host.querySelectorAll('.mission-tab-results .detection-card').length).toBe(1);
     expect(
       host.querySelector('.mission-tab-results .review-pagination-footer app-pagination'),
     ).toBeTruthy();
@@ -2115,11 +2128,11 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       host.querySelector('.mission-tab-results .detection-card .card-title')?.textContent?.trim(),
     ).toBe('Rỉ sét bulông');
 
-    const allTab = tabs.find((btn) => btn.textContent?.includes('Tất cả')) as
-      | HTMLButtonElement
-      | undefined;
-    allTab?.click();
-    fixture.detectChanges();
+    expect(tabs.map((btn) => btn.textContent?.replace(/\d+/g, '').trim())).toEqual([
+      'Chưa duyệt',
+      'Chấp nhận',
+      'Từ chối',
+    ]);
 
     const tableToggle = Array.from(
       host.querySelectorAll('.mission-tab-results .review-view-toggle button'),
@@ -2141,7 +2154,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(
       host.querySelectorAll('.mission-tab-results table.app-data-table tbody tr.review-table-row')
         .length,
-    ).toBe(3);
+    ).toBe(1);
     expect(
       host.querySelector('.mission-tab-results .app-pagination-footer app-pagination'),
     ).toBeTruthy();
