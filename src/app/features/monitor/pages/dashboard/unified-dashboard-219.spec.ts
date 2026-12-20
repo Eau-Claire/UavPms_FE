@@ -36,8 +36,8 @@ describe('FE-REQ-219 unified dashboard', () => {
       expect(shell.querySelectorAll('[data-unified-kpi]')).toHaveLength(4);
       expect(shell.querySelectorAll('[data-unified-chart][role="img"][aria-label]')).toHaveLength(2);
       expect(shell.querySelectorAll('.detail-tabs-card')).toHaveLength(1);
-      // Bu 2026-12-20: Inspector/Analyst/Technician bỏ tab Chờ tôi xác nhận.
-      expect(shell.querySelectorAll('[role="tab"]')).toHaveLength(['Inspector', 'Analyst', 'Technician'].includes(role) ? 2 : 3);
+      // Bu 2026-12-20: Inspector/Analyst/Technician bỏ tab Chờ tôi xác nhận; Manager/Admin thêm tab Nhiệm vụ đang thực hiện.
+      expect(shell.querySelectorAll('[role="tab"]')).toHaveLength(['Inspector', 'Analyst', 'Technician'].includes(role) ? 2 : 4);
       expect(shell.querySelectorAll('[role="tabpanel"]:not([hidden])')).toHaveLength(1);
       expect(shell.textContent).not.toMatch(/Hoàn thành gần đây|Khiếm khuyết gần đây|Đã hủy/);
       http.expectNone(req => req.url.endsWith('/audit-logs'));

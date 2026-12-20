@@ -5,6 +5,7 @@ import { isAdminRole, isManagerRole } from '../../../../core/auth/roles';
 import { RealtimeRefreshService } from '../../../../core/services/realtime-refresh.service';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { asRecord, formatVietnamDateTime } from '../../../../shared/utils';
+import { priorityLabel } from '../../../../shared/status/status';
 import { UnifiedDashboardShell } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
 import type { DashboardChart, DashboardItem, DashboardKpi, DashboardTab, DashboardView } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
 import { DashboardRow, IncompleteDashboardData, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
@@ -253,7 +254,31 @@ export class OperationsDashboard {
           tone: kind === 'acceptance' ? 'warning' : 'danger',
           action: { label: 'Mở điều phối', route: ['/missions', textOf(row, 'id')] },
         })), links: [{ label: 'Xem nhiệm vụ', route: '/missions' }] },
+      this.inProgressTab(src, scope),
     ];
+  }
+
+  /** Nhiệm vụ đang bay trong phạm vi khu vực: Manager theo dõi trực tiếp, không chỉ việc cần điều phối. */
+  private inProgressTab(src: Record<Source, Load<DashboardRow[]>>, scope: Load<DashboardRow[]>): DashboardTab {
+    const missions = this.regionRows('missions');
+    const flying = missions?.filter((row) => textOf(row, 'status') === 'InProgress') ?? null;
+    const loading = scope.loading || src.missions.loading;
+    return {
+      id: 'in-progress', label: 'Nhiệm vụ đang thực hiện', count: flying?.length ?? null,
+      loading, error: this.tabError(scope.error || src.missions.error, flying === null, loading),
+      rows: (flying ?? []).slice(0, PREVIEW_SIZE).map((row) => {
+        const priority = textOf(row, 'priority');
+        const urgent = ['EMERGENCY', 'CRITICAL'].includes(priority.toUpperCase());
+        return {
+          id: textOf(row, 'id'), title: textOf(row, 'missionCode') || textOf(row, 'title') || 'Nhiệm vụ',
+          context: textOf(row, 'title'), meta: this.dateLabel(row, 'plannedStart'),
+          priority: priorityLabel(priority), priorityTone: urgent ? 'danger' : 'neutral',
+          status: 'Đang thực hiện', tone: 'navy',
+          action: { label: 'Mở nhiệm vụ', route: ['/missions', textOf(row, 'id')] },
+        };
+      }),
+      links: [{ label: 'Xem nhiệm vụ đang thực hiện', route: '/missions', query: { status: 'InProgress' } }],
+    };
   }
 
   private incidentTab(src: Record<Source, Load<DashboardRow[]>>, scope: Load<DashboardRow[]>, defects: DashboardRow[] | null, verification?: DashboardRow[]): DashboardTab {

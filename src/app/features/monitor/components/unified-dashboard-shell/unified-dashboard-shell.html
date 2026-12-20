@@ -81,9 +81,6 @@
             <button type="button" class="app-btn-action" (click)="refresh.emit()">Thử lại</button>
           </div>
         }
-        @if (tab.note) {
-          <p class="source-note">{{ tab.note }}</p>
-        }
         @if (rows().length) {
           <table [attr.aria-label]="tab.label">
             <colgroup><col><col><col><col><col><col></colgroup>
@@ -111,7 +108,7 @@
         }
       </div>
       <footer>
-        <span>Hiển thị {{ rows().length }} / {{ value(tab.count) }} mục cần xử lý</span>
+        <span>Hiển thị {{ rows().length }} / {{ value(tab.count) }} mục cần xử lý@if (tab.note) { <span class="source-note"> · {{ tab.note }}</span> }</span>
         <div class="footer-links">
           @for (link of tab.links; track link.label) {
             <a class="app-btn-action" [routerLink]="link.route" [queryParams]="link.query">{{ footerLabel(link.label) }}</a>

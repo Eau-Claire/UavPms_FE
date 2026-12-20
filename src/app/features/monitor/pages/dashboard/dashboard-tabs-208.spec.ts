@@ -93,7 +93,8 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     const host = fixture.nativeElement as HTMLElement;
     const http = TestBed.inject(HttpTestingController);
     const buttons = tabs(host);
-    expect(buttons).toHaveLength(3);
+    // Bu 2026-12-20: thêm tab Nhiệm vụ đang thực hiện cho Manager/Admin.
+    expect(buttons).toHaveLength(4);
     expect(host.textContent).not.toContain('Nhật ký quản trị');
     expect(buttons.every(button => button.classList.contains('detail-tab-btn') && !button.classList.contains('app-btn-secondary'))).toBe(true);
     expect(buttons[0].getAttribute('aria-selected')).toBe('true');

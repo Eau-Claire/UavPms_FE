@@ -215,7 +215,7 @@ export class AnalystHome {
   private pendingSeverity(rows: readonly AnomalyItem[] | null): DashboardChart {
     const groups: readonly { id: string; label: string; tone: DashboardTone; match: (item: AnomalyItem) => boolean }[] = [
       { id: 'emergency', label: 'Khẩn cấp', tone: 'danger', match: (item) => item.isEmergency },
-      { id: 'normal', label: 'Không khẩn', tone: 'navy', match: (item) => !item.isEmergency && item.dashboardUrgency !== 'unknown' },
+      { id: 'normal', label: 'Bình thường', tone: 'navy', match: (item) => !item.isEmergency && item.dashboardUrgency !== 'unknown' },
       { id: 'unknown', label: 'Không xác định', tone: 'neutral', match: (item) => !item.isEmergency && item.dashboardUrgency === 'unknown' },
     ];
     return {
@@ -233,14 +233,14 @@ export class AnalystHome {
     const result = rows ? reviewMetrics(rows) : null;
     return {
       id: 'review-outcomes', label: 'Kết quả thẩm định theo loại',
-      // Cùng từ với nút thẩm định của Analyst: Xác nhận / Từ chối; hai màu khác hẳn nhau.
+      // Cùng từ và màu với nút thẩm định của Analyst: Xác nhận (navy) / Từ chối (đỏ).
       legend: [
-        { label: 'Xác nhận ' + (result ? this.vi.format(result.confirmed) : '—'), tone: 'info' },
-        { label: 'Từ chối ' + (result ? this.vi.format(result.rejected) : '—'), tone: 'neutral' },
+        { label: 'Xác nhận ' + (result ? this.vi.format(result.confirmed) : '—'), tone: 'navy' },
+        { label: 'Từ chối ' + (result ? this.vi.format(result.rejected) : '—'), tone: 'danger' },
       ],
       bars: (result?.categories.slice(0, 5) ?? []).map((group) => ({
         id: group.key, label: group.label, value: `${group.confirmed} / ${group.rejected}`,
-        segments: [{ value: group.confirmed, tone: 'info' }, { value: group.rejected, tone: 'neutral' }],
+        segments: [{ value: group.confirmed, tone: 'navy' }, { value: group.rejected, tone: 'danger' }],
       })),
     };
   }
