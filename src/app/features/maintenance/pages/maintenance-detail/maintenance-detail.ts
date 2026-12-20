@@ -58,8 +58,8 @@ import {
 const MIN_REPORT_TEXT_LENGTH = 10;
 const MAX_REPORT_TEXT_LENGTH = 2000;
 const MAX_NOTE_LENGTH = 2000;
-/** BE chỉ cho gia hạn khi phiếu chưa gửi nghiệm thu (TICKET_DUE_DATE_LOCKED ở trạng thái khác). */
-const DUE_DATE_EXTENDABLE_STATUSES = new Set(['Open', 'Assigned', 'InProgress']);
+/** Phiếu Mở / Đã giao đổi hạn ngay trong form giao kỹ thuật viên; chỉ khi đang sửa chữa mới cần Gia hạn riêng. */
+const DUE_DATE_EXTENDABLE_STATUSES = new Set(['InProgress']);
 const DUE_DATE_EXTEND_ERROR = 'Hạn mới phải ở tương lai và sau hạn xử lý hiện tại.';
 const MAX_CANCEL_REASON_LENGTH = 500;
 

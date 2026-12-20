@@ -213,6 +213,11 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 
+  /* Thanh đếm ngược của popup chỉ co chậm theo một chiều: giữ để người dùng biết khi nào popup tự đóng. */
+  .toast-progress-bar {
+    animation-duration: var(--toast-duration, 3500ms) !important;
+  }
+
   .step-icon.spinner svg,
   .pipe-step-icon.spinner,
   .session-gate-spinner,

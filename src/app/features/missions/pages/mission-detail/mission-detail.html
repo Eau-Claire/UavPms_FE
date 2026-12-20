@@ -34,6 +34,15 @@
             [style.color]="isMissionCompleted(mission.status) ? '#15803d' : null"
             >{{ statusLabel(mission.status) }}</span
           >
+          <!-- Lý do hiện cố định cạnh trạng thái thay cho popup lặp lại mỗi lần tải trang. -->
+          @if (mission.status === 'Suspended' && mission.suspendedReason) {
+            <span class="header-sep" aria-hidden="true">·</span>
+            <span class="mission-header-reason">Lý do: {{ mission.suspendedReason }}</span>
+          }
+          @if (mission.status === 'Postponed' && mission.postponeReason) {
+            <span class="header-sep" aria-hidden="true">·</span>
+            <span class="mission-header-reason">Lý do: {{ mission.postponeReason }}</span>
+          }
           @if (mission.priority; as priority) {
             <span class="header-sep" aria-hidden="true">·</span>
             <span [class]="priorityColorClass(priority)">Ưu tiên: {{ priorityLabel(priority) }}</span>
@@ -603,18 +612,6 @@
         @if (isInProgressOverdue() && (isManager() || canOperateFlight())) {
           <ng-container
             [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng kiểm tra các thao tác được phép.'"
-            toastTone="warning"
-          />
-        }
-        @if (mission.status === 'Suspended') {
-          <ng-container
-            [appFeedbackToast]="mission.suspendedReason || 'Nhiệm vụ đang tạm đình chỉ.'"
-            toastTone="warning"
-          />
-        }
-        @if (mission.status === 'Postponed') {
-          <ng-container
-            [appFeedbackToast]="mission.postponeReason || 'Nhiệm vụ đã bị hoãn.'"
             toastTone="warning"
           />
         }

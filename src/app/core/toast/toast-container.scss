@@ -136,6 +136,7 @@
   width: 100%;
   transform-origin: left center;
   animation-name: toastProgressCountdown;
+  animation-duration: var(--toast-duration, 3500ms);
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
