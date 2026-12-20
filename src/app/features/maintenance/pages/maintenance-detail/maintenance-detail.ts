@@ -27,6 +27,8 @@ import { SignedMediaRefreshGuard, isAuthDeniedStatus } from '../../../../shared/
 import {
   formatVietnamDate,
   formatVietnamDateTime,
+  formatVietnamDateTimeLocalInput,
+  parseVietnamDateTimeToIso,
 } from '../../../../shared/utils';
 import { NotificationsRealtime } from '../../../notifications/data-access/notifications-realtime';
 import { NotificationsStore } from '../../../notifications/data-access/notifications-store';
@@ -58,20 +60,34 @@ const MAX_REPORT_TEXT_LENGTH = 2000;
 const MAX_NOTE_LENGTH = 2000;
 const MAX_CANCEL_REASON_LENGTH = 500;
 
-/** `/maintenance/:id`: chi tiết phiếu bảo trì V3 (Technician sửa chữa + Manager/Admin nghiệm thu/rework/hủy). */
 const MINUTE_MS = 60_000;
+const COMPLETED_RANGE_ERROR =
+  'Thời điểm hoàn thành phải từ lúc bắt đầu sửa chữa đến hiện tại, không ở tương lai.';
 
-/**
- * Thời điểm hoàn thành = lúc Kỹ thuật viên bấm gửi, làm tròn xuống đầu phút để không vượt giờ server
- * (BE từ chối mốc tương lai), nhưng không sớm hơn lúc bắt đầu sửa chữa (BE từ chối mốc trước đó).
- */
-function submitCompletedAt(startedRaw: string | null | undefined, nowMs: number): string {
-  const floored = Math.floor(nowMs / MINUTE_MS) * MINUTE_MS;
+/** Mốc sớm nhất BE chấp nhận là lúc bắt đầu sửa chữa (luôn sau lúc tạo phiếu); thiếu thì dùng lúc tạo phiếu. */
+function earliestCompletionMs(startedRaw: string | null | undefined, createdRaw: string | null | undefined): number | null {
   const startedMs = startedRaw ? Date.parse(startedRaw) : Number.NaN;
-  const completedMs = Number.isFinite(startedMs) ? Math.max(floored, Math.min(startedMs, nowMs)) : floored;
-  return new Date(completedMs).toISOString();
+  if (Number.isFinite(startedMs)) return startedMs;
+  const createdMs = createdRaw ? Date.parse(createdRaw) : Number.NaN;
+  return Number.isFinite(createdMs) ? createdMs : null;
 }
 
+const SECOND_MS = 1_000;
+
+/**
+ * Ô chọn giờ chỉ chính xác tới phút: chọn đúng phút bắt đầu thì gửi mốc bắt đầu làm tròn lên giây kế tiếp,
+ * vì DB lưu tới micro giây còn trình duyệt chỉ giữ mili giây (gửi đúng mốc sẽ bị BE coi là trước lúc bắt đầu).
+ * Mốc bắt đầu là giờ server nên không so với đồng hồ máy, tránh báo nhầm "tương lai" khi máy chạy chậm.
+ */
+function completionIso(pickedMs: number, earliestMs: number | null, nowMs: number): string | null {
+  if (pickedMs > nowMs) return null;
+  if (earliestMs === null) return new Date(pickedMs).toISOString();
+  if (pickedMs < Math.floor(earliestMs / MINUTE_MS) * MINUTE_MS) return null;
+  const earliestSecondMs = Math.ceil(earliestMs / SECOND_MS) * SECOND_MS;
+  return new Date(Math.max(pickedMs, earliestSecondMs)).toISOString();
+}
+
+/** `/maintenance/:id`: chi tiết phiếu bảo trì V3 (Technician sửa chữa + Manager/Admin nghiệm thu/rework/hủy). */
 @Component({
   selector: 'app-maintenance-detail',
   imports: [RouterLink, DataState, ConfirmDialog, AssignTechnician, DefectImage, ProofUpload, TicketTimeline],
@@ -132,6 +148,10 @@ export class MaintenanceDetail {
   protected readonly submitRootCause = signal('');
   protected readonly submitCorrectiveAction = signal('');
   protected readonly submitExecutionMethod = signal<MaintenanceExecutionMethod | ''>('');
+  // Ô datetime-local giữ yyyy-MM-ddTHH:mm theo giờ Việt Nam UTC+7. Không đặt max cố định lúc mở hộp
+  // (để lâu sẽ không chọn được phút hiện tại); mốc tương lai bị chặn khi bấm gửi.
+  protected readonly submitActualCompletedAt = signal('');
+  protected readonly submitCompletedMin = signal('');
   protected readonly submitFormError = signal('');
   protected readonly submitBusy = signal(false);
 
@@ -457,9 +477,20 @@ export class MaintenanceDetail {
     this.submitRootCause.set(current?.rootCause ?? '');
     this.submitCorrectiveAction.set(current?.correctiveAction ?? '');
     this.submitExecutionMethod.set(method === 'PowerCut' || method === 'Hotline' ? method : '');
+    const now = new Date();
+    const earliestMs = earliestCompletionMs(current?.actualStartedAt ?? current?.startedAt, current?.createdAt);
+    this.submitCompletedMin.set(earliestMs === null ? '' : formatVietnamDateTimeLocalInput(new Date(earliestMs)));
+    this.submitActualCompletedAt.set(
+      formatVietnamDateTimeLocalInput(current?.actualCompletedAt ?? now),
+    );
     this.submitFormError.set('');
     this.actionError.set('');
     this.submitDialogOpen.set(true);
+  }
+
+  protected onSubmitActualCompletedAtInput(event: Event): void {
+    this.submitActualCompletedAt.set((event.target as HTMLInputElement | null)?.value ?? '');
+    if (this.submitFormError()) this.submitFormError.set('');
   }
 
   protected closeSubmitDialog(): void {
@@ -502,7 +533,15 @@ export class MaintenanceDetail {
       return { error: 'Vui lòng chọn hình thức thi công (Cắt điện để thi công hoặc Thi công hotline (không cắt điện)).' };
     }
 
-    const actualCompletedAt = submitCompletedAt(current.actualStartedAt ?? current.startedAt, Date.now());
+    const pickedIso = parseVietnamDateTimeToIso(this.submitActualCompletedAt());
+    if (!pickedIso) {
+      return { error: 'Vui lòng chọn thời điểm hoàn thành.' };
+    }
+    const earliestMs = earliestCompletionMs(current.actualStartedAt ?? current.startedAt, current.createdAt);
+    const actualCompletedAt = completionIso(Date.parse(pickedIso), earliestMs, Date.now());
+    if (!actualCompletedAt) {
+      return { error: COMPLETED_RANGE_ERROR };
+    }
 
     return {
       payload: {
