@@ -120,6 +120,16 @@ describe('AnalystHome', () => {
       .toEqual(['/ai-review/mission/active', '/ai-review/field1']);
   });
 
+  it('opens the materials tab from the KPI instead of an unrelated field-report filter', async () => {
+    const { el, fixture } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')]);
+    const kpi = el.querySelector<HTMLButtonElement>('[data-unified-kpi="pending-materials"] button.kpi-tab-link');
+    expect(kpi).not.toBeNull();
+    expect(el.querySelector('[data-unified-kpi="pending-materials"] a')).toBeNull();
+    kpi!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-dashboard-view="materials"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('does not subtract invalid review metadata into a verified materials count', async () => {
     const { el, select } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')], true);
     select('materials');

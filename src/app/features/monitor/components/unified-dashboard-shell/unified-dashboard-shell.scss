@@ -20,6 +20,7 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 .kpi-label { font-size: 12px; font-weight: 500; color: #475569; }
 .kpi-label .app-btn-action { display: inline; padding: 0; font: inherit; line-height: 16px; }
 .kpi-label .app-btn-action::after { position: absolute; inset: 0; content: ''; }
+.kpi-label .kpi-tab-link { border: 0; background: none; cursor: pointer; text-align: left; }
 .kpi:focus-within { outline: 2px solid #1d4f91; outline-offset: 2px; }
 .kpi-label, .dim, .chart-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .metric { font-size: 24px; line-height: 28px; }

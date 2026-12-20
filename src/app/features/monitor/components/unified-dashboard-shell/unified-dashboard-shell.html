@@ -20,7 +20,9 @@
     @for (kpi of view().kpis; track kpi.id) {
       <article class="dash-panel kpi" [attr.data-unified-kpi]="kpi.id" [attr.data-dashboard-kpi]="kpi.id" [attr.data-tone]="kpi.tone">
         <div class="kpi-label">
-          @if (kpi.link; as link) {
+          @if (kpi.tab; as tabId) {
+            <button type="button" class="app-btn-action kpi-tab-link" (click)="choose(tabId)">{{ kpi.label }}</button>
+          } @else if (kpi.link; as link) {
             <a class="app-btn-action" [routerLink]="link.route" [queryParams]="link.query">{{ kpi.label }}</a>
           } @else { {{ kpi.label }} }
         </div>

@@ -15,6 +15,8 @@ export interface DashboardKpi {
   detail?: string;
   tone?: DashboardTone;
   link?: DashboardLink;
+  /** Mở tab bên dưới thay vì sang trang khác, khi KPI đếm đúng danh sách của tab đó. */
+  tab?: string;
 }
 interface DashboardBar {
   id: string;
