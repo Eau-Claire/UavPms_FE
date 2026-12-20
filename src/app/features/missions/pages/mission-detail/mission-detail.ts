@@ -454,12 +454,12 @@ export class MissionDetail {
   protected readonly isManager = computed(() => isManagerRole(this.userRole()));
   protected readonly isFlightCrew = computed(() => isInspectorRole(this.userRole()));
   /**
-   * Media upload and the processing view (SRS SCR-13, BR-40): SystemAdmin, Manager, or an Inspector on this
+   * Media upload and the processing view (SRS SCR-13, BR-40): SystemAdmin or an Inspector on this
    * mission's team. Analyst and Technician only view the mission even when they are members.
    */
   protected readonly canUpload = computed(() => {
     if (!canUploadMissionMedia(this.userRole())) return false;
-    if (this.isManager()) return true;
+    if (isAdminRole(this.userRole())) return true;
     const userId = this.auth.user()?.id;
     return !!userId && (!!this.myAssignment() || this.mission()?.assignedToUserId === userId);
   });

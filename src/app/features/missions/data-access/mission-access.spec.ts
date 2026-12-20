@@ -106,11 +106,14 @@ describe('mission access rules', () => {
       expect(canManageMission('Technician')).toBe(false);
     });
 
-    it('allows flight ops for flight crew and media uploads for flight crew plus Analyst', () => {
+    it('allows flight ops for flight crew and media uploads for SystemAdmin, Inspector and Analyst', () => {
       for (const role of ['Manager', 'SystemAdmin', 'Inspector', 'Pilot']) {
         expect(canOperateFlight(role)).toBe(true);
+      }
+      for (const role of ['SystemAdmin', 'Inspector', 'Pilot']) {
         expect(canUploadMissionMedia(role)).toBe(true);
       }
+      expect(canUploadMissionMedia('Manager')).toBe(false);
       expect(canOperateFlight('Analyst')).toBe(false);
       expect(canUploadMissionMedia('Analyst')).toBe(true);
       for (const role of ['Technician', 'MaintenanceTechnician']) {

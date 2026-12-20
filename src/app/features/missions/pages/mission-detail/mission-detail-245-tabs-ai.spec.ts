@@ -49,7 +49,7 @@ const managerUser: AuthUser = {
   id: 'u-mgr-1',
   email: 'mgr@evn.vn',
   fullName: 'Trần Quản Lý',
-  role: 'Manager',
+  role: 'SystemAdmin',
   mustChangePassword: false,
 };
 

@@ -51,6 +51,8 @@ const managerUser: AuthUser = {
   mustChangePassword: false,
 };
 
+const adminUser: AuthUser = { ...managerUser, role: 'SystemAdmin' };
+
 const inspectorSlot: MissionAssignment = {
   id: 'a-insp',
   userId: 'u-insp',
@@ -191,7 +193,7 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
   it('FR-006 (BUG-6 & Q-249-3=PA1): keeps all 4 AI steps pending on 0 files and marks only Step 1 done on Skipped-only files', async () => {
     // 0 saved files -> all 4 steps pending + "Chưa có dữ liệu"
     const emptyCtx = setupMissionDetail({
-      user: managerUser,
+      user: adminUser,
       mission: makeMission({ status: 'InProgress' }),
       snapshot: makeSnapshot([]),
     });
@@ -205,7 +207,7 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
 
     // Only Skipped files -> ONLY Step 1 done, Steps 2..4 pending + count message
     const skippedCtx = setupMissionDetail({
-      user: managerUser,
+      user: adminUser,
       mission: makeMission({ status: 'InProgress' }),
       snapshot: makeSnapshot([
         { id: 's1', aiProcessingStatus: 'Skipped' },
@@ -227,7 +229,7 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
 
     // Mixed Completed + Skipped (Q-249-3 = PA1) -> 4 steps done + clear summary
     const mixedCtx = setupMissionDetail({
-      user: managerUser,
+      user: adminUser,
       mission: makeMission({ status: 'InProgress' }),
       snapshot: makeSnapshot([
         { id: 'c1', aiProcessingStatus: 'Completed' },

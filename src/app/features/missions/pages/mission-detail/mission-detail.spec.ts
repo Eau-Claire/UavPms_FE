@@ -605,7 +605,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       id: 'manager-1',
       email: 'mgr@evn.vn',
       fullName: 'Quản lý A',
-      role: 'Manager',
+      role: 'SystemAdmin', // BE chỉ cho SystemAdmin/Inspector/Analyst tải media
       mustChangePassword: false,
     };
     const activeMission: Mission = {
@@ -1098,7 +1098,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
               id: 'manager-1',
               email: 'm@evn.vn',
               fullName: 'Mgr',
-              role: 'Manager',
+              role: 'SystemAdmin', // BE chỉ cho SystemAdmin/Inspector/Analyst tải media
               mustChangePassword: false,
             }),
           },
@@ -1682,7 +1682,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
   });
 
   it('hides upload and processing tabs before starting mission (Ready) and shows them during InProgress', () => {
-    const readyHost = setupResultsFixture('Manager', [], [], { status: 'Ready' }, 'upload');
+    const readyHost = setupResultsFixture('SystemAdmin', [], [], { status: 'Ready' }, 'upload');
     const readyButtons = Array.from(readyHost.querySelectorAll('button')).map(
       (button) => button.textContent ?? '',
     );
@@ -1694,12 +1694,21 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     fixture.destroy();
     TestBed.resetTestingModule();
 
-    const activeHost = overview('Manager', { status: 'InProgress' });
+    const activeHost = overview('SystemAdmin', { status: 'InProgress' });
     const activeButtons = Array.from(activeHost.querySelectorAll('button')).map(
       (button) => button.textContent ?? '',
     );
     expect(activeButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(true);
     expect(activeButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(true);
+  });
+
+  it('hides upload and processing tabs from Manager during InProgress because BE rejects Manager uploads', () => {
+    const managerHost = overview('Manager', { status: 'InProgress' });
+    const managerButtons = Array.from(managerHost.querySelectorAll('button')).map(
+      (button) => button.textContent ?? '',
+    );
+    expect(managerButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(false);
+    expect(managerButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(false);
   });
 
   it('shows upload and processing tabs to an assigned Analyst during InProgress', () => {

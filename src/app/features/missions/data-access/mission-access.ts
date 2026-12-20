@@ -75,9 +75,9 @@ export function canCompleteMission(
   ) ?? false;
 }
 
-/** `POST /missions/{id}/media` mở cho SystemAdmin, Manager, Inspector và Analyst thuộc nhiệm vụ. */
+/** `POST /missions/{id}/media` mở cho SystemAdmin, Inspector và Analyst thuộc nhiệm vụ; BE trả 403 cho Manager (rbac-matrix). */
 export const canUploadMissionMedia = (role: RoleInput): boolean =>
-  isManagerRole(role) || isInspectorRole(role) || isAnalystRole(role);
+  isAdminRole(role) || isInspectorRole(role) || isAnalystRole(role);
 
 /** SystemAdmin and an assigned Analyst can change the review decision. */
 export const canReviewDetections = (role: RoleInput): boolean =>
