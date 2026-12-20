@@ -246,7 +246,8 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
     expect(confirmedSetup.host.querySelectorAll('.matrix-member-card')).toHaveLength(0);
     expect(confirmedSetup.host.querySelector('[role="progressbar"]')).toBeNull();
     const confirmedText = confirmedSetup.host.querySelector('.mf02-manager-dispatch-panel')?.textContent ?? '';
-    expect(confirmedText).toContain('Đội ngũ: 4/4 đã xác nhận');
+    // Bu 2026-12-20: dòng đội ngũ liệt kê vai trò tham gia thay cho tỉ lệ đã xác nhận.
+    expect(confirmedText).toContain('Đội ngũ: Kiểm tra viên · Chuyên viên phân tích · Kỹ thuật viên');
     expect(confirmedText).toContain('Chờ Inspector check-in');
     expect(confirmedText).toContain('1/2');
     confirmedSetup.fixture.destroy();
@@ -263,7 +264,7 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
     expect(inProgressSetup.host.querySelectorAll('.matrix-member-card')).toHaveLength(0);
     expect(inProgressSetup.host.querySelector('[role="progressbar"]')).toBeNull();
     expect(inProgressSetup.host.querySelector('.mf02-manager-dispatch-panel')?.textContent).toContain(
-      'Đội ngũ: 3/3 đã xác nhận',
+      'Đội ngũ: Kiểm tra viên · Chuyên viên phân tích · Kỹ thuật viên',
     );
   });
 

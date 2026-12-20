@@ -398,6 +398,95 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     expect(text).not.toContain('(Manager)');
   });
 
+  it('shows the signed-in Manager as Quản lý duyệt on their own mission when BE sends only managerId and email', () => {
+    const managerUser: AuthUser = {
+      id: 'manager-1',
+      email: 'mgr@evn.vn',
+      fullName: 'Quản lý A',
+      role: 'Manager',
+      mustChangePassword: false,
+    };
+    const namedMission: Mission = {
+      ...mission([
+        {
+          ...assignment('a1', 'u1', 'ACCEPTED'),
+          userName: 'pilot@evn.vn',
+          userFullName: 'Trần Bình An',
+        },
+      ]),
+      assignedToUsername: 'pilot@evn.vn',
+      createdByFullName: undefined,
+      managerId: 'manager-1',
+      managerUsername: 'manager@evn.vn',
+    };
+
+    TestBed.configureTestingModule({
+      imports: [MissionDetail],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: 'mission-1' }),
+              queryParamMap: convertToParamMap({ tab: 'overview' }),
+            },
+          },
+        },
+        {
+          provide: Auth,
+          useValue: { user: signal(managerUser) },
+        },
+        {
+          provide: UsersApi,
+          useValue: { getAll: () => of([]), getAssignable: () => of([]) },
+        },
+        {
+          provide: NotificationsRealtime,
+          useValue: {
+            status$: new Subject(),
+            aiAnalysisStatus$: new Subject(),
+            missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
+            notifications$: new Subject(),
+            connect: vi.fn(),
+            joinMission: vi.fn(),
+            leaveMission: vi.fn(),
+          },
+        },
+        {
+          provide: MissionsApi,
+          useValue: {
+            get: () => of(namedMission),
+            getMissionMediaReviewStatuses: () =>
+              of({ statuses: new Map(), hasIncompleteRows: false }),
+            getAssignmentsOverview: () =>
+              of({
+                missionId: 'mission-1',
+                totalRequiredCount: 1,
+                confirmedCount: 1,
+                allConfirmed: true,
+                assignments: namedMission.team ?? [],
+              }),
+            getMissionDetections: () => of([]),
+            getMissionMaintenanceTasks: () => of([]),
+            getMissionActivities: () => of([]),
+          },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(MissionDetail);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const approver = Array.from(host.querySelectorAll('dl div')).find(
+      (row) => row.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt',
+    );
+    expect(approver?.querySelector('dd')?.textContent?.trim()).toBe('Quản lý A');
+    expect(host.textContent).not.toContain('manager@evn.vn');
+  });
+
   it('FE-REQ-202 FR-009: shows the inspection project and mission spans sorted by sequenceOrder', () => {
     const managerUser: AuthUser = {
       id: 'manager-1',
@@ -467,7 +556,8 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     const text = host.textContent ?? '';
     expect(text).toContain('Đợt kiểm tra');
     expect(text).toContain('DA-01 — Dự án thử nghiệm');
-    expect(host.querySelector('#mission-spans-title')?.textContent).toContain('Khoảng cột (2)');
+    // Bu 2026-12-20: danh sách khoảng cột không đánh số, không ghi tổng.
+    expect(host.querySelector('#mission-spans-title')?.textContent?.trim()).toBe('Khoảng cột');
     const spanCodes = Array.from(
       host.querySelectorAll('[aria-labelledby="mission-spans-title"] .mission-span-label'),
     ).map((el) => el.textContent?.trim());
@@ -1177,7 +1267,8 @@ describe('MissionDetail AI upload pipeline guard', () => {
 
     const uploadText = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(uploadText).toContain('10.7769, 106.7009');
-    expect(uploadText).toContain('BE sẽ tự gắn cột theo GPS khi phân tích');
+    // Câu ghi chú cho dev đã bỏ khỏi giao diện.
+    expect(uploadText).not.toContain('BE sẽ tự gắn cột');
 
     const submitBtn2 = Array.from(
       fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,

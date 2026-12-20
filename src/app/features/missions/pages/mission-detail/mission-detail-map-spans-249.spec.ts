@@ -211,7 +211,9 @@ describe('FE-REQ-249 FR-007 (Q-249-2=PA1): Mission Overview map renders & select
     // 2. Right-side camera panel contains "Khoảng cột (2)" section (FE-REQ-250: fromTower → toTower + Chi tiết link)
     const spansPanel = host.querySelector('.mission-camera-panel [aria-labelledby="mission-spans-title"]');
     expect(spansPanel).not.toBeNull();
-    expect(spansPanel?.textContent).toContain('Khoảng cột (2)');
+    // Bu 2026-12-20: danh sách khoảng cột không đánh số, không ghi tổng.
+    expect(spansPanel?.querySelector('#mission-spans-title')?.textContent?.trim()).toBe('Khoảng cột');
+    expect(spansPanel?.querySelector('.waypoint-index')).toBeNull();
     expect(spansPanel?.textContent).toContain('C1 → C2');
     expect(spansPanel?.textContent).toContain('C2 → C3');
     expect(spansPanel?.querySelector('a')).toBeNull();
@@ -222,14 +224,15 @@ describe('FE-REQ-249 FR-007 (Q-249-2=PA1): Mission Overview map renders & select
     mapClickHandler?.({ features: [{ properties: { spanId: 's-1-2' } }] });
     fixture.detectChanges();
 
-    const selectedAsset = host.querySelector('[aria-label="Tài sản mục tiêu kiểm tra"]');
-    expect(selectedAsset?.textContent).toContain('SP-1-2');
-    expect(selectedAsset?.querySelector('a[href="/spans/s-1-2"]')).not.toBeNull();
+    // Bu 2026-12-20: bỏ khung "Tài sản đang chọn"; khoảng cột được chọn đánh dấu ngay trong danh sách.
+    expect(host.querySelector('[aria-label="Tài sản mục tiêu kiểm tra"]')).toBeNull();
+    const selectedRows = () => Array.from(spansPanel?.querySelectorAll('.mission-span-row.selected') ?? []);
+    expect(selectedRows()).toHaveLength(1);
+    expect(selectedRows()[0].textContent).toContain('C1 → C2');
 
-    // 4. Selecting a tower switches "Tài sản đang chọn" back to that tower
+    // 4. Selecting a tower clears the span selection in the list
     internal.selectTarget('t2');
     fixture.detectChanges();
-    expect(selectedAsset?.textContent).toContain('C2');
-    expect(selectedAsset?.querySelector('a[href="/spans/s-1-2"]')).toBeNull();
+    expect(selectedRows()).toHaveLength(0);
   });
 });

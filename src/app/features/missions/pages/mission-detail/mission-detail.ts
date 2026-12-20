@@ -832,6 +832,15 @@ export class MissionDetail {
     return cleanMissionDisplayName(name);
   }
 
+  /** Các vai trò đang tham gia nhiệm vụ (bỏ người bị thu hồi/thay thế), không lặp. */
+  protected readonly teamRoleSummary = computed(() => {
+    const active = (this.mission()?.team ?? []).filter(
+      (member) => member.status !== 'Revoked' && member.responseStatus !== 'REPLACED',
+    );
+    const roles = active.map((member) => assignmentRoleLabel(member.assignmentRole)).filter(Boolean);
+    return [...new Set(roles)].join(' · ');
+  });
+
   protected roleText(assignmentRole: string): string {
     const raw = (assignmentRoleLabel(assignmentRole) || assignmentRole || '').trim().toUpperCase();
     if (raw.includes('INSPECT') || raw.includes('PILOT')) return 'Kiểm tra viên';
@@ -980,7 +989,11 @@ export class MissionDetail {
     const matched = m.managerId
       ? this.availableUsers().find((u) => u.id === m.managerId || u.username === m.managerId)
       : undefined;
-    return formatMissionApprover(m, matched?.fullName);
+    const approver = formatMissionApprover(m, matched?.fullName);
+    if (approver) return approver;
+    // Manager chỉ tải danh sách người được giao việc (không có Manager); nhiệm vụ của chính mình thì lấy tên phiên đăng nhập.
+    const me = this.auth.user();
+    return m.managerId && me?.id === m.managerId ? formatMissionApprover(m, me.fullName) : '';
   });
   protected readonly targetsWithCoordinates = computed(() =>
     filterValidCoordinates(this.mission()?.targets ?? [], (target) => ({
