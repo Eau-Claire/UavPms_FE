@@ -55,6 +55,26 @@ export interface MissionScheduleWindow {
 
 type ScheduleValidation = { schedule: MissionSchedule } | { error: string };
 
+const READY_ASSESSMENT_STATUSES = ['ready', 'completed'];
+
+/**
+ * Mốc cuối còn dời lịch được: sớm hơn giữa giờ kết thúc khung MF01 và hạn hiệu lực hồ sơ (BE RequireRescheduleAssessmentAsync).
+ * Trả null khi hồ sơ chưa sẵn sàng hoặc thiếu mốc giờ.
+ */
+export function rescheduleWindowEndMs(assessment: MissionScheduleWindow | null): number | null {
+  if (!assessment || !READY_ASSESSMENT_STATUSES.includes(assessment.status.toLowerCase())) return null;
+  const closes = Date.parse(assessment.plannedEnd ?? '');
+  const validUntil = Date.parse(assessment.validUntil ?? '');
+  if (!Number.isFinite(closes) || !Number.isFinite(validUntil)) return null;
+  return Math.min(closes, validUntil);
+}
+
+/** Còn chọn được lịch mới trong tương lai bên trong khung MF01 hay không. */
+export function isRescheduleWindowOpen(assessment: MissionScheduleWindow | null, now: number): boolean {
+  const endMs = rescheduleWindowEndMs(assessment);
+  return endMs !== null && endMs > now;
+}
+
 export function validateMissionSchedule(
   startInput: string,
   endInput: string,

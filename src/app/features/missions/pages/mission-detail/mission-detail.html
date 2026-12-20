@@ -57,7 +57,7 @@
         </p>
       </div>
       <div class="head-actions mission-live-actions">
-        @if (canReschedule()) {
+        @if (rescheduleAvailable()) {
           <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
         }
         @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
@@ -165,37 +165,61 @@
     @if (reconfirmingSchedule() && mission.status === 'PendingAcceptance') {
       <p role="status">Lịch đã thay đổi. Đang chờ các thành viên xác nhận lại.</p>
     }
-    @if (showReschedule() && canReschedule()) {
-      <section class="evn-panel" aria-labelledby="reschedule-title">
-        <header class="panel-header">
-          <h2 id="reschedule-title">Dời lịch nhiệm vụ</h2>
-        </header>
-        <div class="panel-body form-body-stack">
-          @if (scheduleLoading()) {
-            <p role="status">Đang kiểm tra khung giờ hồ sơ tiền bay…</p>
-          }
-          @if (scheduleWindow(); as window) {
-            <p>Khung hồ sơ tiền bay: {{ window.plannedStart | date:'dd/MM/yyyy HH:mm':'UTC+7' }}
-              đến {{ window.plannedEnd | date:'dd/MM/yyyy HH:mm':'UTC+7' }} (giờ Việt Nam)</p>
-          }
-          <div class="dispatch-summary-grid">
-            <label for="reschedule-start">Bắt đầu mới (UTC+7)
-              <input id="reschedule-start" type="datetime-local" [ngModel]="scheduleStart()"
-                (ngModelChange)="scheduleStart.set($event)" [disabled]="actionBusy()" />
-            </label>
-            <label for="reschedule-end">Kết thúc mới (UTC+7)
-              <input id="reschedule-end" type="datetime-local" [ngModel]="scheduleEnd()"
-                (ngModelChange)="scheduleEnd.set($event)" [disabled]="actionBusy()" />
-            </label>
+    @if (showReschedule() && rescheduleAvailable()) {
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeReschedule()">
+        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="reschedule-title">
+          <div class="modal-header">
+            <h3 id="reschedule-title">Dời lịch nhiệm vụ</h3>
           </div>
-          @if (scheduleIssue()) {
-            <p role="alert">{{ scheduleIssue() }}</p>
-          }
-          <button type="button" class="app-btn-secondary" [disabled]="actionBusy()" (click)="closeReschedule()">Hủy</button>
-          <button type="button" class="app-btn-primary" [disabled]="actionBusy() || !scheduleWindow()"
-            (click)="submitReschedule()">Lưu và gửi xác nhận lại</button>
+          <div class="modal-body">
+            @if (scheduleWindow(); as window) {
+              <p class="modal-desc">
+                Chọn giờ mới trong khung hồ sơ tiền bay:
+                <strong>{{ window.plannedStart | date: 'HH:mm dd/MM/yyyy' : 'UTC+7' }}</strong> đến
+                <strong>{{ scheduleWindowEndLabel() }}</strong>
+                (giờ Việt Nam). Sau khi lưu, cả đội sẽ nhận yêu cầu xác nhận lại.
+              </p>
+            }
+            <div class="form-field-group">
+              <label for="reschedule-start">Bắt đầu mới</label>
+              <input
+                id="reschedule-start"
+                type="datetime-local"
+                class="form-control-input"
+                [min]="scheduleWindowStartInput()"
+                [max]="scheduleWindowEndInput()"
+                [value]="scheduleStart()"
+                (input)="scheduleStart.set($any($event.target).value)"
+                [disabled]="actionBusy()"
+              />
+            </div>
+            <div class="form-field-group">
+              <label for="reschedule-end">Kết thúc mới</label>
+              <input
+                id="reschedule-end"
+                type="datetime-local"
+                class="form-control-input"
+                [min]="scheduleWindowStartInput()"
+                [max]="scheduleWindowEndInput()"
+                [value]="scheduleEnd()"
+                (input)="scheduleEnd.set($any($event.target).value)"
+                [disabled]="actionBusy()"
+              />
+            </div>
+            @if (scheduleIssue()) {
+              <p class="modal-error" role="alert">{{ scheduleIssue() }}</p>
+            }
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-modal-cancel" [disabled]="actionBusy()" (click)="closeReschedule()">
+              Hủy bỏ
+            </button>
+            <button type="button" class="btn-modal-submit" [disabled]="actionBusy()" (click)="submitReschedule()">
+              Lưu và gửi xác nhận lại
+            </button>
+          </div>
         </div>
-      </section>
+      </div>
     }
 
     <!-- Mission Detail Navigation Tabs -->
@@ -337,6 +361,9 @@
                         <span class="text-emerald-600 font-medium">Đã xác nhận đủ</span>
                       } @else if (postponedMember()) {
                         <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
+                        @if (rescheduleClosedNote()) {
+                          <span class="reschedule-closed-note" role="status">{{ rescheduleClosedNote() }}</span>
+                        }
                       } @else {
                         <span [class]="statusColorClass('PendingAcceptance')">Đang chờ tiếp nhận</span>
                       }
@@ -406,11 +433,11 @@
                       @if (canReassignMember(member)) {
                         <button
                           type="button"
-                          class="app-btn-secondary btn-member-reassign"
+                          class="btn-member-reassign"
                           [disabled]="actionBusy()"
                           (click)="openReassignModal(member)"
                         >
-                          Đổi người
+                          Đổi người khác
                         </button>
                       }
                     </div>
