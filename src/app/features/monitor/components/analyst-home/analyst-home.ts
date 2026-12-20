@@ -279,7 +279,6 @@ export class AnalystHome {
       cta: missionActionLink('Yêu cầu xác nhận', awaiting.map((mission) => mission.id), { focus: 'awaiting-me' }),
       updatedAt: Math.max(...starts) || null,
       kpis: [
-        { id: 'awaiting', label: 'Chờ tôi xác nhận', value: work ? awaiting.length : null, detail: 'Nhiệm vụ được phân công', link: { label: 'Xem nhiệm vụ chờ xác nhận', route: '/missions', query: { focus: 'awaiting-me' } } },
         { id: 'emergency', label: 'Khiếm khuyết khẩn chờ thẩm định', value: emergencyCount, detail: pending ? this.vi.format(pending.length) + ' phát hiện đang chờ' : 'Chưa đủ dữ liệu', tone: emergency.length ? 'danger' : 'neutral', link: { label: 'Xem khiếm khuyết khẩn', route: '/ai-review', query: { status: 'Pending', priority: 'emergency' } } },
         { id: 'pending-materials', label: 'Tư liệu và báo lỗi chờ xử lý', value: materialsError || materialsLoading ? null : materials.length, detail: 'Tư liệu nhiệm vụ và báo lỗi trong vùng', tab: 'materials' },
         { id: 'confirmation', label: 'Tỷ lệ xác nhận phát hiện AI', value: rate === null ? null : this.vi.format(rate) + '%', detail: aiResult ? `${aiResult.confirmed}/${aiResult.count} phát hiện AI đã thẩm định` : 'Chưa đủ dữ liệu', link: { label: 'Xem kết quả thẩm định', route: '/ai-review', query: { status: 'Confirmed' } } },

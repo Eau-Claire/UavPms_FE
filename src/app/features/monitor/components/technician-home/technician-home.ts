@@ -13,11 +13,6 @@ import { assignedTickets, emergency, overdue, ticketMetrics } from './technician
 
 const number = new Intl.NumberFormat('vi-VN');
 const maintenanceLink = (label: string, focus: string): DashboardLink => ({ label, route: '/maintenance', query: { focus } });
-const awaitingLink: DashboardLink = {
-  label: 'Xem tất cả nhiệm vụ chờ xác nhận',
-  route: '/missions',
-  query: { focus: 'awaiting-me' },
-};
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -151,10 +146,6 @@ export class TechnicianHome {
           id: 'due-soon', label: 'Phiếu sắp đến hạn', value: result?.dueSoon ?? null,
           detail: 'Trong 48 giờ tới', tone: result?.dueSoon ? 'warning' : undefined,
           link: maintenanceLink('Xem phiếu sắp hạn', 'due-soon'),
-        },
-        {
-          id: 'awaiting', label: 'Chờ tôi xác nhận bay', value: awaiting?.length ?? null,
-          detail: 'Phân công kỹ thuật viên', link: awaitingLink,
         },
         {
           id: 'verification', label: 'Chờ nghiệm thu đóng phiếu', value: result?.inReview ?? null,

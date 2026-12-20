@@ -288,8 +288,6 @@ export class InspectorHome {
       loading: this.missions.loading(),
       errors: relatedErrors,
       kpis: [
-        { id: 'awaiting', label: 'Chờ tôi xác nhận', value: loaded ? awaiting.length : null, detail: 'Phân công đang chờ phản hồi',
-          tone: awaiting.length ? 'warning' : 'neutral', link: { label: 'Hồ sơ chờ tôi xác nhận', route: '/missions', query: { focus: 'awaiting-me' } } },
         { id: 'today', label: 'Nhiệm vụ hôm nay cần bay', value: flightVerified ? today.rows.length : null,
           detail: 'Chờ Check-in: ' + (flightVerified ? VI_NUMBER.format(today.checkIn.length) : '—'),
           tone: today.checkIn.length ? 'warning' : 'neutral' },

@@ -97,10 +97,11 @@ describe('AnalystHome', () => {
     expect(cta?.getAttribute('href')).toBe('/missions/mine');
   });
 
-  it('renders four real KPIs and an empty assignment queue when there are no assigned missions', async () => {
+  it('renders three real KPIs and no confirmation button when there are no assigned missions', async () => {
     const { el } = await setup();
-    expect(el.querySelectorAll('[data-unified-kpi]')).toHaveLength(4);
-    expect(el.querySelector('[data-unified-kpi="awaiting"] .metric')?.textContent).toBe('0');
+    // Bu 2026-12-20: bỏ KPI Chờ tôi xác nhận (thường chỉ 1 nhiệm vụ; đã có nút Yêu cầu xác nhận).
+    expect(el.querySelectorAll('[data-unified-kpi]')).toHaveLength(3);
+    expect(el.querySelector('[data-unified-kpi="awaiting"]')).toBeNull();
     expect(el.querySelector('[data-unified-kpi="confirmation"] .metric')?.textContent).toBe('—');
     expect(el.querySelector('.dashboard-context a.primary')).toBeNull();
   });
