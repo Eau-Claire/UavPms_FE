@@ -1424,6 +1424,29 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(host.querySelector('.detection-card')?.textContent).toContain('LN-A:T1-T2');
   });
 
+  it('maintenance card shows the span code of a span defect when BE sends no tower code', () => {
+    const getSpan = vi.fn(() => of({ id: 'span-x', spanCode: 'LN-A:T1-T2' }));
+    TestBed.configureTestingModule({ providers: [{ provide: LinesApi, useValue: { getSpan } }] });
+    const task: MissionBackendMaintenanceTask = {
+      id: 't1', missionId: 'mission-1', detectionId: 'det-1', title: 'Đứt sợi dây dẫn', priority: 'Urgent',
+      towerCode: undefined, defectDescription: undefined, suggestedAction: undefined, status: 'Open',
+      assignedTeam: undefined, createdAt: undefined,
+    };
+    const host = setupResultsFixture(
+      'Manager',
+      [makeBackendDetection({ id: 'det-1', tower: undefined, targetAssetType: 'Span', spanId: 'span-x' })],
+      [task],
+      {},
+      'maintenance',
+    );
+    fixture.detectChanges();
+
+    const card = host.querySelector('.maint-task-card');
+    expect(card?.textContent).toContain('Khoảng cột');
+    expect(card?.textContent).toContain('LN-A:T1-T2');
+    expect(card?.textContent).not.toContain('Chưa có thông tin');
+  });
+
   it('shows saved mission media on the processing tab after a page reload', () => {
     const savedFiles: MissionSavedMedia[] = [
       {

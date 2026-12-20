@@ -58,6 +58,7 @@ describe('Mission maintenance card layout', () => {
     expect(head?.querySelector('.maint-ticket-status')).not.toBeNull();
     const labels = Array.from(card?.querySelectorAll('.maint-task-meta dt') ?? []).map((dt) => dt.textContent?.trim());
     expect(labels).toEqual(['Mức độ', 'Vị trí', 'Kỹ thuật viên', 'Mô tả']);
+    expect(card?.textContent).toContain('Chưa có thông tin');
     expect(card?.textContent).not.toContain('Hiện trạng');
     expect(card?.querySelector('.maint-task-footer a[href="/maintenance/t1"]')).not.toBeNull();
   });

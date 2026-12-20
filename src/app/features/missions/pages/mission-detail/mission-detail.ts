@@ -3676,6 +3676,18 @@ export class MissionDetail {
     return resolveDetectionAsset(detection, { towersById, spansById });
   }
 
+  /**
+   * BE chỉ trả mã cột gắn trực tiếp với khiếm khuyết; khiếm khuyết trên khoảng cột thì
+   * tra qua phát hiện của nhiệm vụ (detectionId) để hiện đúng mã khoảng cột.
+   */
+  protected maintenanceLocation(task: MissionMaintenanceTask): { label: string; code: string } {
+    if (task.towerCode) return { label: 'Cột điện', code: task.towerCode };
+    const detection = this.detections().find((item) => item.id === task.detectionId);
+    const asset = detection ? this.detectionAsset(detection) : null;
+    if (!asset || asset.code === '—') return { label: 'Vị trí', code: 'Chưa có thông tin' };
+    return { label: asset.label, code: asset.code };
+  }
+
   /** Phát hiện gắn khoảng cột ngoài snapshot nhiệm vụ: tra mã qua GET /spans/{id} (mỗi id một lần). */
   private resolveMissingSpanCodes(items: readonly MissionDetectionView[]): void {
     const linesApi = this.resolveLinesApi();
@@ -4074,7 +4086,7 @@ export class MissionDetail {
             id: t.id,
             title: t.title,
             priority: t.priority === 'Low' ? 'Scheduled' : t.priority,
-            towerCode: t.towerCode || 'Chưa có thông tin',
+            towerCode: t.towerCode ?? '',
             defectDescription: readableMaintenanceNote(t.defectDescription),
             suggestedAction: readableMaintenanceNote(t.suggestedAction),
             status: t.status,

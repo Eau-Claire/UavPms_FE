@@ -2200,9 +2200,10 @@
                             {{ maintenancePriorityText(task.priority) }}
                           </dd>
                         </div>
+                        @let location = maintenanceLocation(task);
                         <div>
-                          <dt>Vị trí</dt>
-                          <dd [title]="task.towerCode">{{ task.towerCode }}</dd>
+                          <dt>{{ location.label }}</dt>
+                          <dd [title]="location.code">{{ location.code }}</dd>
                         </div>
                         <div>
                           <dt>Kỹ thuật viên</dt>
