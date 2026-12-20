@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { concatMap, finalize, from, tap } from 'rxjs';
 import { MaintenanceProof } from '../../../../models/maintenance.models';
+import { ToastService } from '../../../../core/toast/toast.service';
 import { MaintenanceApi, maintenanceErrorMessage } from '../../data-access/maintenance-api';
 
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'];
@@ -32,6 +33,8 @@ interface PendingProof {
 export class ProofUpload {
   private readonly api = inject(MaintenanceApi);
   private readonly destroyRef = inject(DestroyRef);
+  // Kết quả tải lên báo bằng popup góc phải (tự tắt), không chiếm chỗ trong khung tải ảnh.
+  private readonly toast = inject(ToastService);
   private nextKey = 0;
 
   readonly ticketId = input.required<string>();
@@ -41,7 +44,6 @@ export class ProofUpload {
   protected readonly pending = signal<readonly PendingProof[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly status = signal('');
   protected readonly notes = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] });
 
   constructor() {
@@ -56,7 +58,6 @@ export class ProofUpload {
     const problems = files.map(proofFileProblem).filter((problem): problem is string => Boolean(problem));
     const accepted = files.filter((file) => !proofFileProblem(file));
     this.error.set(problems.join(' '));
-    this.status.set('');
     this.pending.update((items) => [
       ...items,
       ...accepted.map((file) => ({ key: this.nextKey++, file, previewUrl: createPreview(file) })),
@@ -80,7 +81,6 @@ export class ProofUpload {
     let done = 0;
     this.busy.set(true);
     this.error.set('');
-    this.status.set('');
     from(items)
       .pipe(
         concatMap((item) =>
@@ -98,7 +98,7 @@ export class ProofUpload {
       .subscribe({
         complete: () => {
           this.notes.reset('');
-          this.status.set(`Đã tải lên ${done} ảnh minh chứng.`);
+          this.toast.success(`Đã tải lên ${done} ảnh minh chứng.`);
         },
         error: (error: unknown) => {
           const prefix = done ? `Đã tải lên ${done} ảnh. ` : '';

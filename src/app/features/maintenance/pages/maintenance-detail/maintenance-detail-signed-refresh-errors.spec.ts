@@ -93,9 +93,8 @@ describe('FE-REQ-224 maintenance-detail FR-004 401/403 error display & retry hal
     fixture.detectChanges();
 
     expect(api.get).toHaveBeenCalledTimes(2);
-    const banner = host.querySelector<HTMLElement>('.md-banner-error[role="alert"]');
-    expect(banner).toBeTruthy();
-    expect((banner?.textContent ?? '').trim().length).toBeGreaterThan(0);
+    // Lỗi hiện bằng popup góc phải, không còn dải lỗi trong trang.
+    expect(host.querySelector('.md-banner-error')).toBeNull();
     expect(toast.error).toHaveBeenCalledOnce();
 
     proofImg.dispatchEvent(new Event('error'));
@@ -118,9 +117,8 @@ describe('FE-REQ-224 maintenance-detail FR-004 401/403 error display & retry hal
     fixture.detectChanges();
 
     expect(api.get).toHaveBeenCalledTimes(2);
-    const banner = host.querySelector<HTMLElement>('.md-banner-error[role="alert"]');
-    expect(banner).toBeTruthy();
-    expect((banner?.textContent ?? '').trim().length).toBeGreaterThan(0);
+    // Lỗi hiện bằng popup góc phải, không còn dải lỗi trong trang.
+    expect(host.querySelector('.md-banner-error')).toBeNull();
     expect(host.textContent).not.toContain('phân công cho kỹ thuật viên khác');
     expect(toast.error).toHaveBeenCalledOnce();
 

@@ -70,9 +70,7 @@
       <app-data-state kind="error" [message]="error()" (retry)="load()" />
     </section>
   } @else if (ticket(); as data) {
-    @if (actionError(); as err) {
-      <p class="md-banner-error" role="alert">{{ err }}</p>
-    }
+    <!-- Lỗi thao tác hiện bằng popup góc phải (ToastService), không chèn dải lỗi vào trang. -->
 
     <div class="md-layout" [attr.aria-busy]="loading()">
       <div class="md-main">

@@ -1,12 +1,12 @@
 .toast-viewport {
   position: fixed;
   top: 72px;
-  left: 20px;
-  right: auto;
+  right: 20px;
+  left: auto;
   z-index: 99999;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 0.75rem;
   max-width: 25rem;
   width: max(0px, calc(100vw - 40px));
@@ -27,7 +27,7 @@
   border: 1px solid #e2e8f0;
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
   overflow: hidden;
-  animation: toastSlideInFromLeft 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+  animation: toastSlideInFromRight 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
   transition: transform 0.2s ease, opacity 0.2s ease;
 
   &.toast-success {
@@ -140,9 +140,9 @@
   animation-fill-mode: forwards;
 }
 
-@keyframes toastSlideInFromLeft {
+@keyframes toastSlideInFromRight {
   0% {
-    transform: translateX(-110%);
+    transform: translateX(110%);
     opacity: 0;
   }
   100% {
