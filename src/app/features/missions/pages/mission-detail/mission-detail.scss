@@ -430,21 +430,10 @@
   font-weight: 600;
 }
 // Thành viên báo hoãn chặn cả nhiệm vụ: tô đỏ để Quản lý thấy ngay.
-.matrix-member-card.is-postponed {
-  border-color: var(--color-status-danger);
-  background: color-mix(in srgb, var(--color-status-danger) 6%, transparent);
-}
 .member-status-text.is-postponed {
   color: var(--color-status-danger);
 }
 // Thao tác phụ trên thẻ: chữ liên kết gọn ở góc phải, không chiếm cả chiều ngang thẻ.
-.btn-member-reassign {
-  align-self: flex-end;
-  height: 28px;
-  min-height: 28px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
 .reschedule-closed-note {
   display: block;
   margin-top: 4px;

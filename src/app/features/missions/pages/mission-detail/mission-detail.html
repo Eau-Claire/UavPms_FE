@@ -57,6 +57,19 @@
         </p>
       </div>
       <div class="head-actions mission-live-actions">
+        <!-- Một người báo hoãn thì cả đội không xác nhận được: thao tác xử lý đặt cạnh Dời lịch. -->
+        @if (postponedMember(); as postponed) {
+          @if (canReassignMember(postponed)) {
+            <button
+              type="button"
+              class="app-btn-primary"
+              [disabled]="actionBusy()"
+              (click)="openReassignModal(postponed)"
+            >
+              Đổi người khác
+            </button>
+          }
+        }
         @if (rescheduleAvailable()) {
           <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
         }
@@ -394,10 +407,7 @@
                     member of visibleConfirmationMembers();
                     track member.id || member.assignmentRole
                   ) {
-                    <div
-                      class="matrix-member-card"
-                      [class.is-postponed]="member.responseStatus === 'POSTPONED'"
-                    >
+                    <div class="matrix-member-card">
                       <div class="member-card-top">
                         <span class="member-role-badge">
                           {{ roleText(member.assignmentRole) }}
@@ -434,16 +444,6 @@
                             Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
                           </div>
                         }
-                      }
-                      @if (canReassignMember(member)) {
-                        <button
-                          type="button"
-                          class="app-btn-primary btn-member-reassign"
-                          [disabled]="actionBusy()"
-                          (click)="openReassignModal(member)"
-                        >
-                          Đổi người khác
-                        </button>
                       }
                     </div>
                   }
