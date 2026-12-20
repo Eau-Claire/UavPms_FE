@@ -48,6 +48,13 @@ function assetAnchor(row: DashboardRow) {
   return null;
 }
 
+// Chú thích màu biểu đồ tồn đọng: mỗi màu một loại, đọc như chú thích bản đồ.
+const BACKLOG_LEGEND = [
+  { label: 'Khẩn chưa lập phiếu', tone: 'danger' },
+  { label: 'Phiếu quá hạn', tone: 'warning' },
+  { label: 'Phiếu đang mở', tone: 'navy' },
+] as const;
+
 function needsVerification(row: DashboardRow): DashboardItem {
   const id = textOf(row, 'id');
   return {
@@ -191,8 +198,8 @@ export class OperationsDashboard {
   private backlogChart(): DashboardChart {
     const tickets = this.tickets();
     const defects = this.defects();
-    const label = 'Tồn đọng khiếm khuyết và phiếu theo phường / xã';
-    if (!tickets?.overdue || !defects) return { id: 'backlog', label, bars: [], detail: '—' };
+    const label = 'Tồn đọng khiếm khuyết và phiếu theo khu vực';
+    if (!tickets?.overdue || !defects) return { id: 'backlog', label, bars: [], legend: BACKLOG_LEGEND };
     const active = new Map<string, [number, number, number]>();
     const regions = this.regionNames();
     const lateIds = new Set(tickets.overdue.map((row) => textOf(row, 'id')));
@@ -210,12 +217,12 @@ export class OperationsDashboard {
       id, label: regions.get(id) ?? 'Khu vực chưa xác định', value: numberLabel(urgent + late + open),
       total: urgent + late + open,
       segments: [
-        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'danger' as const }, { value: open, tone: 'navy' as const },
+        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'warning' as const }, { value: open, tone: 'navy' as const },
       ],
     })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'vi'));
     return {
       id: 'backlog', label, bars: bars.slice(0, PREVIEW_SIZE), max: Math.max(1, bars[0]?.total ?? 0),
-      detail: 'Khẩn chưa lập phiếu · Quá hạn · Phiếu mở còn lại',
+      legend: BACKLOG_LEGEND,
     };
   }
 
@@ -259,7 +266,7 @@ export class OperationsDashboard {
         ...(defects ?? []).slice(0, PREVIEW_SIZE).map((row): DashboardItem => ({
           id: 'defect:' + textOf(row, 'id'), title: textOf(row, 'categoryName') || 'Khiếm khuyết',
           context: textOf(row, 'towerCode') || textOf(row, 'spanCode') || textOf(row, 'missionCode'),
-          meta: this.dateLabel(row, 'createdAt'), status: 'Khẩn cấp · Chưa lập phiếu', tone: 'danger',
+          meta: this.dateLabel(row, 'createdAt'), priority: 'Khẩn cấp', priorityTone: 'danger', status: 'Chưa lập phiếu', tone: 'danger',
           action: { label: 'Mở khiếm khuyết', route: ['/ai-review', textOf(row, 'id')] },
         })), ...(verification ?? []).slice(0, PREVIEW_SIZE).map(needsVerification),
       ].slice(0, PREVIEW_SIZE),

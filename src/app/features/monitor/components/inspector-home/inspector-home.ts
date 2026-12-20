@@ -7,7 +7,7 @@ import { UavRecord } from '../../../../models/drone-management.models';
 import { Mission, missionStatusLabel, normalizeMissionStatus } from '../../../../models/missions.models';
 import { describeHttpError } from '../../../../shared/errors/business-error-messages';
 import { formatVietnamDateTime } from '../../../../shared/utils/date-format.util';
-import { groupInspectorMissions, pollFieldMissions } from '../../data-access/field-dashboard';
+import { groupInspectorMissions, missionActionLink, pollFieldMissions } from '../../data-access/field-dashboard';
 import { DashboardChart, DashboardItem, DashboardTone, DashboardView, UnifiedDashboardShell } from '../unified-dashboard-shell/unified-dashboard-shell';
 import { inspectorWeek } from './inspector-metrics';
 
@@ -269,7 +269,7 @@ export class InspectorHome {
     const media = this.summary()?.media;
     const drones = this.summary()?.drones;
     const noMedia = new Set(media?.value?.filter(row => row.missing).map(row => row.id));
-    const awaitRows = this.groups().awaiting.map(mission => missionRow(mission, 'Xác nhận', 'warning'));
+    const awaiting = this.groups().awaiting;
     const uploads = this.groups().flying.filter(mission => noMedia.has(mission.id))
       .map(mission => missionRow(mission, 'Tải tư liệu', 'navy', 'upload'));
     const today = this.todayQueue();
@@ -280,13 +280,16 @@ export class InspectorHome {
     const relatedErrors = [missionError, checkIns?.error, media?.error, drones?.error].filter((error): error is string => Boolean(error));
     return {
       title: 'Tổng quan kiểm tra viên',
-      context: ['Kiểm tra viên', this.auth.user()?.fullName, 'Nhiệm vụ được giao', 'Giờ Việt Nam (UTC+7)'].filter(Boolean).join(' · '),
+      context: '',
+      // Không còn tab chờ xác nhận: nút góc phải ưu tiên Yêu cầu xác nhận, sau đó Check-in nhiệm vụ hôm nay.
+      cta: missionActionLink('Yêu cầu xác nhận', awaiting.map(mission => mission.id), { focus: 'awaiting-me' })
+        ?? missionActionLink('Check-in', today.checkIn.map(mission => mission.id), { status: 'Confirmed' }),
       updatedAt: this.missions.loadedAt(),
       loading: this.missions.loading(),
       errors: relatedErrors,
       kpis: [
-        { id: 'awaiting', label: 'Chờ tôi xác nhận', value: loaded ? awaitRows.length : null, detail: 'Phân công đang chờ phản hồi',
-          tone: awaitRows.length ? 'warning' : 'neutral', link: { label: 'Hồ sơ chờ tôi xác nhận', route: '/missions', query: { focus: 'awaiting-me' } } },
+        { id: 'awaiting', label: 'Chờ tôi xác nhận', value: loaded ? awaiting.length : null, detail: 'Phân công đang chờ phản hồi',
+          tone: awaiting.length ? 'warning' : 'neutral', link: { label: 'Hồ sơ chờ tôi xác nhận', route: '/missions', query: { focus: 'awaiting-me' } } },
         { id: 'today', label: 'Nhiệm vụ hôm nay cần bay', value: flightVerified ? today.rows.length : null,
           detail: 'Chờ Check-in: ' + (flightVerified ? VI_NUMBER.format(today.checkIn.length) : '—'),
           tone: today.checkIn.length ? 'warning' : 'neutral' },
@@ -297,9 +300,6 @@ export class InspectorHome {
       ],
       charts: [this.scheduleChart(), this.fleetChart()],
       tabs: [
-        { id: 'awaiting', label: 'Chờ tôi xác nhận', count: loaded ? awaitRows.length : null, rows: awaitRows,
-          error: missionError, loading: this.missions.loading(), urgent: awaitRows.length > 0,
-          links: [{ label: 'Xem nhiệm vụ chờ xác nhận', route: '/missions', query: { focus: 'awaiting-me' } }] },
         { id: 'flight-today', label: 'Hôm nay cần Check-in & bay', count: flightVerified ? today.rows.length : null,
           rows: today.rows, error: missionError ?? checkIns?.error, loading: this.missions.loading() || (loaded && !checkIns), urgent: today.checkIn.length > 0,
           links: [{ label: 'Mở danh sách nhiệm vụ của tôi', route: '/missions' }] },
@@ -307,7 +307,7 @@ export class InspectorHome {
           rows: uploads, error: missionError ?? media?.error, loading: loaded && !media,
           links: [{ label: 'Xem nhiệm vụ đang thực hiện', route: '/missions', query: { status: 'InProgress' } }] },
       ],
-      defaultTab: !awaitRows.length && today.rows.length ? 'flight-today' : 'awaiting',
+      defaultTab: 'flight-today',
     };
   });
 

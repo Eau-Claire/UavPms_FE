@@ -70,12 +70,13 @@ describe('TechnicianHome', () => {
   it('groups my tickets by status and highlights overdue ones', async () => {
     const { el, maintenanceApi, openTab } = await setup();
     expect(maintenanceApi.mine).toHaveBeenCalledTimes(1);
-    expect(el.textContent).toMatch(/kỹ thuật viên/i);
+    expect(el.querySelector('h1')?.textContent).toMatch(/kỹ thuật viên/i);
 
     const rows = () => Array.from(el.querySelectorAll('[role="tabpanel"] tbody tr'));
     const codes = () => rows().map(row => row.querySelector('td')?.textContent?.trim());
     expect(codes()).toEqual(['PBT-open-late']);
-    expect(rows()[0].querySelector('.status')?.getAttribute('data-tone')).toBe('danger');
+    // Cột Ưu tiên và Trạng thái tách riêng; ô trạng thái là ô .status thứ hai.
+    expect(rows()[0].querySelectorAll('.status')[1]?.getAttribute('data-tone')).toBe('danger');
     expect(rows()[0].textContent).toContain('Quá hạn');
     expect(rows()[0].querySelector('a.app-btn-action')?.getAttribute('href')).toBe('/maintenance/open-late');
 
@@ -85,9 +86,8 @@ describe('TechnicianHome', () => {
     expect(el.querySelector('[role="tabpanel"]')?.textContent).toContain('Đang sửa chữa');
     expect(el.querySelector('[role="tabpanel"]')?.textContent).toContain('Chờ nghiệm thu');
 
-    openTab('awaiting');
-    expect(rows()).toHaveLength(0);
-    expect(el.querySelector('[role="tabpanel"]')?.textContent).toContain('Không có đầu việc tồn đọng trong ca');
+    // Bu 2026-12-20: không còn tab chờ xác nhận bay.
+    expect(el.querySelector('[data-dashboard-view="awaiting"]')).toBeNull();
   });
 
   it('does not show unrelated UAV maintenance metrics on the assigned-ticket dashboard', async () => {
@@ -101,11 +101,10 @@ describe('TechnicianHome', () => {
       id: 'm-tech', title: 'Nhiệm vụ của kỹ thuật viên', status: 'PendingAcceptance',
       team: [{ userId: 'u-tech', assignmentRole: 'Technician', status: 'Active', responseStatus: 'Pending' }],
     });
-    const { el, openTab } = await setup([ownMission]);
-    openTab('awaiting');
-    const link = el.querySelector('[role="tabpanel"] tbody a.app-btn-action');
+    const { el } = await setup([ownMission]);
+    const link = el.querySelector('.dashboard-context a.primary');
     expect(link?.getAttribute('href')).toBe('/missions/m-tech');
-    expect(link?.textContent).toBe('Xem và xác nhận');
+    expect(link?.textContent?.trim()).toBe('Yêu cầu xác nhận');
     expect(el.textContent).not.toContain('Chờ check-in');
   });
 });

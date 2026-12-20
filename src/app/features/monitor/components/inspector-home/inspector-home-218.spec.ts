@@ -63,9 +63,11 @@ describe('FE-REQ-218 FR-003 Inspector dashboard', () => {
     const dayOne = page.querySelector('[data-bar="2026-12-11"]');
     expect(dayOne?.textContent).toContain('1');
     expect(page.querySelector('[data-bar="2026-12-10"]')).toBeNull();
-    const awaiting = page.querySelector('[role="tabpanel"]');
-    expect(awaiting?.textContent).toContain('NV-WAITING');
-    expect(awaiting?.textContent).not.toContain('NV-ACCEPTED');
+    // Bu 2026-12-20: không còn tab chờ xác nhận; nút góc phải chỉ dẫn tới nhiệm vụ tôi chưa nhận.
+    const cta = page.querySelector('.dashboard-context a.primary');
+    expect(cta?.textContent?.trim()).toBe('Yêu cầu xác nhận');
+    expect(cta?.getAttribute('href')).toBe('/missions/waiting');
+    expect(page.querySelector('a[href="/missions/accepted"]')).toBeNull();
   });
 
   it('keeps checked, skipped and remaining tower counts separate and reads primary UAV and media metadata only', async () => {

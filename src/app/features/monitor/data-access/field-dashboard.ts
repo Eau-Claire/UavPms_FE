@@ -133,6 +133,23 @@ export const groupInspectorMissions = (
 
 export const fieldMissionLink = (mission: Mission): readonly string[] => ['/missions', mission.id];
 
+/** Nút góc phải dashboard (thay tab danh sách): một nhiệm vụ thì mở thẳng nhiệm vụ đó, nhiều thì mở danh sách đã lọc. */
+export interface FieldActionLink {
+  readonly label: string;
+  readonly route: string | readonly string[];
+  readonly query?: Readonly<Record<string, string>>;
+}
+
+export function missionActionLink(
+  label: string,
+  missionIds: readonly string[],
+  listQuery: Readonly<Record<string, string>>,
+): FieldActionLink | undefined {
+  if (!missionIds.length) return undefined;
+  if (missionIds.length === 1) return { label, route: ['/missions', missionIds[0]] };
+  return { label: `${label} (${missionIds.length})`, route: '/missions', query: listQuery };
+}
+
 // ---------------------------------------------------------------------------
 // Technician: GET /maintenance/tickets/my, GET /drones?detailed=true
 // ---------------------------------------------------------------------------

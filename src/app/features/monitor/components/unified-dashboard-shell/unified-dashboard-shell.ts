@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -28,6 +27,8 @@ export interface DashboardChart {
   bars: readonly DashboardBar[];
   max?: number;
   detail?: string;
+  /** Chú thích màu dạng vạch ngắn (giống bản đồ), thay cho câu mô tả khó đọc. */
+  legend?: readonly { label: string; tone: DashboardTone }[];
   marker?: string;
 }
 export interface DashboardItem {
@@ -35,6 +36,9 @@ export interface DashboardItem {
   title: string;
   context?: string;
   meta?: string;
+  /** Mức ưu tiên tách riêng cột với trạng thái xử lý (ví dụ Khẩn cấp | Chưa lập phiếu). */
+  priority?: string;
+  priorityTone?: DashboardTone;
   status?: string;
   tone?: DashboardTone;
   action?: DashboardLink;
@@ -48,7 +52,7 @@ export interface DashboardTab {
   error?: string;
   loading?: boolean;
   urgent?: boolean;
-  columns?: readonly [string, string, string, string, string];
+  columns?: readonly [string, string, string, string, string, string];
   /** Ghi chú trung tính (không phải lỗi), ví dụ phạm vi dữ liệu đang xét. */
   note?: string;
   /** Câu báo trống riêng của tab, nói rõ tab chỉ đếm loại đầu việc nào. */
@@ -74,7 +78,7 @@ const NUMBER = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
 @Component({
   selector: 'app-unified-dashboard-shell',
-  imports: [DatePipe, RouterLink],
+  imports: [RouterLink],
   templateUrl: './unified-dashboard-shell.html',
   styleUrl: './unified-dashboard-shell.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
