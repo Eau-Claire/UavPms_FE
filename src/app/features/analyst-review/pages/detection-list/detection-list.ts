@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { debounceTime, distinctUntilChanged, finalize, Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged, EMPTY, expand, finalize, map, Observable, reduce, Subject, Subscription } from 'rxjs';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { defectStatusColorClass, detectionStatusLabel, statusColorClass } from '../../../../shared/status/status';
 import { ToastService } from '../../../../core/toast/toast.service';
@@ -37,6 +37,8 @@ type ReviewStatusFilter = 'Pending' | 'Confirmed' | 'Rejected' | 'Labeling';
 
 const GUID_NOT_FOUND_MESSAGE = 'Không tìm thấy khiếm khuyết';
 const GUID_LOOKUP_ERROR_FALLBACK = 'Không thể tra cứu khiếm khuyết theo mã.';
+
+const PRIORITY_SCAN_SIZE = 100;
 
 @Component({
   selector: 'app-detection-list',
@@ -330,12 +332,14 @@ export class DetectionList {
     };
     if (typeof this.api.listReviewed === 'function') this.fetchReviewedCounts(params.search);
 
-    const req$ =
+    const request = (p: typeof params): Observable<AnomalyPage> =>
       filter === 'Pending'
-        ? this.api.listPending(params)
+        ? this.api.listPending(p)
         : filter === 'Confirmed'
-          ? this.api.listReviewed('Confirmed', params)
-          : this.api.listReviewed('Rejected', params);
+          ? this.api.listReviewed('Confirmed', p)
+          : this.api.listReviewed('Rejected', p);
+    const priority = this.priorityFilter();
+    const req$ = priority ? this.filteredByPriority(request, params, priority) : request(params);
 
     this.activeSub = req$
       .pipe(
@@ -348,7 +352,7 @@ export class DetectionList {
       .subscribe({
         next: (res) => {
           this.response.set(res);
-          if (filter === 'Pending') {
+          if (filter === 'Pending' && !priority) {
             this.pendingCount.set(res.totalCount);
           }
         },
@@ -368,6 +372,37 @@ export class DetectionList {
   protected onPriorityChange(event: Event): void {
     const val = ((event.target as HTMLSelectElement | null)?.value ?? '') as '' | 'emergency' | 'normal';
     this.priorityFilter.set(val);
+    this.page.set(1);
+    this.load();
+  }
+
+  /**
+   * BE không lọc theo mức độ: đọc hết các trang của tab, lọc khẩn cấp/bình thường như trên thẻ,
+   * rồi tự phân trang để tổng số và số trang khớp với bộ lọc (không còn "298 bản ghi" khi chỉ lọc 20 dòng).
+   */
+  private filteredByPriority(
+    request: (p: { pageIndex: number; pageSize: number; search: string }) => Observable<AnomalyPage>,
+    params: { pageIndex: number; pageSize: number; search: string },
+    priority: 'emergency' | 'normal',
+  ): Observable<AnomalyPage> {
+    const fetch = (pageIndex: number) => request({ pageIndex, pageSize: PRIORITY_SCAN_SIZE, search: params.search });
+    return fetch(1).pipe(
+      expand((res) => (res.pageIndex < res.totalPages ? fetch(res.pageIndex + 1) : EMPTY)),
+      reduce((rows, res) => [...rows, ...res.items], [] as AnomalyItem[]),
+      map((rows) => {
+        const matched = rows.filter((item) => (priority === 'emergency') === this.isEmergencyItem(item));
+        const totalPages = Math.max(1, Math.ceil(matched.length / params.pageSize));
+        const pageIndex = Math.min(Math.max(1, params.pageIndex), totalPages);
+        const start = (pageIndex - 1) * params.pageSize;
+        return {
+          items: matched.slice(start, start + params.pageSize),
+          totalCount: matched.length,
+          pageIndex,
+          pageSize: params.pageSize,
+          totalPages,
+        };
+      }),
+    );
   }
 
   protected resetFilters(): void {
