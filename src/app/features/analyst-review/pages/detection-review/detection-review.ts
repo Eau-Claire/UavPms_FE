@@ -57,6 +57,9 @@ interface ReviewNavigationState {
   readonly missionTargets?: readonly MissionTarget[];
 }
 
+const hasGps = (item: Pick<AnomalyItem, 'latitude' | 'longitude'>): boolean =>
+  item.latitude !== null && item.latitude !== undefined && item.longitude !== null && item.longitude !== undefined;
+
 @Component({
   selector: 'app-detection-review',
   imports: [DatePipe, DecimalPipe, RouterLink, FormsModule, AnomalyTowerAssignmentPanel],
@@ -343,6 +346,35 @@ export class DetectionReview {
       });
   }
 
+  /**
+   * Khiếm khuyết thiếu GPS ảnh nhưng đã gắn cột: hiển thị tọa độ của cột (gắn nhãn "Tọa độ cột").
+   * Không ghi đè GPS có sẵn; khoảng cột không có tọa độ nên giữ trống.
+   */
+  private fillCoordsFromTower(towerId: string | null | undefined, towerCode: string | null | undefined): void {
+    if (!towerCode || typeof this.api.searchTowers !== 'function') return;
+    const targetDetectionId = this.detectionId();
+    this.api
+      .searchTowers(towerCode, 5)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (towers) => {
+          if (this.detectionId() !== targetDetectionId) return;
+          const matched = towers.find((t) => t.id === towerId || t.towerCode === towerCode);
+          if (!matched || !Number.isFinite(matched.latitude) || !Number.isFinite(matched.longitude)) return;
+          let updatedFromLookup = false;
+          this.detection.update((current) => {
+            if (!current || hasGps(current)) return current;
+            updatedFromLookup = true;
+            return { ...current, latitude: matched.latitude, longitude: matched.longitude };
+          });
+          if (updatedFromLookup) this.coordsFromTower.set(true);
+        },
+        error: (err: unknown) => {
+          this.toast.error(anomalyErrorMessage(err, 'Không thể tải tọa độ GPS của cột điện đã chọn.'));
+        },
+      });
+  }
+
   private setDetection(item: AnomalyItem, superseded: readonly AnomalyItem[]): void {
     this.detection.set(item);
     this.supersededItems.set(superseded);
@@ -351,6 +383,8 @@ export class DetectionReview {
     if (missionKey && (this.loadedTargetsMissionKey !== missionKey || !this.missionTowers().length)) {
       this.loadMissionTowersIfNeeded(missionKey);
     }
+    const onSpan = item.targetAssetType === 'Span' || (!item.towerId && Boolean(item.spanId));
+    if (!hasGps(item) && !onSpan && item.towerId) this.fillCoordsFromTower(item.towerId, item.towerCode);
     if (item.analysisRunId) {
       this.api
         .getAnalysisRun(item.analysisRunId)
@@ -512,7 +546,7 @@ export class DetectionReview {
     const cleaned = trimmed
       .replace(/^\[(False Positive|Wrong Class|Poor Image Quality|Duplicate|Insufficient Evidence|Other)\]\s*/i, '')
       .trim();
-    return cleaned || 'Bác bỏ nhận diện AI.';
+    return cleaned || 'Từ chối nhận diện AI.';
   }
 
   protected onTowerAssigned(result: AnomalyTowerAssignment): void {
@@ -584,37 +618,7 @@ export class DetectionReview {
       this.coordsFromTower.set(true);
     }
 
-    if (needsLookupCoords && result.towerCode && typeof this.api.searchTowers === 'function') {
-      const targetDetectionId = this.detectionId();
-      this.api
-        .searchTowers(result.towerCode, 5)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: (towers) => {
-            if (this.detectionId() !== targetDetectionId) return;
-            const matched = towers.find((t) => t.id === result.towerId || t.towerCode === result.towerCode);
-            if (!matched || !Number.isFinite(matched.latitude) || !Number.isFinite(matched.longitude)) return;
-            let updatedFromLookup = false;
-            this.detection.update((current) => {
-              if (!current) return null;
-              const hasCoords =
-                current.latitude !== null &&
-                current.latitude !== undefined &&
-                current.longitude !== null &&
-                current.longitude !== undefined;
-              if (hasCoords) return current;
-              updatedFromLookup = true;
-              return { ...current, latitude: matched.latitude, longitude: matched.longitude };
-            });
-            if (updatedFromLookup) {
-              this.coordsFromTower.set(true);
-            }
-          },
-          error: (err: unknown) => {
-            this.toast.error(anomalyErrorMessage(err, 'Không thể tải tọa độ GPS của cột điện đã chọn.'));
-          },
-        });
-    }
+    if (needsLookupCoords) this.fillCoordsFromTower(result.towerId, result.towerCode);
 
     this.towerRequired.set(false);
     this.feedbackType.set('success');
@@ -727,7 +731,7 @@ export class DetectionReview {
     if (!item || !this.canReview() || !this.isReviewable() || this.actionBusy()) return;
 
     const detail = this.rejectDetailNotes().trim();
-    const fullNotes = detail || 'Bác bỏ nhận diện AI.';
+    const fullNotes = detail || 'Từ chối nhận diện AI.';
 
     this.actionBusy.set(true);
     this.feedbackMessage.set('');

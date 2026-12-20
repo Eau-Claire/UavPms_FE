@@ -99,11 +99,11 @@ describe('DetectionReview', () => {
       categoryName: 'Bát cách điện vỡ',
       missionCode: 'mission-1',
       validationStatus: 'Rejected',
-      analystNotes: '[False Positive] Bác bỏ nhận diện AI.',
+      analystNotes: '[False Positive] Từ chối nhận diện AI.',
     });
     const host = setup(of(legacy), 'Analyst').nativeElement as HTMLElement;
     const notesText = host.querySelector('.notes-body-text')?.textContent?.trim();
-    expect(notesText).toBe('Bác bỏ nhận diện AI.');
+    expect(notesText).toBe('Từ chối nhận diện AI.');
     expect(notesText).not.toContain('[False Positive]');
   });
 
@@ -122,7 +122,7 @@ describe('DetectionReview', () => {
 
     expect(validateSpy).toHaveBeenCalledWith('anomaly-1', {
       status: 'Rejected',
-      analystNotes: 'Bác bỏ nhận diện AI.',
+      analystNotes: 'Từ chối nhận diện AI.',
     });
   });
 

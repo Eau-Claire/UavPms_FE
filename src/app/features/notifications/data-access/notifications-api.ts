@@ -98,6 +98,15 @@ export const extractNotificationActorId = (value: unknown): string => {
   return rawActorId;
 };
 
+// BE (đã đóng băng) còn ghi câu cũ "minh chứng trước/sau"; quy trình hiện chỉ gửi ảnh minh chứng sau sửa chữa.
+const LEGACY_BODY_PHRASES: readonly (readonly [string, string])[] = [
+  ['đã có minh chứng trước/sau và báo cáo kỹ thuật', 'đã có ảnh minh chứng và báo cáo kỹ thuật'],
+];
+
+export function notificationBodyCopy(body: string): string {
+  return LEGACY_BODY_PHRASES.reduce((text, [legacy, current]) => text.replace(legacy, current), body);
+}
+
 export const normalizeNotification = (value: unknown, fallbackId = ''): AppNotification => {
   const source = unwrapNotificationSource(value);
   const rawId = readFirstString(source, NOTIFICATION_ID_KEYS);
@@ -126,7 +135,9 @@ export const normalizeNotification = (value: unknown, fallbackId = ''): AppNotif
     referenceType: readFirstString(source, ['referenceType', 'entityType', 'ReferenceType', 'EntityType']) || undefined,
     referenceId,
     title: readFirstString(source, ['title', 'subject', 'Title', 'Subject']),
-    body: readFirstString(source, ['body', 'message', 'content', 'description', 'Body', 'Message', 'Content', 'Description']),
+    body: notificationBodyCopy(
+      readFirstString(source, ['body', 'message', 'content', 'description', 'Body', 'Message', 'Content', 'Description']),
+    ),
     createdAt,
     isRead,
   };

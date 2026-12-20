@@ -221,7 +221,7 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
     expect(skippedSteps[2].classList.contains('pending')).toBe(true);
     expect(skippedSteps[3].classList.contains('pending')).toBe(true);
     expect(skippedCtx.host.querySelector('.processing-hero-pipeline')?.textContent).toContain(
-      '2 tệp không được AI phân tích.',
+      '2 khung hình chụp thủ công không cần AI phân tích.',
     );
     TestBed.resetTestingModule();
 
@@ -241,7 +241,7 @@ describe('FE-REQ-249 FR-005, FR-006 & FR-009: Remove Activity tab, honest AI ste
     const mixedSteps = Array.from(mixedCtx.host.querySelectorAll('.proc-pipeline-flow .step'));
     expect(mixedSteps.every((s) => s.classList.contains('done'))).toBe(true);
     expect(mixedCtx.host.querySelector('.processing-hero-pipeline')?.textContent).toContain(
-      'Đã hoàn tất phân tích 3 tệp; 1 tệp không được AI phân tích.',
+      'AI đã phân tích xong 3 tệp; 1 khung hình chụp thủ công không cần AI phân tích.',
     );
   });
 

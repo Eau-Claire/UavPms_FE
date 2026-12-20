@@ -99,7 +99,7 @@
           (keydown)="onTabKeydown($event, towersTab, spansTab)"
         >
           <span>Khoảng cột</span>
-          <span class="tab-count tabular-nums">({{ spans().pagination.totalItems }})</span>
+          <span class="tab-count tabular-nums">({{ activeSpanCount() }})</span>
         </button>
       </nav>
 
@@ -125,7 +125,7 @@
             </div>
             <label class="toolbar-label inline-flex items-center gap-2" for="line-towers-inactive">
               <input id="line-towers-inactive" type="checkbox" [checked]="includeInactiveTowers()" (change)="toggleInactiveTowers($event)" />
-              Hiện đã ngừng hoạt động
+              Chỉ hiện đã ngừng hoạt động
             </label>
           </div>
           <div class="toolbar-actions">
@@ -141,21 +141,21 @@
         <div class="app-table-scroll detail-tab-stage">
           <table class="app-data-table">
             <colgroup>
-              <col style="width: 76px" />
+              <col style="width: 84px" />
               <col style="width: 175px" />
               <col style="width: auto" />
               <col style="width: 210px" />
               <col style="width: 130px" />
               <col style="width: 120px" />
-              <col style="width: 96px" />
+              <col style="width: 110px" />
             </colgroup>
             <thead>
               <tr>
-                <th scope="col" class="col-center">Vị trí</th>
+                <th scope="col" class="col-center">Thứ tự</th>
                 <th scope="col">Mã cột</th>
                 <th scope="col">Loại cột</th>
                 <th scope="col">Tọa độ</th>
-                <th scope="col" class="col-center">Thứ tự hiện lưu</th>
+                <th scope="col" class="col-status">Trạng thái</th>
                 <th scope="col" class="col-center">Sắp xếp</th>
                 <th scope="col" class="col-center col-sticky-right">Thao tác</th>
               </tr>
@@ -171,10 +171,10 @@
                   </td>
                   <td class="cell-secondary">{{ item.tower.towerType || '—' }}</td>
                   <td class="tabular-nums cell-secondary">{{ item.tower.latitude | number: '1.5-6' }}, {{ item.tower.longitude | number: '1.5-6' }}</td>
-                  <td class="col-center tabular-nums">{{ item.tower.sequenceOrder ?? '—' }}</td>
+                  <td class="col-status"><span [class]="statusClass(item.tower.isActive)">{{ statusLabel(item.tower.isActive) }}</span></td>
                   <td class="col-center">
                     @if (item.index < 0) {
-                      <span class="text-slate-600 font-semibold">Ngừng hoạt động</span>
+                      <span class="cell-secondary">—</span>
                     } @else {
                       <button
                         type="button"
@@ -197,7 +197,7 @@
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="7" class="app-empty-cell">{{ towerSearch().trim() ? 'Không có cột phù hợp từ khóa tìm kiếm.' : 'Đường dây chưa có cột đang hoạt động.' }}</td></tr>
+                <tr><td colspan="7" class="app-empty-cell">{{ towerSearch().trim() ? 'Không có cột phù hợp từ khóa tìm kiếm.' : includeInactiveTowers() ? 'Không có cột đã ngừng hoạt động.' : 'Đường dây chưa có cột đang hoạt động.' }}</td></tr>
               }
             </tbody>
           </table>
@@ -225,9 +225,20 @@
       >
         <div class="detail-tab-toolbar">
           <div class="toolbar-filters">
-            <label class="toolbar-field" for="line-spans-inactive">
+            <div class="toolbar-search">
+              <input
+                id="line-span-search"
+                type="search"
+                aria-label="Tìm theo mã khoảng cột, mã cột"
+                placeholder="Tìm theo mã khoảng cột, mã cột"
+                autocomplete="off"
+                [value]="spanSearch()"
+                (input)="onSpanSearch($event)"
+              />
+            </div>
+            <label class="toolbar-label inline-flex items-center gap-2" for="line-spans-inactive">
               <input id="line-spans-inactive" type="checkbox" [checked]="includeInactiveSpans()" (change)="toggleInactiveSpans($event)" />
-              <span class="toolbar-label">Hiện cả khoảng cột đã ngừng (lịch sử)</span>
+              Chỉ hiện đã ngừng hoạt động
             </label>
           </div>
         </div>
@@ -261,7 +272,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (span of spans().items; track span.id) {
+              @for (span of pagedSpans(); track span.id) {
                 <tr>
                   <td class="col-center tabular-nums">{{ span.sequenceOrder ?? '—' }}</td>
                   <td>
@@ -290,19 +301,19 @@
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="7" class="app-empty-cell">{{ spansLoading() ? 'Đang tải khoảng cột...' : 'Chưa có khoảng cột.' }}</td></tr>
+                <tr><td colspan="7" class="app-empty-cell">{{ spansLoading() ? 'Đang tải khoảng cột...' : spanSearch().trim() ? 'Không có khoảng cột phù hợp từ khóa tìm kiếm.' : includeInactiveSpans() ? 'Không có khoảng cột đã ngừng hoạt động.' : 'Chưa có khoảng cột.' }}</td></tr>
               }
             </tbody>
           </table>
         </div>
-        @if (spans().pagination.totalItems > 0) {
+        @if (filteredSpans().length > 0) {
           <footer class="app-pagination-footer">
             <app-pagination
-              [page]="spans().pagination.page"
-              [totalPages]="spans().pagination.totalPages"
-              [totalCount]="spans().pagination.totalItems"
+              [page]="spanPage()"
+              [totalPages]="spanTotalPages()"
+              [totalCount]="filteredSpans().length"
               [pageSize]="spanPageSize"
-              (pageChanged)="loadSpans($event)"
+              (pageChanged)="goToSpanPage($event)"
             />
           </footer>
         }

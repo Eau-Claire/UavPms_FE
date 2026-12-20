@@ -52,17 +52,17 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     const host = fixture.nativeElement as HTMLElement;
     const buttons = tabs(host);
     expect(host.querySelectorAll('.detail-tabs-card')).toHaveLength(1);
+    // Bu 2026-12-20: bỏ tab Chờ tôi xác nhận (thay bằng nút Yêu cầu xác nhận góc phải).
     expect(buttons.map(button => button.textContent?.trim())).toEqual([
-      expect.stringContaining('Chờ tôi xác nhận'),
       expect.stringContaining('Khiếm khuyết khẩn chờ thẩm định'),
       expect.stringContaining('Tư liệu và báo lỗi hiện trường'),
     ]);
-    expect(buttons[1].getAttribute('aria-selected')).toBe('true');
+    expect(buttons[0].getAttribute('aria-selected')).toBe('true');
     expect(activePanels(host)).toHaveLength(1);
     expect(activePanels(host)[0].querySelector('a.app-btn-action')?.getAttribute('href')).toBe('/ai-review/one');
-    buttons[0].click();
+    buttons[1].click();
     fixture.detectChanges();
-    expect(buttons[0].getAttribute('aria-selected')).toBe('true');
+    expect(buttons[1].getAttribute('aria-selected')).toBe('true');
     expect(activePanels(host)).toHaveLength(1);
     expect(activePanels(host)[0].querySelector('a.app-btn-action[href="/missions/complete"]')).toBeNull();
   });
@@ -74,8 +74,8 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     const host = fixture.nativeElement as HTMLElement;
     const buttons = tabs(host);
     expect(host.querySelectorAll('.detail-tabs-card')).toHaveLength(1);
+    // Bu 2026-12-20: bỏ tab Chờ tôi xác nhận (thay bằng nút Yêu cầu xác nhận góc phải).
     expect(buttons.map(button => button.textContent?.trim())).toEqual([
-      expect.stringContaining('Chờ tôi xác nhận'),
       expect.stringContaining('Check-in'),
       expect.stringContaining('chưa có tư liệu'),
     ]);
@@ -93,7 +93,8 @@ describe('FE-REQ-208 FR-009 dashboard system tabs', () => {
     const host = fixture.nativeElement as HTMLElement;
     const http = TestBed.inject(HttpTestingController);
     const buttons = tabs(host);
-    expect(buttons).toHaveLength(3);
+    // Bu 2026-12-20: thêm tab Nhiệm vụ đang thực hiện cho Manager/Admin.
+    expect(buttons).toHaveLength(4);
     expect(host.textContent).not.toContain('Nhật ký quản trị');
     expect(buttons.every(button => button.classList.contains('detail-tab-btn') && !button.classList.contains('app-btn-secondary'))).toBe(true);
     expect(buttons[0].getAttribute('aria-selected')).toBe('true');

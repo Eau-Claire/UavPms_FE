@@ -257,11 +257,8 @@ describe('FE-REQ-249 FR-002 & FR-008: Eliminates raw BE enum/code strings and in
       (el) => el.textContent?.trim() ?? '',
     );
     expect(host.textContent).not.toContain('Trạng thái máy chủ:');
-    expect(savedStatuses).toEqual([
-      'Không phân tích AI',
-      'Phát hiện bất thường',
-      'Trạng thái khác',
-    ]);
+    // Bu 2026-12-20: tab Xử lý chỉ giữ tiến trình; thẻ tệp đã lưu chỉ còn ở Thẩm định tư liệu.
+    expect(savedStatuses).toEqual([]);
   });
 
   it('FR-002: translates raw categoryCode across FieldReportList, MaintenanceDetail, TowerDetail, and StandaloneUpload', async () => {

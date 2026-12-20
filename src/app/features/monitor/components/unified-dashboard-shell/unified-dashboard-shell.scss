@@ -13,13 +13,14 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 .refresh:disabled { cursor: wait; }
 .primary { display: inline-flex; align-items: center; background: #1d4f91; color: #fff; border-color: #1d4f91; }
 .kpis, .charts { display: grid; gap: 12px; min-width: 0; }
-.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpis { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dash-panel { box-sizing: border-box; box-shadow: none; margin: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; min-width: 0; }
 .kpi { position: relative; display: grid; align-content: center; gap: 2px; height: 84px; padding: 10px 14px; }
 .kpi-label { font-size: 12px; font-weight: 500; color: #475569; }
 .kpi-label .app-btn-action { display: inline; padding: 0; font: inherit; line-height: 16px; }
 .kpi-label .app-btn-action::after { position: absolute; inset: 0; content: ''; }
+.kpi-label .kpi-tab-link { border: 0; background: none; cursor: pointer; text-align: left; }
 .kpi:focus-within { outline: 2px solid #1d4f91; outline-offset: 2px; }
 .kpi-label, .dim, .chart-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .metric { font-size: 24px; line-height: 28px; }
@@ -28,6 +29,8 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 [data-tone='navy'] { --tone: #1d4f91; }
 [data-tone='success'] { --tone: #15803d; }
 [data-tone='neutral'] { --tone: #475569; }
+[data-tone='alert'] { --tone: #eab308; }
+[data-tone='info'] { --tone: #0d9488; }
 .kpi[data-tone='danger'] .metric, .kpi[data-tone='warning'] .metric { color: var(--tone); }
 .chart { height: 196px; }
 .chart-heading { padding: 0 12px; height: 36px; border-bottom: 1px solid #e2e8f0; }
@@ -36,6 +39,9 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 .track { display: flex; height: 9px; background: #e2e8f0; overflow: hidden; }
 .track i { background: var(--tone); flex-shrink: 0; }
 .chart-empty { color: #475569; font-size: 12px; }
+.chart-legend { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #475569; }
+.chart-legend li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.chart-legend i { display: inline-block; width: 14px; height: 6px; border-radius: 1px; background: var(--tone); }
 .detail-tabs-card { display: grid; grid-template-rows: 40px 1fr 32px; height: 284px; overflow: hidden; }
 .detail-tab-bar { display: flex; align-items: stretch; overflow-x: auto; border-bottom: 1px solid #cbd5e1; }
 .detail-tab-btn { appearance: none; display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; height: 39px; font: inherit; font-size: 12px; font-weight: 600; background: none; color: #475569; border: 0; border-bottom: 2px solid transparent; padding: 0 13px; cursor: pointer; white-space: nowrap; }
@@ -45,10 +51,11 @@ time, .count, .metric, .chart-value { font-family: var(--font-sans); font-varian
 .urgent { color: #b91c1c; }
 .queue-stage { min-height: 0; overflow: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-col:first-child { width: 26%; }
-col:nth-child(2) { width: 22%; }
+col:first-child { width: 24%; }
+col:nth-child(2) { width: 20%; }
 col:nth-child(3) { width: 15%; }
-col:nth-child(4) { width: 19%; }
+col:nth-child(4) { width: 12%; }
+col:nth-child(5) { width: 17%; }
 th, td { text-align: left; padding: 0 12px; font-size: 13px; border-bottom: 1px solid #d5dce6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 th { height: 32px; color: #475569; background: #f8fafc; font-weight: 600; }
 td { height: 35.5px; }
@@ -59,7 +66,7 @@ footer { padding: 0 12px; background: #f8fafc; border-top: 1px solid #d5dce6; }
 .footer-links { justify-content: end; }
 .empty, .source-error { padding: 10px 12px; }
 .source-error { color: #b91c1c; font-size: 12px; }
-.source-note { padding: 8px 12px 0; }
+.source-note { color: #475569; }
 .source-error button { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 760px) {

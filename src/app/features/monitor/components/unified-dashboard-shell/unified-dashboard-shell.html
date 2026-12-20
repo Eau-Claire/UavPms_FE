@@ -2,7 +2,6 @@
   <header data-dashboard-tier="context" class="dashboard-context">
     <div class="heading">
       <h1>{{ view().title }}</h1>
-      <p>{{ view().context }} · Cập nhật: <time>{{ (view().updatedAt | date:'dd/MM/yyyy HH:mm':'+0700') || '—' }}</time></p>
     </div>
     <div class="tools">
       @if (view().regions; as regions) {
@@ -13,7 +12,6 @@
           @for (region of regions; track region.id) { <option [value]="region.id">{{ region.label }}</option> }
         </select>
       }
-      <button type="button" class="refresh" [disabled]="view().loading" (click)="refresh.emit()">Làm mới</button>
       @if (view().cta; as cta) { <a class="primary" [routerLink]="cta.route" [queryParams]="cta.query">{{ cta.label }}</a> }
     </div>
   </header>
@@ -22,7 +20,9 @@
     @for (kpi of view().kpis; track kpi.id) {
       <article class="dash-panel kpi" [attr.data-unified-kpi]="kpi.id" [attr.data-dashboard-kpi]="kpi.id" [attr.data-tone]="kpi.tone">
         <div class="kpi-label">
-          @if (kpi.link; as link) {
+          @if (kpi.tab; as tabId) {
+            <button type="button" class="app-btn-action kpi-tab-link" (click)="choose(tabId)">{{ kpi.label }}</button>
+          } @else if (kpi.link; as link) {
             <a class="app-btn-action" [routerLink]="link.route" [queryParams]="link.query">{{ kpi.label }}</a>
           } @else { {{ kpi.label }} }
         </div>
@@ -37,7 +37,13 @@
       <article class="dash-panel chart" [attr.data-unified-chart]="chart.id" role="img" [attr.aria-label]="chart.label">
         <div class="chart-heading">
           <h2>{{ chart.label }}</h2>
-          @if (chart.detail) { <span class="dim" [title]="chart.detail">{{ chart.detail }}</span> }
+          @if (chart.legend?.length) {
+            <ul class="chart-legend" aria-label="Chú thích màu">
+              @for (item of chart.legend; track item.label) {
+                <li><i [attr.data-tone]="item.tone" aria-hidden="true"></i>{{ item.label }}</li>
+              }
+            </ul>
+          } @else if (chart.detail) { <span class="dim" [title]="chart.detail">{{ chart.detail }}</span> }
         </div>
         <ul class="chart-body" [attr.data-chart-marker]="chart.marker">
           @for (bar of chart.bars; track bar.id) {
@@ -77,21 +83,20 @@
             <button type="button" class="app-btn-action" (click)="refresh.emit()">Thử lại</button>
           </div>
         }
-        @if (tab.note) {
-          <p class="source-note">{{ tab.note }}</p>
-        }
         @if (rows().length) {
           <table [attr.aria-label]="tab.label">
-            <colgroup><col><col><col><col><col></colgroup>
-            <thead><tr><th scope="col">{{ tab.columns?.[0] || "Đầu việc" }}</th><th scope="col">{{ tab.columns?.[1] || "Thông tin" }}</th><th scope="col">{{ tab.columns?.[2] || "Mốc xử lý" }}</th><th scope="col">{{ tab.columns?.[3] || "Trạng thái" }}</th><th scope="col">{{ tab.columns?.[4] || "Thao tác" }}</th></tr></thead>
+            <colgroup><col><col><col><col><col><col></colgroup>
+            <thead><tr><th scope="col">{{ tab.columns?.[0] || "Đầu việc" }}</th><th scope="col">{{ tab.columns?.[1] || "Tài sản" }}</th><th scope="col">{{ tab.columns?.[2] || "Mốc xử lý" }}</th><th scope="col">{{ tab.columns?.[3] || "Ưu tiên" }}</th><th scope="col">{{ tab.columns?.[4] || "Trạng thái" }}</th><th scope="col">{{ tab.columns?.[5] || "Thao tác" }}</th></tr></thead>
             <tbody>
               @for (row of rows(); track row.id) {
                 <tr>
                   <td [title]="row.title">{{ row.title }}</td>
                   <td [title]="row.context || ''">{{ row.context || '—' }}</td>
                   <td [title]="row.meta || ''">{{ row.meta || '—' }}</td>
+                  <td class="status" [attr.data-tone]="row.priorityTone" [title]="row.priority || ''">{{ row.priority || '—' }}</td>
                   <td class="status" [attr.data-tone]="row.tone" [title]="row.status || ''">{{ row.status || '—' }}</td>
-                  <td>@if (row.action; as action) { <a class="app-btn-action" [routerLink]="action.route" [queryParams]="action.query">{{ action.label }}</a> }</td>
+                  <!-- Cột thao tác luôn là "Chi tiết"; tên hành động cụ thể giữ trong nhãn trợ năng. -->
+                  <td>@if (row.action; as action) { <a class="app-btn-action" [routerLink]="action.route" [queryParams]="action.query" [attr.aria-label]="action.label + ': ' + row.title">Chi tiết</a> }</td>
                 </tr>
               }
             </tbody>
@@ -105,7 +110,7 @@
         }
       </div>
       <footer>
-        <span>Hiển thị {{ rows().length }} / {{ value(tab.count) }} mục cần xử lý</span>
+        <span>Hiển thị {{ rows().length }} / {{ value(tab.count) }} mục cần xử lý@if (tab.note) { <span class="source-note"> · {{ tab.note }}</span> }</span>
         <div class="footer-links">
           @for (link of tab.links; track link.label) {
             <a class="app-btn-action" [routerLink]="link.route" [queryParams]="link.query">{{ footerLabel(link.label) }}</a>

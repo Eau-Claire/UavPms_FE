@@ -200,7 +200,7 @@
               <span class="prop-value tabular-nums">#{{ item.id }}</span>
             </div>
             <div class="prop-item linked-asset">
-              <span class="prop-label">Tài sản liên kết</span>
+              <span class="prop-label">Tài sản</span>
               <span class="prop-value linked-asset-value" aria-live="polite">
                 @if (item.targetAssetType === 'Span' || (!item.towerId && item.spanId)) {
                   @if (item.spanId) {
@@ -327,7 +327,7 @@
                 class="app-btn-danger"
                 [disabled]="actionBusy()"
                 (click)="openRejectModal()"
-                title="Bác bỏ kết quả phát hiện AI này"
+                title="Từ chối kết quả phát hiện AI này"
               >
                 Từ chối
               </button>

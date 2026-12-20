@@ -7,7 +7,7 @@
         <span class="separator">/</span>
         <strong>Thẩm định khiếm khuyết</strong>
       </nav>
-      <h1>Thẩm định khiếm khuyết AI</h1>
+      <h1>Thẩm định khiếm khuyết</h1>
     </div>
   </header>
 
@@ -21,7 +21,7 @@
       (click)="setStatusFilter('Pending')"
     >
       <span>Chưa duyệt</span>
-      <span class="tab-count tabular-nums">{{ pendingCount() || (statusFilter() === 'Pending' ? response().totalCount : 0) }}</span>
+      <span class="tab-count tabular-nums">{{ pendingCount() ?? '—' }}</span>
     </button>
 
     <button
@@ -31,7 +31,8 @@
       [class.active]="statusFilter() === 'Confirmed'"
       (click)="setStatusFilter('Confirmed')"
     >
-      <span>Chấp nhận</span>
+      <span>Xác nhận</span>
+      <span class="tab-count tabular-nums">{{ confirmedCount() ?? '—' }}</span>
     </button>
 
     <button
@@ -42,6 +43,7 @@
       (click)="setStatusFilter('Rejected')"
     >
       <span>Từ chối</span>
+      <span class="tab-count tabular-nums">{{ rejectedCount() ?? '—' }}</span>
     </button>
 
     @if (activeLearningEnabled) {

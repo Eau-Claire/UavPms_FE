@@ -38,7 +38,7 @@ import {
 import { Observable, Subscription, concatMap, filter, finalize, from, tap } from 'rxjs';
 import { ToastService, toastActionKey } from '../../../../core/toast/toast.service';
 import {
-  mediaServerStatusLabel,
+  defectStatusColorClass,
   priorityColorClass,
   statusColorClass,
   statusLabel as globalStatusLabel,
@@ -54,7 +54,7 @@ import {
   formatGpsCoordinate,
   formatGpsCoordinates,
 } from '../../../../shared/utils/gps-parse.util';
-import { SignedMediaRefreshGuard, VideoResumeState, captureVideoResumeState, isAuthDeniedStatus, restoreVideoResumeState } from '../../../../shared/utils/signed-media-refresh';
+import { SignedMediaRefreshGuard } from '../../../../shared/utils/signed-media-refresh';
 import {
   InspectionObjective,
   Mission,
@@ -316,11 +316,12 @@ export const resolveAiPipelineStepState = (
 };
 
 export type DetectionReviewDecision = 'Approved' | 'Rejected';
-export type ResultStatusFilter = 'ALL' | 'Pending' | 'Approved' | 'Rejected';
+export type ResultStatusFilter = 'Pending' | 'Approved' | 'Rejected';
 export type ResultPriorityFilter = '' | 'emergency' | 'normal';
 export type ResultViewMode = 'grid' | 'table';
 
-const APPROVED_RESULT_STATUSES = new Set(['approved', 'confirmed', 'accepted']);
+// Đã khắc phục / đã đóng = khiếm khuyết đã được chấp nhận rồi xử lý xong, không còn là chưa duyệt.
+const APPROVED_RESULT_STATUSES = new Set(['approved', 'confirmed', 'accepted', 'resolved', 'closed']);
 const REJECTED_RESULT_STATUSES = new Set(['rejected', 'dismissed']);
 const FINALIZED_RESULT_STATUSES = new Set([
   'approved',
@@ -399,16 +400,6 @@ export interface MissionDetectionView {
   readonly validatedAt: string;
 }
 
-/** Cột điện của nhiệm vụ kèm số khiếm khuyết đã được duyệt. */
-export interface MissionTowerItem {
-  readonly towerId: string;
-  readonly towerCode: string;
-  readonly sequence: number;
-  readonly inspectionStatus: string;
-  readonly latitude?: number;
-  readonly longitude?: number;
-  readonly defectCount: number;
-}
 
 function readableMaintenanceNote(value: string | undefined): string {
   return value?.replace(/\s*\(\s*(?:nhãn(?:\s+AI)?|label)\s*:?\s*[a-z][\w.-]*\s*\)/gi, '').trim() ?? '';
@@ -841,6 +832,22 @@ export class MissionDetail {
     return cleanMissionDisplayName(name);
   }
 
+  /** Người tham gia nhiệm vụ gom theo vai trò (bỏ người bị thu hồi/thay thế): "Vai trò: tên, tên". */
+  protected readonly teamRoleSummary = computed(() => {
+    const active = (this.mission()?.team ?? []).filter(
+      (member) => member.status !== 'Revoked' && member.responseStatus !== 'REPLACED',
+    );
+    const byRole = new Map<string, string[]>();
+    for (const member of active) {
+      const role = assignmentRoleLabel(member.assignmentRole);
+      const names = byRole.get(role) ?? [];
+      const name = this.getMemberDisplayName(member);
+      if (name && !names.includes(name)) names.push(name);
+      byRole.set(role, names);
+    }
+    return [...byRole].map(([role, names]) => ({ role, names: names.join(', ') || '—' }));
+  });
+
   protected roleText(assignmentRole: string): string {
     const raw = (assignmentRoleLabel(assignmentRole) || assignmentRole || '').trim().toUpperCase();
     if (raw.includes('INSPECT') || raw.includes('PILOT')) return 'Kiểm tra viên';
@@ -989,7 +996,11 @@ export class MissionDetail {
     const matched = m.managerId
       ? this.availableUsers().find((u) => u.id === m.managerId || u.username === m.managerId)
       : undefined;
-    return formatMissionApprover(m, matched?.fullName);
+    const approver = formatMissionApprover(m, matched?.fullName);
+    if (approver) return approver;
+    // Manager chỉ tải danh sách người được giao việc (không có Manager); nhiệm vụ của chính mình thì lấy tên phiên đăng nhập.
+    const me = this.auth.user();
+    return m.managerId && me?.id === m.managerId ? formatMissionApprover(m, me.fullName) : '';
   });
   protected readonly targetsWithCoordinates = computed(() =>
     filterValidCoordinates(this.mission()?.targets ?? [], (target) => ({
@@ -1075,7 +1086,6 @@ export class MissionDetail {
   private readonly mediaReviewStatuses = signal<ReadonlyMap<string, string>>(new Map());
   private readonly persistedMediaReview = signal<MissionMediaReviewSnapshot | null>(null);
   private readonly mediaRefreshGuard = new SignedMediaRefreshGuard();
-  private readonly savedVideoResume = new Map<string, VideoResumeState>();
 
   /**
    * Tệp đã lưu trên máy chủ của nhiệm vụ, để tải lại trang vẫn thấy ảnh/video đã tải lên và trạng thái phân tích.
@@ -1113,7 +1123,8 @@ export class MissionDetail {
     if (!snapshot.statuses.size) return 'Cần tải ảnh hoặc video khảo sát trước khi hoàn thành.';
     return 'Cần ít nhất một tệp đã phân tích AI hoặc được thẩm định trước khi hoàn thành.';
   });
-  protected readonly resultStatusFilter = signal<ResultStatusFilter>('ALL');
+  // Không có tab Tất cả: mặc định mở Chưa duyệt (việc cần làm).
+  protected readonly resultStatusFilter = signal<ResultStatusFilter>('Pending');
   protected readonly resultSearch = signal('');
   protected readonly resultPriorityFilter = signal<ResultPriorityFilter>('');
   protected readonly resultViewMode = signal<ResultViewMode>('grid');
@@ -1121,7 +1132,7 @@ export class MissionDetail {
     Boolean(
       this.resultSearch().trim() ||
       this.resultPriorityFilter() ||
-      this.resultStatusFilter() !== 'ALL',
+      this.resultStatusFilter() !== 'Pending',
     ),
   );
   protected readonly displayedDetections = computed(() => {
@@ -1130,7 +1141,7 @@ export class MissionDetail {
     const priority = this.resultPriorityFilter();
 
     const matching = this.detections().filter((item) => {
-      if (statusFilter !== 'ALL' && this.resultReviewGroup(item.status) !== statusFilter) {
+      if (this.resultReviewGroup(item.status) !== statusFilter) {
         return false;
       }
       if (priority === 'emergency' && !item.isEmergency) {
@@ -1264,26 +1275,6 @@ export class MissionDetail {
     return t !== null && t.lat !== null && t.lng !== null && isValidCoordinate(t.lat, t.lng);
   });
 
-  /** Cột điện của nhiệm vụ kèm số khiếm khuyết đã duyệt. */
-  protected readonly missionTowers = computed<readonly MissionTowerItem[]>(() => {
-    const approved = this.detections().filter(
-      (item) =>
-        item.categoryCode !== 'NORMAL' &&
-        (item.status === 'Approved' || item.status === 'Accepted'),
-    );
-    return (this.mission()?.targets ?? []).map((t, idx) => ({
-      towerId: t.towerId,
-      towerCode: t.towerCode || t.towerId,
-      sequence: t.sequence ?? idx + 1,
-      inspectionStatus: t.inspectionStatus,
-      latitude: t.latitude,
-      longitude: t.longitude,
-      defectCount: approved.filter((d) => d.towerId === t.towerId).length,
-    }));
-  });
-  protected readonly towersWithDefectsCount = computed(
-    () => this.missionTowers().filter((t) => t.defectCount > 0).length,
-  );
 
   protected readonly emergencyReviewAvailable = signal(false);
   private audioCtx: AudioContext | null = null;
@@ -3621,7 +3612,7 @@ export class MissionDetail {
   }
 
   protected resetResultFilters(): void {
-    this.resultStatusFilter.set('ALL');
+    this.resultStatusFilter.set('Pending');
     this.resultSearch.set('');
     this.resultPriorityFilter.set('');
     this.resultPage.set(1);
@@ -3629,7 +3620,8 @@ export class MissionDetail {
 
   protected detectionStatusTextClass(status: string): string {
     const group = this.resultReviewGroup(status);
-    if (group === 'Approved') return 'text-emerald-700 font-semibold';
+    // Đã xác nhận = lỗi thật chờ xử lý (navy); chỉ đã khắc phục/đóng mới xanh lá.
+    if (group === 'Approved') return defectStatusColorClass(status);
     if (group === 'Rejected') return 'text-rose-600 font-semibold';
     return 'text-amber-700 font-medium';
   }
@@ -3674,6 +3666,18 @@ export class MissionDetail {
     }
     for (const [id, code] of this.extraSpanCodes()) spansById.set(id, code);
     return resolveDetectionAsset(detection, { towersById, spansById });
+  }
+
+  /**
+   * BE chỉ trả mã cột gắn trực tiếp với khiếm khuyết; khiếm khuyết trên khoảng cột thì
+   * tra qua phát hiện của nhiệm vụ (detectionId) để hiện đúng mã khoảng cột.
+   */
+  protected maintenanceLocation(task: MissionMaintenanceTask): { label: string; code: string } {
+    if (task.towerCode) return { label: 'Cột điện', code: task.towerCode };
+    const detection = this.detections().find((item) => item.id === task.detectionId);
+    const asset = detection ? this.detectionAsset(detection) : null;
+    if (!asset || asset.code === '—') return { label: 'Vị trí', code: 'Chưa có thông tin' };
+    return { label: asset.label, code: asset.code };
   }
 
   /** Phát hiện gắn khoảng cột ngoài snapshot nhiệm vụ: tra mã qua GET /spans/{id} (mỗi id một lần). */
@@ -3975,7 +3979,7 @@ export class MissionDetail {
       this.isSavedAiProcessing?.set(false);
       this.isAiProcessingComplete.set(true);
       this.aiPipelineStatusText.set(
-        `Đã hoàn tất phân tích ${completedCount} tệp; ${skippedCount} tệp không được AI phân tích.`,
+        `AI đã phân tích xong ${completedCount} tệp; ${skippedCount} khung hình chụp thủ công không cần AI phân tích.`,
       );
       return;
     }
@@ -3985,7 +3989,7 @@ export class MissionDetail {
       this.aiPipelineStep.set(1);
       this.isSavedAiProcessing?.set(false);
       this.isAiProcessingComplete.set(false);
-      this.aiPipelineStatusText.set(`${skippedCount} tệp không được AI phân tích.`);
+      this.aiPipelineStatusText.set(`${skippedCount} khung hình chụp thủ công không cần AI phân tích.`);
       return;
     }
 
@@ -4074,7 +4078,7 @@ export class MissionDetail {
             id: t.id,
             title: t.title,
             priority: t.priority === 'Low' ? 'Scheduled' : t.priority,
-            towerCode: t.towerCode || 'Chưa có thông tin',
+            towerCode: t.towerCode ?? '',
             defectDescription: readableMaintenanceNote(t.defectDescription),
             suggestedAction: readableMaintenanceNote(t.suggestedAction),
             status: t.status,
@@ -4240,13 +4244,13 @@ export class MissionDetail {
       this.aiPipelineStep.set(4);
       this.aiPipelineFailedStep.set(0);
       this.aiPipelineStatusText.set(
-        `Đã hoàn tất phân tích ${completedCount} tệp; ${skippedCount} tệp không được AI phân tích.`,
+        `AI đã phân tích xong ${completedCount} tệp; ${skippedCount} khung hình chụp thủ công không cần AI phân tích.`,
       );
       this.clearUploadDraft();
     } else if (skippedCount > 0) {
       this.aiStepStatesOverride?.set(['done', 'pending', 'pending', 'pending']);
       this.aiPipelineStep.set(1);
-      this.aiPipelineStatusText.set(`${skippedCount} tệp không được AI phân tích.`);
+      this.aiPipelineStatusText.set(`${skippedCount} khung hình chụp thủ công không cần AI phân tích.`);
     } else {
       this.aiStepStatesOverride?.set(null);
       this.aiPipelineStep.set(0);
@@ -4529,7 +4533,6 @@ export class MissionDetail {
       value === 'upload' ||
       value === 'processing' ||
       value === 'results' ||
-      value === 'towers' ||
       value === 'maintenance'
     );
   }
@@ -4550,21 +4553,6 @@ export class MissionDetail {
   private clampPage(page: number, total: number, fallback: number): number {
     if (!Number.isFinite(page)) return fallback;
     return Math.min(Math.max(1, Math.trunc(page)), Math.max(1, total));
-  }
-
-  protected savedMediaAiLabel(status: string | null | undefined): string {
-    return AI_PHASE_LABEL[readAiPhase(status)];
-  }
-
-  protected savedMediaStatusLabel(status: string): string {
-    return mediaServerStatusLabel(status);
-  }
-
-  protected savedMediaStatusTone(status: string): 'success' | 'info' | 'warning' | 'neutral' {
-    if (status === 'pending') return 'warning';
-    if (status === 'pendingreview') return 'info';
-    if (status === 'confirmed' || status === 'approved' || status === 'rejected') return 'success';
-    return 'neutral';
   }
 
   protected savedMediaKindLabel(kind: MissionSavedMedia['kind']): string {
@@ -4720,44 +4708,6 @@ export class MissionDetail {
 
   protected formatDetectedAt(iso: string | null | undefined): string {
     return formatVietnamDateTime(iso);
-  }
-
-  protected onSavedMediaError(fileId: string, fileUrl: string | null, event: Event): void {
-    const missionId = this.mission()?.id;
-    if (!missionId || !this.mediaRefreshGuard.beginRefresh('saved:' + fileId, fileUrl)) return;
-    const target = event.target;
-    if (target instanceof HTMLVideoElement) {
-      const resume = captureVideoResumeState(target);
-      if (resume) this.savedVideoResume.set(fileId, resume);
-    }
-    this.api
-      .getMissionMediaReviewStatuses(missionId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.mediaRefreshGuard.completeRefresh('saved:' + fileId)),
-      )
-      .subscribe({
-        next: (snapshot) => {
-          this.persistedMediaReview.set(snapshot);
-          this.mediaReviewStatuses.set(snapshot.statuses);
-          this.mediaStatusLoadError.set('');
-        },
-        error: (err: unknown) => {
-          this.savedVideoResume.delete(fileId);
-          if (isAuthDeniedStatus(err)) {
-            this.mediaStatusPollBlocked = true;
-            this.mediaRefreshGuard.markDenied();
-          }
-          this.mediaStatusLoadError.set(this.errorMessage(err, 'Không làm mới được liên kết tư liệu.'));
-        },
-      });
-  }
-
-  protected onSavedVideoMetadata(event: Event, fileId: string): void {
-    const state = this.savedVideoResume.get(fileId);
-    if (!state || !(event.target instanceof HTMLVideoElement)) return;
-    this.savedVideoResume.delete(fileId);
-    restoreVideoResumeState(event.target, state);
   }
 
   protected handleDefectImageError(event: Event): void {

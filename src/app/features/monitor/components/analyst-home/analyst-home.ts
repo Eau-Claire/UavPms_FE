@@ -6,7 +6,7 @@ import { describeHttpError, readBackendError } from '../../../../shared/errors/b
 import { formatVietnamDateTime, readOptionalString } from '../../../../shared/utils';
 import { AnomalyApi, AnomalyItem } from '../../../analyst-review/data-access/anomaly-api';
 import { AnalystMediaApi } from '../../data-access/analyst-media-api';
-import { FIELD_MISSIONS_API, missionsAwaitingMyConfirmation } from '../../data-access/field-dashboard';
+import { FIELD_MISSIONS_API, missionActionLink, missionsAwaitingMyConfirmation } from '../../data-access/field-dashboard';
 import { DashboardRow, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
 import { pollResource } from '../../data-access/polled-resource';
 import { DashboardChart, DashboardItem, DashboardKpi, DashboardTab, DashboardTone, DashboardView, UnifiedDashboardShell } from '../unified-dashboard-shell/unified-dashboard-shell';
@@ -71,15 +71,6 @@ function myAnalystAssignments(mission: Mission, id: string) {
     !['REPLACED', 'CANCELLED'].includes(member.responseStatus?.toUpperCase() ?? '')) ?? [];
 }
 
-function missionItem(mission: Mission): DashboardItem {
-  return {
-    id: mission.id, title: mission.missionCode || missionTitle(mission),
-    context: mission.title, meta: formatVietnamDateTime(mission.plannedStart ?? mission.scheduledStartAt, '—'),
-    status: 'Chờ xác nhận', tone: 'warning',
-    action: { label: 'Xác nhận nhận', route: ['/missions', mission.id] },
-  };
-}
-
 function fieldReportItem(row: DashboardRow): DashboardItem {
   const id = text(row, 'id');
   const status = text(row, 'validationStatus');
@@ -91,7 +82,8 @@ function fieldReportItem(row: DashboardRow): DashboardItem {
     id: 'field:' + id, title: text(row, 'categoryName') || 'Báo lỗi hiện trường',
     context: text(row, 'towerCode') || text(row, 'spanCode'),
     meta: formatVietnamDateTime(text(row, 'createdAt'), '—'),
-    status: emergency ? 'Khẩn cấp' : 'Chờ thẩm định', tone: emergency ? 'danger' : 'warning',
+    priority: emergency ? 'Khẩn cấp' : 'Bình thường', priorityTone: emergency ? 'danger' : 'neutral',
+    status: 'Chờ thẩm định', tone: 'warning',
     action: { label: 'Thẩm định', route: ['/ai-review', id] },
   };
 }
@@ -101,7 +93,8 @@ function emergencyItem(item: AnomalyItem): DashboardItem {
     id: item.id, title: item.categoryName || 'Khiếm khuyết',
     context: item.towerCode || item.spanCode || item.missionCode || undefined,
     meta: formatVietnamDateTime(item.createdAt, '—'),
-    status: 'Khẩn cấp', tone: 'danger',
+    priority: 'Khẩn cấp', priorityTone: 'danger',
+    status: 'Chờ thẩm định', tone: 'warning',
     action: { label: 'Thẩm định', route: ['/ai-review', item.id] },
   };
 }
@@ -222,7 +215,7 @@ export class AnalystHome {
   private pendingSeverity(rows: readonly AnomalyItem[] | null): DashboardChart {
     const groups: readonly { id: string; label: string; tone: DashboardTone; match: (item: AnomalyItem) => boolean }[] = [
       { id: 'emergency', label: 'Khẩn cấp', tone: 'danger', match: (item) => item.isEmergency },
-      { id: 'normal', label: 'Không khẩn', tone: 'navy', match: (item) => !item.isEmergency && item.dashboardUrgency !== 'unknown' },
+      { id: 'normal', label: 'Bình thường', tone: 'navy', match: (item) => !item.isEmergency && item.dashboardUrgency !== 'unknown' },
       { id: 'unknown', label: 'Không xác định', tone: 'neutral', match: (item) => !item.isEmergency && item.dashboardUrgency === 'unknown' },
     ];
     return {
@@ -240,10 +233,14 @@ export class AnalystHome {
     const result = rows ? reviewMetrics(rows) : null;
     return {
       id: 'review-outcomes', label: 'Kết quả thẩm định theo loại',
-      detail: result ? `Xác nhận: ${this.vi.format(result.confirmed)} · Bác bỏ: ${this.vi.format(result.rejected)}` : '—',
+      // Cùng từ và màu với nút thẩm định của Analyst: Xác nhận (navy) / Từ chối (đỏ).
+      legend: [
+        { label: 'Xác nhận ' + (result ? this.vi.format(result.confirmed) : '—'), tone: 'navy' },
+        { label: 'Từ chối ' + (result ? this.vi.format(result.rejected) : '—'), tone: 'danger' },
+      ],
       bars: (result?.categories.slice(0, 5) ?? []).map((group) => ({
         id: group.key, label: group.label, value: `${group.confirmed} / ${group.rejected}`,
-        segments: [{ value: group.confirmed, tone: 'navy' }, { value: group.rejected, tone: 'neutral' }],
+        segments: [{ value: group.confirmed, tone: 'navy' }, { value: group.rejected, tone: 'danger' }],
       })),
     };
   }
@@ -269,7 +266,7 @@ export class AnalystHome {
     const awaiting = work ? missionsAwaitingMyConfirmation(
       work.missions.map((mission) => ({ ...mission, team: myAnalystAssignments(mission, this.auth.user()?.id ?? '') })),
       this.auth.user()?.id, this.work.loadedAt() ?? Date.now(),
-    ).map(missionItem) : [];
+    ) : [];
     const emergency = pending?.filter((item) => item.isEmergency).map(emergencyItem) ?? [];
     const emergencyCount = pending && !pending.some((item) => item.dashboardUrgency === 'unknown') ? emergency.length : null;
     const materialsError = this.work.error() || work?.mediaError || this.reports.error() || null;
@@ -277,22 +274,22 @@ export class AnalystHome {
     const materialsLoading = this.work.loading() || Boolean(work?.mediaLoading) || this.reports.loading() || (!work && !materialsError);
     const starts = [this.work, this.pending, this.reviewed, this.reports].map((source) => source.loadedAt() ?? 0);
     return {
-      title: 'Tổng quan thẩm định', context: 'Chuyên viên phân tích · Nhiệm vụ được giao và báo lỗi trong khu vực phụ trách',
+      title: 'Tổng quan thẩm định', context: '',
+      // Không còn tab danh sách chờ xác nhận: nút góc phải dẫn tới nhiệm vụ cần xác nhận.
+      cta: missionActionLink('Yêu cầu xác nhận', awaiting.map((mission) => mission.id), { focus: 'awaiting-me' }),
       updatedAt: Math.max(...starts) || null,
       kpis: [
-        { id: 'awaiting', label: 'Chờ tôi xác nhận', value: work ? awaiting.length : null, detail: 'Nhiệm vụ được phân công', link: { label: 'Xem nhiệm vụ chờ xác nhận', route: '/missions', query: { focus: 'awaiting-me' } } },
         { id: 'emergency', label: 'Khiếm khuyết khẩn chờ thẩm định', value: emergencyCount, detail: pending ? this.vi.format(pending.length) + ' phát hiện đang chờ' : 'Chưa đủ dữ liệu', tone: emergency.length ? 'danger' : 'neutral', link: { label: 'Xem khiếm khuyết khẩn', route: '/ai-review', query: { status: 'Pending', priority: 'emergency' } } },
-        { id: 'pending-materials', label: 'Tư liệu và báo lỗi chờ xử lý', value: materialsError || materialsLoading ? null : materials.length, detail: 'Tư liệu nhiệm vụ và báo lỗi trong vùng', link: { label: 'Xem báo lỗi hiện trường', route: '/field-reports', query: { status: 'InReview' } } },
+        { id: 'pending-materials', label: 'Tư liệu và báo lỗi chờ xử lý', value: materialsError || materialsLoading ? null : materials.length, detail: 'Tư liệu nhiệm vụ và báo lỗi trong vùng', tab: 'materials' },
         { id: 'confirmation', label: 'Tỷ lệ xác nhận phát hiện AI', value: rate === null ? null : this.vi.format(rate) + '%', detail: aiResult ? `${aiResult.confirmed}/${aiResult.count} phát hiện AI đã thẩm định` : 'Chưa đủ dữ liệu', link: { label: 'Xem kết quả thẩm định', route: '/ai-review', query: { status: 'Confirmed' } } },
       ] as readonly DashboardKpi[],
       charts: [this.pendingSeverity(pending), this.reviewOutcomes(outcomes)],
       tabs: [
-        { id: 'awaiting', label: 'Chờ tôi xác nhận', rows: awaiting, count: work ? awaiting.length : null, loading: this.work.loading(), error: this.work.error() || undefined, links: [{ label: 'Xem nhiệm vụ chờ xác nhận', route: '/missions', query: { focus: 'awaiting-me' } }] },
         { id: 'emergency', label: 'Khiếm khuyết khẩn chờ thẩm định', rows: emergency, count: emergencyCount, loading: this.pending.loading() || this.work.loading(), error: this.pending.error() || this.work.error() || undefined, urgent: emergency.length > 0, links: [{ label: 'Xem khiếm khuyết khẩn', route: '/ai-review', query: { status: 'Pending', priority: 'emergency' } }] },
         this.materialsTab(materials, materialsError, materialsLoading, work?.mediaTruncatedFrom ?? null),
       ],
       loading: this.work.loading() || this.pending.loading() || this.reviewed.loading() || this.reports.loading(),
-      defaultTab: awaiting.length ? 'awaiting' : 'emergency',
+      defaultTab: 'emergency',
       errors: [...new Set([this.work.error(), this.pending.error(), this.reviewed.error(), materialsError]
         .filter((error): error is string => Boolean(error)))],
     };

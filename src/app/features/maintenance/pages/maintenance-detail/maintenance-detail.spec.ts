@@ -216,31 +216,37 @@ describe('MaintenanceDetail (V3 FR-001..FR-009 & HC-01..HC-05)', () => {
     const dialog = element().querySelector('#submit-verification-dialog') as HTMLElement;
     expect(dialog).not.toBeNull();
 
-    // Bu 2026-12-19: không có ô nhập thời điểm hoàn thành; FE gửi lúc bấm (làm tròn đầu phút).
-    expect(dialog.querySelector('#submit-actual-completed-at')).toBeNull();
+    // Bu 2026-12-20: chọn thời điểm hoàn thành bằng ô datetime-local, trong khoảng lúc bắt đầu sửa chữa -> hiện tại.
+    const completed = dialog.querySelector('#submit-actual-completed-at') as HTMLInputElement;
+    expect(completed.type).toBe('datetime-local');
+    expect(completed.min).toBe('2026-12-07T08:00');
 
-    // Invalid short text & missing method
+    // Invalid short text & missing method & completed before startedAt (07:30 UTC+7 < 08:00 UTC+7)
     setField('#submit-root-cause', 'Ngắn');
     setField('#submit-corrective-action', 'Cũng ngắn');
     setField('#submit-execution-method', '', 'change');
+    setField('#submit-actual-completed-at', '2026-12-07T07:30');
     button('Xác nhận gửi nghiệm thu', dialog)!.click();
     fixture.detectChanges();
 
     expect(api.submitForVerification).not.toHaveBeenCalled();
     expect(dialog.querySelector('[role="alert"]')).not.toBeNull();
 
-    // Valid fields -> actualCompletedAt = click time floored to the minute, UTC ISO Z
+    // Future date blocked
     setField('#submit-root-cause', 'Nguyên nhân do nứt bát sứ pha B dưới tải cao.');
     setField('#submit-corrective-action', 'Đã thay mới chuỗi bát sứ 110kV và kiểm tra độ võng.');
     setField('#submit-execution-method', 'PowerCut', 'change');
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-07T07:30:40Z'));
-    try {
-      button('Xác nhận gửi nghiệm thu', dialog)!.click();
-      fixture.detectChanges();
-    } finally {
-      vi.useRealTimers();
-    }
+    setField('#submit-actual-completed-at', '2099-12-07T10:00');
+    button('Xác nhận gửi nghiệm thu', dialog)!.click();
+    fixture.detectChanges();
+
+    expect(api.submitForVerification).not.toHaveBeenCalled();
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('tương lai');
+
+    // Valid UTC+7 pick -> UTC ISO Z
+    setField('#submit-actual-completed-at', '2026-12-07T14:30');
+    button('Xác nhận gửi nghiệm thu', dialog)!.click();
+    fixture.detectChanges();
 
     expect(api.submitForVerification).toHaveBeenCalledWith('t1', {
       rootCause: 'Nguyên nhân do nứt bát sứ pha B dưới tải cao.',

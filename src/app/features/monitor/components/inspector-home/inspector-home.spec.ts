@@ -68,8 +68,8 @@ describe('InspectorHome', () => {
   it('greets the user with the role label and loads only personal data without embedded alert sidebar', async () => {
     const { el, missionsApi, monitorApi } = await setup();
     expect(el.querySelector('h1')?.textContent).toContain('Tổng quan kiểm tra viên');
-    expect(el.textContent).toContain('Nguyễn Văn Bay');
-    expect(el.textContent).toContain('Kiểm tra viên');
+    // Bu 2026-12-20: bỏ dòng phụ (vai trò · tên · giờ) dưới tiêu đề.
+    expect(el.querySelector('.dashboard-context p')).toBeNull();
     expect(missionsApi.my).toHaveBeenCalledTimes(1);
     expect(monitorApi.getAlerts).not.toHaveBeenCalled();
     expect(el.querySelector('app-personal-alerts-card')).toBeNull();
@@ -77,13 +77,13 @@ describe('InspectorHome', () => {
 
   it('groups actionable missions under one shared panel and links each to its task', async () => {
     const { fixture, el } = await setup();
-    expect(tab(el, 'awaiting').getAttribute('aria-selected')).toBe('true');
-    expect(panel(el).textContent).toContain('NV-001');
-    expect(panel(el).textContent).toContain('Đà Nẵng');
-    expect(rowLink(el, 'm-pending')?.getAttribute('href')).toBe('/missions/m-pending');
+    // Bu 2026-12-20: không còn tab chờ xác nhận; nút góc phải mở thẳng nhiệm vụ cần xác nhận.
+    expect(tab(el, 'awaiting')).toBeNull();
+    const cta = el.querySelector('.dashboard-context a.primary');
+    expect(cta?.textContent?.trim()).toBe('Yêu cầu xác nhận');
+    expect(cta?.getAttribute('href')).toBe('/missions/m-pending');
 
-    tab(el, 'flight-today').click();
-    fixture.detectChanges();
+    expect(tab(el, 'flight-today').getAttribute('aria-selected')).toBe('true');
     expect(panel(el).textContent).toContain('NV-002');
     expect(panel(el).textContent).toContain('Sẵn sàng');
     expect(rowLink(el, 'm-ready')?.getAttribute('href')).toBe('/missions/m-ready');
@@ -107,7 +107,9 @@ describe('InspectorHome', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(tab(el, 'flight-today').getAttribute('aria-selected')).toBe('true');
-    expect(rowLink(el, 'm-pending')?.textContent).toContain('Mở Check-in');
+    // Cột thao tác luôn là "Chi tiết"; hành động cụ thể nằm trong nhãn trợ năng và nút Check-in góc phải.
+    expect(rowLink(el, 'm-pending')?.getAttribute('aria-label')).toContain('Mở Check-in');
+    expect(el.querySelector('.dashboard-context a.primary')?.textContent?.trim()).toBe('Check-in');
 
     checkIn.mockReturnValue(of('2026-12-10T02:01:00Z'));
     missionsApi.my.mockReturnValue(of([{ ...confirmed }]));
@@ -116,7 +118,7 @@ describe('InspectorHome', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(rowLink(el, 'm-pending')).toBeNull();
-    expect(panel(el).textContent).not.toContain('Mở Check-in');
+    expect(el.querySelector('.dashboard-context a.primary')).toBeNull();
   });
 
   it('shows an error state with retry when the missions cannot be loaded', async () => {

@@ -247,7 +247,8 @@ describe('FE-REQ-257/c (FR-006) — Bỏ nút xác nhận/hoãn trùng trong th�
     expect(panel!.querySelector('[role="progressbar"]')).not.toBeNull();
     expect(buttonsMatching(panel!, 'Gửi nhắc nhở tiếp nhận')).toHaveLength(1);
     expect(buttonsMatching(panel!, 'Hoãn nhiệm vụ')).toHaveLength(1);
-    expect(buttonsMatching(panel!, 'Điều chỉnh ưu tiên')).toHaveLength(1);
+    // Bu 2026-12-20: không cho điều chỉnh ưu tiên trên nhiệm vụ.
+    expect(buttonsMatching(panel!, 'Điều chỉnh ưu tiên')).toHaveLength(0);
     expect(buttonsMatching(panel!, 'Hủy nhiệm vụ')).toHaveLength(1);
   });
 });

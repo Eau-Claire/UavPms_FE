@@ -14,7 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
-import { isFieldRole, isManagerRole, roleFamily } from '../../../../core/auth/roles';
+import { isAdminRole, isFieldRole, isManagerRole, roleFamily } from '../../../../core/auth/roles';
 import { RegionsApi } from '../../../../core/services/regions-api';
 import {
   MISSION_STATUSES,
@@ -37,7 +37,7 @@ import {
   MissionLink,
   MissionListScope,
   canViewAllMissions,
-  formatMissionFlightCrew,
+  formatMissionApprover,
   missionRowLink,
 } from '../../data-access/mission-access';
 import { MissionsApi } from '../../data-access/missions-api';
@@ -69,6 +69,7 @@ export class MissionList implements OnDestroy {
   private activeLoadSub: Subscription | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly pageCache = new Map<string, CachedMissionPage>();
+  private readonly userNameById = signal<ReadonlyMap<string, string>>(new Map());
 
   protected readonly user = computed(() => this.auth.user());
   protected readonly canCreateMission = computed(() => isManagerRole(this.user()?.role));
@@ -169,6 +170,17 @@ export class MissionList implements OnDestroy {
           // Không tự bịa tên khu vực khi danh sách khu vực chưa truy cập được.
         },
       });
+
+    // Admin tra được tên mọi người; Manager chỉ biết tên chính mình (BE chỉ trả email người quản lý).
+    if (isAdminRole(this.auth.user()?.role) && typeof this.api.getUserNameDirectory === 'function') {
+      this.api
+        .getUserNameDirectory()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (names) => this.userNameById.set(names),
+          error: (err: unknown) => this.error.set(describeHttpError(err, 'Không thể tải tên người quản lý nhiệm vụ.')),
+        });
+    }
 
     this.load(1);
   }
@@ -421,16 +433,13 @@ export class MissionList implements OnDestroy {
     return '—';
   }
 
-  protected assigneeLabel(mission: Mission): string {
-    const crewName = formatMissionFlightCrew(mission);
-    const displayName =
-      crewName && !crewName.includes('@')
-        ? crewName
-        : crewName.includes('@')
-          ? crewName.split('@')[0].split('+')[0].trim()
-          : '';
-    const parts = [displayName, (mission.droneCode || '').trim()].filter(Boolean);
-    return parts.length ? parts.join(' · ') : '—';
+  /** Người quản lý nhiệm vụ (managerId): tên, không bao giờ hiện email. */
+  protected managerLabel(mission: Mission): string {
+    const managerId = (mission.managerId || '').toLowerCase();
+    const me = this.auth.user();
+    const own = managerId && me?.id?.toLowerCase() === managerId ? me.fullName : undefined;
+    const resolved = this.userNameById().get(managerId) ?? own;
+    return formatMissionApprover(mission, resolved) || '—';
   }
 
   protected statusLabel(status: string): string {

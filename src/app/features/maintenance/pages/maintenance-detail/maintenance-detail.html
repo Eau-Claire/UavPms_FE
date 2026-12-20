@@ -70,9 +70,7 @@
       <app-data-state kind="error" [message]="error()" (retry)="load()" />
     </section>
   } @else if (ticket(); as data) {
-    @if (actionError(); as err) {
-      <p class="md-banner-error" role="alert">{{ err }}</p>
-    }
+    <!-- Lỗi thao tác hiện bằng popup góc phải (ToastService), không chèn dải lỗi vào trang. -->
 
     <div class="md-layout" [attr.aria-busy]="loading()">
       <div class="md-main">
@@ -441,6 +439,18 @@
             <option value="Hotline">Thi công hotline (không cắt điện)</option>
           </select>
           <small class="md-note">Ghi chi tiết cách làm ở mục Biện pháp khắc phục.</small>
+
+          <label for="submit-actual-completed-at" class="md-dialog-label">Thời điểm hoàn thành thực tế (UTC+7)</label>
+          <input
+            id="submit-actual-completed-at"
+            type="datetime-local"
+            step="60"
+            [min]="submitCompletedMin()"
+            [value]="submitActualCompletedAt()"
+            (input)="onSubmitActualCompletedAtInput($event)"
+            [disabled]="submitBusy()"
+          />
+          <small class="md-note">Chọn trong khoảng từ lúc bắt đầu sửa chữa đến hiện tại.</small>
 
         </div>
         <footer class="md-dialog-actions">

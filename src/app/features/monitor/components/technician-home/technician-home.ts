@@ -2,10 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { map } from 'rxjs';
 import { Auth } from '../../../../core/auth/auth';
 import { MaintenanceTicket } from '../../../../models/maintenance.models';
-import { Mission } from '../../../../models/missions.models';
 import { formatVietnamDateTime } from '../../../../shared/utils';
 import { MaintenanceApi } from '../../../maintenance/data-access/maintenance-api';
-import { fieldMissionLink, missionsAwaitingMyConfirmation, pollFieldMissions } from '../../data-access/field-dashboard';
+import { missionActionLink, missionsAwaitingMyConfirmation, pollFieldMissions } from '../../data-access/field-dashboard';
 import { pollResource } from '../../data-access/polled-resource';
 import {
   DashboardChart, DashboardItem, DashboardLink, DashboardTab, DashboardTone, DashboardView, UnifiedDashboardShell,
@@ -14,11 +13,6 @@ import { assignedTickets, emergency, overdue, ticketMetrics } from './technician
 
 const number = new Intl.NumberFormat('vi-VN');
 const maintenanceLink = (label: string, focus: string): DashboardLink => ({ label, route: '/maintenance', query: { focus } });
-const awaitingLink: DashboardLink = {
-  label: 'Xem tất cả nhiệm vụ chờ xác nhận',
-  route: '/missions',
-  query: { focus: 'awaiting-me' },
-};
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -32,36 +26,24 @@ function statusLabel(status: string): string {
 
 function ticketItem(ticket: MaintenanceTicket, now: number): DashboardItem {
   const late = overdue(ticket, now);
-  let status = statusLabel(ticket.status);
+  const urgent = emergency(ticket);
+  // Ưu tiên (Nghiêm trọng/Thông thường) tách cột riêng; trạng thái chỉ còn tiến độ xử lý.
+  const status = late ? statusLabel(ticket.status) + ' · Quá hạn' : statusLabel(ticket.status);
   let tone: DashboardTone = ticket.status === 'PendingVerification' ? 'warning' : 'navy';
-  if (late || emergency(ticket)) {
-    if (late) status += ' · Quá hạn';
-    if (emergency(ticket)) status += ' · Nghiêm trọng';
-    tone = 'danger';
-  }
+  if (late) tone = 'danger';
   return {
     id: ticket.id,
     title: ticket.ticketCode || 'Phiếu bảo trì',
     context: ticket.tower?.towerCode || ticket.span?.spanCode || '—',
     meta: formatVietnamDateTime(ticket.dueDate, '—'),
+    priority: urgent ? 'Nghiêm trọng' : 'Thông thường',
+    priorityTone: urgent ? 'danger' : 'neutral',
     status,
     tone,
     action: {
       route: ['/maintenance', ticket.id],
       label: ticket.status === 'PendingVerification' ? 'Xem nghiệm thu' : 'Cập nhật phiếu',
     },
-  };
-}
-
-function missionItem(mission: Mission): DashboardItem {
-  return {
-    id: mission.id,
-    title: mission.missionCode || 'Nhiệm vụ bay',
-    context: mission.title || '—',
-    meta: formatVietnamDateTime(mission.plannedStart ?? mission.scheduledStartAt, '—'),
-    status: 'Chờ tôi xác nhận',
-    tone: 'warning',
-    action: { route: fieldMissionLink(mission), label: 'Xem và xác nhận' },
   };
 }
 
@@ -147,15 +129,12 @@ export class TechnicianHome {
         rows: repair.slice(0, 5).map(row => ticketItem(row, now)), error: ticketError, loading: ticketLoading,
         links: [maintenanceLink('Xem tất cả phiếu thi công và nghiệm thu', 'repair-verification')],
       },
-      {
-        id: 'awaiting', label: 'Nhiệm vụ bay chờ xác nhận', count: awaiting?.length ?? null,
-        rows: awaiting?.slice(0, 5).map(missionItem) ?? [], error: missionError, loading: this.missions.loading(),
-        links: [awaitingLink],
-      },
     ];
     return {
       title: 'Tổng quan kỹ thuật viên',
-      context: 'Phiếu bảo trì và nhiệm vụ được giao cho bạn',
+      context: '',
+      // Không còn tab danh sách chờ xác nhận: nút góc phải dẫn tới nhiệm vụ cần xác nhận.
+      cta: missionActionLink('Yêu cầu xác nhận', awaiting?.map((mission) => mission.id) ?? [], { focus: 'awaiting-me' }),
       updatedAt: times.length ? Math.max(...times) : null,
       kpis: [
         {
@@ -167,10 +146,6 @@ export class TechnicianHome {
           id: 'due-soon', label: 'Phiếu sắp đến hạn', value: result?.dueSoon ?? null,
           detail: 'Trong 48 giờ tới', tone: result?.dueSoon ? 'warning' : undefined,
           link: maintenanceLink('Xem phiếu sắp hạn', 'due-soon'),
-        },
-        {
-          id: 'awaiting', label: 'Chờ tôi xác nhận bay', value: awaiting?.length ?? null,
-          detail: 'Phân công kỹ thuật viên', link: awaitingLink,
         },
         {
           id: 'verification', label: 'Chờ nghiệm thu đóng phiếu', value: result?.inReview ?? null,

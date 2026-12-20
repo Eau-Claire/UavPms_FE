@@ -212,7 +212,9 @@ export class TowerList implements OnDestroy {
         regionId: this.regionId() || undefined,
         transmissionLineId: this.lineId() || undefined,
         search: this.search().trim() || undefined,
+        // Ô "Chỉ hiện đã ngừng hoạt động": BE lọc isActive=false (kèm includeInactive để không bị loại sẵn).
         includeInactive: this.includeInactive(),
+        isActive: this.includeInactive() ? false : undefined,
       })
       .subscribe({
         next: (data) => {

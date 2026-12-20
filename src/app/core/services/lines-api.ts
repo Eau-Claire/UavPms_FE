@@ -146,6 +146,27 @@ export class LinesApi {
     );
   }
 
+  /**
+   * Chỉ khoảng cột đã ngừng hoạt động: BE /spans không có tham số isActive nên đọc hết các trang
+   * (kèm đã ngừng), giữ lại isActive=false rồi phân trang ở FE để tổng số vẫn đúng.
+   */
+  listInactiveSpans(filters: SpanFilters): Observable<SpanPage> {
+    const fetch = (page: number) => this.listSpans({ ...filters, page, pageSize: 100, includeInactive: true });
+    return fetch(1).pipe(
+      expand(({ pagination }) => (pagination.page < pagination.totalPages ? fetch(pagination.page + 1) : EMPTY)),
+      reduce((rows, response) => [...rows, ...response.items.filter((span) => span.isActive === false)], [] as SpanSummary[]),
+      map((rows) => {
+        const totalPages = Math.max(1, Math.ceil(rows.length / filters.pageSize));
+        const page = Math.min(Math.max(1, filters.page), totalPages);
+        const start = (page - 1) * filters.pageSize;
+        return {
+          items: rows.slice(start, start + filters.pageSize),
+          pagination: { page, pageSize: filters.pageSize, totalItems: rows.length, totalPages },
+        };
+      }),
+    );
+  }
+
   listSpans(filters: SpanFilters): Observable<SpanPage> {
     let params = new HttpParams().set('page', filters.page).set('pageSize', filters.pageSize);
     if (filters.transmissionLineId)

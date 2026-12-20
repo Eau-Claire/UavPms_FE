@@ -84,7 +84,9 @@ export class LineList implements OnDestroy {
         pageSize: PAGE_SIZE,
         regionId: this.regionId() || undefined,
         search: this.search().trim() || undefined,
+        // Ô "Chỉ hiện đã ngừng hoạt động": BE lọc isActive=false (kèm includeInactive để không bị loại sẵn).
         includeInactive: this.includeInactive(),
+        isActive: this.includeInactive() ? false : undefined,
       })
       .subscribe({
         next: (page) => {

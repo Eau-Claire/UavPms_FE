@@ -398,6 +398,95 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     expect(text).not.toContain('(Manager)');
   });
 
+  it('shows the signed-in Manager as Quản lý duyệt on their own mission when BE sends only managerId and email', () => {
+    const managerUser: AuthUser = {
+      id: 'manager-1',
+      email: 'mgr@evn.vn',
+      fullName: 'Quản lý A',
+      role: 'Manager',
+      mustChangePassword: false,
+    };
+    const namedMission: Mission = {
+      ...mission([
+        {
+          ...assignment('a1', 'u1', 'ACCEPTED'),
+          userName: 'pilot@evn.vn',
+          userFullName: 'Trần Bình An',
+        },
+      ]),
+      assignedToUsername: 'pilot@evn.vn',
+      createdByFullName: undefined,
+      managerId: 'manager-1',
+      managerUsername: 'manager@evn.vn',
+    };
+
+    TestBed.configureTestingModule({
+      imports: [MissionDetail],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: 'mission-1' }),
+              queryParamMap: convertToParamMap({ tab: 'overview' }),
+            },
+          },
+        },
+        {
+          provide: Auth,
+          useValue: { user: signal(managerUser) },
+        },
+        {
+          provide: UsersApi,
+          useValue: { getAll: () => of([]), getAssignable: () => of([]) },
+        },
+        {
+          provide: NotificationsRealtime,
+          useValue: {
+            status$: new Subject(),
+            aiAnalysisStatus$: new Subject(),
+            missionEvents$: new Subject(),
+            maintenanceEvents$: new Subject(),
+            notifications$: new Subject(),
+            connect: vi.fn(),
+            joinMission: vi.fn(),
+            leaveMission: vi.fn(),
+          },
+        },
+        {
+          provide: MissionsApi,
+          useValue: {
+            get: () => of(namedMission),
+            getMissionMediaReviewStatuses: () =>
+              of({ statuses: new Map(), hasIncompleteRows: false }),
+            getAssignmentsOverview: () =>
+              of({
+                missionId: 'mission-1',
+                totalRequiredCount: 1,
+                confirmedCount: 1,
+                allConfirmed: true,
+                assignments: namedMission.team ?? [],
+              }),
+            getMissionDetections: () => of([]),
+            getMissionMaintenanceTasks: () => of([]),
+            getMissionActivities: () => of([]),
+          },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(MissionDetail);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const approver = Array.from(host.querySelectorAll('dl div')).find(
+      (row) => row.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt',
+    );
+    expect(approver?.querySelector('dd')?.textContent?.trim()).toBe('Quản lý A');
+    expect(host.textContent).not.toContain('manager@evn.vn');
+  });
+
   it('FE-REQ-202 FR-009: shows the inspection project and mission spans sorted by sequenceOrder', () => {
     const managerUser: AuthUser = {
       id: 'manager-1',
@@ -467,7 +556,8 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     const text = host.textContent ?? '';
     expect(text).toContain('Đợt kiểm tra');
     expect(text).toContain('DA-01 — Dự án thử nghiệm');
-    expect(host.querySelector('#mission-spans-title')?.textContent).toContain('Khoảng cột (2)');
+    // Bu 2026-12-20: danh sách khoảng cột không đánh số, không ghi tổng.
+    expect(host.querySelector('#mission-spans-title')?.textContent?.trim()).toBe('Khoảng cột');
     const spanCodes = Array.from(
       host.querySelectorAll('[aria-labelledby="mission-spans-title"] .mission-span-label'),
     ).map((el) => el.textContent?.trim());
@@ -1177,7 +1267,8 @@ describe('MissionDetail AI upload pipeline guard', () => {
 
     const uploadText = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(uploadText).toContain('10.7769, 106.7009');
-    expect(uploadText).toContain('BE sẽ tự gắn cột theo GPS khi phân tích');
+    // Câu ghi chú cho dev đã bỏ khỏi giao diện.
+    expect(uploadText).not.toContain('BE sẽ tự gắn cột');
 
     const submitBtn2 = Array.from(
       fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
@@ -1268,7 +1359,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       Array.from(host.querySelectorAll('button')).some((btn) =>
         btn.textContent?.includes('Tải thêm ảnh mới'),
       ),
-    ).toBe(true);
+    ).toBe(false); // Bu 2026-12-20: bỏ nút Tải thêm ảnh mới ở tab Xử lý.
 
     const resultsBtn = Array.from(host.querySelectorAll('button')).find((btn) =>
       btn.textContent?.includes('Xem kết quả thẩm định'),
@@ -1424,7 +1515,30 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(host.querySelector('.detection-card')?.textContent).toContain('LN-A:T1-T2');
   });
 
-  it('shows saved mission media on the processing tab after a page reload', () => {
+  it('maintenance card shows the span code of a span defect when BE sends no tower code', () => {
+    const getSpan = vi.fn(() => of({ id: 'span-x', spanCode: 'LN-A:T1-T2' }));
+    TestBed.configureTestingModule({ providers: [{ provide: LinesApi, useValue: { getSpan } }] });
+    const task: MissionBackendMaintenanceTask = {
+      id: 't1', missionId: 'mission-1', detectionId: 'det-1', title: 'Đứt sợi dây dẫn', priority: 'Urgent',
+      towerCode: undefined, defectDescription: undefined, suggestedAction: undefined, status: 'Open',
+      assignedTeam: undefined, createdAt: undefined,
+    };
+    const host = setupResultsFixture(
+      'Manager',
+      [makeBackendDetection({ id: 'det-1', tower: undefined, targetAssetType: 'Span', spanId: 'span-x' })],
+      [task],
+      {},
+      'maintenance',
+    );
+    fixture.detectChanges();
+
+    const card = host.querySelector('.maint-task-card');
+    expect(card?.textContent).toContain('Khoảng cột');
+    expect(card?.textContent).toContain('LN-A:T1-T2');
+    expect(card?.textContent).not.toContain('Chưa có thông tin');
+  });
+
+  it('keeps only the pipeline on the processing tab after a page reload (no duplicate file grid)', () => {
     const savedFiles: MissionSavedMedia[] = [
       {
         id: 'md-new',
@@ -1461,19 +1575,11 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       savedFiles,
     );
 
-    const section = host.querySelector('.mission-saved-media');
-    expect(section?.textContent).toContain('Tệp đã tải lên nhiệm vụ (2)');
-    const cards = Array.from(section?.querySelectorAll('.mission-processing-card') ?? []);
-    expect(cards).toHaveLength(2);
-    // Pending: không khẳng định đang phân tích hay đã lỗi.
-    expect(cards[0].textContent).toContain('Video');
-    expect(cards[0].textContent).toContain('Chưa có kết quả AI');
-    expect(cards[0].querySelector('video')?.getAttribute('src')).toBe('/images/new.mp4');
-    expect(cards[1].textContent).toContain('2 khiếm khuyết');
-    expect(cards[0].textContent).toContain('Chưa xác nhận được trạng thái AI');
-    expect(cards[1].textContent).toContain('AI: Đã phân tích');
-    expect(cards[1].textContent).toContain('Chờ thẩm định');
-    expect(cards[1].textContent).toContain('Không có bản xem trước');
+    // Bu 2026-12-20: tab Xử lý chỉ giữ tiến trình; lưới thẻ tệp chỉ còn ở Thẩm định tư liệu.
+    expect(host.querySelector('.mission-saved-media')).toBeNull();
+    expect(host.querySelector('.mission-saved-card')).toBeNull();
+    const actions = host.querySelector('.processing-actions')?.textContent ?? '';
+    expect(actions).toContain('Xem kết quả thẩm định');
     expect(host.querySelector('.processing-empty-state')).toBeNull();
   });
 
@@ -1884,10 +1990,19 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(host.textContent).toContain('Máy chủ đã hoàn tất phân tích các tệp đã tải.');
   });
 
+  // Không còn tab Tất cả: phát hiện đã chốt nằm ở tab Từ chối / Chấp nhận.
+  const openStatusTab = (host: HTMLElement, label: string) => {
+    const tab = Array.from(host.querySelectorAll<HTMLButtonElement>('.review-status-tabs button[role="tab"]')).find(
+      (btn) => btn.textContent?.includes(label),
+    );
+    tab?.click();
+    fixture.detectChanges();
+  };
+
   it.each([
-    ['Rejected', 'Đã từ chối'],
-    ['Resolved', 'Đã khắc phục'],
-  ])('keeps %s detections in results tab', (status, expectedLabel) => {
+    ['Rejected', 'Đã từ chối', 'Từ chối'],
+    ['Resolved', 'Đã khắc phục', 'Xác nhận'],
+  ])('keeps %s detections in results tab', (status, expectedLabel, tabLabel) => {
     const host = setupResultsFixture(
       'Manager',
       [makeBackendDetection({ status })],
@@ -1899,6 +2014,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       'results',
       new Map([['m1', 'pendingreview']]),
     );
+    openStatusTab(host, tabLabel);
     const card = host.querySelector('.detection-card');
     expect(card?.textContent).toContain(expectedLabel);
     buttonWithLabel(host, 'Bảng')?.click();
@@ -1983,6 +2099,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const techHost = setupResultsFixture('MaintenanceTechnician', [
       makeBackendDetection({ status: 'Approved' }),
     ]);
+    openStatusTab(techHost, 'Xác nhận');
     (
       techHost.querySelector('.detection-card .app-btn-action') as HTMLButtonElement | null
     )?.click();
@@ -2021,7 +2138,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       expect(navigateSpy).toHaveBeenCalledWith(['/ai-review', 'det-1'], {
         queryParams: { returnUrl: '/missions/mission-1?tab=results' },
         state: expect.objectContaining({
-          missionQueueIds: ['det-1', 'det-2'],
+          // Hàng chờ theo tab đang mở (mặc định Chưa duyệt).
+          missionQueueIds: ['det-1'],
           missionId: 'mission-1',
         }),
       });
@@ -2053,7 +2171,8 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       }),
     ]);
 
-    expect(host.querySelectorAll('.mission-tab-results .detection-card').length).toBe(3);
+    // Mặc định mở tab Chưa duyệt, không có tab Tất cả.
+    expect(host.querySelectorAll('.mission-tab-results .detection-card').length).toBe(1);
     expect(
       host.querySelector('.mission-tab-results .review-pagination-footer app-pagination'),
     ).toBeTruthy();
@@ -2064,7 +2183,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     const pendingTab = tabs.find((btn) => btn.textContent?.includes('Chưa duyệt')) as
       | HTMLButtonElement
       | undefined;
-    const approvedTab = tabs.find((btn) => btn.textContent?.includes('Chấp nhận')) as
+    const approvedTab = tabs.find((btn) => btn.textContent?.includes('Xác nhận')) as
       | HTMLButtonElement
       | undefined;
     const rejectedTab = tabs.find((btn) => btn.textContent?.includes('Từ chối')) as
@@ -2092,11 +2211,11 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       host.querySelector('.mission-tab-results .detection-card .card-title')?.textContent?.trim(),
     ).toBe('Rỉ sét bulông');
 
-    const allTab = tabs.find((btn) => btn.textContent?.includes('Tất cả')) as
-      | HTMLButtonElement
-      | undefined;
-    allTab?.click();
-    fixture.detectChanges();
+    expect(tabs.map((btn) => btn.textContent?.replace(/\d+/g, '').trim())).toEqual([
+      'Chưa duyệt',
+      'Xác nhận',
+      'Từ chối',
+    ]);
 
     const tableToggle = Array.from(
       host.querySelectorAll('.mission-tab-results .review-view-toggle button'),
@@ -2110,7 +2229,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(headers).toEqual([
       'Ảnh',
       'Loại khiếm khuyết',
-      'Cột',
+      'Tài sản',
       'Trạng thái',
       'Thời gian',
       'Thao tác',
@@ -2118,7 +2237,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(
       host.querySelectorAll('.mission-tab-results table.app-data-table tbody tr.review-table-row')
         .length,
-    ).toBe(3);
+    ).toBe(1);
     expect(
       host.querySelector('.mission-tab-results .app-pagination-footer app-pagination'),
     ).toBeTruthy();

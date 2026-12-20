@@ -56,11 +56,13 @@ describe('FE-REQ-247 FR-003 + FR-005 Dashboard without audit tab and no MF01/MF0
     flushAllSources();
 
     const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs).toHaveLength(3);
+    // Bu 2026-12-20: thêm tab Nhiệm vụ đang thực hiện cho Manager/Admin.
+    expect(tabs).toHaveLength(4);
     expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       expect.stringContaining('Hồ sơ sẵn sàng lập nhiệm vụ'),
       expect.stringContaining('Khiếm khuyết khẩn và nghiệm thu'),
       expect.stringContaining('Nhiệm vụ cần điều phối'),
+      expect.stringContaining('Nhiệm vụ đang thực hiện'),
     ]);
     expect(host.querySelectorAll('[data-unified-kpi]')).toHaveLength(4);
     expect(host.querySelector('[data-unified-kpi="readiness"]')?.textContent).toContain('Hồ sơ sẵn sàng lập nhiệm vụ');

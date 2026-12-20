@@ -2,11 +2,11 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { EMPTY, expand, finalize, reduce } from 'rxjs';
 import { ToastService } from '../../../../core/toast/toast.service';
 import { TowerSummary } from '../../../../models/assets.models';
 import { RegionLookup } from '../../../../models/assets.models';
-import { SpanPage, TransmissionLineDetail, TransmissionLineUpdateRequest } from '../../../../models/lines.models';
+import { SpanSummary, TransmissionLineDetail, TransmissionLineUpdateRequest } from '../../../../models/lines.models';
 import { ConfirmDialog } from '../../../../shared/components/confirm-dialog/confirm-dialog';
 import { DataState } from '../../../../shared/components/data-state/data-state';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
@@ -19,8 +19,8 @@ import { RegionsApi } from '../../data-access/regions-api';
 
 const TOWER_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const SPAN_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const SPAN_SCAN_SIZE = 100;
 const HTTP_NOT_FOUND = 404;
-const EMPTY_SPANS: SpanPage = { items: [], pagination: { page: 1, pageSize: SPAN_PAGE_SIZE, totalItems: 0, totalPages: 1 } };
 
 type LineDetailTab = 'towers' | 'spans';
 
@@ -64,7 +64,10 @@ export class LineDetail {
   protected readonly reordering = signal(false);
   protected readonly reorderError = signal('');
 
-  protected readonly spans = signal<SpanPage>(EMPTY_SPANS);
+  // Khoảng cột của một tuyến ít (vài chục): tải hết rồi lọc/tìm/phân trang ở FE, đồng bộ với tab Cột.
+  protected readonly allSpans = signal<readonly SpanSummary[]>([]);
+  protected readonly spanSearch = signal('');
+  protected readonly spanPage = signal(1);
   protected readonly spansLoading = signal(false);
   protected readonly spansError = signal('');
   protected readonly includeInactiveSpans = signal(false);
@@ -83,10 +86,10 @@ export class LineDetail {
 
   protected readonly filteredTowers = computed<readonly IndexedTower[]>(() => {
     const query = this.towerSearch().trim().toLowerCase();
-    const list = this.orderedTowers().map((tower, index): IndexedTower => ({ tower, index }));
-    if (this.includeInactiveTowers()) {
-      list.push(...this.inactiveTowers().map((tower): IndexedTower => ({ tower, index: -1 })));
-    }
+    // Bật "Chỉ hiện đã ngưng hoạt động" thì chỉ còn cột đã ngưng (không trộn với cột đang hoạt động).
+    const list = this.includeInactiveTowers()
+      ? this.inactiveTowers().map((tower): IndexedTower => ({ tower, index: -1 }))
+      : this.orderedTowers().map((tower, index): IndexedTower => ({ tower, index }));
     if (!query) return list;
     return list.filter(({ tower }) =>
       [tower.towerCode, tower.towerType, tower.address].some((field) => (field ?? '').toLowerCase().includes(query)),
@@ -103,6 +106,29 @@ export class LineDetail {
     return this.filteredTowers().slice(start, start + TOWER_PAGE_SIZE);
   });
 
+  protected readonly filteredSpans = computed<readonly SpanSummary[]>(() => {
+    const inactiveOnly = this.includeInactiveSpans();
+    const query = this.spanSearch().trim().toLowerCase();
+    return this.allSpans()
+      .filter((span) => (inactiveOnly ? span.isActive === false : span.isActive !== false))
+      .filter((span) => !query || [span.spanCode, span.fromTowerCode, span.toTowerCode]
+        .some((field) => (field ?? '').toLowerCase().includes(query)))
+      .slice()
+      .sort((a, b) => (a.sequenceOrder ?? Number.MAX_SAFE_INTEGER) - (b.sequenceOrder ?? Number.MAX_SAFE_INTEGER));
+  });
+
+  protected readonly activeSpanCount = computed(() => this.allSpans().filter((span) => span.isActive !== false).length);
+
+  protected readonly spanTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredSpans().length / SPAN_PAGE_SIZE)),
+  );
+
+  protected readonly pagedSpans = computed<readonly SpanSummary[]>(() => {
+    const currentPage = Math.min(Math.max(1, this.spanPage()), this.spanTotalPages());
+    const start = (currentPage - 1) * SPAN_PAGE_SIZE;
+    return this.filteredSpans().slice(start, start + SPAN_PAGE_SIZE);
+  });
+
   protected readonly orderChanged = computed(() => {
     const original = this.activeTowers(this.detail()?.towers ?? []).map((tower) => tower.id);
     const current = this.orderedTowers().map((tower) => tower.id);
@@ -114,7 +140,7 @@ export class LineDetail {
       const id = this.id();
       untracked(() => {
         this.load(id);
-        this.loadSpans(1);
+        this.loadSpans();
       });
     });
   }
@@ -145,14 +171,21 @@ export class LineDetail {
       });
   }
 
-  protected loadSpans(page = this.spans().pagination.page): void {
+  protected loadSpans(): void {
     this.spansLoading.set(true);
     this.spansError.set('');
-    this.api
-      .listSpans({ page, pageSize: SPAN_PAGE_SIZE, transmissionLineId: this.id(), includeInactive: this.includeInactiveSpans() })
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.spansLoading.set(false)))
+    // Đọc mọi trang (kèm đã ngừng) rồi lọc ở FE; mỗi tuyến chỉ vài chục khoảng cột.
+    const fetch = (page: number) =>
+      this.api.listSpans({ page, pageSize: SPAN_SCAN_SIZE, transmissionLineId: this.id(), includeInactive: true });
+    fetch(1)
+      .pipe(
+        expand(({ pagination }) => (pagination.page < pagination.totalPages ? fetch(pagination.page + 1) : EMPTY)),
+        reduce((rows, response) => [...rows, ...response.items], [] as SpanSummary[]),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.spansLoading.set(false)),
+      )
       .subscribe({
-        next: (result) => this.spans.set(result),
+        next: (result) => this.allSpans.set(result),
         error: (error: unknown) => this.spansError.set(describeHttpError(error, 'Không thể tải danh sách khoảng cột.')),
       });
   }
@@ -188,7 +221,16 @@ export class LineDetail {
 
   protected toggleInactiveSpans(event: Event): void {
     this.includeInactiveSpans.set((event.target as HTMLInputElement | null)?.checked ?? false);
-    this.loadSpans(1);
+    this.spanPage.set(1);
+  }
+
+  protected onSpanSearch(event: Event): void {
+    this.spanSearch.set((event.target as HTMLInputElement | null)?.value ?? '');
+    this.spanPage.set(1);
+  }
+
+  protected goToSpanPage(page: number): void {
+    this.spanPage.set(Math.min(Math.max(1, page), this.spanTotalPages()));
   }
 
   protected moveTower(index: number, offset: -1 | 1): void {
@@ -216,7 +258,7 @@ export class LineDetail {
         next: () => {
           this.toast.success('Đã lưu thứ tự cột trên tuyến.');
           this.load();
-          this.loadSpans(1);
+          this.loadSpans();
         },
         // RESOURCE_IN_ACTIVE_MISSION / INVALID_TOWER_REORDER_LIST hiện đúng lý do, giữ thứ tự đang chỉnh để người dùng xem lại.
         error: (error: unknown) => this.reorderError.set(describeHttpError(error, 'Không thể lưu thứ tự cột.')),
@@ -288,7 +330,7 @@ export class LineDetail {
           this.statusOpen.set(false);
           this.toast.success(isActive ? 'Đã kích hoạt lại đường dây.' : 'Đã ngừng hoạt động đường dây.');
           this.load();
-          this.loadSpans(1);
+          this.loadSpans();
         },
         error: (error: unknown) => this.statusError.set(describeHttpError(error, 'Không thể đổi trạng thái đường dây.')),
       });

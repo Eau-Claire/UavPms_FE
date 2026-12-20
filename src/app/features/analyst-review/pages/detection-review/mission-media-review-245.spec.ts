@@ -124,14 +124,15 @@ describe('FE-REQ-245 MissionMediaReview catalog parity & video card preview', ()
     const tablist = host.querySelector('.review-status-tabs[role="tablist"]');
     expect(tablist).not.toBeNull();
 
+    // Bu 2026-12-20: bỏ tab Tất cả; mặc định mở Chờ thẩm định.
     const tabs = Array.from(tablist!.querySelectorAll<HTMLButtonElement>('button[role="tab"]'));
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(3);
     expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Tất cả 4',
       'Chờ thẩm định 2',
       'Có khiếm khuyết 1',
       'Đạt 1',
     ]);
+    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(2);
 
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[0].getAttribute('tabindex')).toBe('0');
@@ -143,25 +144,25 @@ describe('FE-REQ-245 MissionMediaReview catalog parity & video card preview', ()
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
     expect(tabs[1].getAttribute('tabindex')).toBe('0');
     expect(tabs[0].getAttribute('tabindex')).toBe('-1');
-    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(2);
-
-    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    fixture.detectChanges();
-    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
-    expect(tabs[3].getAttribute('tabindex')).toBe('0');
     expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(1);
 
-    tabs[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     fixture.detectChanges();
     expect(tabs[2].getAttribute('aria-selected')).toBe('true');
     expect(tabs[2].getAttribute('tabindex')).toBe('0');
     expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(1);
 
-    tabs[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    tabs[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('tabindex')).toBe('0');
+    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(1);
+
+    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     fixture.detectChanges();
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[0].getAttribute('tabindex')).toBe('0');
-    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(4);
+    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(2);
   });
 
   it('FR-001 (A1): provides .app-filter-bar controls, client search by towerCode/fileName, clear/refresh, and .app-data-table view', () => {
@@ -198,17 +199,18 @@ describe('FE-REQ-245 MissionMediaReview catalog parity & video card preview', ()
     expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(1);
     expect(host.querySelector('a[data-media-id="img-1"]')).not.toBeNull();
 
-    searchInput!.value = 'IMG_0099';
+    // Tìm theo tên tệp trong tab đang mở (mặc định Chờ thẩm định).
+    searchInput!.value = 'DJI_0002';
     searchInput!.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(1);
-    expect(host.querySelector('a[data-media-id="frm-3"]')).not.toBeNull();
+    expect(host.querySelector('a[data-media-id="vid-2"]')).not.toBeNull();
 
     clearBtn!.click();
     fixture.detectChanges();
     expect(searchInput!.value).toBe('');
     expect(clearBtn?.disabled).toBe(true);
-    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(4);
+    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(2);
 
     kindSelect!.value = 'video';
     kindSelect!.dispatchEvent(new Event('change'));
@@ -220,7 +222,7 @@ describe('FE-REQ-245 MissionMediaReview catalog parity & video card preview', ()
     clearBtn!.click();
     fixture.detectChanges();
     expect(kindSelect!.value).toBe('all');
-    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(4);
+    expect(host.querySelectorAll('.media-catalog-card')).toHaveLength(2);
 
     refreshBtn!.click();
     fixture.detectChanges();
@@ -232,7 +234,7 @@ describe('FE-REQ-245 MissionMediaReview catalog parity & video card preview', ()
 
     const table = host.querySelector('.app-table-card table.app-data-table');
     expect(table).not.toBeNull();
-    expect(table!.querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(table!.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(table!.querySelector('td.col-status')).not.toBeNull();
     expect(table!.querySelector('td.col-num')).not.toBeNull();
     expect(table!.querySelector('td.col-action a.app-btn-action')).not.toBeNull();

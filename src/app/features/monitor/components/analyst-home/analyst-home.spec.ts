@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { AnalystMedia, AnalystMediaApi } from '../../data-access/analyst-media-a
 import { FIELD_MISSIONS_API } from '../../data-access/field-dashboard';
 import { DashboardRow, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
 import { AnalystHome } from './analyst-home';
+import { UnifiedDashboardShell } from '../unified-dashboard-shell/unified-dashboard-shell';
 
 const mission = (id: string, userId: string, status = 'PendingAcceptance', responseStatus = 'Pending') =>
   normalizeMission({
@@ -58,14 +60,15 @@ async function setup(missions: readonly Mission[] = [], mediaError = false) {
     el.querySelector<HTMLButtonElement>(`[data-dashboard-view="${id}"]`)?.click();
     fixture.detectChanges();
   };
-  return { el, anomalyApi, my, media, reports, select };
+  return { el, fixture, anomalyApi, my, media, reports, select };
 }
 
 describe('AnalystHome', () => {
   it('shows the entire emergency count and the top five exact review links', async () => {
     const { el, anomalyApi } = await setup();
     expect(anomalyApi.listPending).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 100, strictDashboard: true });
-    expect(el.textContent).toContain('Chuyên viên phân tích');
+    // Bu 2026-12-20: bỏ dòng phụ dưới tiêu đề ở cả 5 vai trò.
+    expect(el.querySelector('.dashboard-context p')).toBeNull();
     expect(el.querySelector('[data-dashboard-view="emergency"]')?.textContent).toContain('(17)');
     const links = [...el.querySelectorAll('[role="tabpanel"] tbody a.app-btn-action')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/ai-review/an-0', '/ai-review/an-1', '/ai-review/an-10', '/ai-review/an-11', '/ai-review/an-12']);
@@ -87,18 +90,20 @@ describe('AnalystHome', () => {
       mission('other', 'another-user'),
     ]);
     expect(my).toHaveBeenCalledOnce();
-    expect(el.querySelector('[data-dashboard-view="awaiting"]')?.getAttribute('aria-selected')).toBe('true');
-    const links = [...el.querySelectorAll('[role="tabpanel"] tbody a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/missions/mine']);
+    // Bu 2026-12-20: không còn tab chờ xác nhận; nút góc phải mở thẳng nhiệm vụ cần xác nhận.
+    expect(el.querySelector('[data-dashboard-view="awaiting"]')).toBeNull();
+    const cta = el.querySelector('.dashboard-context a.primary');
+    expect(cta?.textContent?.trim()).toBe('Yêu cầu xác nhận');
+    expect(cta?.getAttribute('href')).toBe('/missions/mine');
   });
 
-  it('renders four real KPIs and an empty assignment queue when there are no assigned missions', async () => {
-    const { el, select } = await setup();
-    expect(el.querySelectorAll('[data-unified-kpi]')).toHaveLength(4);
-    expect(el.querySelector('[data-unified-kpi="awaiting"] .metric')?.textContent).toBe('0');
+  it('renders three real KPIs and no confirmation button when there are no assigned missions', async () => {
+    const { el } = await setup();
+    // Bu 2026-12-20: bỏ KPI Chờ tôi xác nhận (thường chỉ 1 nhiệm vụ; đã có nút Yêu cầu xác nhận).
+    expect(el.querySelectorAll('[data-unified-kpi]')).toHaveLength(3);
+    expect(el.querySelector('[data-unified-kpi="awaiting"]')).toBeNull();
     expect(el.querySelector('[data-unified-kpi="confirmation"] .metric')?.textContent).toBe('—');
-    select('awaiting');
-    expect(el.querySelector('[role="tabpanel"]')?.textContent).toContain('Không có đầu việc tồn đọng trong ca');
+    expect(el.querySelector('.dashboard-context a.primary')).toBeNull();
   });
 
   it('loads media just for assigned active missions, dedupes rows and preserves media/report links', async () => {
@@ -116,6 +121,16 @@ describe('AnalystHome', () => {
       .toEqual(['/ai-review/mission/active', '/ai-review/field1']);
   });
 
+  it('opens the materials tab from the KPI instead of an unrelated field-report filter', async () => {
+    const { el, fixture } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')]);
+    const kpi = el.querySelector<HTMLButtonElement>('[data-unified-kpi="pending-materials"] button.kpi-tab-link');
+    expect(kpi).not.toBeNull();
+    expect(el.querySelector('[data-unified-kpi="pending-materials"] a')).toBeNull();
+    kpi!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-dashboard-view="materials"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('does not subtract invalid review metadata into a verified materials count', async () => {
     const { el, select } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')], true);
     select('materials');
@@ -124,11 +139,13 @@ describe('AnalystHome', () => {
   });
 
   it('surfaces HTTP failure rather than 0 after refreshing cached missions and field reports', async () => {
-    const { el, my, reports, select } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')]);
+    const { el, fixture, my, reports, select } = await setup([mission('active', 'u-analyst', 'InProgress', 'Accepted')]);
     expect(el.querySelector('[data-unified-kpi="pending-materials"] .metric')?.textContent).toBe('2');
     my.mockImplementationOnce(() => throwError(() => new HttpErrorResponse({ status: 500 })));
     reports.mockImplementationOnce(() => throwError(() => new HttpErrorResponse({ status: 0 })));
-    el.querySelector<HTMLButtonElement>('.dashboard-context .refresh')?.click();
+    // Không còn nút Làm mới; làm mới qua sự kiện refresh của khung (nút Thử lại dùng cùng sự kiện).
+    fixture.debugElement.query(By.directive(UnifiedDashboardShell)).componentInstance.refresh.emit();
+    fixture.detectChanges();
     select('materials');
     expect(el.querySelector('[data-unified-kpi="pending-materials"] .metric')?.textContent).toBe('—');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Thử lại');

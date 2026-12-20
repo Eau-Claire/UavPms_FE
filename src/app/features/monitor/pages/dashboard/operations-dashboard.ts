@@ -5,6 +5,7 @@ import { isAdminRole, isManagerRole } from '../../../../core/auth/roles';
 import { RealtimeRefreshService } from '../../../../core/services/realtime-refresh.service';
 import { describeHttpError, readBackendError } from '../../../../shared/errors/business-error-messages';
 import { asRecord, formatVietnamDateTime } from '../../../../shared/utils';
+import { priorityLabel } from '../../../../shared/status/status';
 import { UnifiedDashboardShell } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
 import type { DashboardChart, DashboardItem, DashboardKpi, DashboardTab, DashboardView } from '../../components/unified-dashboard-shell/unified-dashboard-shell';
 import { DashboardRow, IncompleteDashboardData, OperationsDashboardApi } from '../../data-access/operations-dashboard-api';
@@ -47,6 +48,13 @@ function assetAnchor(row: DashboardRow) {
   if (spanId && !textOf(span ?? {}, 'regionId') && !textOf(row, 'regionId')) return { kind: 'spans' as const, id: spanId };
   return null;
 }
+
+// Chú thích màu biểu đồ tồn đọng: mỗi màu một loại, đọc như chú thích bản đồ.
+const BACKLOG_LEGEND = [
+  { label: 'Khẩn chưa lập phiếu', tone: 'danger' },
+  { label: 'Phiếu quá hạn', tone: 'alert' },
+  { label: 'Phiếu đang mở', tone: 'info' },
+] as const;
 
 function needsVerification(row: DashboardRow): DashboardItem {
   const id = textOf(row, 'id');
@@ -153,7 +161,9 @@ export class OperationsDashboard {
     const tickets = this.tickets();
     const overdue = tickets?.overdue?.length;
     const verification = tickets?.verification.length;
-    const waiting = this.coordination().data?.filter((need) => need.kind === 'acceptance').length;
+    // Dòng phụ nằm dưới "Nhiệm vụ hôm nay" nên chỉ đếm nhiệm vụ hôm nay chưa đủ xác nhận.
+    const todayIds = new Set(this.today()?.map((row) => textOf(row, 'id')));
+    const waiting = this.coordination().data?.filter((need) => need.kind === 'acceptance' && todayIds.has(textOf(need.row, 'id'))).length;
     const withinDay = ready?.map((row) => dateOf(row, 'plannedStart'));
     const upcoming = withinDay?.every(Number.isFinite) ? withinDay.filter((start) => start >= now && start <= now + DAY).length : null;
     return [
@@ -191,8 +201,8 @@ export class OperationsDashboard {
   private backlogChart(): DashboardChart {
     const tickets = this.tickets();
     const defects = this.defects();
-    const label = 'Tồn đọng khiếm khuyết và phiếu theo phường / xã';
-    if (!tickets?.overdue || !defects) return { id: 'backlog', label, bars: [], detail: '—' };
+    const label = 'Tồn đọng khiếm khuyết và phiếu theo khu vực';
+    if (!tickets?.overdue || !defects) return { id: 'backlog', label, bars: [], legend: BACKLOG_LEGEND };
     const active = new Map<string, [number, number, number]>();
     const regions = this.regionNames();
     const lateIds = new Set(tickets.overdue.map((row) => textOf(row, 'id')));
@@ -210,12 +220,12 @@ export class OperationsDashboard {
       id, label: regions.get(id) ?? 'Khu vực chưa xác định', value: numberLabel(urgent + late + open),
       total: urgent + late + open,
       segments: [
-        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'danger' as const }, { value: open, tone: 'navy' as const },
+        { value: urgent, tone: 'danger' as const }, { value: late, tone: 'alert' as const }, { value: open, tone: 'info' as const },
       ],
     })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'vi'));
     return {
       id: 'backlog', label, bars: bars.slice(0, PREVIEW_SIZE), max: Math.max(1, bars[0]?.total ?? 0),
-      detail: 'Khẩn chưa lập phiếu · Quá hạn · Phiếu mở còn lại',
+      legend: BACKLOG_LEGEND,
     };
   }
 
@@ -246,7 +256,31 @@ export class OperationsDashboard {
           tone: kind === 'acceptance' ? 'warning' : 'danger',
           action: { label: 'Mở điều phối', route: ['/missions', textOf(row, 'id')] },
         })), links: [{ label: 'Xem nhiệm vụ', route: '/missions' }] },
+      this.inProgressTab(src, scope),
     ];
+  }
+
+  /** Nhiệm vụ đang bay trong phạm vi khu vực: Manager theo dõi trực tiếp, không chỉ việc cần điều phối. */
+  private inProgressTab(src: Record<Source, Load<DashboardRow[]>>, scope: Load<DashboardRow[]>): DashboardTab {
+    const missions = this.regionRows('missions');
+    const flying = missions?.filter((row) => textOf(row, 'status') === 'InProgress') ?? null;
+    const loading = scope.loading || src.missions.loading;
+    return {
+      id: 'in-progress', label: 'Nhiệm vụ đang thực hiện', count: flying?.length ?? null,
+      loading, error: this.tabError(scope.error || src.missions.error, flying === null, loading),
+      rows: (flying ?? []).slice(0, PREVIEW_SIZE).map((row) => {
+        const priority = textOf(row, 'priority');
+        const urgent = ['EMERGENCY', 'CRITICAL'].includes(priority.toUpperCase());
+        return {
+          id: textOf(row, 'id'), title: textOf(row, 'missionCode') || textOf(row, 'title') || 'Nhiệm vụ',
+          context: textOf(row, 'title'), meta: this.dateLabel(row, 'plannedStart'),
+          priority: priorityLabel(priority), priorityTone: urgent ? 'danger' : 'neutral',
+          status: 'Đang thực hiện', tone: 'navy',
+          action: { label: 'Mở nhiệm vụ', route: ['/missions', textOf(row, 'id')] },
+        };
+      }),
+      links: [{ label: 'Xem nhiệm vụ đang thực hiện', route: '/missions', query: { status: 'InProgress' } }],
+    };
   }
 
   private incidentTab(src: Record<Source, Load<DashboardRow[]>>, scope: Load<DashboardRow[]>, defects: DashboardRow[] | null, verification?: DashboardRow[]): DashboardTab {
@@ -259,7 +293,7 @@ export class OperationsDashboard {
         ...(defects ?? []).slice(0, PREVIEW_SIZE).map((row): DashboardItem => ({
           id: 'defect:' + textOf(row, 'id'), title: textOf(row, 'categoryName') || 'Khiếm khuyết',
           context: textOf(row, 'towerCode') || textOf(row, 'spanCode') || textOf(row, 'missionCode'),
-          meta: this.dateLabel(row, 'createdAt'), status: 'Khẩn cấp · Chưa lập phiếu', tone: 'danger',
+          meta: this.dateLabel(row, 'createdAt'), priority: 'Khẩn cấp', priorityTone: 'danger', status: 'Chưa lập phiếu', tone: 'danger',
           action: { label: 'Mở khiếm khuyết', route: ['/ai-review', textOf(row, 'id')] },
         })), ...(verification ?? []).slice(0, PREVIEW_SIZE).map(needsVerification),
       ].slice(0, PREVIEW_SIZE),

@@ -53,3 +53,8 @@
 .management-code-cell {
   font-variant-numeric: tabular-nums;
 }
+
+/* Cột người quản lý cách cột ưu tiên (căn giữa) một khoảng để bảng thoáng, đều. */
+.col-manager {
+  padding-left: 24px;
+}

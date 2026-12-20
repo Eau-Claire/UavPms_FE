@@ -473,7 +473,6 @@ describe('FE-REQ-245 MissionDetail F5 AI pipeline, bounded polling, 8-tab URL sy
       { label: 'Xử lý dữ liệu', expectedUrl: '/missions/m-245?tab=processing' },
       { label: 'Thẩm định tư liệu', expectedUrl: '/missions/m-245/media-review' },
       { label: 'Kết quả thẩm định', expectedUrl: '/missions/m-245?tab=results' },
-      { label: 'Cột điện', expectedUrl: '/missions/m-245?tab=towers' },
       { label: 'Bảo trì', expectedUrl: '/missions/m-245?tab=maintenance' },
     ] as const;
 

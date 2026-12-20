@@ -76,7 +76,7 @@
         }
         @if (mission.sourceAssessmentId && canOpenPreMission()) {
           <a [routerLink]="['/pre-mission', mission.sourceAssessmentId]" class="app-btn-secondary">
-            Hồ sơ tiền nhiệm vụ
+            Hồ sơ tiền bay
           </a>
         }
         <a routerLink="/missions" class="app-btn-secondary"> Danh sách nhiệm vụ </a>
@@ -244,15 +244,6 @@
       </button>
       <button
         type="button"
-        [class.active]="shownTab() === 'towers'"
-        [attr.aria-current]="shownTab() === 'towers' ? 'page' : null"
-        (click)="setTab('towers')"
-      >
-        Cột điện
-        <span class="tab-count-bubble tabular-nums">{{ missionTowers().length }}</span>
-      </button>
-      <button
-        type="button"
         [class.active]="shownTab() === 'maintenance'"
         [attr.aria-current]="shownTab() === 'maintenance' ? 'page' : null"
         (click)="setTab('maintenance')"
@@ -403,16 +394,14 @@
               } @else {
                 <div class="team-compact-summary">
                   <span class="confirmed-ratio tabular-nums">
-                    @if (acceptanceProgress().total > 0) {
-                      Đội ngũ:
-                      <strong
-                        >{{ acceptanceProgress().accepted }}/{{
-                          acceptanceProgress().total
-                        }}
-                        đã xác nhận</strong
-                      >
-                    } @else {
-                      Đội ngũ: <strong>—</strong>
+                    Đội ngũ:
+                    @for (group of teamRoleSummary(); track group.role) {
+                      @if (!$first) {
+                        <span class="summary-sep" aria-hidden="true">·</span>
+                      }
+                      <span class="team-role-group">{{ group.role }}: <strong>{{ group.names }}</strong></span>
+                    } @empty {
+                      <strong>—</strong>
                     }
                   </span>
                   @if (isWaitingInspectorCheckIn()) {
@@ -569,17 +558,6 @@
                     </button>
                   }
 
-                  @if (canAdjustPriority()) {
-                    <button
-                      type="button"
-                      class="app-btn-secondary"
-                      [disabled]="actionBusy()"
-                      (click)="openPriorityModal()"
-                    >
-                      Điều chỉnh ưu tiên
-                    </button>
-                  }
-
                   @if (canCancelOrAdjustMission(mission.status)) {
                     <button
                       type="button"
@@ -674,68 +652,6 @@
           </div>
         </dl>
 
-        @if (mission.targets.length || missionSpans().length) {
-          <section class="mission-targets" aria-label="Tài sản mục tiêu kiểm tra">
-            <div class="mission-targets-header">
-              <h2>Tài sản đang chọn</h2>
-            </div>
-            @if (selectedAssetKind() === 'span' && selectedSpan(); as span) {
-              <article class="selected-target-card">
-                <div class="selected-target-heading">
-                  <span class="waypoint-index">#{{ span.sequenceOrder ?? '—' }}</span>
-                  <div>
-                    <strong>{{ span.spanCode || '—' }}</strong>
-                  </div>
-                </div>
-                <dl>
-                  <div>
-                    <dt>Mã khoảng cột</dt>
-                    <dd>
-                      @if (span.spanId) {
-                        <a class="detail-code-link" [routerLink]="['/spans', span.spanId]">{{ span.spanCode || '—' }}</a>
-                      } @else {
-                        {{ span.spanCode || '—' }}
-                      }
-                    </dd>
-                  </div>
-                  @if (span.fromTowerCode || span.toTowerCode) {
-                    <div>
-                      <dt>Từ cột – Đến cột</dt>
-                      <dd><span class="span-code-token">{{ span.fromTowerCode || '—' }}</span><span class="span-arrow-join"> → {{ span.toTowerCode || '—' }}</span></dd>
-                    </div>
-                  }
-                  @if (span.lengthMeters !== null && span.lengthMeters !== undefined) {
-                    <div>
-                      <dt>Chiều dài</dt>
-                      <dd class="tabular-nums">{{ span.lengthMeters }} m</dd>
-                    </div>
-                  }
-                </dl>
-              </article>
-            } @else if (selectedTarget(); as target) {
-              <article class="selected-target-card">
-                <div class="selected-target-heading">
-                  <span class="waypoint-index">{{ target.sequence || 1 }}</span>
-                  <div>
-                    <strong>{{ target.towerCode }}</strong>
-                  </div>
-                </div>
-                <dl>
-                  <div>
-                    <dt>Vị trí</dt>
-                    <dd>{{ target.towerCode ? 'Cột ' + target.towerCode : 'Chưa xác định' }}</dd>
-                  </div>
-                  @if (target.latitude && target.longitude) {
-                    <div>
-                      <dt>Tọa độ</dt>
-                      <dd class="coord-mono">{{ formatCoords(target.latitude, target.longitude) }}</dd>
-                    </div>
-                  }
-                </dl>
-              </article>
-            }
-          </section>
-        }
       </aside>
 
       <section class="mission-map-panel" aria-label="Phạm vi bản đồ nhiệm vụ">
@@ -758,10 +674,6 @@
             >
               {{ telemetryStatusLabel() }}
             </span>
-            <small
-              >{{ targetsWithCoordinates().length }}/{{ mission.targets.length }} vị trí có tọa
-              độ</small
-            >
           </div>
         </header>
         <div
@@ -864,7 +776,7 @@
 
         @if (missionSpans().length) {
           <section class="mission-spans-panel" aria-labelledby="mission-spans-title">
-            <h2 id="mission-spans-title">Khoảng cột ({{ missionSpans().length }})</h2>
+            <h2 id="mission-spans-title">Khoảng cột</h2>
             <div class="mission-spans-list">
               @for (span of missionSpans(); track span.id) {
                 @let isSelected = selectedAssetKind() === 'span' && selectedSpanId() === (span.spanId || span.id);
@@ -876,7 +788,6 @@
                     [attr.aria-pressed]="isSelected"
                     (click)="selectSpan(span.spanId || span.id)"
                   >
-                    <span class="waypoint-index">{{ span.sequenceOrder ?? $index + 1 }}</span>
                     @if (span.fromTowerCode?.trim() && span.toTowerCode?.trim()) {
                       <span class="mission-span-label" [title]="span.spanCode || ''"
                         ><span class="span-code-token">{{ span.fromTowerCode?.trim() }}</span
@@ -908,10 +819,40 @@
               (dragleave)="!isUploadBlocked() && onMediaDragLeave($event)"
               (drop)="!isUploadBlocked() && onMediaDrop($event)"
             >
-              <div class="upload-tabs" role="tablist" aria-label="Nguồn tải lên">
-                <button type="button" role="tab" class="active" aria-selected="true">
-                  Tải lên từ máy tính (UAV SD Card / Local)
-                </button>
+              <!-- Thao tác gửi nằm cùng hàng nguồn tải lên để không phải cuộn xuống cuối trang. -->
+              <div class="upload-tabs-row">
+                <div class="upload-tabs" role="tablist" aria-label="Nguồn tải lên">
+                  <button type="button" role="tab" class="active" aria-selected="true">
+                    Tải lên từ máy tính (UAV SD Card / Local)
+                  </button>
+                </div>
+                <div class="upload-tabs-actions">
+                  <strong class="tabular-nums">{{ mediaQueue().length }} file đã sẵn sàng</strong>
+                  <button
+                    type="button"
+                    class="ghost-action"
+                    [disabled]="isUploadLockedByProcessing() || !mediaQueue().length"
+                    (click)="clearMediaQueue()"
+                  >
+                    Xóa tất cả
+                  </button>
+                  <button
+                    type="button"
+                    class="primary-action"
+                    [disabled]="
+                      isUploadLockedByProcessing() || !mediaQueue().length || isLinearUploadBlocked()
+                    "
+                    (click)="uploadSelectedMedia()"
+                  >
+                    {{
+                      isUploadLockedByProcessing()
+                        ? uploadBusy()
+                          ? 'Đang tải lên...'
+                          : 'Đang xử lý AI...'
+                        : 'Bắt đầu gửi phân tích'
+                    }}
+                  </button>
+                </div>
               </div>
 
               @if (mediaQueue().length) {
@@ -928,61 +869,6 @@
                       <span>Thả tệp vào đây để thêm vào danh sách xử lý</span>
                     </div>
                   }
-                  <div class="preview-hero-box">
-                    @if (selectedMedia(); as current) {
-                      <div class="preview-media-visual">
-                        @if (current.kind === 'video') {
-                          <video
-                            [src]="current.url"
-                            controls
-                            preload="metadata"
-                            (loadedmetadata)="onVideoMetadata($event, current.id)"
-                          ></video>
-                        } @else {
-                          <img
-                            [src]="current.url"
-                            [alt]="current.name"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        }
-                        <span class="kind-tag">{{
-                          current.kind === 'video' ? 'VIDEO 4K' : 'IMAGE'
-                        }}</span>
-                      </div>
-                      <div class="preview-media-details">
-                        <div class="media-title-row">
-                          <h3 [title]="current.name">{{ middleEllipsis(current.name, 36) }}</h3>
-                          <span class="badge-ready-ai"> Sẵn sàng xử lý </span>
-                        </div>
-                        <dl class="media-specs-grid">
-                          <div>
-                            <dt>Kích thước</dt>
-                            <dd>{{ current.size }}</dd>
-                          </div>
-                          <div>
-                            <dt>Độ phân giải</dt>
-                            <dd class="tabular-nums">{{ current.resolution }}</dd>
-                          </div>
-                          @if (current.kind === 'video') {
-                            <div>
-                              <dt>Tốc độ khung hình</dt>
-                              <dd>{{ current.fps }}</dd>
-                            </div>
-                            <div>
-                              <dt>Thời lượng</dt>
-                              <dd class="tabular-nums font-bold">{{ current.duration }}</dd>
-                            </div>
-                          }
-                          <div>
-                            <dt>Trạng thái</dt>
-                            <dd class="font-semibold">{{ current.status }}</dd>
-                          </div>
-                        </dl>
-                      </div>
-                    }
-                  </div>
-
                   <!-- Thumbnails Queue Grid -->
                   <div class="mission-drop-thumbs" aria-label="Tệp đã chọn">
                     @for (media of mediaQueue(); track media.id) {
@@ -1009,7 +895,6 @@
                           />
                         }
                         <span [title]="media.name">{{ middleEllipsis(media.name, 22) }}</span>
-                        <i>{{ media.size }} · {{ media.resolution }}</i>
                         <button
                           type="button"
                           [disabled]="isUploadLockedByProcessing()"
@@ -1144,9 +1029,6 @@
                           >{{ media.gpsLat | number: '1.4-5' }},
                           {{ media.gpsLng | number: '1.4-5' }}</span
                         >
-                        <small class="gps-match-hint is-auto"
-                          >BE sẽ tự gắn cột theo GPS khi phân tích</small
-                        >
                       } @else {
                         <small class="gps-match-hint is-warn"
                           >Không có GPS — gắn cột thủ công ở màn thẩm định nếu cần</small
@@ -1179,35 +1061,6 @@
               </div>
             </section>
 
-            <footer class="upload-footer mission-upload-footer">
-              <strong>{{ mediaQueue().length }} file đã sẵn sàng</strong>
-              <div>
-                <button
-                  type="button"
-                  class="ghost-action"
-                  [disabled]="isUploadLockedByProcessing() || !mediaQueue().length"
-                  (click)="clearMediaQueue()"
-                >
-                  Xóa tất cả
-                </button>
-                <button
-                  type="button"
-                  class="primary-action"
-                  [disabled]="
-                    isUploadLockedByProcessing() || !mediaQueue().length || isLinearUploadBlocked()
-                  "
-                  (click)="uploadSelectedMedia()"
-                >
-                  {{
-                    isUploadLockedByProcessing()
-                      ? uploadBusy()
-                        ? 'Đang tải lên...'
-                        : 'Đang xử lý AI...'
-                      : 'Bắt đầu gửi phân tích'
-                  }}
-                </button>
-              </div>
-            </footer>
           </section>
 
           <!-- TAB 3: DATA PROCESSING -->
@@ -1248,10 +1101,6 @@
                       (click)="resetAndReupload()"
                     >
                       Xóa &amp; Tải lại ảnh mới
-                    </button>
-                  } @else if (isAiProcessingComplete()) {
-                    <button type="button" class="ghost-action" (click)="resetAndReupload()">
-                      Tải thêm ảnh mới
                     </button>
                   }
                 </div>
@@ -1331,78 +1180,7 @@
               </section>
             }
 
-            @if (savedMediaFiles().length) {
-              <section class="mission-saved-media" aria-labelledby="saved-media-heading">
-                <h3 id="saved-media-heading" class="mission-saved-media-title">
-                  Tệp đã tải lên nhiệm vụ ({{ savedMediaFiles().length }})
-                </h3>
-                <div class="mission-processing-media">
-                  @for (file of savedMediaFiles(); track file.id) {
-                    <article class="mission-processing-card mission-saved-card">
-                      <div class="mission-processing-thumb">
-                        @if (file.fileUrl && file.kind === 'video') {
-                          <video
-                            [src]="file.fileUrl"
-                            muted
-                            preload="metadata"
-                            aria-label="Video khảo sát đã tải lên"
-                            (error)="onSavedMediaError(file.id, file.fileUrl, $event)"
-                            (loadedmetadata)="onSavedVideoMetadata($event, file.id)"
-                          ></video>
-                        } @else if (file.fileUrl && file.kind === 'image') {
-                          <img
-                            [src]="file.fileUrl"
-                            alt="Ảnh khảo sát đã tải lên"
-                            loading="lazy"
-                            decoding="async"
-                            (error)="onSavedMediaError(file.id, file.fileUrl, $event)"
-                          />
-                        } @else {
-                          <span class="mission-saved-media-nopreview">Không có bản xem trước</span>
-                        }
-                      </div>
-                      <div class="mission-processing-info">
-                        <div class="mission-saved-head">
-                          <h3>{{ savedMediaKindLabel(file.kind) }}</h3>
-                          <small
-                            class="mission-saved-media-status"
-                            [attr.title]="file.validationStatus"
-                            [class.tone-success]="
-                              savedMediaStatusTone(file.validationStatus) === 'success'
-                            "
-                            [class.tone-info]="savedMediaStatusTone(file.validationStatus) === 'info'"
-                            [class.tone-warning]="
-                              savedMediaStatusTone(file.validationStatus) === 'warning'
-                            "
-                            [class.tone-neutral]="
-                              savedMediaStatusTone(file.validationStatus) === 'neutral'
-                            "
-                            >{{ savedMediaStatusLabel(file.validationStatus) }}</small
-                          >
-                        </div>
-                        <p class="tabular-nums">{{ formatDetectedAt(file.createdAt) || '—' }}</p>
-                        <p>
-                          @if (file.validationStatus === 'pending') {
-                            Chưa có kết quả khiếm khuyết
-                          } @else {
-                            {{ file.detectedCount }} khiếm khuyết
-                          }
-                          · AI: {{ savedMediaAiLabel(file.aiProcessingStatus) }}
-                        </p>
-                        @if (canOpenMediaReview(mission.status)) {
-                          <a
-                            class="app-btn-action"
-                            [routerLink]="['/missions', mission.id, 'media-review', file.id]"
-                            >Mở tư liệu</a
-                          >
-                        }
-                      </div>
-                    </article>
-                  }
-                </div>
-              </section>
-            }
-
+            <!-- Lưới thẻ tệp đã lưu chỉ hiện ở tab Thẩm định tư liệu; tab này chỉ giữ tiến trình. -->
             @if (!processingQueue().length && !savedMediaFiles().length) {
               <section class="processing-empty-state" aria-label="Trạng thái hàng đợi phân tích">
                 <div>
@@ -1427,14 +1205,21 @@
                   >
                 }
               </div>
-              <button
-                type="button"
-                class="mission-ai-primary"
-                [disabled]="!detections().length"
-                (click)="setTab('results')"
-              >
-                Xem kết quả thẩm định
-              </button>
+              <div class="processing-action-buttons">
+                @if (canOpenMediaReview(mission.status) && savedMediaFiles().length) {
+                  <button type="button" class="app-btn-secondary" (click)="openMediaReview()">
+                    Thẩm định tư liệu
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="mission-ai-primary"
+                  [disabled]="!detections().length"
+                  (click)="setTab('results')"
+                >
+                  Xem kết quả thẩm định
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1459,16 +1244,6 @@
                 <button
                   type="button"
                   role="tab"
-                  [attr.aria-selected]="resultStatusFilter() === 'ALL'"
-                  [class.active]="resultStatusFilter() === 'ALL'"
-                  (click)="setResultStatusFilter('ALL')"
-                >
-                  <span>Tất cả</span>
-                  <span class="tab-count tabular-nums">{{ detections().length }}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
                   [attr.aria-selected]="resultStatusFilter() === 'Pending'"
                   [class.active]="resultStatusFilter() === 'Pending'"
                   (click)="setResultStatusFilter('Pending')"
@@ -1483,7 +1258,7 @@
                   [class.active]="resultStatusFilter() === 'Approved'"
                   (click)="setResultStatusFilter('Approved')"
                 >
-                  <span>Chấp nhận</span>
+                  <span>Xác nhận</span>
                   <span class="tab-count tabular-nums">{{ approvedDetectionCount() }}</span>
                 </button>
                 <button
@@ -1582,7 +1357,7 @@
                         <tr>
                           <th scope="col" class="col-center">Ảnh</th>
                           <th scope="col">Loại khiếm khuyết</th>
-                          <th scope="col">Cột</th>
+                          <th scope="col">Tài sản</th>
                           <th scope="col" class="col-center">Trạng thái</th>
                           <th scope="col">Thời gian</th>
                           <th scope="col" class="col-center col-sticky-right">Thao tác</th>
@@ -2103,64 +1878,6 @@
             }
           </section>
 
-          <!-- TAB 5: TOWERS INSPECTED IN THIS MISSION -->
-        } @else if (shownTab() === 'towers') {
-          <div class="mission-assets-panel">
-            <header class="assets-header">
-              <div>
-                <h2>Cột điện trong phạm vi nhiệm vụ</h2>
-              </div>
-              <div class="assets-kpi-summary tabular-nums">
-                <span class="kpi-stat"
-                  >Tổng số cột: <strong>{{ missionTowers().length }}</strong></span
-                >
-                <span class="summary-sep" aria-hidden="true">·</span>
-                <span class="kpi-stat" [class.has-defects]="towersWithDefectsCount() > 0"
-                  >Có khiếm khuyết: <strong>{{ towersWithDefectsCount() }}</strong></span
-                >
-              </div>
-            </header>
-
-            <div class="assets-table-scroll">
-              <table class="mission-assets-table" aria-label="Bảng cột điện của nhiệm vụ">
-                <thead>
-                  <tr>
-                    <th scope="col">Thứ tự</th>
-                    <th scope="col">Mã cột</th>
-                    <th scope="col">Khiếm khuyết đã duyệt</th>
-                    <th scope="col">Tọa độ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (tower of missionTowers(); track tower.towerId) {
-                    <tr>
-                      <td class="tabular-nums">{{ tower.sequence }}</td>
-                      <td>
-                        <strong>{{ tower.towerCode }}</strong>
-                      </td>
-                      <td class="tabular-nums">
-                        @if (tower.defectCount > 0) {
-                          <span class="text-red-700 font-semibold"
-                            >{{ tower.defectCount }} khiếm khuyết</span
-                          >
-                        } @else {
-                          <span>0</span>
-                        }
-                      </td>
-                      <td class="coord-mono">
-                        {{ formatCoords(tower.latitude, tower.longitude) }}
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr>
-                      <td colspan="4">Nhiệm vụ chưa có cột điện trong phạm vi.</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div>
-
           <!-- TAB 6: MAINTENANCE RECOMMENDATIONS & WORK ORDERS -->
         } @else if (shownTab() === 'maintenance') {
           <section class="mission-maintenance-panel" aria-labelledby="mission-ticket-title">
@@ -2200,9 +1917,10 @@
                             {{ maintenancePriorityText(task.priority) }}
                           </dd>
                         </div>
+                        @let location = maintenanceLocation(task);
                         <div>
-                          <dt>Vị trí</dt>
-                          <dd [title]="task.towerCode">{{ task.towerCode }}</dd>
+                          <dt>{{ location.label }}</dt>
+                          <dd [title]="location.code">{{ location.code }}</dd>
                         </div>
                         <div>
                           <dt>Kỹ thuật viên</dt>

@@ -4,9 +4,6 @@
   @if (error()) {
     <p class="mt-form-error" role="alert">{{ error() }}</p>
   }
-  @if (status()) {
-    <p class="mt-form-status" role="status">{{ status() }}</p>
-  }
 
   <label class="button secondary proof-picker" [class.is-busy]="busy()">
     <span>Chọn ảnh...</span>

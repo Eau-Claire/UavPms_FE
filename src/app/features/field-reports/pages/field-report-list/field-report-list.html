@@ -53,8 +53,8 @@
     <label class="filter-field" for="field-report-asset-type">
       <span class="filter-label">Loại tài sản</span>
       <select id="field-report-asset-type" [value]="assetTypeFilter()" (change)="onAssetTypeEvent($event)">
-        <option value="">Tất cả đối tượng</option>
-        <option value="Tower">Vị trí cột</option>
+        <option value="">Tất cả tài sản</option>
+        <option value="Tower">Cột điện</option>
         <option value="Span">Khoảng cột</option>
       </select>
     </label>
@@ -104,19 +104,19 @@
     <div class="app-table-scroll app-table-stage">
       <table class="app-data-table fr-table">
         <colgroup>
-          <col style="width: 130px" />
-          <col style="width: 190px" />
+          <col style="width: 140px" />
+          <col style="width: 220px" />
           <col style="width: auto" />
           <col style="width: 110px" />
+          <col style="width: 180px" />
+          <col style="width: 130px" />
           <col style="width: 150px" />
-          <col style="width: 120px" />
-          <col style="width: 145px" />
-          <col style="width: 90px" />
+          <col style="width: 100px" />
         </colgroup>
         <thead>
           <tr>
             <th>Mã báo lỗi</th>
-            <th>Đối tượng</th>
+            <th>Tài sản</th>
             <th>Loại khiếm khuyết &amp; mô tả</th>
             <th class="col-center">Mức độ</th>
             <th>Khu vực</th>
@@ -160,27 +160,10 @@
                 <td>
                   <div class="fr-asset-cell">
                     <span class="fr-asset-type">{{ assetTypeText(item.targetAssetType) }}</span>
-                    @if ((item.targetAssetType === 'Span' || !item.towerId) && item.spanId) {
-                      <a
-                        class="detail-code-link fr-mono cell-truncate"
-                        [routerLink]="['/spans', item.spanId]"
-                        [title]="assetCodeText(item)"
-                      >
-                        {{ assetCodeText(item) }}
-                      </a>
-                    } @else if (item.towerId) {
-                      <a
-                        class="detail-code-link fr-mono cell-truncate"
-                        [routerLink]="['/towers', item.towerId]"
-                        [title]="assetCodeText(item)"
-                      >
-                        {{ assetCodeText(item) }}
-                      </a>
-                    } @else {
-                      <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
-                        {{ assetCodeText(item) }}
-                      </span>
-                    }
+                    <!-- Mã tài sản dạng chữ; mở chi tiết qua nút Chi tiết của báo lỗi. -->
+                    <span class="fr-mono cell-truncate" [title]="assetCodeText(item)">
+                      {{ assetCodeText(item) }}
+                    </span>
                   </div>
                 </td>
                 <td>
@@ -199,8 +182,8 @@
                   <span [class]="severityClass(item.severity)">{{ severityText(item.severity) }}</span>
                 </td>
                 <td>
-                  <span class="cell-secondary cell-truncate" [title]="item.regionName || ''">
-                    {{ item.regionName || '—' }}
+                  <span class="cell-secondary cell-truncate" [title]="regionText(item)">
+                    {{ regionText(item) }}
                   </span>
                 </td>
                 <td class="col-center">

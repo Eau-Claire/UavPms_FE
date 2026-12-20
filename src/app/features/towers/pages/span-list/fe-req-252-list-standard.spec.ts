@@ -68,7 +68,7 @@ describe('FE-REQ-252 List Standardization & FE-owned Settings', () => {
       'Tên nhiệm vụ',
       'Khu vực',
       'Độ ưu tiên',
-      'Nhân sự / UAV',
+      'Người quản lý', // Bu 2026-12-20: cột người quản lý thay Nhân sự / UAV.
       'Trạng thái',
       'Ngày tạo',
       'Thao tác',

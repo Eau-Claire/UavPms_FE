@@ -328,10 +328,13 @@ describe('FE-REQ-246 FR-003 Span Entry Points', () => {
     const fixture = TestBed.createComponent(FieldReportList);
     fixture.detectChanges();
     const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'));
-    expect(rows[0].querySelector('a[href="/spans/sp-1"]')?.textContent?.trim()).toBe('DZ110:VT01-VT02');
+    // Bu 2026-12-20: mã tài sản trong danh sách báo lỗi là chữ thường, không còn link.
+    expect(rows[0].querySelector('.fr-asset-cell a')).toBeNull();
+    expect(text(rows[0])).toContain('DZ110:VT01-VT02');
     expect(rows[1].querySelector('.fr-asset-cell a')).toBeNull();
     expect(text(rows[1])).toContain('—');
-    expect(rows[2].querySelector('a[href="/towers/tw-1"]')?.textContent?.trim()).toBe('VT01');
+    expect(rows[2].querySelector('.fr-asset-cell a')).toBeNull();
+    expect(text(rows[2])).toContain('VT01');
   });
 
   it('DetectionList (Q-246-3) renders /spans/:id link in both table and grid views without false Chưa gắn cột', () => {

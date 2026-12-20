@@ -2156,3 +2156,37 @@
 .mission-maintenance-panel .maint-task-meta dd.high {
   color: #92400e;
 }
+
+/* Hàng nguồn tải lên: tab bên trái, số tệp + Xóa tất cả + Bắt đầu gửi phân tích bên phải. */
+.upload-card .upload-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-right: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.upload-card .upload-tabs-row .upload-tabs {
+  border-bottom: 0;
+}
+.upload-tabs-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.upload-tabs-actions strong {
+  margin-right: 4px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.processing-action-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
