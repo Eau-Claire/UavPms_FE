@@ -303,7 +303,7 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
     const approverDd = [...withoutDirectory.host.querySelectorAll('.mission-telemetry-panel div')]
       .find((d) => d.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt')
       ?.querySelector('dd');
-    expect(approverDd?.textContent?.trim()).toBe('—');
+    expect(approverDd).toBeUndefined();
     withoutDirectory.fixture.destroy();
     fixture = undefined;
     withoutDirectory.scrollContainer.remove();
@@ -326,7 +326,7 @@ describe('FE-REQ-241 — MissionDetail URL tab, compact team/check-in, approver 
     const resolvedDd = [...withDirectory.host.querySelectorAll('.mission-telemetry-panel div')]
       .find((d) => d.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt')
       ?.querySelector('dd');
-    expect(resolvedDd?.textContent?.trim()).toBe('Trần Văn Duyệt');
+    expect(resolvedDd).toBeUndefined();
   });
 
   it('FR-005 + HC-02: preserves header status with .mission-header-status on processing tab and resets .app-content scrollTop', () => {

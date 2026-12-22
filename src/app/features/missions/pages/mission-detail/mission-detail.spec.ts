@@ -310,7 +310,7 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     expect(text).not.toContain('Đội bay phụ trách');
   });
 
-  it('renders Inspector and approver full names instead of email addresses in mission metadata', () => {
+  it('renders Inspector full names instead of email addresses and no longer shows the approver row', () => {
     const managerUser: AuthUser = {
       id: 'manager-1',
       email: 'mgr@evn.vn',
@@ -392,13 +392,13 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Trần Bình An');
-    expect(text).toContain('Nguyễn Nhật An');
+    expect(text).not.toContain('Nguyễn Nhật An');
     expect(text).not.toContain('pilot@evn.vn');
     expect(text).not.toContain('manager@evn.vn');
     expect(text).not.toContain('(Manager)');
   });
 
-  it('shows the signed-in Manager as Quản lý duyệt on their own mission when BE sends only managerId and email', () => {
+  it('hides Quản lý duyệt because BE MissionDto has no manager name (only managerId and email)', () => {
     const managerUser: AuthUser = {
       id: 'manager-1',
       email: 'mgr@evn.vn',
@@ -483,7 +483,7 @@ describe('MissionDetail template N/A and map mode cleanup', () => {
     const approver = Array.from(host.querySelectorAll('dl div')).find(
       (row) => row.querySelector('dt')?.textContent?.trim() === 'Quản lý duyệt',
     );
-    expect(approver?.querySelector('dd')?.textContent?.trim()).toBe('Quản lý A');
+    expect(approver).toBeUndefined();
     expect(host.textContent).not.toContain('manager@evn.vn');
   });
 
