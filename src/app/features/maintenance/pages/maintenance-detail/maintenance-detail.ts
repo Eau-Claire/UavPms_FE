@@ -58,6 +58,9 @@ import {
 const MIN_REPORT_TEXT_LENGTH = 10;
 const MAX_REPORT_TEXT_LENGTH = 2000;
 const MAX_NOTE_LENGTH = 2000;
+/** Phiếu Mở / Đã giao đổi hạn ngay trong form giao kỹ thuật viên; chỉ khi đang sửa chữa mới cần Gia hạn riêng. */
+const DUE_DATE_EXTENDABLE_STATUSES = new Set(['InProgress']);
+const DUE_DATE_EXTEND_ERROR = 'Hạn mới phải ở tương lai và sau hạn xử lý hiện tại.';
 const MAX_CANCEL_REASON_LENGTH = 500;
 
 const MINUTE_MS = 60_000;
@@ -162,6 +165,10 @@ export class MaintenanceDetail {
   protected readonly closeBusy = signal(false);
 
   // Dialog trả làm lại (`PendingVerification -> InProgress`)
+  protected readonly dueDateDialogOpen = signal(false);
+  protected readonly newDueDate = signal('');
+  protected readonly dueDateError = signal('');
+  protected readonly dueDateBusy = signal(false);
   protected readonly reworkDialogOpen = signal(false);
   protected readonly reworkReason = signal('');
   protected readonly reworkReasonError = signal('');
@@ -231,6 +238,13 @@ export class MaintenanceDetail {
   protected readonly canSubmit = computed(() => this.hasRequiredProofs() && this.canWork() && this.status() === 'InProgress');
   protected readonly canClose = computed(() => this.isManager() && this.status() === 'PendingVerification');
   protected readonly canRework = computed(() => this.isManager() && this.status() === 'PendingVerification');
+  protected readonly canExtendDueDate = computed(() => this.isManager() && DUE_DATE_EXTENDABLE_STATUSES.has(this.status()));
+  /** Mốc sớm nhất được chọn: sau hạn hiện tại nếu hạn còn ở tương lai, ngược lại là bây giờ. */
+  protected readonly minNewDueDate = computed(() => {
+    const currentDueMs = Date.parse(this.ticket()?.dueDate ?? '');
+    const floorMs = Number.isFinite(currentDueMs) ? Math.max(currentDueMs, this.loadedAt()) : this.loadedAt();
+    return formatVietnamDateTimeLocalInput(new Date(floorMs));
+  });
   protected readonly canAddEvidence = computed(() => this.canWork() && this.status() === 'InProgress');
   protected readonly hasActions = computed(
     () =>
@@ -239,7 +253,8 @@ export class MaintenanceDetail {
       this.canStart() ||
       this.canSubmit() ||
       this.canClose() ||
-      this.canRework(),
+      this.canRework() ||
+      this.canExtendDueDate(),
   );
 
   protected readonly sortedReworks = computed(() =>
@@ -640,6 +655,60 @@ export class MaintenanceDetail {
           const msg = maintenanceErrorMessage(error, 'Không thể nghiệm thu và đóng phiếu.');
           this.closeNotesError.set(msg);
           this.actionError.set(msg);
+          this.toast.error(msg);
+        },
+      });
+  }
+
+  protected openDueDateDialog(): void {
+    this.newDueDate.set('');
+    this.dueDateError.set('');
+    this.actionError.set('');
+    this.dueDateDialogOpen.set(true);
+  }
+
+  protected closeDueDateDialog(): void {
+    if (this.dueDateBusy()) return;
+    this.dueDateDialogOpen.set(false);
+    this.dueDateError.set('');
+  }
+
+  protected onNewDueDateInput(event: Event): void {
+    this.newDueDate.set((event.target as HTMLInputElement | null)?.value ?? '');
+    if (this.dueDateError()) this.dueDateError.set('');
+  }
+
+  protected confirmExtendDueDate(): void {
+    const current = this.ticket();
+    if (!current || this.dueDateBusy()) return;
+
+    const dueDateIso = parseVietnamDateTimeToIso(this.newDueDate());
+    if (!dueDateIso) {
+      this.dueDateError.set('Vui lòng chọn hạn xử lý mới.');
+      return;
+    }
+    const pickedMs = Date.parse(dueDateIso);
+    const currentDueMs = Date.parse(current.dueDate ?? '');
+    const afterCurrentDue = !Number.isFinite(currentDueMs) || pickedMs > currentDueMs;
+    if (pickedMs <= Date.now() || !afterCurrentDue) {
+      this.dueDateError.set(DUE_DATE_EXTEND_ERROR);
+      return;
+    }
+
+    this.dueDateBusy.set(true);
+    this.dueDateError.set('');
+    this.api
+      .extendDueDate(current.id, dueDateIso)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.dueDateBusy.set(false)))
+      .subscribe({
+        next: () => {
+          this.dueDateDialogOpen.set(false);
+          this.toast.success('Đã gia hạn phiếu bảo trì.');
+          this.load();
+        },
+        error: (error: unknown) => {
+          const msg = maintenanceErrorMessage(error, 'Không thể gia hạn phiếu bảo trì.');
+          this.dueDateError.set(msg);
           this.toast.error(msg);
         },
       });

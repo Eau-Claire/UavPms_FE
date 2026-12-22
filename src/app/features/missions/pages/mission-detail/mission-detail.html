@@ -34,6 +34,15 @@
             [style.color]="isMissionCompleted(mission.status) ? '#15803d' : null"
             >{{ statusLabel(mission.status) }}</span
           >
+          <!-- Lý do hiện cố định cạnh trạng thái thay cho popup lặp lại mỗi lần tải trang. -->
+          @if (mission.status === 'Suspended' && mission.suspendedReason) {
+            <span class="header-sep" aria-hidden="true">·</span>
+            <span class="mission-header-reason">Lý do: {{ mission.suspendedReason }}</span>
+          }
+          @if (mission.status === 'Postponed' && mission.postponeReason) {
+            <span class="header-sep" aria-hidden="true">·</span>
+            <span class="mission-header-reason">Lý do: {{ mission.postponeReason }}</span>
+          }
           @if (mission.priority; as priority) {
             <span class="header-sep" aria-hidden="true">·</span>
             <span [class]="priorityColorClass(priority)">Ưu tiên: {{ priorityLabel(priority) }}</span>
@@ -48,7 +57,20 @@
         </p>
       </div>
       <div class="head-actions mission-live-actions">
-        @if (canReschedule()) {
+        <!-- Một người báo hoãn thì cả đội không xác nhận được: thao tác xử lý đặt cạnh Dời lịch. -->
+        @if (postponedMember(); as postponed) {
+          @if (canReassignMember(postponed)) {
+            <button
+              type="button"
+              class="app-btn-primary"
+              [disabled]="actionBusy()"
+              (click)="openReassignModal(postponed)"
+            >
+              Đổi người khác
+            </button>
+          }
+        }
+        @if (rescheduleAvailable()) {
           <button type="button" class="app-btn-primary" (click)="openReschedule()">Dời lịch</button>
         }
         @if (emergencyReviewAvailable() && canReviewEmergencyAnomalies()) {
@@ -156,37 +178,63 @@
     @if (reconfirmingSchedule() && mission.status === 'PendingAcceptance') {
       <p role="status">Lịch đã thay đổi. Đang chờ các thành viên xác nhận lại.</p>
     }
-    @if (showReschedule() && canReschedule()) {
-      <section class="evn-panel" aria-labelledby="reschedule-title">
-        <header class="panel-header">
-          <h2 id="reschedule-title">Dời lịch nhiệm vụ</h2>
-        </header>
-        <div class="panel-body form-body-stack">
-          @if (scheduleLoading()) {
-            <p role="status">Đang kiểm tra khung giờ hồ sơ tiền bay…</p>
-          }
-          @if (scheduleWindow(); as window) {
-            <p>Khung hồ sơ tiền bay: {{ window.plannedStart | date:'dd/MM/yyyy HH:mm':'UTC+7' }}
-              đến {{ window.plannedEnd | date:'dd/MM/yyyy HH:mm':'UTC+7' }} (giờ Việt Nam)</p>
-          }
-          <div class="dispatch-summary-grid">
-            <label for="reschedule-start">Bắt đầu mới (UTC+7)
-              <input id="reschedule-start" type="datetime-local" [ngModel]="scheduleStart()"
-                (ngModelChange)="scheduleStart.set($event)" [disabled]="actionBusy()" />
-            </label>
-            <label for="reschedule-end">Kết thúc mới (UTC+7)
-              <input id="reschedule-end" type="datetime-local" [ngModel]="scheduleEnd()"
-                (ngModelChange)="scheduleEnd.set($event)" [disabled]="actionBusy()" />
-            </label>
+    @if (showReschedule() && rescheduleAvailable()) {
+      <div class="modal-overlay" tabindex="-1" (keydown.escape)="closeReschedule()">
+        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="reschedule-title">
+          <div class="modal-header">
+            <h3 id="reschedule-title">Dời lịch nhiệm vụ</h3>
           </div>
-          @if (scheduleIssue()) {
-            <p role="alert">{{ scheduleIssue() }}</p>
-          }
-          <button type="button" class="app-btn-secondary" [disabled]="actionBusy()" (click)="closeReschedule()">Hủy</button>
-          <button type="button" class="app-btn-primary" [disabled]="actionBusy() || !scheduleWindow()"
-            (click)="submitReschedule()">Lưu và gửi xác nhận lại</button>
+          <div class="modal-body mission-form-dialog">
+            <dl class="mf-summary">
+              <dt>Lịch hiện tại</dt>
+              <dd>{{ mission.plannedStart | date: 'HH:mm dd/MM/yyyy' : 'UTC+7' }} – {{ mission.plannedEnd | date: 'HH:mm dd/MM/yyyy' : 'UTC+7' }}</dd>
+              @if (scheduleWindow(); as window) {
+                <dt>Khung hồ sơ tiền bay</dt>
+                <dd>{{ window.plannedStart | date: 'HH:mm dd/MM/yyyy' : 'UTC+7' }} – {{ scheduleWindowEndLabel() }}</dd>
+              }
+            </dl>
+            <div class="mf-grid-2">
+            <div class="mf-section">
+              <label class="field-label" for="reschedule-start">Bắt đầu mới <span class="req">*</span></label>
+              <input
+                id="reschedule-start"
+                type="datetime-local"
+                class="evn-input"
+                [min]="scheduleWindowStartInput()"
+                [max]="scheduleWindowEndInput()"
+                [value]="scheduleStart()"
+                (input)="scheduleStart.set($any($event.target).value)"
+                [disabled]="actionBusy()"
+              />
+            </div>
+            <div class="mf-section">
+              <label class="field-label" for="reschedule-end">Kết thúc mới <span class="req">*</span></label>
+              <input
+                id="reschedule-end"
+                type="datetime-local"
+                class="evn-input"
+                [min]="scheduleWindowStartInput()"
+                [max]="scheduleWindowEndInput()"
+                [value]="scheduleEnd()"
+                (input)="scheduleEnd.set($any($event.target).value)"
+                [disabled]="actionBusy()"
+              />
+            </div>
+            </div>
+            @if (scheduleIssue()) {
+              <p class="field-error" role="alert">{{ scheduleIssue() }}</p>
+            }
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-modal-cancel" [disabled]="actionBusy()" (click)="closeReschedule()">
+              Hủy bỏ
+            </button>
+            <button type="button" class="btn-modal-submit" [disabled]="actionBusy()" (click)="submitReschedule()">
+              Lưu và gửi xác nhận lại
+            </button>
+          </div>
         </div>
-      </section>
+      </div>
     }
 
     <!-- Mission Detail Navigation Tabs -->
@@ -328,6 +376,9 @@
                         <span class="text-emerald-600 font-medium">Đã xác nhận đủ</span>
                       } @else if (postponedMember()) {
                         <span class="text-amber-700 font-medium">Có thành viên hoãn</span>
+                        @if (rescheduleClosedNote()) {
+                          <span class="reschedule-closed-note" role="status">{{ rescheduleClosedNote() }}</span>
+                        }
                       } @else {
                         <span [class]="statusColorClass('PendingAcceptance')">Đang chờ tiếp nhận</span>
                       }
@@ -361,7 +412,10 @@
                         <span class="member-role-badge">
                           {{ roleText(member.assignmentRole) }}
                         </span>
-                        <span class="member-status-text">
+                        <span
+                          class="member-status-text"
+                          [class.is-postponed]="member.responseStatus === 'POSTPONED'"
+                        >
                           @switch (member.responseStatus) {
                             @case ('ACCEPTED') {
                               {{ isManager() ? 'Đã xác nhận' : 'Bạn đã xác nhận' }}
@@ -380,9 +434,7 @@
                         {{ getMemberDisplayName(member) }}
                       </div>
 
-                      @if (member.responseReason) {
-                        <p class="member-reason">“{{ member.responseReason }}”</p>
-                      }
+                      <!-- Lý do báo hoãn chỉ xem trong hộp thoại Đổi người khác. -->
                       @if (member.respondedAt) {
                         <div class="member-time">
                           Phản hồi: {{ member.respondedAt | date: 'HH:mm dd/MM' }}
@@ -587,18 +639,6 @@
         @if (isInProgressOverdue() && (isManager() || canOperateFlight())) {
           <ng-container
             [appFeedbackToast]="'Nhiệm vụ đã quá giờ kết thúc dự kiến. Vui lòng kiểm tra các thao tác được phép.'"
-            toastTone="warning"
-          />
-        }
-        @if (mission.status === 'Suspended') {
-          <ng-container
-            [appFeedbackToast]="mission.suspendedReason || 'Nhiệm vụ đang tạm đình chỉ.'"
-            toastTone="warning"
-          />
-        }
-        @if (mission.status === 'Postponed') {
-          <ng-container
-            [appFeedbackToast]="mission.postponeReason || 'Nhiệm vụ đã bị hoãn.'"
             toastTone="warning"
           />
         }
@@ -2128,53 +2168,83 @@
         >
           <div class="modal-header">
             <h3 id="reassign-modal-title">
-              Tái phân công vai trò:
-              {{ roleText(selectedAssignmentToReassign()?.assignmentRole ?? '') }}
+              Đổi {{ roleText(selectedAssignmentToReassign()?.assignmentRole ?? '') }}
             </h3>
           </div>
-          <div class="modal-body">
+          <div class="modal-body mission-form-dialog">
             @if (selectedAssignmentToReassign(); as currAssign) {
-              <div class="reassign-current-box">
-                <div>
-                  Thành viên hiện tại:
-                  <strong>{{
-                    currAssign.userFullName || currAssign.userName || 'Chưa xác định'
-                  }}</strong>
-                </div>
+              <dl class="mf-summary">
+                <dt>Người báo hoãn</dt>
+                <dd>{{ getMemberDisplayName(currAssign) }}</dd>
                 @if (currAssign.responseReason) {
-                  <div class="reassign-reason-text">
-                    Lý do xin hoãn: <em>"{{ currAssign.responseReason }}"</em>
+                  <dt>Lý do</dt>
+                  <dd>“{{ currAssign.responseReason }}”</dd>
+                }
+                @if (currAssign.respondedAt) {
+                  <dt>Báo hoãn lúc</dt>
+                  <dd>{{ currAssign.respondedAt | date: 'HH:mm dd/MM/yyyy' }}</dd>
+                }
+              </dl>
+
+              <div class="mf-section">
+                <div class="role-label-row">
+                  <span class="field-label" id="reassign-role-label">
+                    {{ roleText(currAssign.assignmentRole) }} thay thế <span class="req">*</span>
+                  </span>
+                  <span class="role-quota-badge tabular-nums" [class.quota-matched]="!!reassignNewUserId()">
+                    Đã chọn {{ reassignNewUserId() ? 1 : 0 }}/1
+                  </span>
+                </div>
+                <input
+                  type="search"
+                  class="evn-input"
+                  aria-label="Tìm nhân sự thay thế"
+                  placeholder="Tìm theo họ tên nhân sự"
+                  [value]="reassignSearch()"
+                  (input)="reassignSearch.set($any($event.target).value)"
+                  autocomplete="off"
+                />
+                <div class="dropdown-options" role="radiogroup" aria-labelledby="reassign-role-label">
+                  @for (u of filteredReassignCandidates(); track u.id) {
+                    <label class="dropdown-option" [class.selected]="reassignNewUserId() === u.id">
+                      <input
+                        type="radio"
+                        name="reassign-candidate"
+                        [checked]="reassignNewUserId() === u.id"
+                        (change)="reassignNewUserId.set(u.id)"
+                      />
+                      <span class="dropdown-option-name">{{ u.fullName || 'Thiếu dữ liệu' }}</span>
+                      <span class="candidate-meta">{{ roleText(currAssign.assignmentRole) }}</span>
+                    </label>
+                  } @empty {
+                    <p class="dropdown-empty">Không tìm thấy nhân sự khớp từ khóa.</p>
+                  }
+                </div>
+                @if (selectedReassignCandidate(); as picked) {
+                  <div class="selected-chips">
+                    <span class="resource-chip">
+                      <span class="chip-label">{{ picked.fullName || 'Thiếu dữ liệu' }}</span>
+                      <button
+                        type="button"
+                        class="chip-remove-btn"
+                        [attr.aria-label]="'Bỏ chọn ' + (picked.fullName || 'nhân sự')"
+                        (click)="reassignNewUserId.set('')"
+                      >
+                        ×
+                      </button>
+                    </span>
                   </div>
                 }
               </div>
             }
 
-            <div class="form-field-group">
-              <label for="reassignUserSelect"
-                >Chọn nhân sự thay thế đạt chuẩn 5 tiêu chí <span class="required">*</span></label
-              >
-              <select
-                id="reassignUserSelect"
-                class="form-control-input"
-                [value]="reassignNewUserId()"
-                (change)="reassignNewUserId.set($any($event.target).value)"
-              >
-                <option value="" disabled>-- Chọn nhân sự thay thế --</option>
-                @for (u of reassignCandidatePool(); track u.id) {
-                  <option [value]="u.id">
-                    {{ u.fullName || u.email }} ({{ u.role || 'Chuyên môn' }})
-                  </option>
-                }
-              </select>
-            </div>
-
-            <div class="form-field-group">
-              <label for="reassignReasonInput">Ghi chú điều chuyển / Chỉ đạo bổ sung</label>
+            <div class="mf-section">
+              <label class="field-label" for="reassignReasonInput">Chỉ thị cho người thay thế</label>
               <textarea
                 id="reassignReasonInput"
                 rows="3"
-                class="form-control-textarea"
-                placeholder="Nhập lý do thay thế hoặc ghi chú cho nhân sự mới..."
+                class="evn-textarea"
+                placeholder="Lý do thay thế hoặc lưu ý cho nhân sự mới..."
                 [value]="reassignReason()"
                 (input)="reassignReason.set($any($event.target).value)"
               ></textarea>
@@ -2190,7 +2260,7 @@
               [disabled]="actionBusy() || !reassignNewUserId()"
               (click)="submitReassign()"
             >
-              Xác nhận tái phân công
+              Đổi người và gửi xác nhận
             </button>
           </div>
         </div>

@@ -336,7 +336,7 @@
               />
             }
 
-            @if (canStart() || canSubmit() || canClose() || canRework() || canCancel()) {
+            @if (canStart() || canSubmit() || canClose() || canRework() || canCancel() || canExtendDueDate()) {
               <div class="md-buttons">
                 @if (canStart()) {
                   <button type="button" class="app-btn-primary" (click)="openStartConfirm()">
@@ -356,6 +356,11 @@
                 @if (canRework()) {
                   <button type="button" class="app-btn-secondary" (click)="openReworkDialog()">
                     Trả làm lại
+                  </button>
+                }
+                @if (canExtendDueDate()) {
+                  <button type="button" class="app-btn-secondary" (click)="openDueDateDialog()">
+                    Gia hạn
                   </button>
                 }
                 @if (canCancel()) {
@@ -520,6 +525,56 @@
             (click)="confirmCloseTicket()"
           >
             {{ closeBusy() ? 'Đang xử lý...' : 'Xác nhận đóng phiếu' }}
+          </button>
+        </footer>
+      </dialog>
+    }
+
+    @if (dueDateDialogOpen()) {
+      <dialog
+        id="due-date-dialog"
+        open
+        class="tower-dialog md-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="due-date-title"
+      >
+        <header class="md-card-head">
+          <h2 id="due-date-title">Gia hạn phiếu bảo trì</h2>
+        </header>
+        <div class="md-dialog-body">
+          <p class="md-note">
+            Hạn xử lý hiện tại: <strong>{{ formatDateTime(data.dueDate, 'Chưa đặt hạn') }}</strong>
+          </p>
+          <label for="new-due-date" class="md-dialog-label">Hạn xử lý mới (giờ Việt Nam)</label>
+          <input
+            id="new-due-date"
+            type="datetime-local"
+            [min]="minNewDueDate()"
+            [value]="newDueDate()"
+            (input)="onNewDueDateInput($event)"
+            [disabled]="dueDateBusy()"
+          />
+          @if (dueDateError()) {
+            <p class="md-dialog-error" role="alert">{{ dueDateError() }}</p>
+          }
+        </div>
+        <footer class="md-dialog-actions">
+          <button
+            type="button"
+            class="app-btn-secondary"
+            [disabled]="dueDateBusy()"
+            (click)="closeDueDateDialog()"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            class="app-btn-primary"
+            [disabled]="dueDateBusy() || !newDueDate()"
+            (click)="confirmExtendDueDate()"
+          >
+            {{ dueDateBusy() ? 'Đang lưu...' : 'Xác nhận gia hạn' }}
           </button>
         </footer>
       </dialog>

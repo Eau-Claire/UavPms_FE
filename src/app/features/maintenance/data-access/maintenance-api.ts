@@ -148,6 +148,13 @@ export class MaintenanceApi {
   }
 
   /** Trả phiếu về `InProgress` kèm lý do làm lại (Manager/SystemAdmin). */
+  /** `PUT /maintenance/tickets/{id}/due-date` (Admin/Manager): hạn mới phải ở tương lai và sau hạn hiện tại. */
+  extendDueDate(id: string, dueDateIso: string): Observable<MaintenanceTicket> {
+    return this.http
+      .put<unknown>(`${this.url}/${id}/due-date`, { dueDate: dueDateIso })
+      .pipe(map((response) => normalizeTicket(unwrapApiData(response))));
+  }
+
   rework(id: string, reworkReason: string): Observable<MaintenanceTicket> {
     const body = {
       status: 'InProgress',

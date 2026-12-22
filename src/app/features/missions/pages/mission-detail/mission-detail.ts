@@ -133,12 +133,22 @@ import {
   readBackendError,
 } from '../../../../shared/errors/business-error-messages';
 import { formatVietnamDateTime, formatVietnamDateTimeLocalInput } from '../../../../shared/utils/date-format.util';
-import { canRescheduleMission, missionAcceptanceReopened, validateMissionSchedule } from '../../data-access/mission-reschedule';
+import {
+  canReassignInMission,
+  canRescheduleMission,
+  isRescheduleWindowOpen,
+  missionAcceptanceReopened,
+  rescheduleWindowEndMs,
+  validateMissionSchedule,
+} from '../../data-access/mission-reschedule';
 import type { MissionScheduleWindow } from '../../data-access/mission-reschedule';
 
 export { cleanMissionDisplayName, formatMissionApprover, formatMissionFlightCrew };
 
 export type MissionDetailTab = MissionTab;
+
+/** Lịch mới phải ở tương lai; chừa vài phút để kịp bấm lưu. */
+const RESCHEDULE_LEAD_MS = 10 * 60 * 1000;
 
 const RESOURCE_LOCKED_STATUSES = new Set([
   'PendingAcceptance',
@@ -418,6 +428,13 @@ export interface MissionMaintenanceTask {
   readonly detectionId?: string;
 }
 
+/** Người có thể thay vào đội: tên + id; `roleKind` có khi lấy từ hồ sơ tiền bay. */
+interface ReassignCandidate {
+  readonly id: string;
+  readonly fullName: string;
+  readonly roleKind?: string;
+}
+
 @Component({
   selector: 'app-mission-detail',
   imports: [
@@ -454,12 +471,12 @@ export class MissionDetail {
   protected readonly isManager = computed(() => isManagerRole(this.userRole()));
   protected readonly isFlightCrew = computed(() => isInspectorRole(this.userRole()));
   /**
-   * Media upload and the processing view (SRS SCR-13, BR-40): SystemAdmin, Manager, or an Inspector on this
+   * Media upload and the processing view (SRS SCR-13, BR-40): SystemAdmin or an Inspector on this
    * mission's team. Analyst and Technician only view the mission even when they are members.
    */
   protected readonly canUpload = computed(() => {
     if (!canUploadMissionMedia(this.userRole())) return false;
-    if (this.isManager()) return true;
+    if (isAdminRole(this.userRole())) return true;
     const userId = this.auth.user()?.id;
     return !!userId && (!!this.myAssignment() || this.mission()?.assignedToUserId === userId);
   });
@@ -575,6 +592,26 @@ export class MissionDetail {
   protected readonly scheduleIssue = signal('');
   protected readonly scheduleLoading = signal(false);
   protected readonly reconfirmingSchedule = signal(false);
+  protected readonly rescheduleAvailable = computed(
+    () => this.canReschedule() && isRescheduleWindowOpen(this.scheduleWindow(), this.currentTime()),
+  );
+  /** Có quyền dời lịch nhưng khung MF01 đã hết: nói rõ cách xử lý thay vì hiện nút không dùng được. */
+  protected readonly rescheduleClosedNote = computed(() => {
+    const window = this.scheduleWindow();
+    if (!this.canReschedule() || !window || this.rescheduleAvailable()) return '';
+    return 'Không thể dời lịch vì khung giờ hồ sơ tiền bay đã kết thúc hoặc hết hiệu lực. Hãy hủy nhiệm vụ và tạo nhiệm vụ mới.';
+  });
+  protected readonly scheduleWindowEndInput = computed(() => {
+    const endMs = rescheduleWindowEndMs(this.scheduleWindow());
+    return endMs === null ? '' : formatVietnamDateTimeLocalInput(new Date(endMs));
+  });
+  protected readonly scheduleWindowEndLabel = computed(() => {
+    const endMs = rescheduleWindowEndMs(this.scheduleWindow());
+    return endMs === null ? '—' : formatVietnamDateTime(new Date(endMs).toISOString());
+  });
+  protected readonly scheduleWindowStartInput = computed(() =>
+    formatVietnamDateTimeLocalInput(this.scheduleWindow()?.plannedStart ?? null),
+  );
   protected readonly canReschedule = computed(() => {
     const scope = this.completionScope();
     const directRegions = scope && scope.session === this.auth.session() ? scope.regionIds : [];
@@ -595,7 +632,9 @@ export class MissionDetail {
     if (!mission) return null;
     const status = normalizeMissionStatus(mission.status);
     const needsCompletionScope = status === 'InProgress' && roles.some(isInspectorRole);
-    const needsSchedulingScope = status === 'Postponed' && !mission.actualStart && roles.some(isManagerRole);
+    // Dời lịch (Postponed) và đổi người (PendingAcceptance / Postponed) cần biết Manager có quản lý trực tiếp vùng này không.
+    const rosterStatus = status === 'Postponed' || status === 'PendingAcceptance';
+    const needsSchedulingScope = rosterStatus && !mission.actualStart && roles.some(isManagerRole);
     if (!needsCompletionScope && !needsSchedulingScope) return null;
     return this.auth.user()?.id ?? null;
   });
@@ -816,17 +855,42 @@ export class MissionDetail {
     return this.multiRoleTeam().find((m) => m.responseStatus === 'POSTPONED') ?? null;
   });
 
-  protected readonly reassignCandidatePool = computed<readonly UserRecord[]>(() => {
+  protected readonly reassignSearch = signal('');
+  protected readonly filteredReassignCandidates = computed<readonly ReassignCandidate[]>(() => {
+    const query = this.reassignSearch().trim().toLowerCase();
+    const pool = this.reassignCandidatePool();
+    if (!query) return pool;
+    return pool.filter((u) => (u.fullName ?? '').toLowerCase().includes(query));
+  });
+  protected readonly selectedReassignCandidate = computed<ReassignCandidate | null>(
+    () => this.reassignCandidatePool().find((u) => u.id === this.reassignNewUserId()) ?? null,
+  );
+  /** Ứng viên đủ điều kiện trong hồ sơ tiền bay (đủ 3 vai trò, đã lọc vùng) — cùng nguồn màn tạo nhiệm vụ. */
+  private readonly assessmentCandidates = signal<readonly ReassignCandidate[]>([]);
+  protected readonly reassignCandidatePool = computed<readonly ReassignCandidate[]>(() => {
     const assignment = this.selectedAssignmentToReassign();
-    if (!assignment) return this.availableUsers();
+    return assignment ? this.reassignCandidatesFor(assignment) : [];
+  });
+
+  /**
+   * Người thay được: đúng vai trò, chưa ở trong đội (BE trả ASSIGNEE_ALREADY_ASSIGNED). Ưu tiên ứng viên của
+   * hồ sơ tiền bay vì GET /users/assignable chỉ trả Inspector, không có Kỹ thuật viên/Chuyên viên phân tích.
+   */
+  private reassignCandidatesFor(assignment: MissionAssignment): readonly ReassignCandidate[] {
     const target = activitySenderKind(assignment.assignmentRole);
+    const memberIds = new Set(this.multiRoleTeam().map((member) => member.userId));
+    const fromAssessment = this.assessmentCandidates().filter(
+      (c) => !memberIds.has(c.id) && c.roleKind === target,
+    );
+    if (fromAssessment.length > 0) return fromAssessment;
     return this.availableUsers().filter((u) => {
+      if (memberIds.has(u.id)) return false;
       if (target === 'INSPECTOR') return isInspectorRole(u.role);
       if (target === 'ANALYST') return isAnalystRole(u.role);
       if (target === 'TECHNICIAN') return isTechnicianRole(u.role);
-      return true;
+      return false;
     });
-  });
+  }
 
   private cleanDisplayName(name: string): string {
     return cleanMissionDisplayName(name);
@@ -932,8 +996,16 @@ export class MissionDetail {
     );
   }
 
+  private readonly canEditRoster = computed(() => {
+    const scope = this.completionScope();
+    const directRegions = scope && scope.session === this.auth.session?.() ? scope.regionIds : [];
+    return canReassignInMission(this.mission(), this.completionRoles(), directRegions);
+  });
+
+  /** Chỉ thay thành viên đã báo hoãn, và chỉ khi có người thay hợp lệ để chọn. */
   protected canReassignMember(member: MissionAssignment): boolean {
-    return !this.resourceLocked() && member.responseStatus === 'POSTPONED' && this.isManager();
+    if (member.responseStatus !== 'POSTPONED' || !this.canEditRoster()) return false;
+    return this.reassignCandidatesFor(member).length > 0;
   }
 
   protected readonly confirmationDeadlineDate = computed(() =>
@@ -1308,18 +1380,46 @@ export class MissionDetail {
       this.auth.session?.();
       untracked(() => {
         this.showReschedule.set(false);
-        this.scheduleWindow.set(null);
         this.scheduleIssue.set('');
       });
+    });
+    effect((onCleanup) => {
+      const assessmentId = this.canEditRoster() ? this.mission()?.sourceAssessmentId : null;
+      this.assessmentCandidates.set([]);
+      if (!assessmentId) return;
+      const request = this.api.getAssessmentCandidates(assessmentId).subscribe({
+        next: (candidates) =>
+          this.assessmentCandidates.set(
+            candidates.map((c) => ({ id: c.id, fullName: c.fullName, roleKind: activitySenderKind(c.role) })),
+          ),
+        error: (error: unknown) =>
+          this.toast.error(this.errorMessage(error, 'Không thể tải danh sách người thay thế.')),
+      });
+      onCleanup(() => request.unsubscribe());
+    });
+    // Tải sẵn khung MF01 để chỉ hiện nút Dời lịch khi còn dời được (không bấm rồi mới báo lỗi).
+    effect((onCleanup) => {
+      const assessmentId = this.canReschedule() ? this.mission()?.sourceAssessmentId : null;
+      this.scheduleWindow.set(null);
+      if (!assessmentId) return;
+      this.scheduleLoading.set(true);
+      const request = this.api.getScheduleWindow(assessmentId).pipe(
+        finalize(() => this.scheduleLoading.set(false)),
+      ).subscribe({
+        next: (window) => this.scheduleWindow.set(window),
+        error: (error: unknown) =>
+          this.scheduleIssue.set(this.errorMessage(error, 'Không thể kiểm tra khung giờ hồ sơ tiền bay.')),
+      });
+      onCleanup(() => request.unsubscribe());
     });
     effect((onCleanup) => {
       const userId = this.scopeReaderId();
       this.completionScope.set(null);
       if (!userId) return;
-      const session = this.auth.session();
+      const session = this.auth.session?.();
       if (session?.user.id !== userId) return;
       const isCurrentScopeRequest = () =>
-        this.auth.session() === session && this.scopeReaderId() === userId;
+        this.auth.session?.() === session && this.scopeReaderId() === userId;
       const request = this.usersApi.getGeographicScopes(userId).subscribe({
         next: (scope) => {
           if (!isCurrentScopeRequest() || scope.userId !== userId) return;
@@ -1525,30 +1625,16 @@ export class MissionDetail {
 
 
   protected openReschedule(): void {
-    const mission = this.mission();
-    if (!this.canReschedule() || !mission?.sourceAssessmentId || this.actionBusy() || this.scheduleLoading()) return;
-    const session = this.auth.session();
-    this.scheduleStart.set(formatVietnamDateTimeLocalInput(mission.plannedStart));
-    this.scheduleEnd.set(formatVietnamDateTimeLocalInput(mission.plannedEnd));
+    const window = this.scheduleWindow();
+    const endMs = rescheduleWindowEndMs(window);
+    if (!this.rescheduleAvailable() || !window || endMs === null || this.actionBusy()) return;
+    // Gợi ý sẵn lịch hợp lệ: bắt đầu sớm nhất có thể trong khung, kết thúc ở mốc cuối của khung.
+    const opensMs = Date.parse(window.plannedStart ?? '');
+    const earliestMs = Math.max(Number.isFinite(opensMs) ? opensMs : 0, Date.now() + RESCHEDULE_LEAD_MS);
+    this.scheduleStart.set(formatVietnamDateTimeLocalInput(new Date(Math.min(earliestMs, endMs))));
+    this.scheduleEnd.set(formatVietnamDateTimeLocalInput(new Date(endMs)));
     this.scheduleIssue.set('');
-    this.scheduleWindow.set(null);
     this.showReschedule.set(true);
-    this.scheduleLoading.set(true);
-    this.api.getScheduleWindow(mission.sourceAssessmentId).pipe(
-      takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.scheduleLoading.set(false)),
-    ).subscribe({
-      next: (window) => {
-        if (this.scheduleRequestCurrent(mission.id, session) && this.showReschedule()) {
-          this.scheduleWindow.set(window);
-        }
-      },
-      error: (error: unknown) => {
-        if (this.scheduleRequestCurrent(mission.id, session)) {
-          this.scheduleIssue.set(this.errorMessage(error, 'Không thể kiểm tra khung giờ hồ sơ tiền bay.'));
-        }
-      },
-    });
   }
 
   protected closeReschedule(): void {
@@ -2742,8 +2828,8 @@ export class MissionDetail {
 
   // JUMP TO DETECTION & VIDEO SEEK
   protected jumpToDetection(detection: MissionDetectionView): void {
-    // Quản lý dùng cùng trang chi tiết nhưng chỉ xem kết quả.
-    if (detection.categoryCode !== 'NORMAL' && (this.canReview() || this.isManager())) {
+    // Mọi vai trò mở cùng trang chi tiết thẩm định; vai trò không có quyền chỉ xem, không có nút thao tác.
+    if (detection.categoryCode !== 'NORMAL') {
       const missionId = this.mission()?.id;
       const returnUrl = missionId ? `/missions/${missionId}?tab=results` : '/missions';
       const missionQueueIds = this.displayedDetections()
@@ -3208,9 +3294,9 @@ export class MissionDetail {
     if (!this.canReassignMember(assignment) || this.actionBusy()) return;
     this.selectedAssignmentToReassign.set(assignment);
     this.reassignReason.set('');
-    const pool = this.reassignCandidatePool();
-    const candidate = pool.find((u) => u.id !== assignment.userId) || pool[0];
-    this.reassignNewUserId.set(candidate?.id || '');
+    this.reassignSearch.set('');
+    // Không chọn sẵn ai: Quản lý phải chủ động chọn người thay.
+    this.reassignNewUserId.set('');
     this.showReassignModal.set(true);
   }
 
@@ -3225,7 +3311,7 @@ export class MissionDetail {
     const newUserId = this.reassignNewUserId();
     const reason = this.reassignReason().trim();
     if (!currentMission || !assignment || !newUserId || this.actionBusy()) return;
-    if (isMissionResourceLocked(currentMission.status) || !this.canReassignMember(assignment)) return;
+    if (!this.canReassignMember(assignment)) return;
 
     this.actionBusy.set(true);
     this.api
@@ -4381,9 +4467,13 @@ export class MissionDetail {
             }
           : null,
       );
-      this.toast.warning(
-        event.reason ? `Nhiệm vụ tạm đình chỉ: ${event.reason}` : 'Nhiệm vụ đã tạm đình chỉ.',
-      );
+      // Người vừa bấm tạm đình chỉ đã có toast thành công; chỉ báo cho người khác đang xem nhiệm vụ.
+      const isSelfActor = Boolean(event.actorId && event.actorId === this.auth.user()?.id);
+      if (!isSelfActor) {
+        this.toast.warning(
+          event.reason ? `Nhiệm vụ tạm đình chỉ: ${event.reason}` : 'Nhiệm vụ đã tạm đình chỉ.',
+        );
+      }
     } else if (event.type === 'RESUMED') {
       this.mission.update((curr) =>
         curr

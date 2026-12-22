@@ -1,3 +1,5 @@
+@use '../../styles/mission-form' as mission-form;
+
 .ops-page.mission-live-page {
   display: flex;
   flex-direction: column;
@@ -116,6 +118,11 @@
   border: none;
   padding: 0;
   white-space: nowrap;
+}
+.mission-header-reason {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 .team-compact-summary {
   display: flex;
@@ -398,6 +405,8 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  // Mỗi thẻ cao vừa nội dung, không kéo giãn theo thẻ báo hoãn cao nhất.
+  align-items: start;
 }
 .matrix-member-card,
 .selected-target-card,
@@ -420,9 +429,24 @@
   font-size: 12.5px;
   font-weight: 600;
 }
+// Thành viên báo hoãn chặn cả nhiệm vụ: tô đỏ để Quản lý thấy ngay.
+.member-status-text.is-postponed {
+  color: var(--color-status-danger);
+}
+// Thao tác phụ trên thẻ: chữ liên kết gọn ở góc phải, không chiếm cả chiều ngang thẻ.
+.reschedule-closed-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+.modal-error {
+  margin: 0;
+  color: var(--color-status-danger);
+  font-size: 13px;
+}
 .btn-member-accept,
-.btn-member-postpone,
-.btn-member-reassign {
+.btn-member-postpone {
   height: 28px;
   padding: 0 10px;
   border-radius: 4px;
@@ -1479,10 +1503,8 @@
     }
 
     .meta-value-truncate {
-      max-width: 145px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .card-footer {
@@ -2189,4 +2211,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.mission-form-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  @include mission-form.fields;
 }

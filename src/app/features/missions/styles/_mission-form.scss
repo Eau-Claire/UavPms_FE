@@ -1,0 +1,190 @@
+// Kiểu ô nhập và chọn nhân sự của màn Tạo nhiệm vụ, dùng lại cho hộp thoại Đổi người / Dời lịch để hai nơi trông như nhau.
+@mixin fields {
+  .mf-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mf-summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    background: #f8fafc;
+    font-size: 12.5px;
+
+    dt {
+      color: #475569;
+    }
+
+    dd {
+      margin: 0;
+      color: #0f172a;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #1e293b;
+
+    .req {
+      color: #7f1d1d;
+    }
+  }
+
+  .field-error {
+    margin: 0;
+    font-size: 12px;
+    color: #7f1d1d;
+  }
+
+  .field-hint {
+    margin: 0;
+    font-size: 12px;
+    color: #475569;
+  }
+
+  .evn-input,
+  .evn-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 12px;
+    padding: 5px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 3px;
+    background: #ffffff;
+    color: #0f172a;
+
+    &:focus-visible {
+      outline: 2px solid #0f172a;
+      outline-offset: 1px;
+    }
+  }
+
+  .evn-textarea {
+    resize: vertical;
+  }
+
+  .mf-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+  }
+
+  .role-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .role-quota-badge {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+
+    &.quota-matched {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
+  }
+
+  .dropdown-options {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+  }
+
+  .dropdown-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 3px;
+    font-size: 12px;
+    color: #0f172a;
+    cursor: pointer;
+
+    &:hover {
+      background: #f8fafc;
+    }
+
+    &.selected {
+      background: #f1f5f9;
+      font-weight: 600;
+    }
+
+    .dropdown-option-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .candidate-meta {
+      flex-shrink: 0;
+      color: #475569;
+    }
+  }
+
+  .dropdown-empty {
+    margin: 0;
+    padding: 6px 4px;
+    font-size: 12px;
+    color: #475569;
+  }
+
+  .selected-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .resource-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #0f172a;
+
+    .chip-remove-btn {
+      border: 0;
+      background: transparent;
+      padding: 0 2px;
+      line-height: 1;
+      font-size: 14px;
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+
+      &:hover,
+      &:focus-visible {
+        color: #991b1b;
+      }
+    }
+  }
+}

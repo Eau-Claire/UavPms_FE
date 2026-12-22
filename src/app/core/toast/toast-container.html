@@ -30,7 +30,7 @@
 
       @if (toast.duration > 0) {
         <div class="toast-progress-track" aria-hidden="true">
-          <div class="toast-progress-bar" [style.animation-duration.ms]="toast.duration"></div>
+          <div class="toast-progress-bar" [style.--toast-duration]="toast.duration + 'ms'"></div>
         </div>
       }
     </div>

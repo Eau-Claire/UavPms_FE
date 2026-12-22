@@ -12,6 +12,20 @@ export function canRescheduleMission(
   return roles.some(isManagerRole) && !!mission.regionId && directRegionIds.includes(mission.regionId);
 }
 
+/** BE chỉ cho đổi người khi nhiệm vụ chưa chốt đội (PendingAcceptance / Postponed, chưa Start), bởi Admin hoặc Manager đúng vùng. */
+const ROSTER_EDITABLE_STATUSES = new Set(['PendingAcceptance', 'Postponed']);
+
+export function canReassignInMission(
+  mission: Pick<Mission, 'status' | 'actualStart' | 'regionId'> | null,
+  roles: readonly string[],
+  directRegionIds: readonly string[],
+): boolean {
+  if (!mission || mission.actualStart) return false;
+  if (!ROSTER_EDITABLE_STATUSES.has(normalizeMissionStatus(mission.status))) return false;
+  if (roles.some(isAdminRole)) return true;
+  return roles.some(isManagerRole) && !!mission.regionId && directRegionIds.includes(mission.regionId);
+}
+
 type AcceptanceMission = Pick<Mission, 'id' | 'status' | 'plannedStart' | 'plannedEnd'>;
 
 /** A reopened acceptance supersedes local check-ins even if the chosen hours stay the same. */
@@ -40,6 +54,26 @@ export interface MissionScheduleWindow {
 }
 
 type ScheduleValidation = { schedule: MissionSchedule } | { error: string };
+
+const READY_ASSESSMENT_STATUSES = ['ready', 'completed'];
+
+/**
+ * Mốc cuối còn dời lịch được: sớm hơn giữa giờ kết thúc khung MF01 và hạn hiệu lực hồ sơ (BE RequireRescheduleAssessmentAsync).
+ * Trả null khi hồ sơ chưa sẵn sàng hoặc thiếu mốc giờ.
+ */
+export function rescheduleWindowEndMs(assessment: MissionScheduleWindow | null): number | null {
+  if (!assessment || !READY_ASSESSMENT_STATUSES.includes(assessment.status.toLowerCase())) return null;
+  const closes = Date.parse(assessment.plannedEnd ?? '');
+  const validUntil = Date.parse(assessment.validUntil ?? '');
+  if (!Number.isFinite(closes) || !Number.isFinite(validUntil)) return null;
+  return Math.min(closes, validUntil);
+}
+
+/** Còn chọn được lịch mới trong tương lai bên trong khung MF01 hay không. */
+export function isRescheduleWindowOpen(assessment: MissionScheduleWindow | null, now: number): boolean {
+  const endMs = rescheduleWindowEndMs(assessment);
+  return endMs !== null && endMs > now;
+}
 
 export function validateMissionSchedule(
   startInput: string,

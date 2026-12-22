@@ -605,7 +605,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
       id: 'manager-1',
       email: 'mgr@evn.vn',
       fullName: 'Quản lý A',
-      role: 'Manager',
+      role: 'SystemAdmin', // BE chỉ cho SystemAdmin/Inspector/Analyst tải media
       mustChangePassword: false,
     };
     const activeMission: Mission = {
@@ -1098,7 +1098,7 @@ describe('MissionDetail AI upload pipeline guard', () => {
               id: 'manager-1',
               email: 'm@evn.vn',
               fullName: 'Mgr',
-              role: 'Manager',
+              role: 'SystemAdmin', // BE chỉ cho SystemAdmin/Inspector/Analyst tải media
               mustChangePassword: false,
             }),
           },
@@ -1682,7 +1682,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
   });
 
   it('hides upload and processing tabs before starting mission (Ready) and shows them during InProgress', () => {
-    const readyHost = setupResultsFixture('Manager', [], [], { status: 'Ready' }, 'upload');
+    const readyHost = setupResultsFixture('SystemAdmin', [], [], { status: 'Ready' }, 'upload');
     const readyButtons = Array.from(readyHost.querySelectorAll('button')).map(
       (button) => button.textContent ?? '',
     );
@@ -1694,12 +1694,21 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     fixture.destroy();
     TestBed.resetTestingModule();
 
-    const activeHost = overview('Manager', { status: 'InProgress' });
+    const activeHost = overview('SystemAdmin', { status: 'InProgress' });
     const activeButtons = Array.from(activeHost.querySelectorAll('button')).map(
       (button) => button.textContent ?? '',
     );
     expect(activeButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(true);
     expect(activeButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(true);
+  });
+
+  it('hides upload and processing tabs from Manager during InProgress because BE rejects Manager uploads', () => {
+    const managerHost = overview('Manager', { status: 'InProgress' });
+    const managerButtons = Array.from(managerHost.querySelectorAll('button')).map(
+      (button) => button.textContent ?? '',
+    );
+    expect(managerButtons.some((text) => text.trim().startsWith('Tải dữ liệu'))).toBe(false);
+    expect(managerButtons.some((text) => text.includes('Xử lý dữ liệu'))).toBe(false);
   });
 
   it('shows upload and processing tabs to an assigned Analyst during InProgress', () => {
@@ -2067,7 +2076,7 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
     expect(computeDefectCropStyle({ x: 10, y: 10, width: 0, height: 20 })).toBeNull();
   });
 
-  it('(b) hides Lập phiếu bảo trì for Pending/Rejected/clean images and opens read-only drawer on click for Inspector/Technician', () => {
+  it('(b) hides Lập phiếu bảo trì for Pending/Rejected/clean images and opens the read-only review page for Inspector/Technician', () => {
     expect(canCreateMaintenanceForDetection({ status: 'Pending', title: 'Sứ vỡ' })).toBe(false);
     expect(canCreateMaintenanceForDetection({ status: 'Rejected', title: 'Sứ vỡ' })).toBe(false);
     expect(
@@ -2079,18 +2088,16 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       makeBackendDetection({ status: 'Pending' }),
     ]);
     expect(inspectorHost.querySelector('.review-detail')).toBeNull();
+    // Vai trò không có quyền thẩm định mở cùng trang chi tiết như Analyst (trang đó ẩn nút thao tác).
+    const inspectorNavigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     (
       inspectorHost.querySelector('.detection-card .app-btn-action') as HTMLButtonElement | null
     )?.click();
     fixture.detectChanges();
 
-    expect(inspectorHost.querySelector('.review-detail')).toBeTruthy();
-    expect(inspectorHost.querySelector('.review-actions')).toBeNull();
+    expect(inspectorNavigate).toHaveBeenCalledWith(['/ai-review', expect.any(String)], expect.anything());
+    expect(inspectorHost.querySelector('.review-detail')).toBeNull();
     expect(inspectorHost.textContent).not.toContain('Lập phiếu bảo trì');
-    expect(inspectorHost.querySelector('.comp-crop-frame img')?.getAttribute('style')).toContain(
-      'scale(',
-    );
-    expect(inspectorHost.querySelector('.comp-orig-bbox')).toBeTruthy();
     expect(inspectorHost.textContent).toContain('29/11/2026 14:30');
 
     fixture.destroy();
@@ -2100,12 +2107,13 @@ describe('MissionDetail results review, CSS crop & 5-role sync', () => {
       makeBackendDetection({ status: 'Approved' }),
     ]);
     openStatusTab(techHost, 'Xác nhận');
+    const techNavigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     (
       techHost.querySelector('.detection-card .app-btn-action') as HTMLButtonElement | null
     )?.click();
     fixture.detectChanges();
-    expect(techHost.querySelector('.review-detail')).toBeTruthy();
-    expect(techHost.querySelector('.review-actions')).toBeNull();
+    expect(techNavigate).toHaveBeenCalledWith(['/ai-review', expect.any(String)], expect.anything());
+    expect(techHost.querySelector('.review-detail')).toBeNull();
     expect(techHost.textContent).not.toContain('Lập phiếu bảo trì');
   });
 
@@ -3058,7 +3066,7 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
     expect(checkInCount).toBe(1);
   });
 
-  it('renders video detection in drawer with extracted frame image, 2-row GPS, and no <video> scrubber', () => {
+  it('renders a clean video frame in drawer with extracted frame image, 2-row GPS, and no <video> scrubber', () => {
     const { host } = setupPage(
       'Inspector',
       {
@@ -3088,7 +3096,7 @@ describe('MissionDetail BRL-05 GPS check-in, multi-role reminder, and upload gua
       videoDurationLabel: '00:45',
       status: 'Pending',
       mediaStatus: 'Analyzed',
-      categoryCode: 'INSULATOR',
+      categoryCode: 'NORMAL',
       severityWeight: 3,
       isEmergency: false,
       aiSource: 'Cloud',

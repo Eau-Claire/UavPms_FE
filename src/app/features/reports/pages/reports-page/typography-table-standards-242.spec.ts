@@ -147,25 +147,24 @@ describe('FE-REQ-242 — Be Vietnam Pro typography and center-aligned semantic t
       'Loại báo cáo',
       'Phiên bản',
       'Tệp PDF',
-      'Mã nguồn',
       'Khu vực',
       'Ngày lập',
       'Thao tác',
     ]);
     expect(headers[3].classList.contains('col-num')).toBe(true);
     expect(headers[4].classList.contains('col-status')).toBe(true);
-    expect(headers[7].classList.contains('col-date')).toBe(true);
-    expect(headers[8].classList.contains('col-action')).toBe(true);
-    expect(headers[8].classList.contains('col-sticky-right')).toBe(true);
+    expect(headers[6].classList.contains('col-date')).toBe(true);
+    expect(headers[7].classList.contains('col-action')).toBe(true);
+    expect(headers[7].classList.contains('col-sticky-right')).toBe(true);
 
     const cells = [...host.querySelectorAll('tbody tr td')];
     expect(cells[3].classList.contains('col-num')).toBe(true);
     expect(cells[4].classList.contains('col-status')).toBe(true);
-    expect(cells[7].classList.contains('col-date')).toBe(true);
-    expect(cells[8].classList.contains('col-action')).toBe(true);
-    expect(cells[8].classList.contains('col-sticky-right')).toBe(true);
+    expect(cells[6].classList.contains('col-date')).toBe(true);
+    expect(cells[7].classList.contains('col-action')).toBe(true);
+    expect(cells[7].classList.contains('col-sticky-right')).toBe(true);
 
-    const detailLink = cells[8].querySelector('a.app-btn-action');
+    const detailLink = cells[7].querySelector('a.app-btn-action');
     expect(detailLink?.textContent?.trim()).toBe('Chi tiết');
     expect(detailLink?.getAttribute('href')).toBe('/reports/rep-242');
   });
