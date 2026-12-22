@@ -51,22 +51,32 @@ function missionRow(mission: Mission, label: string, tone: DashboardTone, tab?: 
   };
 }
 
+/** BE có lúc trả enum khác kiểu chữ (`available`, `HEALTHY`); so sánh không phân biệt hoa/thường như trang chi tiết UAV. */
+function enumKey(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase();
+}
+
+const UNAVAILABLE_STATUSES = ['maintenance', 'unavailable', 'lost'];
+const READY_STATUSES = ['available', 'reserved'];
+
 function readyState(drone: UavRecord): { label: string; tone: DashboardTone; ready: boolean | null } {
-  if (drone.isActive === false || ['Maintenance', 'Unavailable', 'Lost'].includes(drone.operationalStatus) ||
-      drone.technicalHealth === 'Critical') {
+  const status = enumKey(drone.operationalStatus);
+  const health = enumKey(drone.technicalHealth);
+  if (drone.isActive === false || UNAVAILABLE_STATUSES.includes(status) || health === 'critical') {
     return { label: 'Không sẵn sàng', tone: 'danger', ready: false };
   }
-  if (drone.technicalHealth === 'Warning') return { label: 'Cảnh báo kỹ thuật', tone: 'warning', ready: false };
-  if (drone.operationalStatus === 'InUse') return { label: 'Đang sử dụng', tone: 'neutral', ready: false };
+  if (health === 'warning') return { label: 'Cảnh báo kỹ thuật', tone: 'warning', ready: false };
+  if (status === 'inuse') return { label: 'Đang sử dụng', tone: 'neutral', ready: false };
   const validUntil = drone.lastTechnicalInspection?.validUntil;
   if (validUntil && Number.isFinite(Date.parse(validUntil)) && Date.parse(validUntil) <= Date.now()) {
     return { label: 'Kiểm tra đã hết hạn', tone: 'danger', ready: false };
   }
-  if (drone.technicalHealth === 'Unknown') return { label: 'Chưa kiểm định', tone: 'warning', ready: false };
-  if (drone.technicalHealth === 'Healthy' && ['Available', 'Reserved'].includes(drone.operationalStatus)) {
+  if (health === 'unknown') return { label: 'Chưa kiểm định', tone: 'warning', ready: false };
+  if (health === 'healthy' && READY_STATUSES.includes(status)) {
     return { label: 'Tình trạng tốt', tone: 'navy', ready: true };
   }
-  return { label: '—', tone: 'neutral', ready: null };
+  // Thiếu trạng thái từ BE: không tự đoán là sẵn sàng hay không.
+  return { label: 'Thiếu dữ liệu', tone: 'neutral', ready: null };
 }
 
 @Component({
@@ -257,7 +267,7 @@ export class InspectorHome {
     marker: 'primary-uav',
     max: 1,
     bars: (this.summary()?.drones.value ?? []).slice(0, MAX_UAV_ROWS).map(({ id, record }) => {
-      const state = record.value ? readyState(record.value) : { label: '—', tone: 'neutral' as const, ready: null };
+      const state = record.value ? readyState(record.value) : { label: 'Không tải được', tone: 'neutral' as const, ready: null };
       return { id, label: record.value?.code || '—', value: state.label,
         segments: state.ready === null ? [] : [{ value: 1, tone: state.tone }] };
     }),

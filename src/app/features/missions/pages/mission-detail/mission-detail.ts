@@ -1062,18 +1062,6 @@ export class MissionDetail {
     const m = this.mission();
     return m ? formatMissionFlightCrew(m) : '';
   });
-  protected readonly approverManagerDisplay = computed(() => {
-    const m = this.mission();
-    if (!m) return '';
-    const matched = m.managerId
-      ? this.availableUsers().find((u) => u.id === m.managerId || u.username === m.managerId)
-      : undefined;
-    const approver = formatMissionApprover(m, matched?.fullName);
-    if (approver) return approver;
-    // Manager chỉ tải danh sách người được giao việc (không có Manager); nhiệm vụ của chính mình thì lấy tên phiên đăng nhập.
-    const me = this.auth.user();
-    return m.managerId && me?.id === m.managerId ? formatMissionApprover(m, me.fullName) : '';
-  });
   protected readonly targetsWithCoordinates = computed(() =>
     filterValidCoordinates(this.mission()?.targets ?? [], (target) => ({
       latitude: target.latitude,

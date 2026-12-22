@@ -337,3 +337,5 @@ src/app/features/analyst-review/pages/detection-review/fe-req-256-ui-visual-and-
 # FE-REQ-257 C-07 (2026-12-20, theo tin nhắn của Bu: "nếu ko có quyền thì ẩn luôn sửa lại cho role manager ẩn tải dữ liệu" + "duyệt sửa 2 test khóa"): BE rbac-matrix chỉ cho SystemAdmin/Inspector/Analyst POST /missions/{id}/media. Chỉ đổi tài khoản giả lập, không đổi expect: mission-detail-245-tabs-ai.spec.ts:52 role Manager -> SystemAdmin; mission-detail-no-activity-ai-249.spec.ts thêm adminUser (SystemAdmin) dùng ở FR-006 :194,208,230 (FR-009 vẫn dùng Manager thuần).
 
 # 2026-12-20 typography-table-standards-242.spec.ts: bỏ cột Mã nguồn ở trang báo cáo, dời chỉ số cột ngày/thao tác. Bu: "bỏ mã nguồn , xếp lại bố cục cột" + "duyệt sửa test khóa báo cáo".
+
+# FE-REQ-257 C-07 (2026-12-22, theo tin nhắn của Bu: "thế thôi FE bỏ phần đó đi" + duyệt sửa test khóa): bỏ dòng Quản lý duyệt ở MissionDetail vì MissionDto BE không có tên quản lý (chỉ managerId/managerEmail). mission-detail-241.spec.ts:306,329 đổi thành expect dòng không tồn tại (toBeUndefined); giữ nguyên expect không lộ email và formatMissionApprover.

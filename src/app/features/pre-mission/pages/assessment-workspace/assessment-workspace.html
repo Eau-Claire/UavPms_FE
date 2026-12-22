@@ -59,13 +59,13 @@
         </span>
       </button>
       <button type="button" role="tab" data-testid="tab-personnel" [attr.aria-selected]="activeTab() === 'personnel'" [class.active]="activeTab() === 'personnel'" (click)="setTab('personnel')">
-        <span>Nhân sự ({{ roleBreakdown().totalRequired }})</span>
+        <span>Nhân sự</span>
         <span class="tab-status" [class.is-pass]="isPersonnelPass()" [class.is-fail]="!isPersonnelPass()">
           {{ isPersonnelPass() ? 'Đạt' : 'Chưa đạt' }}
         </span>
       </button>
       <button type="button" role="tab" data-testid="tab-uav" [attr.aria-selected]="activeTab() === 'uav'" [class.active]="activeTab() === 'uav'" (click)="setTab('uav')">
-        <span>Thiết bị UAV ({{ a.uavCandidates.length }})</span>
+        <span>Thiết bị UAV</span>
         <span class="tab-status" [class.is-pass]="isUavPass()" [class.is-fail]="!isUavPass()">
           {{ isUavPass() ? 'Đạt' : 'Chưa đạt' }}
         </span>
